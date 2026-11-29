@@ -128,7 +128,7 @@ const TOOLS = [
   },
   {
     name: 'lesson_guide',
-    description: 'How to write an Ara Educate lesson: a 3D teacher writes on a whiteboard or chalkboard, shows slides, code and terminals on a projector screen, points and speaks every line, as a video of up to 10 minutes. Returns the format, the step types, how to teach well and an example.',
+    description: 'How to write an Ara Educate lesson: a 3D teacher writes on a whiteboard or chalkboard, writes maths, draws code diagrams that change step by step, asks quiz questions, shows slides, code and terminals on a projector screen, points and speaks every line, with a student who asks and answers if wanted, as a video of up to 10 minutes. Returns the format, the step types, how to teach well and an example.',
     inputSchema: { type: 'object', properties: { brief: { type: 'string', description: 'What to teach and who it\'s for, included in the guide.' }, lesson: { type: 'object', description: 'A lesson to revise (an .ara-lesson.json\'s contents): the guide asks to keep what the brief doesn\'t change.' } }, additionalProperties: false },
   },
   {

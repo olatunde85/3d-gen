@@ -30,6 +30,11 @@ export function lessonSchema() {
         preset: { enum: Object.keys(PRESETS), default: 'The Doctor', description: 'An Ara character preset. Carried items, weapons and sunglasses are left off for lessons.' },
         character: { type: 'string', description: 'A character code from the Ara builder (its share link\'s code), instead of a preset.' },
       } },
+      student: { type: 'object', required: ['voice'], additionalProperties: false, description: 'A student who asks and answers, standing at the front beside the board. Their lines are talk steps with "by": "student".', properties: {
+        preset: { enum: Object.keys(PRESETS), default: 'The Schoolgirl', description: 'An Ara character preset.' },
+        character: { type: 'string', description: 'A character code from the Ara builder, instead of a preset.' },
+        voice: { type: 'string', description: 'The student\'s voice, as for the teacher: best a different one.' },
+      } },
       voice: { type: 'string', default: 'M1', description: 'F1 or F2 (a woman\'s voice), M1 or M2 (a man\'s), made free in the browser; or a provider voice such as gemini/Kore, made with the person\'s own key.' },
       captions: { type: 'boolean', default: true, description: 'Show what the teacher says as captions.' },
       aspect: { enum: ['landscape', 'portrait'], default: 'landscape' },
@@ -40,7 +45,8 @@ export function lessonSchema() {
         properties: {
           id: { type: 'string', pattern: '^[a-zA-Z0-9_-]{1,40}$' },
           type: { enum: ['write', 'quiz', 'diagram', 'shape', 'slide', 'code', 'terminal', 'image', 'clear', 'point', 'talk'] },
-          say: text(600, 'What the teacher says during the step, written as it\'s said aloud.'),
+          by: { const: 'student', description: 'talk: the student says this line (the lesson needs a student).' },
+          say: text(600, 'What the teacher says during the step (the student, on a talk step with "by": "student"), written as it\'s said aloud.'),
           chapter: text(100, 'Starts a chapter of the video with this title, for YouTube\'s chapters. Left out on every step, chapters are worked out from the lesson.'),
           pause: { type: 'number', minimum: 0, maximum: 10, description: 'Seconds to wait after the step (default 0.4).' },
           text: text(6000, 'write: the handwriting (short lines, \\n between them); code: the code; terminal: lines, commands starting with "$ ".'),

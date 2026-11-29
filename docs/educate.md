@@ -27,7 +27,8 @@ A lesson is a list of steps, played in order. **＋ Add a step** adds one after 
 | **Quiz** | A question for the class: it's written and asked, a countdown runs on the board while they think, then the answer is written in green and ticked. **Time to think** sets the countdown (5 seconds unless you change it) |
 | **Diagram** | An array, stack, queue, linked list or tree, drawn on the board, with values highlighted and named pointers. A diagram straight after another of the same kind changes it: values slide to their new places, new ones appear and old ones fade away |
 | **Mark** | Underline, circle, box, tick or cross the writing before it, draw a line or arrow, or plot a graph (`2*x+1`, `sin(x)`) on axes |
-| **Say** | The teacher talks to the class |
+| **Say** | The teacher talks to the class. With a student, **Who says it** gives the line to either of them |
+| **Student** | A line for the student: a question, a guess or an answer. It's a Say step said by the student, and shows when the lesson has one |
 | **Code** | Code types out in an editor on the screen, with its colours. Highlight lines, show a mistake underlined with the editor's message and its fix, or show it as a change to the code before |
 | **Terminal** | Commands type out and their output appears. Lines starting with `$ ` are commands |
 | **Image** | A diagram or photo, zoomed into, highlighted and zoomed back out |
@@ -51,7 +52,7 @@ The **ⓘ** beside a field explains it. **Highlight lines** takes line numbers: 
 | Linked list | joined by `->` (or commas); ends in null | `3 -> 8 -> 1` |
 | Tree | a value, then its left and right children in brackets | `8(3(1, 6), 10(, 14))` |
 
-**Highlight** lights up values (`7`), or an array's cell by position (`[3]`). **Pointers** names arrows: `i=0, j=3` for positions in an array, `head=3` for a value in a list. To show an algorithm, add a diagram step for each move, with the diagram as it is after it: Educate turns each one into the next, with the teacher pointing as it changes. **＋ Add a step** after a diagram starts from a copy of it.
+**Highlight** lights up values (`7`), or an array's cell by position (`[3]`). **Pointers** names arrows: `i=0, j=3` for positions in an array, `head=3` for a value in a list. To show an algorithm, add a diagram step for each move, with the diagram as it is after it: Educate turns each one into the next, with the teacher beside it as it changes. **＋ Add a step** after a diagram starts from a copy of it.
 
 **Show as a change to the code before** turns a code step into a change: it starts from the code before (the last code step's, at first, so code already on the screen stays put), marks the lines taken out in red and folds them away, then opens the new lines in green and types them in.
 
@@ -60,6 +61,14 @@ The **ⓘ** beside a field explains it. **Highlight lines** takes line numbers: 
 Writing goes down the board's left half, then its right; a **Wipe** starts again at the top. The first writing is the largest, as the lesson's heading, and a long line is written smaller so it fits. When the board is full, the note under the preview says which step goes over earlier writing and where to add a Wipe.
 
 Slides, code, terminals and images go on a projector screen that rolls down when a step needs it, while the teacher walks over, and rolls back up when they return to the board. A screen shows one thing at a time: a new slide or new code replaces what was there, and a terminal joins the code above it. Long code is shown smaller so all of it fits. Choose **On the board** for an image to put it on the board instead.
+
+## A student
+
+Turn on **A student who asks and answers** in Preferences to add a second person: a student who stands at the front, left of the board, and watches the teacher. Choose who they are and their voice; a free voice follows the character, and is never the teacher's own.
+
+Give them lines with **Student** under **＋ Add a step**. When they speak, they turn towards the class and the camera comes to them; the teacher turns to listen, and answers in the next step, still half turned towards them. A few questions in the places a learner would get stuck make a lesson feel like a conversation. Turning the student off gives their lines to the teacher.
+
+## The camera
 
 The camera follows the lesson: the room while the teacher moves, the teacher and the board while they write, the screen while it shows something, and the teacher when they talk. Drag the preview to turn the camera and scroll to zoom; your view is added to every shot. **Reset camera** puts it back.
 
@@ -70,7 +79,8 @@ The camera follows the lesson: the room while the teacher moves, the teacher and
 - **Handwriting:** Kalam, Caveat or Patrick Hand (fonts under the SIL Open Font Licence).
 - **Teacher:** any Ara preset. Lessons leave off weapons, carried items and sunglasses.
 - **Voice:** a free voice, or a voice from your own AI account (below). A free voice follows the teacher you choose.
-- **Captions:** show what the teacher says on screen.
+- **Captions:** show what the teacher (and the student) says on screen.
+- **Student:** a second person who asks and answers ([A student](#a-student)), with their own character and voice.
 
 ## Voices
 
@@ -115,7 +125,7 @@ Before you build, Assist checks the lesson and lists anything **worth a look**: 
 
 ### Lesson files
 
-A lesson is a JSON file (`.ara-lesson.json`, `"kind": "ara-lesson"`, `"version": 1`): the room, the board, the teacher, the voice, and the steps, each with `type`, what the teacher says (`say`) and the step's own fields. Educate times the steps, lays the writing out and places the teacher; leave out positions and sizes unless you need them.
+A lesson is a JSON file (`.ara-lesson.json`, `"kind": "ara-lesson"`, `"version": 1`): the room, the board, the teacher, the voice, an optional `student` (`{ "preset": "The Schoolgirl", "voice": "F1" }`), and the steps, each with `type`, what the teacher says (`say`) and the step's own fields. A talk step with `"by": "student"` is the student's line. Educate times the steps, lays the writing out and places the teacher; leave out positions and sizes unless you need them.
 
 ```json
 {

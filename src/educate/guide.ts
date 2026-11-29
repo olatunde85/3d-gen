@@ -10,6 +10,8 @@ import { LESSON_SETS, MAX_STEPS, WRITING_BOARDS, compileLesson, lessonLength, pa
 import { TEMPLATES } from './templates';
 
 /** Teachers that suit a lesson, by the look of their clothes. */
+/** Students that suit a lesson: young people and casual dress. */
+export const STUDENTS = ['The Schoolgirl', 'The Schoolboy', 'The Cool Kid', 'Teen', 'The Gamer', 'The Footballer', 'The Basketball Player', 'The Photographer', 'Athletic man', 'Athletic woman'].filter((n) => PRESETS[n]);
 export const TEACHERS = ['The Doctor', 'The Lab Scientist', 'Businesswoman', 'The Female Executive', 'The Corporate High-Flier', 'The Nurse', 'The Chef', 'The Photographer', 'The Airline Pilot', 'The Explorer', 'The Adventurer', 'Athletic man', 'Athletic woman', 'The Gym Instructor', 'The Paramedic'].filter((n) => PRESETS[n]);
 const isMan = (preset: string) => (PRESETS[preset]?.gender ?? 0.5) >= 0.5;
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
@@ -33,6 +35,7 @@ FORMAT
   "board": { "kind": ${WRITING_BOARDS.map((b) => `"${b}"`).join(' or ')}, "font": ${Object.keys(BOARD_FONTS).map((f) => `"${f}"`).join(', ')} (handwriting; "kalam" is a good default) },
   "teacher": { "preset": one of ${TEACHERS.map((t) => `"${t}" (${isMan(t) ? 'man' : 'woman'})`).join(', ')} },
   "voice": "F1" or "F2" for a woman, "M1" or "M2" for a man (match the teacher),
+  "student": optional, only when the description asks for a student or a conversation: { "preset": one of ${STUDENTS.map((t) => `"${t}" (${isMan(t) ? 'male' : 'female'})`).join(', ')}, "voice": a voice matching them and different from the teacher's },
   "captions": true, "aspect": "landscape",
   "steps": [ ...up to ${MAX_STEPS} steps, in order... ]
 }
@@ -50,6 +53,7 @@ Every step can have "say": what the teacher says while it happens (up to 600 cha
 - {"type":"quiz","text":"1/4 + 1/2","answer":"3/4","say":"Your turn: what is one quarter plus one half? Pause the video and have a go."}: a question for the class. The question is written, then a countdown runs on the board for "wait" seconds (2 to 30, default 5) while they think, then the answer is written in green and ticked. The question and answer are short, like board writing; "say" asks it.
 - {"type":"diagram","diagram":"array","text":"4, 9, 2, 7","pointers":"i=0","say":"..."}: a diagram for teaching code, drawn on the board: "array" (cells numbered from 0), "stack" (values bottom to top), "queue" (front to back), "list" (a linked list: 3 -> 8 -> 1) or "tree" (a binary tree: 8(3(1, 6), 10(, 14)), a value with its left and right children in brackets). "highlight": values to light up ("7", or "[3]" for an array's cell at position 3). "pointers" (array or list): named arrows, like "i=0, j=3". A diagram step straight after another of the same kind CHANGES that diagram instead of drawing a new one: values slide to their new places, new ones appear, old ones fade, pointers glide. So show an algorithm as a run of diagram steps, each the state after one move (a pointer stepping along, two values swapped, a push or pop), with the teacher saying what happened. Up to 24 values (a tree, 31).
 - {"type":"talk","say":"..."}: the teacher just talks to the class.
+- {"type":"talk","by":"student","say":"..."}: with a student, the student says this: a question, a guess, or what they think. The teacher's next step answers them. A few lines in a lesson, short and natural, the questions a learner really asks.
 - {"type":"clear"}: wipes the board. The board holds about 10 short lines (two columns); wipe it before starting a new part.
 No image steps: the person adds their own pictures after.
 
@@ -75,6 +79,13 @@ export function parseAssistLesson(json: string): Lesson {
   const preset = lesson.teacher.preset ?? 'The Doctor';
   if (!PRESETS[preset]) throw Error(`teacher.preset is one of ${TEACHERS.join(', ')}.`);
   if (!/^[FM][12]$/.test(lesson.voice) || (lesson.voice[0] === 'M') !== isMan(preset)) lesson.voice = isMan(preset) ? 'M1' : 'F1';
+  // The student: a known character, with a voice that suits them and isn't the teacher's.
+  if (lesson.student) {
+    const who = lesson.student.preset ?? 'The Schoolgirl';
+    if (!lesson.student.character && !PRESETS[who]) throw Error(`student.preset is one of ${STUDENTS.join(', ')}.`);
+    const v = lesson.student.voice, kind = isMan(who) ? 'M' : 'F';
+    if (!/^[FM][12]$/.test(v) || v[0] !== kind || v === lesson.voice) lesson.student.voice = lesson.voice === `${kind}1` ? `${kind}2` : `${kind}1`;
+  }
   // Ara's own checks on everything drawn and said (and the 10-minute limit).
   const kept = new Map(stepTimes);
   try { compileLesson(lesson); } finally { stepTimes.clear();kept.forEach((v, k) => stepTimes.set(k, v)); }
@@ -96,7 +107,7 @@ export function describeLesson(lesson: Lesson) {
   if (length < 30) warnings.push('Under half a minute long.');
   return {
     headline: `${lesson.title} · ${fmt(length)}`,
-    facts: [`${lesson.steps.length} steps: ${parts.join(', ')}`, `${LESSON_SETS[lesson.set]?.label ?? lesson.set}, ${lesson.board.kind}`, `${(lesson.teacher.preset ?? 'The Doctor').replace(/^The /, '')}, voice ${lesson.voice}`, 'Check facts, figures and spelling before you share it'],
+    facts: [`${lesson.steps.length} steps: ${parts.join(', ')}`, `${LESSON_SETS[lesson.set]?.label ?? lesson.set}, ${lesson.board.kind}`, `${(lesson.teacher.preset ?? 'The Doctor').replace(/^The /, '')}, voice ${lesson.voice}`, ...(lesson.student ? [`Student: ${(lesson.student.preset ?? 'a character of your own').replace(/^The /, '')}, voice ${lesson.student.voice}, ${lesson.steps.filter((s) => s.by === 'student').length} lines`] : []), 'Check facts, figures and spelling before you share it'],
     // In step order, the first eight.
     warnings: warnings.sort((a, b) => (Number(a.match(/^Step (\d+)/)?.[1]) || 1e9) - (Number(b.match(/^Step (\d+)/)?.[1]) || 1e9)).slice(0, 8),
   };

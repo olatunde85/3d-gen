@@ -170,4 +170,28 @@ const arr = layoutDiagram({ kind: 'array', text: '4, 9, 2', pointers: 'i=1', hig
 assert.ok(arr.pointers[0].toX === arr.slots[1].x + arr.slots[1].w / 2 && arr.slots[2].lit && arr.nodes[2].lit, 'pointers point at positions; [2] lights cell 2');
 const dup = layoutDiagram({ kind: 'array', text: '7, 7' });assert.notEqual(dup.nodes[0].key, dup.nodes[1].key, 'the same value twice is told apart');
 console.log('OK diagrams: drawn, changed in place, stacks grow upward, trees and pointers laid out');
+
+// A student: their own place, voice and shots; the teacher listens and answers towards them.
+const loops = tpl('loops'), talked = compileLesson(loops);
+assert.deepEqual(talked.actors.map((a) => a.id), ['teacher', 'student'], 'a lesson with a student has two people');
+const theirs = talked.audio.speech.filter((l) => l.actor === 'student'), ownLines = loops.steps.filter((st) => st.by === 'student');
+assert.equal(theirs.length, ownLines.length, 'the student says their own lines');
+assert.ok(theirs.every((l) => l.voice === loops.student!.voice) && loops.student!.voice !== loops.voice, 'in their own voice, not the teacher\'s');
+const pupil = talked.actors[1], end = (beats: { duration: number }[]) => beats.reduce((sum, b) => sum + b.duration, 0);
+assert.ok(Math.abs(end(pupil.beats) - end(talked.actors[0].beats)) < 0.01, 'the student is there for the whole lesson');
+const clipAt = (beats: { clip: string; duration: number }[], t: number) => { let from = 0;for (const b of beats) { if (t < from + b.duration) return b.clip;from += b.duration; }return beats.at(-1)?.clip; };
+for (const line of theirs) {
+  const mid = line.start + line.duration / 2;
+  assert.equal(clipAt(pupil.beats, mid), 'talk', 'the student talks while they speak');
+  assert.equal(clipAt(talked.actors[0].beats, mid), 'idle', 'and the teacher listens');
+  let from = 0;const shot = talked.shots.find((c) => { const hit = mid >= from && mid < from + c.duration;from += c.duration;return hit; })!;
+  assert.equal(shot.target, 'student', 'the camera is on the student as they speak');
+}
+const board0 = talked.boards![0].place as { x: number; z: number }, gap = Math.hypot(pupil.x - board0.x, pupil.z - board0.z);
+assert.ok(gap > 1.2 && pupil.x < board0.x, 'the student stands out in the room, left of the board');
+assert.throws(() => parseLesson(JSON.stringify({ ...loops, student: undefined })), /no student/, 'a student\'s line needs a student');
+assert.throws(() => parseLesson(JSON.stringify({ ...loops, steps: [{ id: 'w', type: 'write', text: 'x', by: 'student' }] })), /talk step/, 'the student only talks');
+const fixed = parseAssistLesson(JSON.stringify({ ...loops, student: { preset: 'The Schoolboy', voice: loops.voice } }));
+assert.ok(fixed.student!.voice[0] === 'M' && fixed.student!.voice !== fixed.voice, 'an assistant\'s student gets a voice of their own');
+console.log('OK a student: their own lines, voice and shots, with the teacher listening');
 console.log('Educate checks passed.');

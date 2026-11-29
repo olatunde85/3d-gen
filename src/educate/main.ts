@@ -35,7 +35,7 @@ let engine: Engine | undefined, lib: AssetLibrary | undefined;
 /** Someone here for the first time (no lesson kept in this browser) starts from the start screen. */
 const firstVisit = (() => { try { return !localStorage.getItem(STORAGE); } catch { return false; } })();
 let lesson: Lesson = restore(), voices: Record<string, Voiced> = restoreVoices(), project: StudioProject = compileLesson(lesson, voices);
-let time = 0, playing = false, open = lesson.steps[0]?.id ?? '', builtTeacher = '', building: Promise<void> | undefined;
+let time = 0, playing = false, open = lesson.steps[0]?.id ?? '', builtCast = '', building: Promise<void> | undefined;
 
 function restore(): Lesson {
   try { const saved = localStorage.getItem(STORAGE);if (saved) return parseLesson(saved); } catch { /* A broken saved lesson starts fresh. */ }
@@ -70,27 +70,33 @@ function changed(opts: { teacher?: boolean; voice?: boolean } = {}) {
   time = Math.min(time, durationOf(project));
   renderSteps();renderMarks();renderClock();
   $('reset-view').hidden = !lesson.view;
-  if (opts.teacher) void syncTeacher();
+  if (opts.teacher) void syncCast();
   if (opts.voice !== false) scheduleVoices();
   draw();
 }
 
-// ---- The teacher ----
+// ---- The teacher and the student ----
 
-async function syncTeacher() {
+/** The characters built for the preview, by who they are and their recipe, so a change rebuilds only the one changed. */
+const cast = new Map<string, StudioActor>();
+async function syncCast() {
   if (!engine || !lib) return;
-  const recipe = `${project.actors[0].detail}:${project.actors[0].character}`;
-  if (recipe === builtTeacher) return;
   await building;
+  const recipes = project.actors.map((a) => [a.id, `${a.id}:${a.detail}:${a.character}`] as const), wanted = recipes.map(([, r]) => r).join('|');
+  if (wanted === builtCast) return;
   building = (async () => {
     $('loading').hidden = false;
     try {
-      const params = decodeCharacter(project.actors[0].character, project.actors[0].detail)!;
-      const ch = await characterFor(params, engine!, lib!, (label) => { $('loading-label').textContent = label; });
-      const actor = new StudioActor(ch, (file) => lib!.textureUrl(file));
-      await actor.ready();
-      await scene.setActors(new Map([['teacher', actor]]), project);
-      builtTeacher = recipe;
+      for (const [, recipe] of recipes) {
+        if (cast.has(recipe)) continue;
+        const track = project.actors.find((a) => `${a.id}:${a.detail}:${a.character}` === recipe)!;
+        const ch = await characterFor(decodeCharacter(track.character, track.detail)!, engine!, lib!, (label) => { $('loading-label').textContent = label; });
+        const actor = new StudioActor(ch, (file) => lib!.textureUrl(file));
+        await actor.ready();cast.set(recipe, actor);
+      }
+      for (const key of [...cast.keys()]) if (!recipes.some(([, r]) => r === key)) cast.delete(key);
+      await scene.setActors(new Map(recipes.map(([id, r]) => [id, cast.get(r)!])), project);
+      builtCast = wanted;
     } catch (error) { notify((error as Error).message); }
     finally { $('loading').hidden = true;draw(); }
   })();
@@ -108,7 +114,7 @@ const voiceState = (state: 'idle' | 'working' | 'ready' | 'failed' | 'waiting', 
 };
 const unvoiced = () => project.audio.speech.filter((c) => !c.asset && c.text.trim());
 /** An AI voice (Gemini, ElevenLabs) uses the person's own key, so its lines are only made when they ask. */
-const aiVoice = () => voiceProvider(lesson.voice);
+const aiVoice = () => voiceProvider(lesson.voice) ?? (lesson.student ? voiceProvider(lesson.student.voice) : undefined);
 function scheduleVoices() {
   clearTimeout(voiceTimer);
   const todo = unvoiced().length;
@@ -214,7 +220,7 @@ function renderSteps() {
     const head = document.createElement('button');head.className = 'step-head';
     const at = stepTimes.get(step.id);
     head.innerHTML = '<span class="bar"></span><span class="kind"></span><span class="what"><span class="text"></span><span class="said"></span></span><span class="when"></span>';
-    head.querySelector('.kind')!.textContent = STEPS[step.type].label;
+    head.querySelector('.kind')!.textContent = step.by === 'student' && lesson.student ? 'Student' : STEPS[step.type].label;
     head.querySelector('.text')!.textContent = summary(step) || '—';
     head.querySelector('.said')!.textContent = step.type !== 'talk' && step.say ? `“${step.say}”` : '';
     head.querySelector('.when')!.textContent = at ? fmt(at.start) : '';
@@ -358,7 +364,9 @@ function stepBody(step: Step) {
     case 'terminal': text('Commands and output (commands start with $)', step.text, (v) => { step.text = v; }, { area: true, code: true, placeholder: '$ python main.py\nHello' });break;
     case 'image': body.append(imageEditor(step));break;
   }
-  text(step.type === 'talk' ? 'The teacher says' : 'The teacher says, meanwhile', step.say, (v) => { step.say = v || undefined; }, { area: true, placeholder: step.type === 'talk' ? 'Something to the class…' : 'Optional' });
+  // With a student, a talk step's line can be theirs.
+  if (step.type === 'talk' && lesson.student) choose('Who says it', step.by ?? 'teacher', [['teacher', 'The teacher'], ['student', 'The student']], (v) => { if (v === 'student') step.by = 'student';else delete step.by; });
+  text(step.type === 'talk' ? (step.by === 'student' && lesson.student ? 'The student says' : 'The teacher says') : 'The teacher says, meanwhile', step.say, (v) => { step.say = v || undefined; }, { area: true, placeholder: step.type === 'talk' ? 'Something to the class…' : 'Optional' });
   number('Pause after (seconds)', step.pause, (v) => { step.pause = v; }, 0, 10, 0.1);
   const chapter = text('Starts a chapter', step.chapter, (v) => { step.chapter = v.trim() ? v.slice(0, 100) : undefined; }, { placeholder: 'Optional: its title' });
   explain(chapter, 'Names a chapter of the video that begins with this step. YouTube lists chapters under the video and on its timeline, so people can jump to a part. It needs at least three, each ten seconds or longer. Leave every step empty and Ara works chapters out from the lesson.');
@@ -453,12 +461,12 @@ function diagramAfter(id: string): Step {
   if (before?.type === 'diagram') return { id, type: 'diagram', diagram: before.diagram, text: before.text, ...(before.highlight ? { highlight: before.highlight } : {}), ...(before.pointers ? { pointers: before.pointers } : {}) };
   return { id, type: 'diagram', diagram: 'array', text: '3, 8, 1, 9', pointers: 'i=0' };
 }
-function addStep(type: StepType, image?: string) {
+function addStep(type: StepType, image?: string, by?: 'student') {
   if (lesson.steps.length >= MAX_STEPS) return notify(`A lesson has up to ${MAX_STEPS} steps.`);
   if (type === 'image' && !image) { toggleAdd(false);return chooseImage((id) => addStep('image', id)); }
   const id = newId();
   const step: Step = type === 'write' ? { id, type, text: 'New line' } : type === 'shape' ? { id, type, shape: 'underline' } : type === 'code' ? { id, type, lang: 'python', text: 'print("Hello")' }
-    : type === 'terminal' ? { id, type, text: '$ python main.py\nHello' } : type === 'image' ? { id, type, image, focus: [] } : type === 'slide' ? { id, type, title: 'A slide', bullets: ['A first point'] } : type === 'talk' ? { id, type, say: 'Something to say.' }
+    : type === 'terminal' ? { id, type, text: '$ python main.py\nHello' } : type === 'image' ? { id, type, image, focus: [] } : type === 'slide' ? { id, type, title: 'A slide', bullets: ['A first point'] } : type === 'talk' ? { id, type, say: by ? 'Why does that work?' : 'Something to say.', ...(by ? { by } : {}) }
     : type === 'quiz' ? { id, type, text: '1/2 + 1/4', answer: '3/4', say: 'Pause the video and have a go.' }
     : type === 'diagram' ? diagramAfter(id) : { id, type };
   const at = lesson.steps.findIndex((s) => s.id === open);
@@ -472,6 +480,11 @@ menu.replaceChildren(...(Object.keys(STEPS) as StepType[]).map((type) => {
   b.innerHTML = '<b></b><small></small>';b.querySelector('b')!.textContent = STEPS[type].label;b.querySelector('small')!.textContent = STEPS[type].help;
   b.addEventListener('click', () => addStep(type));return b;
 }));
+// A line for the student, when the lesson has one.
+const studentLine = document.createElement('button');studentLine.type = 'button';studentLine.id = 'add-student-line';
+studentLine.innerHTML = '<b>Student</b><small>The student asks or answers</small>';
+studentLine.addEventListener('click', () => addStep('talk', undefined, 'student'));
+menu.querySelector('button:nth-child(5)')!.after(studentLine);
 const toggleAdd = (show = menu.hidden) => { menu.hidden = !show;$('add-step').setAttribute('aria-expanded', String(show)); };
 $('add-step').addEventListener('click', () => toggleAdd());
 
@@ -500,6 +513,10 @@ function renderSettings() {
   }), lesson.board.font, (v) => { lesson.board.font = v as Lesson['board']['font'];changed({ voice: false }); });
   const teacher = $<HTMLSelectElement>('teacher');
   teacher.replaceChildren(...Object.keys(PRESETS).sort().map((n) => new Option(n.replace(/^The /, ''), n)));teacher.value = lesson.teacher.preset ?? 'The Doctor';
+  // The student: who they are and their voice, when the lesson has one.
+  $<HTMLInputElement>('has-student').checked = !!lesson.student;$('student-fields').hidden = !lesson.student;$('add-student-line').hidden = !lesson.student;
+  const pupil = $<HTMLSelectElement>('student');
+  pupil.replaceChildren(...Object.keys(PRESETS).sort().map((n) => new Option(n.replace(/^The /, ''), n)));pupil.value = lesson.student?.preset ?? DEFAULT_STUDENT;
   void renderVoices();
   $<HTMLInputElement>('captions').checked = lesson.captions;
   $<HTMLInputElement>('title').value = lesson.title;
@@ -512,13 +529,20 @@ $('teacher').addEventListener('change', () => {
   if (swap) { lesson.voice = `${male ? 'M' : 'F'}${lesson.voice[1]}`;void renderVoices(); }
   changed({ teacher: true, voice: swap });
 });
+/** A free voice for a character: a man's or a woman's, and not the one already taken by the other speaker. */
+const freeVoice = (preset: string, taken?: string) => { const v = (PRESETS[preset]?.gender ?? 0.5) >= 0.5 ? 'M' : 'F';return taken === `${v}1` ? `${v}2` : `${v}1`; };
+const DEFAULT_STUDENT = 'The Schoolgirl';
 /** The voices to choose from: Ara's free voices, then those of each AI provider connected, and a way to connect one. */
 async function renderVoices() {
-  const select = $<HTMLSelectElement>('voice'), groups = await voiceMenu();
-  select.replaceChildren(...groups.map((g) => { const o = document.createElement('optgroup');o.label = g.label;o.append(...g.voices.map((v) => new Option(v.detail ? `${v.name} · ${v.detail}` : v.name, v.id)));return o; }), new Option('Connect AI voices…', 'keys'));
-  // A voice chosen with a key that's since been removed is still shown, by name.
-  if (![...select.options].some((o) => o.value === lesson.voice)) select.prepend(new Option(voiceName(lesson.voice), lesson.voice));
-  select.value = lesson.voice;
+  const groups = await voiceMenu();
+  for (const [id, current] of [['voice', lesson.voice], ['student-voice', lesson.student?.voice]] as const) {
+    const select = $<HTMLSelectElement>(id);
+    if (!current) { select.replaceChildren();continue; }
+    select.replaceChildren(...groups.map((g) => { const o = document.createElement('optgroup');o.label = g.label;o.append(...g.voices.map((v) => new Option(v.detail ? `${v.name} · ${v.detail}` : v.name, v.id)));return o; }), new Option('Connect AI voices…', 'keys'));
+    // A voice chosen with a key that's since been removed is still shown, by name.
+    if (![...select.options].some((o) => o.value === current)) select.prepend(new Option(voiceName(current), current));
+    select.value = current;
+  }
   const provider = aiVoice();
   $('voice-hint').textContent = provider
     ? `Made with your own ${provider === 'gemini' ? 'Gemini' : 'ElevenLabs'} key, only when you choose Make voices or export. Your key stays in this browser.`
@@ -528,6 +552,30 @@ $('voice').addEventListener('change', () => {
   const value = $<HTMLSelectElement>('voice').value;
   if (value === 'keys') { $<HTMLSelectElement>('voice').value = lesson.voice;openKeys({ focus: 'voice', then: () => void renderVoices() });return; }
   lesson.voice = value;void renderVoices();changed();
+});
+$('has-student').addEventListener('change', () => {
+  let told = '';
+  if ($<HTMLInputElement>('has-student').checked) {
+    const preset = lesson.student?.preset ?? DEFAULT_STUDENT;lesson.student = { preset, voice: freeVoice(preset, lesson.voice) };
+  } else {
+    // The student's lines become the teacher's.
+    const lines = lesson.steps.filter((s) => s.by === 'student');for (const s of lines) delete s.by;
+    delete lesson.student;if (lines.length) told = `The teacher says the student's ${lines.length} line${lines.length > 1 ? 's' : ''} now.`;
+  }
+  renderSettings();changed({ teacher: true });if (told) notify(told);
+});
+$('student').addEventListener('change', () => {
+  const preset = $<HTMLSelectElement>('student').value, voice = lesson.student!.voice;
+  // A free voice follows the student, as it does the teacher.
+  const free = /^[FM][12]$/.test(voice), male = (PRESETS[preset]?.gender ?? 0.5) >= 0.5, swap = free && (voice[0] === 'M') !== male;
+  lesson.student = { preset, voice: swap ? freeVoice(preset, lesson.voice) : voice };
+  if (swap) void renderVoices();
+  changed({ teacher: true, voice: swap });
+});
+$('student-voice').addEventListener('change', () => {
+  const value = $<HTMLSelectElement>('student-voice').value;
+  if (value === 'keys') { $<HTMLSelectElement>('student-voice').value = lesson.student!.voice;openKeys({ focus: 'voice', then: () => void renderVoices() });return; }
+  lesson.student!.voice = value;void renderVoices();changed();
 });
 $('captions').addEventListener('change', () => setCaptions($<HTMLInputElement>('captions').checked));
 $('title').addEventListener('input', () => { lesson.title = $<HTMLInputElement>('title').value || 'A lesson';changedQuietly(); });
@@ -748,7 +796,7 @@ requestAnimationFrame(tick);
   try {
     const assets = new URL(`${BASE}assets/`, location.href).href;
     lib = await new AssetLibrary(fetchSource(assets)).initCatalog();engine = new Engine(lib, assets);
-    await syncTeacher();
+    await syncCast();
     void showImages();
     scheduleVoices();
   } catch (error) { notify((error as Error).message);$('loading').hidden = true; }

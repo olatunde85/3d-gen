@@ -22,8 +22,10 @@ export type StepType = 'write' | 'quiz' | 'diagram' | 'shape' | 'slide' | 'code'
 export interface ImageAction { kind: 'zoom' | 'highlight' | 'all'; region?: Region }
 export interface Step {
   id: string; type: StepType;
-  /** What the teacher says during the step. */
+  /** What the teacher says during the step (or, on a talk step, the student when `by` is 'student'). */
   say?: string;
+  /** Who says a talk step's line: the student, when the lesson has one (the teacher otherwise). */
+  by?: 'student';
   /** Starts a chapter of the video with this title (for YouTube's chapters). */
   chapter?: string;
   /** Seconds to wait after it (default 0.4). */
@@ -52,6 +54,8 @@ export interface Lesson {
   /** The board the teacher writes on; slides, code and terminals go on a projector screen that comes down for them. */
   board: { kind: WritingBoard; font: BoardFont };
   teacher: { preset?: string; character?: string };
+  /** A student who asks and answers (talk steps with `by: 'student'`), standing at the front beside the board. */
+  student?: { preset?: string; character?: string; voice: string };
   /** The teacher's voice: F1, F2, M1, M2 (free voices in the browser) or a provider voice such as gemini/Kore. */
   voice: string;
   /** Show what the teacher says as captions. */
@@ -101,7 +105,7 @@ export function lessonLength(lesson: Lesson): number {
 // ---- Reading a lesson ----
 
 const record = (v: unknown, label: string) => { if (!v || typeof v !== 'object' || Array.isArray(v)) throw Error(`${label} must be an object.`);return v as Record<string, unknown>; };
-export const STEP_FIELDS = ['id', 'type', 'say', 'chapter', 'pause', 'text', 'answer', 'wait', 'diagram', 'highlight', 'pointers', 'size', 'color', 'shape', 'from', 'to', 'fn', 'range', 'title', 'bullets', 'lang', 'fileName', 'highlights', 'errors', 'before', 'image', 'on', 'focus', 'x', 'y'];
+export const STEP_FIELDS = ['id', 'type', 'by', 'say', 'chapter', 'pause', 'text', 'answer', 'wait', 'diagram', 'highlight', 'pointers', 'size', 'color', 'shape', 'from', 'to', 'fn', 'range', 'title', 'bullets', 'lang', 'fileName', 'highlights', 'errors', 'before', 'image', 'on', 'focus', 'x', 'y'];
 export const MAX_STEPS = 200;
 
 /** Checks a lesson file and fills in defaults. The board's details are checked again when it becomes a scene. */
@@ -109,7 +113,7 @@ export function parseLesson(text: string): Lesson {
   if (text.length > 1_000_000) throw Error('Choose a lesson smaller than 1 MB.');
   const v = record(JSON.parse(text), 'A lesson');
   if (v.kind !== 'ara-lesson' || v.version !== 1) throw Error('Choose an Ara Educate lesson (kind "ara-lesson", version 1).');
-  for (const k of Object.keys(v)) if (!['$schema', 'kind', 'version', 'title', 'set', 'board', 'teacher', 'voice', 'captions', 'aspect', 'view', 'steps', 'images'].includes(k)) throw Error(`Unsupported field ${k}.`);
+  for (const k of Object.keys(v)) if (!['$schema', 'kind', 'version', 'title', 'set', 'board', 'teacher', 'student', 'voice', 'captions', 'aspect', 'view', 'steps', 'images'].includes(k)) throw Error(`Unsupported field ${k}.`);
   // Lessons made before the projector screen could choose a screen as their board: they write on a whiteboard now.
   const board = record(v.board ?? {}, 'board'), kind = (board.kind === 'screen' ? 'whiteboard' : board.kind ?? 'whiteboard') as WritingBoard;
   if (!WRITING_BOARDS.includes(kind)) throw Error(`board.kind is ${WRITING_BOARDS.join(' or ')}.`);
@@ -118,6 +122,8 @@ export function parseLesson(text: string): Lesson {
   const set = (v.set ?? 'classroom') as SetId;
   if (!LESSON_SETS[set]) throw Error(`set is one of ${Object.keys(LESSON_SETS).join(', ')}.`);
   const teacher = record(v.teacher ?? { preset: 'The Doctor' }, 'teacher');
+  const student = v.student === undefined || v.student === null ? undefined : record(v.student, 'student');
+  if (student && (typeof student.voice !== 'string' || !student.voice)) throw Error('student needs a voice: F1, F2, M1, M2 or a provider voice.');
   if (!Array.isArray(v.steps) || !v.steps.length || v.steps.length > MAX_STEPS) throw Error(`A lesson has 1 to ${MAX_STEPS} steps.`);
   const ids = new Set<string>();
   const steps = v.steps.map((raw, i): Step => {
@@ -138,6 +144,8 @@ export function parseLesson(text: string): Lesson {
     if (type === 'image' && (typeof s.image !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(s.image))) throw Error(`Step ${i + 1}: an image step needs its image.`);
     const id = typeof s.id === 'string' && /^[a-zA-Z0-9_-]{1,40}$/.test(s.id) && !ids.has(s.id) ? s.id : `step-${i + 1}`;
     ids.add(id);
+    if (s.by !== undefined && (s.by !== 'student' || type !== 'talk')) throw Error(`Step ${i + 1}: by is "student", on a talk step (the student's line).`);
+    if (s.by === 'student' && !student) throw Error(`Step ${i + 1}: the student says this, but the lesson has no student. Add one (student) or leave out by.`);
     if (s.say !== undefined && (typeof s.say !== 'string' || s.say.length > 600)) throw Error(`Step ${i + 1}: say is up to 600 characters.`);
     if (s.chapter !== undefined && (typeof s.chapter !== 'string' || s.chapter.length > 100)) throw Error(`Step ${i + 1}: chapter is a title of up to 100 characters.`);
     if (type === 'shape' && !SHAPES.includes(s.shape as Shape)) throw Error(`Step ${i + 1}: shape is ${SHAPES.join(', ')}.`);
@@ -148,6 +156,7 @@ export function parseLesson(text: string): Lesson {
   return {
     kind: 'ara-lesson', version: 1, title: typeof v.title === 'string' ? v.title.slice(0, 80) : 'A lesson', set,
     board: { kind, font }, teacher: { ...(typeof teacher.preset === 'string' ? { preset: teacher.preset } : {}), ...(typeof teacher.character === 'string' ? { character: teacher.character } : {}) },
+    ...(student ? { student: { ...(typeof student.preset === 'string' ? { preset: student.preset } : {}), ...(typeof student.character === 'string' ? { character: student.character } : {}), voice: student.voice as string } } : {}),
     voice: typeof v.voice === 'string' ? v.voice : 'F2', captions: v.captions !== false, aspect: v.aspect === 'portrait' ? 'portrait' : 'landscape', steps,
     ...(viewOf(v.view) ? { view: viewOf(v.view) } : {}),
   };
@@ -235,7 +244,9 @@ export function reviewLesson(lesson: Lesson): string[] {
 
 export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {}, notes?: string[]): StudioProject {
   // A voiced line counts when it was made with the step's words and the lesson's voice.
-  const voiceOf = (step: Step) => { const v = voices[step.id];return v && v.text === step.say?.trim() && v.voice === lesson.voice ? v : undefined; };
+  const student = lesson.student, byStudent = (step: Step) => !!student && step.by === 'student' && step.type === 'talk';
+  const voiceFor = (step: Step) => (byStudent(step) ? student!.voice : lesson.voice);
+  const voiceOf = (step: Step) => { const v = voices[step.id];return v && v.text === step.say?.trim() && v.voice === voiceFor(step) ? v : undefined; };
   const kind = lesson.board.kind, spot = LESSON_SETS[lesson.set]!.board;
   const place = { ...spot, width: BOARD_WIDTH[kind] };
   const board: Board = { id: 'board', kind, font: lesson.board.font, place, items: [] };
@@ -259,6 +270,18 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
     let left = duration;
     while (left > 1e-3) { const d = Math.min(12, left);beats.push({ id: `b${beats.length}`, clip, duration: +d.toFixed(3), move: false, face: (face + place.yaw + 540) % 360 - 180, ...extra });left -= d; }
     teacherT += duration;
+  };
+  // The student stands at the front, left of the board and out in the room, clear of the furniture in every lesson set,
+  // and watches the teacher. Angles here are board-relative facings (0 towards the class, 90 along the board).
+  const pupil = { along: -bw / 2 - 0.75, out: 1.1 }, OUT = 0.45, deg = 180 / Math.PI;
+  const towardsPupil = (along: number) => Math.atan2(pupil.along - along, pupil.out - OUT) * deg;
+  const towardsTeacher = (along: number) => Math.atan2(along - pupil.along, OUT - pupil.out) * deg;
+  const pupilBeats: Beat[] = [];
+  let pupilT = 0;
+  const addPupilBeat = (clip: string, duration: number, face: number) => {
+    let left = duration;
+    while (left > 1e-3) { const d = Math.min(12, left);pupilBeats.push({ id: `p${pupilBeats.length}`, clip, duration: +d.toFixed(3), move: false, face: (face + place.yaw + 540) % 360 - 180 });left -= d; }
+    pupilT += duration;
   };
   const turn = lesson.view ?? { azimuth: 0, elevation: 0, zoom: 1 };
   const addShot = (duration: number, shot: CameraShot['shot'], target: string, own: CameraShot['view'] = { azimuth: 0, elevation: 4, zoom: 1 }) => {
@@ -443,7 +466,17 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
       if (total - done > 0.05) addBeat('idle', total - done, facing.talk);
     } else if (writes && draw > 0) { addBeat('board_write', draw, facing.write, { board: 'board' });if (total - draw > 0.05) addBeat(said > draw ? 'talk' : 'idle', total - draw, said > draw ? facing.talk : facing.write); }
     else if (points) { const p = Math.min(total, 3);addBeat('board_point', p, facing.point, { board: surface ?? 'board' });if (total - p > 0.05) addBeat(said > p ? 'talk' : 'idle', total - p, facing.talk); }
+    else if (byStudent(step)) addBeat('idle', total, towardsPupil(station));
+    // Answering the student, the teacher turns half towards them.
+    else if (step.type === 'talk' && byStudent(lesson.steps[i - 1] ?? step)) addBeat(said > 0 ? 'talk' : 'idle', total, (towardsPupil(station) + facing.talk) / 2);
     else addBeat(said > 0 ? 'talk' : 'idle', total, facing.talk);
+    // The student watches the teacher, and talks to them for their own lines.
+    if (student) {
+      if (pupilT < start - 1e-3) addPupilBeat('idle', start - pupilT, towardsTeacher(station));
+      // Speaking, they turn half towards the class, as people on a stage do, so their face is seen.
+      if (byStudent(step)) { addPupilBeat('talk', Math.min(total, said + 0.2), towardsTeacher(station) / 2);if (start + total - pupilT > 0.05) addPupilBeat('idle', start + total - pupilT, towardsTeacher(station)); }
+      else addPupilBeat('idle', start + total - pupilT, towardsTeacher(station));
+    }
     // What the camera shows: the whole room to begin with, the screen while it shows something, the teacher and the
     // board together while they write (from the side away from them, so the writing isn't behind them), the teacher
     // while they talk.
@@ -451,6 +484,8 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
     let shotLength = start + total - t;
     if (i > 0 && start - t > 0.6) { addShot(start - t, 'wide', 'all');shotLength = total; }
     if (i === 0) addShot(shotLength, 'wide', 'all');
+    // The student's line: the student, from in front of them, on the class's side (clear of the teacher).
+    else if (byStudent(step)) addShot(shotLength, 'medium', 'student', { azimuth: Math.round(((towardsTeacher(station) / 2 + place.yaw - 13.75 - 10 + 540) % 360) - 180), elevation: 4, zoom: 1 });
     else if (step.type === 'talk') addShot(shotLength, 'medium', 'teacher');
     else if (step.type === 'point') addShot(shotLength, 'wide', 'all');
     // A diagram changing: the board, from the side away from the teacher, large enough to follow the change.
@@ -465,7 +500,7 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
     } else addShot(shotLength, 'wide', 'all', { azimuth: 26, elevation: 5, zoom: 0.78 });
     if (step.say?.trim()) {
       const duration = Math.min(voiced?.duration ?? said, LESSON_LIMITS.duration - start);
-      speech.push({ source: 'tts', id: `say-${step.id}`, name: `Step ${i + 1}`, actor: 'teacher', text: step.say.trim(), voice: lesson.voice, start, duration, offset: 0, speed: 1, volume: 1.35, pan: 0, effect: 'natural', ...(voiced ? { asset: voiced.asset } : {}) } as never);
+      speech.push({ source: 'tts', id: `say-${step.id}`, name: `Step ${i + 1}`, actor: byStudent(step) ? 'student' : 'teacher', text: step.say.trim(), voice: voiceFor(step), start, duration, offset: 0, speed: 1, volume: 1.35, pan: 0, effect: 'natural', ...(voiced ? { asset: voiced.asset } : {}) } as never);
       if (lesson.captions) texts.push({ id: `cap-${step.id}`, text: step.say.trim(), start, duration: Math.min(duration + 0.3, LESSON_LIMITS.duration - start), style: 'subtitle', anchor: 'screen', x: 0.5, y: 0.92, size: 26, color: '#ffffff', background: '#151820' });
     }
     if (surface) lastSurface = surface;
@@ -477,19 +512,24 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
     throw Error(`This lesson runs ${over(t)}; a lesson can be up to ${LESSON_LIMITS.duration / 60} minutes. Shorten some steps or remove a few.`);
   }
   if (teacherT < t - 1e-3) addBeat('idle', t - teacherT, facing.talk);
+  if (student && pupilT < t - 1e-3) addPupilBeat('idle', t - pupilT, towardsTeacher(station));
   if (down) projector.shown![projector.shown!.length - 1][1] = Math.min(LESSON_LIMITS.duration, t + ROLL_TIME);
-  const standAt = at(path[0], 0.45);
+  const standAt = at(path[0], OUT), pupilAt = at(pupil.along, pupil.out);
   const project = {
     kind: 'ara-studio', version: 2, lesson: true, title: lesson.title, template: lesson.set, aspect: lesson.aspect, caption: false,
     camera: 'locked', view: { azimuth: 0, elevation: 4, zoom: 1 },
-    actors: [{ id: 'teacher', character: teacherFor(lesson.teacher), detail: 'medium', x: +standAt.x.toFixed(3), y: 0, z: +standAt.z.toFixed(3), yaw: (facing.talk + place.yaw + 540) % 360 - 180, beats }],
+    actors: [{ id: 'teacher', character: teacherFor(lesson.teacher), detail: 'medium', x: +standAt.x.toFixed(3), y: 0, z: +standAt.z.toFixed(3), yaw: (facing.talk + place.yaw + 540) % 360 - 180, beats },
+      ...(student ? [{ id: 'student', character: teacherFor(student), detail: 'medium', x: +pupilAt.x.toFixed(3), y: 0, z: +pupilAt.z.toFixed(3), yaw: pupilBeats[0]?.face ?? 0, beats: pupilBeats }] : [])],
     shots, texts, boards: usesProjector ? [board, projector] : [board], audio: { speech, effects: [], music: { track: 'none' } },
   };
-  // Studio measures a character's travel from a placement in the middle of it, in their own facing: ask it where the
-  // teacher starts, and move the placement so they start where they should.
-  const draft = parseProject(JSON.stringify(project)), actor = draft.actors[0], o = offsetAt(timelineAt(draft, 0, actor), 1), a = (actor.yaw * Math.PI) / 180;
-  actor.x = +(standAt.x - (o.x * Math.cos(a) + o.z * Math.sin(a))).toFixed(3);
-  actor.z = +(standAt.z - (-o.x * Math.sin(a) + o.z * Math.cos(a))).toFixed(3);
+  // Studio measures a character's travel from a placement in the middle of it, in their own facing: ask it where each
+  // one starts, and move the placement so they start where they should.
+  const draft = parseProject(JSON.stringify(project));
+  draft.actors.forEach((actor, n) => {
+    const want = n === 0 ? standAt : pupilAt, o = offsetAt(timelineAt(draft, 0, actor), 1), a = (actor.yaw * Math.PI) / 180;
+    actor.x = +(want.x - (o.x * Math.cos(a) + o.z * Math.sin(a))).toFixed(3);
+    actor.z = +(want.z - (-o.x * Math.sin(a) + o.z * Math.cos(a))).toFixed(3);
+  });
   return parseProject(JSON.stringify(draft));
 }
 export { DEFAULT_INK };

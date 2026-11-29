@@ -13,11 +13,12 @@ export interface Template {
 }
 
 type Draft = Omit<Step, 'id'>;
-const lesson = (title: string, set: Lesson['set'], board: Lesson['board']['kind'], preset: string, voice: string, steps: Draft[]): Lesson => ({
-  kind: 'ara-lesson', version: 1, title, set, board: { kind: board, font: 'kalam' }, teacher: { preset }, voice, captions: true, aspect: 'landscape',
+const lesson = (title: string, set: Lesson['set'], board: Lesson['board']['kind'], preset: string, voice: string, steps: Draft[], student?: Lesson['student']): Lesson => ({
+  kind: 'ara-lesson', version: 1, title, set, board: { kind: board, font: 'kalam' }, teacher: { preset }, ...(student ? { student } : {}), voice, captions: true, aspect: 'landscape',
   steps: steps.map((s, i) => ({ id: `s${i + 1}`, ...s })),
 });
 
+const hellos = 'print("Hello")\nprint("Hello")\nprint("Hello")', loop = 'for i in range(3):\n    print("Hello")';
 const greet = 'def greet(name):\n    return "Hello, " + name\n\nprint(greet("Ada"))';
 const greetChoice = 'def greet(name, greeting="Hello"):\n    return greeting + ", " + name\n\nprint(greet("Ada"))\nprint(greet("Sam", "Welcome"))';
 
@@ -165,6 +166,22 @@ export const TEMPLATES: Template[] = [
       { type: 'code', lang: 'python', fileName: 'search.py', text: 'def find(items, target):\n    for i in range(len(items)):\n        if items[i] == target:\n            return i\n    return -1', highlights: [{ from: 2, to: 4 }], say: 'In Python, it is a loop that checks each item, and gives back its position.' },
       { type: 'talk', say: 'Simple, but it may have to look at every item. Faster searches need the list sorted first.' },
     ]),
+  },
+  {
+    id: 'loops', subject: 'Coding', title: 'Loops, with a student', about: 'A student asks why loops matter, and the teacher shows them with code.',
+    lesson: lesson('Loops in Python', 'classroom', 'whiteboard', 'The Doctor', 'M1', [
+      { type: 'talk', say: 'Today we stop repeating ourselves. Let us talk about loops.' },
+      { type: 'talk', by: 'student', say: 'Why would I need a loop? Can I not just write the line again?' },
+      { type: 'talk', say: 'You could, for three lines. But what if you had to do it a thousand times?' },
+      { type: 'code', lang: 'python', fileName: 'hello.py', text: hellos, say: 'Here is the copy and paste way. It works, but it does not grow.' },
+      { type: 'code', lang: 'python', fileName: 'hello.py', before: hellos, text: loop, highlights: [{ from: 1 }], say: 'With a loop, you write the line once, and say how many times.' },
+      { type: 'terminal', text: '$ python hello.py\nHello\nHello\nHello', say: 'Same result: three hellos.' },
+      { type: 'talk', by: 'student', say: 'So if I change the three to a thousand, it says hello a thousand times?' },
+      { type: 'talk', say: 'Exactly. One number changes, and the loop does the rest.' },
+      { type: 'write', text: 'for i in range(n):', say: 'So remember this shape: for, a name, in range, and how many times.' },
+      { type: 'shape', shape: 'underline' },
+      { type: 'talk', say: 'Loops let a program do the same thing many times, without you writing it many times.' },
+    ], { preset: 'The Schoolgirl', voice: 'F1' }),
   },
   {
     id: 'stack', subject: 'Coding', title: 'How a stack works', about: 'Push and pop on a stack, drawn as it changes: last in, first out.',

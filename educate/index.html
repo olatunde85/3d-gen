@@ -61,6 +61,15 @@
           <p class="hint" id="voice-hint"></p>
           <label class="switch"><input id="captions" type="checkbox" /><span></span>Show what the teacher says as captions</label>
         </div>
+        <div class="group">
+          <h3>Student</h3>
+          <label class="switch"><input id="has-student" type="checkbox" /><span></span>A student who asks and answers</label>
+          <div id="student-fields" class="student-fields" hidden>
+            <select id="student" aria-label="The student"></select>
+            <select id="student-voice" aria-label="The student’s voice"></select>
+            <p class="hint">They stand at the front beside the board. Give them lines with Student under Add a step.</p>
+          </div>
+        </div>
       </section>
     </aside>
 

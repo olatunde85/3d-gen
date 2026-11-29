@@ -2,6 +2,19 @@
 
 Releases of the `ara3d` package (command-line tool, browser library, `<ara-character>` embed and MCP server) and of `ara3d-data`, the character data the library loads. Versions follow [semantic versioning](https://semver.org/). While the version starts with 0, a minor release (0.6 → 0.7) can change how something behaves; patch releases only fix things.
 
+## 0.22.0 — 2026-11-29
+
+- **Presets rest with a neutral face.** 40 presets carried a fixed smile, frown or determined look into everything made with them. Every preset is now neutral at rest; choose an expression with `setExpression()`, the embed's `expression` attribute or a film's beats.
+- **Lessons with a student:** a lesson can have a `student` (a preset or character, and their own voice) who stands at the front beside the board. A talk step with `"by": "student"` is their line: they turn towards the class and the camera comes to them, and the teacher listens and answers. `lesson_guide`, `create_lesson` and `ara3d schema lesson` know them, and an assistant's student gets a voice that suits them and isn't the teacher's.
+
+## 0.21.0 — 2026-11-29
+
+- **Lessons:** `lesson_guide`, `create_lesson` and `ara3d schema lesson` know Ara Educate's new steps and fields:
+  - **Quiz:** a question on the board, a countdown while the class thinks (`wait`, 2–30 seconds) and the `answer` written in green with a tick.
+  - **Diagram:** an array, stack, queue, linked list or binary tree written as text, with `highlight` and `pointers`. A diagram straight after another of its kind changes the one on the board: values slide, swap, push and pop.
+  - **Maths in writing:** fractions (`3/8`, `(x+1)/(x-1)`), powers (`x^2`), small numbers below (`x_1`) and roots (`√x`, `sqrt(x)`), laid out and written as on paper.
+  - **Chapters:** `chapter` on a step starts a YouTube chapter there.
+
 ## 0.20.0 — 2026-11-26
 
 - **Lessons:** `ara3d schema lesson` prints the schema of an Ara Educate lesson file (also at ara3dgen.com/schemas/educate-lesson.v1.json). The MCP server's `lesson_guide` gives assistants the lesson format and how to teach well, and `create_lesson` checks a lesson as Educate does, lists anything worth a look, saves it and returns a link that opens it in Educate.
