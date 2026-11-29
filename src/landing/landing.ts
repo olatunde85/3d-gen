@@ -73,9 +73,11 @@ const count = new IntersectionObserver((entries) => {
     if (!e.isIntersecting) continue;
     count.unobserve(e.target);
     const el = e.target as HTMLElement, target = Number(el.dataset.count), start = performance.now();
+    // 3.9 counts up in tenths; what follows the number (M+) stays put.
+    const places = el.dataset.count!.split('.')[1]?.length ?? 0, after = el.dataset.after ?? '';
     const step = (now: number) => {
       const t = Math.min(1, (now - start) / 1200);
-      el.textContent = String(Math.round(target * (1 - (1 - t) ** 3)));
+      el.textContent = (target * (1 - (1 - t) ** 3)).toFixed(places) + after;
       if (t < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);

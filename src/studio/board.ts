@@ -6,6 +6,8 @@
  * Positions on a board run from 0 to 1 across (x) and down (y); sizes are in board pixels of a 1600 × 900 surface.
  */
 import { parseExpression } from './expression';
+import { layoutWrite, penInWriting, pointAlong, type WriteLayout } from './maths';
+import { checkDiagram, layoutDiagram, type DiagramKind, type DiagramLayout, type DiagramState } from './diagrams';
 import { FILM_LIMITS, type SceneLimits } from './limits';
 import { CODE_LANGUAGES, diffEnd, drawCode, drawTerminal, type CodeItem, type CodeLanguage, type TerminalItem } from './code';
 export type { CodeItem, TerminalItem } from './code';
@@ -34,13 +36,20 @@ export interface WriteItem extends Timed { type: 'write'; text: string; x: numbe
 export interface ShapeItem extends Timed { type: 'shape'; shape: Shape; from: Point; to: Point; color?: string; width: number; fn?: string; range?: [number, number, number, number] }
 export interface SlideItem extends Timed { type: 'slide'; title: string; bullets: string[] }
 export interface ClearItem extends Timed { type: 'clear' }
+/** A countdown while the class thinks: a ring that empties over its duration, the seconds left inside it. */
+export interface TimerItem extends Timed { type: 'timer'; x: number; y: number; size: number; color?: string }
 /** A region of an image: x, y, width and height, each 0 to 1 of the image. */
 export type Region = [number, number, number, number];
 /** What happens to an image over time: zoom into a region, highlight one (the rest dimmed), or zoom back out. */
 export interface ImageFocus { at: number; kind: 'zoom' | 'highlight' | 'all'; region?: Region }
 /** A picture (a diagram, a photo) shown in a box on the board, fitted inside it; its pixels come from setBoardImage. */
 export interface ImageItem extends Timed { type: 'image'; image: string; x: number; y: number; w: number; h: number; focus: ImageFocus[] }
-export type BoardItem = WriteItem | ShapeItem | SlideItem | ClearItem | CodeItem | TerminalItem | ImageItem;
+/**
+ * A diagram for teaching code (see diagrams.ts), drawn by hand. With `from`, it's the diagram before it changing into
+ * this one over the item's duration; `replaces` names that earlier item, which is no longer drawn from then on.
+ */
+export interface DiagramItem extends Timed { type: 'diagram'; kind: DiagramKind; text: string; highlight?: string; pointers?: string; x: number; y: number; size: number; color?: string; rows?: number; from?: { text: string; highlight?: string; pointers?: string }; replaces?: string }
+export type BoardItem = WriteItem | ShapeItem | SlideItem | ClearItem | TimerItem | DiagramItem | CodeItem | TerminalItem | ImageItem;
 
 // ---- Images ----
 
@@ -145,6 +154,23 @@ export function parseBoards(raw: unknown, limits: SceneLimits = FILM_LIMITS, sta
         case 'clear':
           only(it, ['id', 'type', 'start', 'duration'], where);
           return { ...timed, type: 'clear' };
+        case 'diagram': {
+          only(it, ['id', 'type', 'start', 'duration', 'kind', 'text', 'highlight', 'pointers', 'x', 'y', 'size', 'color', 'rows', 'from', 'replaces'], where);
+          const kind = it.kind as DiagramKind, opt = (v: unknown, label: string) => (v === undefined ? undefined : text(v, 200, label));
+          const state = { kind, text: text(it.text, 600, where), highlight: opt(it.highlight, `${where} highlight`), pointers: opt(it.pointers, `${where} pointers`) };
+          const problem = checkDiagram(state);if (problem) throw Error(`${where}: ${problem}`);
+          let from: DiagramItem['from'];
+          if (it.from !== undefined) {
+            const f = record(it.from, `${where} from`);only(f, ['text', 'highlight', 'pointers'], `${where} from`);
+            from = { text: text(f.text, 600, `${where} from`), highlight: opt(f.highlight, `${where} from highlight`), pointers: opt(f.pointers, `${where} from pointers`) };
+            const before = checkDiagram({ kind, ...from });if (before) throw Error(`${where} from: ${before}`);
+          }
+          if (it.replaces !== undefined && (typeof it.replaces !== 'string' || !ID.test(it.replaces))) throw Error(`${where}: replaces is an item ID.`);
+          return { ...timed, type: 'diagram', ...state, x: num(it.x, 0, 1, `${where} x`, 0.06), y: num(it.y, 0, 1, `${where} y`, 0.12), size: num(it.size, 12, 200, `${where} size`, 48), color: colour(it.color, where), ...(it.rows === undefined ? {} : { rows: Math.round(num(it.rows, 1, 24, `${where} rows`)) }), ...(from ? { from } : {}), ...(it.replaces ? { replaces: it.replaces as string } : {}) };
+        }
+        case 'timer':
+          only(it, ['id', 'type', 'start', 'duration', 'x', 'y', 'size', 'color'], where);
+          return { ...timed, type: 'timer', x: num(it.x, 0, 1, `${where} x`, 0.9), y: num(it.y, 0, 1, `${where} y`, 0.15), size: num(it.size, 12, 300, `${where} size`, 64), color: colour(it.color, where) };
         case 'code': {
           only(it, ['id', 'type', 'start', 'duration', 'text', 'lang', 'x', 'y', 'width', 'size', 'title', 'lineNumbers', 'highlights', 'errors', 'diff'], where);
           const code = text(it.text, 6000, where), count = code.split('\n').length;
@@ -196,7 +222,7 @@ export function parseBoards(raw: unknown, limits: SceneLimits = FILM_LIMITS, sta
               return { at: num(f.at, 0, limits.duration, `${at} at`), kind: f.kind, ...(f.kind === 'all' ? {} : { region: region(f.region, at) }) };
             }) };
         }
-        default: throw Error(`${where}: type is write, shape, slide, code, terminal, image or clear.`);
+        default: throw Error(`${where}: type is write, shape, slide, code, terminal, image, diagram, timer or clear.`);
       }
     });
     let shown: [number, number][] | undefined;
@@ -225,10 +251,12 @@ export function boardItemEnd(item: BoardItem): number {
 /** The middle of an item on the board, 0 to 1 across and down (writing's size is estimated from its letters). */
 function itemCentre(item: BoardItem, time = Infinity): [number, number] {
   if (item.type === 'write') {
-    const lines = item.text.split('\n'), longest = Math.max(...lines.map((l) => [...l].length)), w = (longest * item.size * 0.5) / BOARD_W, h = (lines.length * item.size * 1.25) / BOARD_H;
+    const laid = layoutWrite(item.text), w = (laid.w * item.size) / BOARD_W, h = (laid.h * item.size) / BOARD_H;
     return [item.align === 'center' ? item.x : item.x + w / 2, item.y + h / 2];
   }
   if (item.type === 'shape') return [(item.from[0] + item.to[0]) / 2, (item.from[1] + item.to[1]) / 2];
+  if (item.type === 'timer') return [item.x, item.y];
+  if (item.type === 'diagram') { const l = layoutDiagram(item);return [item.x + (l.w * item.size) / BOARD_W / 2, item.y + (l.h * item.size) / BOARD_H / 2]; }
   if (item.type === 'image') {
     // Where the image's latest highlight or zoom is, on the board (the middle of the image before either).
     const view = imageView(item, time), mark = [...item.focus].reverse().find((f) => f.at <= time && f.kind === 'highlight');
@@ -293,12 +321,10 @@ function penOn(item: BoardItem, p: number, time: number): [number, number] | und
   const scribble = (size: number) => (Math.sin(time * 15) * size * 0.16) / BOARD_H;
   switch (item.type) {
     case 'write': {
-      const lines = item.text.split('\n'), total = lines.reduce((s, l) => s + [...l].length, 0);
-      let left = p * total, n = 0;
-      while (n < lines.length - 1 && left > [...lines[n]].length) { left -= [...lines[n]].length;n++; }
-      const charW = (item.size * 0.5) / BOARD_W, width = [...lines[n]].length * charW;
+      // Along the writing as it's laid out (widths estimated), maths included.
+      const laid = layoutWrite(item.text), pen = penInWriting(laid, p), width = (laid.lines[pen.line].w * item.size) / BOARD_W;
       const x0 = item.align === 'center' ? item.x - width / 2 : item.x;
-      return [x0 + Math.min(left, [...lines[n]].length) * charW, item.y + ((n + 0.55) * item.size * 1.25) / BOARD_H + (p < 1 ? scribble(item.size) : 0)];
+      return [x0 + (pen.x * item.size) / BOARD_W, item.y + (pen.y * item.size) / BOARD_H + (p < 1 ? scribble(item.size) : 0)];
     }
     case 'shape': {
       const [ax, ay] = item.from, [bx, by] = item.to;
@@ -323,6 +349,15 @@ function penOn(item: BoardItem, p: number, time: number): [number, number] | und
       return [item.x + Math.min(left, lines[n].length) * charW + 0.03, item.y + ((n + 1.6) * item.size * 1.5) / BOARD_H];
     }
     case 'clear': return [0.05 + 0.9 * smooth(p), 0.5 + Math.sin(time * 9) * 0.18];
+    case 'diagram': {
+      // While it's first drawn, at the value being drawn; a change isn't drawn by hand.
+      if (item.from) return undefined;
+      const l = layoutDiagram(item), parts = [...l.slots, ...l.nodes];
+      const at = parts[Math.min(parts.length - 1, Math.floor(p * parts.length))];
+      if (!at) return undefined;
+      const cx = 'index' in at ? at.x + at.w / 2 : at.x, cy = 'index' in at ? at.y + at.h / 2 : at.y;
+      return [item.x + (cx * item.size) / BOARD_W, item.y + (cy * item.size) / BOARD_H + (p < 1 ? scribble(item.size) : 0)];
+    }
     default: return undefined;
   }
 }
@@ -466,11 +501,14 @@ export function drawBoard(ctx: CanvasRenderingContext2D, board: Board, time: num
   g.clearRect(0, 0, W, H);
   const k = W / BOARD_W, ink = DEFAULT_INK[board.kind];
   const font = BOARD_FONTS[board.font];
+  // A diagram that changed into another is drawn as that one from the moment the change starts.
+  const replaced = new Map<string, number>();
+  for (const item of board.items) if (item.type === 'diagram' && item.replaces) replaced.set(item.replaces, item.start);
   for (let i = from; i < board.items.length; i++) {
     const item = board.items[i];
     // The eraser sweeps left to right, wiping what was written before it; what comes after it is written on top.
     if (i === wipe?.index) g.clearRect(0, 0, smooth(wipe.p) * W, H);
-    if (item.type === 'clear' || time < item.start) continue;
+    if (item.type === 'clear' || time < item.start || time >= (replaced.get(item.id) ?? Infinity)) continue;
     const p = progress(item, time);
     g.save();
     if (item.type === 'write') drawWrite(g, item, p, k, W, H, font, ink);
@@ -478,6 +516,8 @@ export function drawBoard(ctx: CanvasRenderingContext2D, board: Board, time: num
     else if (item.type === 'code') drawCode(g, item, time, p, k, W, H, board.kind === 'projector' ? 'screen' : board.kind, `${font.weight} {size}px ${font.file ? `"${font.family}"` : font.family}`);
     else if (item.type === 'terminal') drawTerminal(g, item, p, k, W, H);
     else if (item.type === 'image') drawImage(g, item, time, p, W, H, board.kind);
+    else if (item.type === 'timer') drawTimer(g, item, time, k, W, H, font, ink);
+    else if (item.type === 'diagram') drawDiagram(g, item, p, k, W, H, font, ink, board.kind);
     else drawSlide(g, item, time, k, W, H, font, ink, board.kind);
     g.restore();
   }
@@ -489,32 +529,198 @@ export function drawBoard(ctx: CanvasRenderingContext2D, board: Board, time: num
   ctx.restore();
 }
 
-function lineHeight(size: number) { return size * 1.25; }
 function setFont(g: CanvasRenderingContext2D, font: typeof BOARD_FONTS[BoardFont], size: number) {
   g.font = `${font.weight} ${size}px ${font.file ? `"${font.family}"` : font.family}`;
 }
 
-/** Writing: letter by letter, the letter being written revealed left to right as the pen moves through it. */
+/** Layouts of writing measured with the board's font, kept while the same writing is drawn frame after frame. */
+const laidOut = new Map<string, WriteLayout>();
+/**
+ * Writing: letter by letter, the letter being written revealed left to right as the pen moves through it; in maths,
+ * a fraction's top, its bar, then its bottom, and a root's sign before what's under it.
+ */
 function drawWrite(g: CanvasRenderingContext2D, item: WriteItem, p: number, k: number, W: number, H: number, font: typeof BOARD_FONTS[BoardFont], ink: string) {
-  const size = item.size * k, lines = item.text.split('\n');
+  const size = item.size * k;
   setFont(g, font, size);
-  g.fillStyle = item.color ?? ink;g.textBaseline = 'alphabetic';
-  const total = lines.reduce((s, l) => s + [...l].length, 0);
-  let left = p * total;
-  lines.forEach((line, n) => {
-    if (left <= 0) return;
-    const chars = [...line], shown = Math.min(chars.length, left);left -= chars.length;
-    const width = g.measureText(line).width, x0 = item.align === 'center' ? item.x * W - width / 2 : item.x * W, y = item.y * H + size * 0.8 + n * lineHeight(size);
-    const whole = Math.floor(shown), part = shown - whole;
-    const done = chars.slice(0, whole).join(''), doneW = g.measureText(done).width;
-    if (whole >= chars.length) { g.fillText(line, x0, y);return; }
-    g.fillText(done, x0, y);
-    if (part > 0) {
-      // The letter in progress: drawn whole, shown only as far as the pen has gone.
-      const next = chars[whole], nextW = g.measureText(next).width;
-      g.save();g.beginPath();g.rect(x0 + doneW, y - size * 1.2, nextW * part, size * 1.6);g.clip();g.fillText(next, x0 + doneW, y);g.restore();
+  const key = `${g.font}|${item.text}`;
+  let laid = laidOut.get(key);
+  if (!laid) { laid = layoutWrite(item.text, (text) => g.measureText(text).width / size);laidOut.set(key, laid);if (laidOut.size > 300) laidOut.delete(laidOut.keys().next().value!); }
+  g.fillStyle = g.strokeStyle = item.color ?? ink;g.textBaseline = 'alphabetic';g.lineCap = 'round';g.lineJoin = 'round';
+  let left = p * laid.weight;
+  for (const line of laid.lines) {
+    const x0 = item.align === 'center' ? item.x * W - (line.w * size) / 2 : item.x * W, base = item.y * H + line.baseline * size;
+    for (const m of line.marks) {
+      if (left <= 0) return;
+      const part = Math.min(1, left / m.weight);left -= m.weight;
+      if (m.kind === 'stroke') {
+        // A stroke drawn as far as the pen has gone along it.
+        const end = pointAlong(m.points, part), lengths = m.points.slice(1).map(([x, y], i) => Math.hypot(x - m.points[i][0], y - m.points[i][1]));
+        const total = lengths.reduce((a, b) => a + b, 0);
+        g.lineWidth = Math.max(1, m.width * size);g.beginPath();g.moveTo(x0 + m.points[0][0] * size, base + m.points[0][1] * size);
+        let d = part * total;
+        for (const [i, l] of lengths.entries()) { if (d < l) break;d -= l;g.lineTo(x0 + m.points[i + 1][0] * size, base + m.points[i + 1][1] * size); }
+        g.lineTo(x0 + end.x * size, base + end.y * size);g.stroke();
+        continue;
+      }
+      if (m.scale !== 1) setFont(g, font, size * m.scale);
+      const chars = [...m.text], shown = part * chars.length, x = x0 + m.x * size, y = base + m.y * size, s = size * m.scale;
+      const whole = Math.floor(shown), rest = shown - whole;
+      if (whole >= chars.length) g.fillText(m.text, x, y);
+      else {
+        const done = chars.slice(0, whole).join('');
+        g.fillText(done, x, y);
+        if (rest > 0) {
+          // The letter in progress: drawn whole, shown only as far as the pen has gone.
+          const doneW = g.measureText(done).width, next = chars[whole], nextW = g.measureText(next).width;
+          g.save();g.beginPath();g.rect(x + doneW, y - s * 1.2, nextW * rest, s * 1.6);g.clip();g.fillText(next, x + doneW, y);g.restore();
+        }
+      }
+      if (m.scale !== 1) setFont(g, font, size);
     }
-  });
+  }
+}
+
+/**
+ * A countdown: a ring drawn round at the start, emptying as the seconds go, with the seconds left written inside;
+ * gone a moment after it runs out.
+ */
+function drawTimer(g: CanvasRenderingContext2D, item: TimerItem, time: number, k: number, W: number, H: number, font: typeof BOARD_FONTS[BoardFont], ink: string) {
+  const end = item.start + item.duration, fade = Math.max(0, Math.min(1, 1 - (time - end) / 0.4));
+  if (fade <= 0) return;
+  const cx = item.x * W, cy = item.y * H, r = item.size * k * 0.5, drawn = Math.min(1, (time - item.start) / 0.5), left = Math.max(0, 1 - (time - item.start) / item.duration);
+  g.globalAlpha = fade;g.strokeStyle = g.fillStyle = item.color ?? ink;g.lineCap = 'round';
+  // The ring's track, faint, then what's left of the time, starting from the top.
+  g.lineWidth = Math.max(1, r * 0.1);g.globalAlpha = fade * 0.25;g.beginPath();g.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * drawn);g.stroke();
+  g.globalAlpha = fade;g.lineWidth = Math.max(1, r * 0.14);g.beginPath();g.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(drawn, left));g.stroke();
+  setFont(g, font, r * 1.15);g.textAlign = 'center';g.textBaseline = 'middle';
+  g.fillText(String(Math.max(1, Math.ceil(left * item.duration))), cx, cy + r * 0.06);
+  g.globalAlpha = 1;g.textAlign = 'left';g.textBaseline = 'alphabetic';
+}
+
+/** A path drawn as far as `t` (0 to 1) along it. */
+function tracePath(g: CanvasRenderingContext2D, points: [number, number][], t: number) {
+  if (t <= 0 || points.length < 2) return;
+  const lengths = points.slice(1).map(([x, y], i) => Math.hypot(x - points[i][0], y - points[i][1]));
+  let left = Math.min(1, t) * lengths.reduce((a, b) => a + b, 0);
+  g.beginPath();g.moveTo(points[0][0], points[0][1]);
+  for (const [i, l] of lengths.entries()) {
+    if (left >= l) { g.lineTo(points[i + 1][0], points[i + 1][1]);left -= l;continue; }
+    const f = l ? left / l : 0;g.lineTo(points[i][0] + (points[i + 1][0] - points[i][0]) * f, points[i][1] + (points[i + 1][1] - points[i][1]) * f);break;
+  }
+  g.stroke();
+}
+const HIGHLIGHT: Record<BoardKind, string> = { whiteboard: 'rgba(255, 205, 40, 0.5)', chalkboard: 'rgba(255, 229, 138, 0.32)', screen: 'rgba(109, 141, 255, 0.35)', projector: 'rgba(109, 141, 255, 0.35)' };
+/** Layouts of diagrams measured with the board's font, kept while the same diagram is drawn frame after frame. */
+const diagramLayouts = new Map<string, DiagramLayout>();
+/**
+ * A diagram: drawn part by part the first time (cells or boxes, their values, then arrows and pointers); changing
+ * from the diagram before it, values that stay slide to their new places, new ones appear and old ones fade away.
+ */
+function drawDiagram(g: CanvasRenderingContext2D, item: DiagramItem, p: number, k: number, W: number, H: number, font: typeof BOARD_FONTS[BoardFont], ink: string, kind: BoardKind) {
+  const size = item.size * k, ox = item.x * W, oy = item.y * H;
+  setFont(g, font, size);
+  const laid = (state: DiagramState) => {
+    const key = `${g.font}|${state.kind}|${state.text}|${state.highlight ?? ''}|${state.pointers ?? ''}|${state.rows ?? 0}`;
+    let l = diagramLayouts.get(key);
+    if (!l) { l = layoutDiagram(state, (t) => g.measureText(t).width / size);diagramLayouts.set(key, l);if (diagramLayouts.size > 200) diagramLayouts.delete(diagramLayouts.keys().next().value!); }
+    return l;
+  };
+  const now = laid(item), before = item.from ? laid({ kind: item.kind, rows: item.rows, ...item.from }) : undefined;
+  const t = before ? smooth(p) : 1, X = (x: number) => ox + x * size, Y = (y: number) => oy + y * size;
+  const line = Math.max(1, 0.06 * size), colour = item.color ?? ink;
+  g.strokeStyle = g.fillStyle = colour;g.lineWidth = line;g.lineCap = 'round';g.lineJoin = 'round';g.textAlign = 'center';g.textBaseline = 'middle';
+  // How much of a first drawing is done for each part, in order.
+  const parts = now.slots.length + now.nodes.length + now.edges.length + now.pointers.length + now.notes.length + now.walls.length;
+  let order = 0;
+  const reveal = () => (before ? 1 : Math.max(0, Math.min(1, p * parts - order++)));
+  const lerp = (a: number, b: number) => a + (b - a) * t;
+  const box = (x: number, y: number, w: number, h: number, round: boolean, drawn: number) => {
+    if (round) { const pts: [number, number][] = Array.from({ length: 33 }, (_, i) => { const a = -Math.PI / 2 + (i / 32) * Math.PI * 2;return [X(x) + Math.cos(a) * (w / 2) * size, Y(y) + Math.sin(a) * (h / 2) * size]; });tracePath(g, pts, drawn);return; }
+    tracePath(g, [[X(x - w / 2), Y(y - h / 2)], [X(x + w / 2), Y(y - h / 2)], [X(x + w / 2), Y(y + h / 2)], [X(x - w / 2), Y(y + h / 2)], [X(x - w / 2), Y(y - h / 2)]], drawn);
+  };
+  const fill = (x: number, y: number, w: number, h: number, round: boolean, alpha: number) => {
+    if (alpha <= 0) return;
+    g.save();g.globalAlpha = alpha;g.fillStyle = HIGHLIGHT[kind];g.beginPath();
+    if (round) g.ellipse(X(x), Y(y), (w / 2) * size, (h / 2) * size, 0, 0, Math.PI * 2);else g.rect(X(x - w / 2), Y(y - h / 2), w * size, h * size);
+    g.fill();g.restore();
+  };
+  const write = (text: string, x: number, y: number, scale: number, alpha: number) => {
+    if (alpha <= 0) return;
+    g.save();g.globalAlpha *= alpha;setFont(g, font, size * scale);g.fillText(text, X(x), Y(y));g.restore();
+  };
+  const arrow = (x1: number, y1: number, x2: number, y2: number, drawn: number, head: boolean) => {
+    tracePath(g, [[X(x1), Y(y1)], [X(x2), Y(y2)]], drawn);
+    if (!head || drawn < 1) return;
+    const a = Math.atan2(Y(y2) - Y(y1), X(x2) - X(x1)), s = 0.28 * size;
+    tracePath(g, [[X(x2) - Math.cos(a - 0.45) * s, Y(y2) - Math.sin(a - 0.45) * s], [X(x2), Y(y2)], [X(x2) - Math.cos(a + 0.45) * s, Y(y2) - Math.sin(a + 0.45) * s]], 1);
+  };
+  const withAlpha = (alpha: number, draw: () => void) => { if (alpha <= 0) return;g.save();g.globalAlpha *= alpha;draw();g.restore(); };
+
+  // A stack's container, and an array's cells (which stay put while values move through them).
+  for (const [i, wall] of now.walls.entries()) {
+    const old = before?.walls[i], drawn = reveal();
+    withAlpha(1, () => tracePath(g, wall.map(([x, y], j) => [X(old ? lerp(old[j][0], x) : x), Y(old ? lerp(old[j][1], y) : y)] as [number, number]), drawn));
+  }
+  const slotsBefore = new Map(before?.slots.map((s) => [s.key, s]));
+  for (const s of now.slots) {
+    const old = slotsBefore.get(s.key), drawn = reveal(), alpha = before && !old ? t : 1;
+    fill(s.x + s.w / 2, s.y + s.h / 2, s.w, s.h, false, (s.lit ? (old?.lit ? 1 : t) : old?.lit ? 1 - t : 0) * drawn);
+    withAlpha(alpha, () => { box(s.x + s.w / 2, s.y + s.h / 2, s.w, s.h, false, drawn);write(s.index, s.x + s.w / 2, s.y + s.h + 0.45, 0.45, drawn >= 1 ? 0.55 : 0); });
+  }
+  for (const s of before?.slots ?? []) if (!now.slots.some((n) => n.key === s.key)) withAlpha(1 - t, () => { box(s.x + s.w / 2, s.y + s.h / 2, s.w, s.h, false, 1);write(s.index, s.x + s.w / 2, s.y + s.h + 0.45, 0.45, 0.55); });
+
+  // Values: those that stay slide; new ones drop in; old ones lift away.
+  const nodesBefore = new Map(before?.nodes.map((n) => [n.key, n])), at = new Map<string, { x: number; y: number; alpha: number; node: typeof now.nodes[number] }>();
+  for (const n of now.nodes) {
+    const old = nodesBefore.get(n.key), drawn = reveal();
+    // In an array, values moving right pass over the top and those moving left underneath, so a swap reads as one.
+    const arc = old && item.kind === 'array' ? -Math.sign(n.x - old.x) * Math.sin(Math.PI * t) * Math.min(1.1, Math.abs(n.x - old.x) * 0.45) : 0;
+    const x = old ? lerp(old.x, n.x) : n.x, y = old ? lerp(old.y, n.y) + arc : before ? n.y - (1 - t) * 0.8 : n.y, alpha = before && !old ? t : 1;
+    at.set(n.key, { x, y, alpha, node: n });
+    fill(x, y, n.w, n.h, n.round, alpha * (n.lit ? (old && old.lit ? 1 : before ? t : drawn) : old?.lit ? 1 - t : 0));
+    withAlpha(alpha, () => { if (n.box) box(x, y, n.w, n.h, n.round, drawn);write(n.label, x, y, 0.8, before ? 1 : Math.min(1, drawn * 2 - 0.6)); });
+  }
+  for (const n of before?.nodes ?? []) {
+    if (at.has(n.key)) continue;
+    at.set(n.key, { x: n.x, y: n.y - t * 0.8, alpha: 1 - t, node: n });
+    withAlpha(1 - t, () => { fill(n.x, n.y - t * 0.8, n.w, n.h, n.round, n.lit ? 1 : 0);if (n.box) box(n.x, n.y - t * 0.8, n.w, n.h, n.round, 1);write(n.label, n.x, n.y - t * 0.8, 0.8, 1); });
+  }
+
+  // Arrows between a list's boxes; lines from a tree's nodes to their children.
+  const edgeKey = (e: { from: string; to: string }) => `${e.from}>${e.to}`, edgesNow = new Set(now.edges.map(edgeKey));
+  const edges = [...now.edges.map((e) => ({ e, alpha: before && !before.edges.some((o) => edgeKey(o) === edgeKey(e)) ? t : 1 })), ...(before?.edges ?? []).filter((e) => !edgesNow.has(edgeKey(e))).map((e) => ({ e, alpha: 1 - t }))];
+  for (const { e, alpha } of edges) {
+    const a = at.get(e.from), b = at.get(e.to), drawn = now.edges.includes(e) ? reveal() : 1;
+    if (!a || !b) continue;
+    withAlpha(alpha * Math.min(a.alpha, b.alpha), () => {
+      if (e.arrow) arrow(a.x + a.node.w / 2 + 0.08, a.y, b.x - b.node.w / 2 - 0.12, b.y, drawn, true);
+      else { const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, ra = a.node.h / 2, rb = b.node.h / 2;arrow(a.x + (dx / d) * ra, a.y + (dy / d) * ra, b.x - (dx / d) * rb, b.y - (dy / d) * rb, drawn, false); }
+    });
+  }
+
+  // Pointers: a label and an arrow to where it points, gliding when it moves.
+  const pointersBefore = new Map(before?.pointers.map((q) => [q.key, q]));
+  for (const q of now.pointers) {
+    const old = pointersBefore.get(q.key), drawn = reveal(), alpha = before && !old ? t : 1;
+    const x = old ? lerp(old.x, q.x) : q.x, y = old ? lerp(old.y, q.y) : q.y, tx = old ? lerp(old.toX, q.toX) : q.toX, ty = old ? lerp(old.toY, q.toY) : q.toY;
+    const up = ty < y;
+    withAlpha(alpha, () => { write(q.label, x, y + (up ? 0.25 : -0.25), 0.6, drawn);arrow(x + (tx - x) * 0.1, up ? y - 0.15 : y + 0.15, tx, ty, drawn, true); });
+  }
+  for (const q of before?.pointers ?? []) if (!now.pointers.some((n) => n.key === q.key)) withAlpha(1 - t, () => write(q.label, q.x, q.y, 0.6, 1));
+
+  // A list's last box points to null.
+  if (item.kind === 'list') {
+    const last = [...now.nodes].reverse().find((n) => at.get(n.key)?.alpha), end = now.notes.find((n) => n.key === 'null');
+    const p0 = last && at.get(last.key);
+    if (p0 && end) withAlpha(p0.alpha, () => arrow(p0.x + last!.w / 2 + 0.08, p0.y, end.x - 0.15, end.y, before ? 1 : Math.max(0, Math.min(1, p * parts - parts + 1.5)), true));
+  }
+  // Words beside it: top, front, back, null.
+  const notesBefore = new Map(before?.notes.map((n) => [n.key, n]));
+  for (const n of now.notes) {
+    const old = notesBefore.get(n.key), drawn = reveal();
+    g.save();g.textAlign = 'left';write(n.text, old ? lerp(old.x, n.x) : n.x, old ? lerp(old.y, n.y) : n.y, n.scale, (before && !old ? t : 1) * drawn);g.restore();
+  }
+  g.textAlign = 'left';g.textBaseline = 'alphabetic';
 }
 
 /** A shape traced out over its duration. */

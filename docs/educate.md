@@ -23,7 +23,9 @@ A lesson is a list of steps, played in order. **＋ Add a step** adds one after 
 
 | Step | What happens |
 |---|---|
-| **Write** | The teacher handwrites words or a formula on the board, in an ink colour of your choice |
+| **Write** | The teacher handwrites words or a formula on the board, in an ink colour of your choice. Maths is written as by hand: fractions stacked, powers raised, roots under a root sign |
+| **Quiz** | A question for the class: it's written and asked, a countdown runs on the board while they think, then the answer is written in green and ticked. **Time to think** sets the countdown (5 seconds unless you change it) |
+| **Diagram** | An array, stack, queue, linked list or tree, drawn on the board, with values highlighted and named pointers. A diagram straight after another of the same kind changes it: values slide to their new places, new ones appear and old ones fade away |
 | **Mark** | Underline, circle, box, tick or cross the writing before it, draw a line or arrow, or plot a graph (`2*x+1`, `sin(x)`) on axes |
 | **Say** | The teacher talks to the class |
 | **Code** | Code types out in an editor on the screen, with its colours. Highlight lines, show a mistake underlined with the editor's message and its fix, or show it as a change to the code before |
@@ -33,9 +35,23 @@ A lesson is a list of steps, played in order. **＋ Add a step** adds one after 
 | **Point** | The teacher points at what was just written |
 | **Wipe** | The board is wiped clean |
 
-Every step has **The teacher says, meanwhile**: the words spoken while it happens. Write them as they're said aloud ("two x plus three", not "2x + 3"). **Pause after** adds a wait. Steps are timed for you: each lasts as long as its writing or its words, whichever is longer.
+Every step has **The teacher says, meanwhile**: the words spoken while it happens. Write them as they're said aloud ("two x plus three", not "2x + 3"). **Pause after** adds a wait, and **Starts a chapter** names a chapter of the video that begins with the step. Steps are timed for you: each lasts as long as its writing or its words, whichever is longer.
 
 The **ⓘ** beside a field explains it. **Highlight lines** takes line numbers: `2` for one line, `2-3` for a run, commas for more (`2-3, 5`). **Mistake on line** underlines that line with what the editor says, and **The line, fixed** retypes it correctly a moment later.
+
+**Maths** in a Write step: `3/8` or `(x+1)/(x−1)` is a fraction, stacked over its bar; `x^2` or `x^(n+1)` a power; `x_1` or `a_(n+1)` a small number below; `√x`, `√(x+1)` or `sqrt(x+1)` a root. Brackets that only group a fraction's top or bottom, a power or a root aren't written. The buttons under the writing put each one in where the cursor is. A word with a slash, like `km/h`, is written as it is; `\/` writes a slash anywhere else.
+
+**Diagrams** take their values as text:
+
+| Diagram | Values | Example |
+|---|---|---|
+| Array | separated by commas; positions shown from 0 | `4, 9, 2, 7` |
+| Stack | bottom to top | `1, 2, 3` |
+| Queue | front to back | `a, b, c` |
+| Linked list | joined by `->` (or commas); ends in null | `3 -> 8 -> 1` |
+| Tree | a value, then its left and right children in brackets | `8(3(1, 6), 10(, 14))` |
+
+**Highlight** lights up values (`7`), or an array's cell by position (`[3]`). **Pointers** names arrows: `i=0, j=3` for positions in an array, `head=3` for a value in a list. To show an algorithm, add a diagram step for each move, with the diagram as it is after it: Educate turns each one into the next, with the teacher pointing as it changes. **＋ Add a step** after a diagram starts from a copy of it.
 
 **Show as a change to the code before** turns a code step into a change: it starts from the code before (the last code step's, at first, so code already on the screen stays put), marks the lines taken out in red and folds them away, then opens the new lines in green and types them in.
 
@@ -72,7 +88,13 @@ In the open step, drag across the picture to mark a region, then choose **Zoom**
 
 ## Export
 
-**Export video** makes an MP4 at 720p or 1080p, with the teacher's voice and captions if they're on. Every frame is made in your browser. Lines not voiced yet are voiced first. A lesson longer than two minutes asks where to save the file first, and is written into it as it's made; a shorter one downloads when it's ready.
+**Export video** makes an MP4 at 720p or 1080p, with the teacher's voice. The **Captions in the video** switch, also in Preferences, shows the teacher's words in the picture. Every frame is made in your browser. Lines not voiced yet are voiced first. A lesson longer than two minutes asks where to save the file first, and is written into it as it's made; a shorter one downloads when it's ready.
+
+Once the video is made, **For YouTube** has what to upload with it:
+
+- **Captions**: the teacher's words as a captions file (`.srt`), timed to the video. YouTube shows them, translates them and searches them. It's offered for a video made with captions in the video switched off, so they don't show twice.
+- **Thumbnail**: a picture of the board at its fullest, without captions, at the video's size.
+- **Chapters**: start times and titles to paste into the video's description. They come from the steps marked **Starts a chapter**, or, when none are, from the lesson's shape: the opening, each slide, each new piece of code, the first writing after a wipe and the closing words. YouTube shows chapters when there are at least three, each ten seconds or longer, so a short lesson has none.
 
 ## Assist
 

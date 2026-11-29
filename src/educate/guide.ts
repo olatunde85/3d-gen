@@ -38,8 +38,8 @@ FORMAT
 }
 
 STEPS
-Every step can have "say": what the teacher says while it happens (up to 600 characters), and "pause": seconds to wait after it.
-- {"type":"write","text":"..."}: handwriting on the board. Short: up to 3 lines (use \\n), each up to 22 characters. Formulas and key words, not sentences. Use real symbols: × ÷ − ² ³ √ π ≤ ≥ ≠ →, and write fractions on one line (3/8). Optional "color": "#c0262d" (red), "#1e8a3a" (green), "#1f3a93" (blue).
+Every step can have "say": what the teacher says while it happens (up to 600 characters), and "pause": seconds to wait after it. A lesson of a few minutes can mark where its parts begin with "chapter": a short title (up to 100 characters) on the step that starts each part, for YouTube's chapters; YouTube needs at least three, each ten seconds or longer.
+- {"type":"write","text":"..."}: handwriting on the board. Short: up to 3 lines (use \\n), each up to 22 characters. Formulas and key words, not sentences. Use real symbols: × ÷ − ± π ≤ ≥ ≠ →. Maths is written as by hand: 3/8 or (x+1)/(x−1) is a stacked fraction, x^2 or x^(n+1) a power, x_1 or a_(n+1) a small number below, √x or √(x+1) a root (brackets that only group aren't written). A fraction takes two lines' height, so keep a step with fractions to one line. Optional "color": "#c0262d" (red), "#1e8a3a" (green), "#1f3a93" (blue).
 - {"type":"shape","shape":"underline"|"circle"|"box"|"tick"|"cross"}: marks the writing just before it.
 - {"type":"shape","shape":"graph","fn":"2*x+1","range":[-5,5,-5,5]}: axes with a curve. fn is in x with + - * / ^, parentheses, pi, e and ${EXPRESSION_FUNCTIONS.join(', ')}. range is [xMin, xMax, yMin, yMax]. {"type":"shape","shape":"axes"} draws empty axes.
 - {"type":"shape","shape":"arrow"|"line","from":[x,y],"to":[x,y]}: positions from 0 to 1 across and down the board. Only when you know the layout; prefer the marks above.
@@ -47,6 +47,8 @@ Every step can have "say": what the teacher says while it happens (up to 600 cha
 - {"type":"code","lang":${CODE_LANGUAGES.map((l) => `"${l}"`).join('|')},"fileName":"main.py","text":"..."}: code typed into an editor on the screen. Up to 25 lines, each up to 60 characters. Optional "highlights":[{"from":2,"to":3}] (lines lit up after typing), "errors":[{"line":1,"message":"SyntaxError: expected ':'","fix":"the corrected line"}] (a mistake underlined, then fixed), and "before":"the code before" to show it as a change (lines going turn red, new lines green; use the previous code step's exact text to change the code on screen).
 - {"type":"terminal","text":"$ python main.py\\nHello"}: a terminal on the screen. Lines starting with "$ " are typed commands; the lines after are their output. It joins code already on the screen.
 - {"type":"point"}: the teacher points at what was just written.
+- {"type":"quiz","text":"1/4 + 1/2","answer":"3/4","say":"Your turn: what is one quarter plus one half? Pause the video and have a go."}: a question for the class. The question is written, then a countdown runs on the board for "wait" seconds (2 to 30, default 5) while they think, then the answer is written in green and ticked. The question and answer are short, like board writing; "say" asks it.
+- {"type":"diagram","diagram":"array","text":"4, 9, 2, 7","pointers":"i=0","say":"..."}: a diagram for teaching code, drawn on the board: "array" (cells numbered from 0), "stack" (values bottom to top), "queue" (front to back), "list" (a linked list: 3 -> 8 -> 1) or "tree" (a binary tree: 8(3(1, 6), 10(, 14)), a value with its left and right children in brackets). "highlight": values to light up ("7", or "[3]" for an array's cell at position 3). "pointers" (array or list): named arrows, like "i=0, j=3". A diagram step straight after another of the same kind CHANGES that diagram instead of drawing a new one: values slide to their new places, new ones appear, old ones fade, pointers glide. So show an algorithm as a run of diagram steps, each the state after one move (a pointer stepping along, two values swapped, a push or pop), with the teacher saying what happened. Up to 24 values (a tree, 31).
 - {"type":"talk","say":"..."}: the teacher just talks to the class.
 - {"type":"clear"}: wipes the board. The board holds about 10 short lines (two columns); wipe it before starting a new part.
 No image steps: the person adds their own pictures after.
@@ -82,7 +84,7 @@ export function parseAssistLesson(json: string): Lesson {
 /** What to look over before building: the lesson's length and parts, and anything that may not look or sound right. */
 export function describeLesson(lesson: Lesson) {
   const count = (type: string) => lesson.steps.filter((s) => s.type === type).length;
-  const parts = [['write', 'written on the board'], ['shape', 'marks and graphs'], ['slide', 'slides'], ['code', 'code'], ['terminal', 'terminals'], ['talk', 'talks']]
+  const parts = [['write', 'written on the board'], ['quiz', 'questions for the class'], ['diagram', 'diagram steps'], ['shape', 'marks and graphs'], ['slide', 'slides'], ['code', 'code'], ['terminal', 'terminals'], ['talk', 'talks']]
     .map(([type, label]) => [count(type), label] as const).filter(([n]) => n).map(([n, label]) => `${n} ${label}`);
   const length = lessonLength(lesson), warnings = reviewLesson(lesson);
   lesson.steps.forEach((s, i) => {

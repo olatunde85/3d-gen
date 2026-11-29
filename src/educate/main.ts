@@ -21,6 +21,9 @@ import { onKeysChange } from '../app/keys/store';
 import { AudioPlayback } from '../studio/audio/mix';
 import { clearLinkedFile, hasLinkedFile, linkedFile } from '../app/links';
 import { addImage, imageBitmap, imagesData, keepImages, loadImages } from './images';
+import { readableMaths } from '../studio/maths';
+import { DIAGRAM_KINDS, DIAGRAM_LABELS, type DiagramKind } from '../studio/diagrams';
+import { captionsSrt, chaptersText, lessonChapters, thumbnailProject, thumbnailTime } from './youtube';
 import { LESSON_SETS, MAX_STEPS, WRITING_BOARDS, compileLesson, lessonLength, newLesson, parseLesson, stepTimes, type Lesson, type Step, type StepType, type Voiced } from './lesson';
 import type { Region } from '../studio/board';
 
@@ -46,6 +49,8 @@ const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).p
 
 const STEPS: Record<StepType, { label: string; help: string }> = {
   write: { label: 'Write', help: 'Handwrite words or a formula' },
+  quiz: { label: 'Quiz', help: 'Ask a question, a countdown, then the answer' },
+  diagram: { label: 'Diagram', help: 'An array, stack, queue, list or tree, that can change' },
   shape: { label: 'Mark', help: 'Underline, circle, arrow or graph' },
   talk: { label: 'Say', help: 'Speak to the class' },
   code: { label: 'Code', help: 'Type out code, with highlights, fixes and changes' },
@@ -189,7 +194,10 @@ $('reset-view').addEventListener('click', () => { delete lesson.view;changed({ v
 
 function summary(step: Step) {
   switch (step.type) {
-    case 'write': case 'code': case 'terminal': return (step.text ?? '').split('\n')[0];
+    case 'write': return readableMaths((step.text ?? '').split('\n')[0]);
+    case 'diagram': return `${DIAGRAM_LABELS[step.diagram ?? 'array']}: ${step.text ?? ''}${step.pointers ? ` · ${step.pointers}` : ''}`;
+    case 'quiz': return `${readableMaths((step.text ?? '').split('\n')[0])} → ${readableMaths(step.answer ?? '')}`;
+    case 'code': case 'terminal': return (step.text ?? '').split('\n')[0];
     case 'slide': return step.title ?? '';
     case 'shape': return step.shape === 'graph' ? `Graph of y = ${step.fn ?? 'x'}` : `${step.shape?.[0].toUpperCase()}${step.shape?.slice(1)}${['underline', 'circle', 'box', 'tick', 'cross'].includes(step.shape ?? '') ? ' the step before' : ''}`;
     case 'image': return `${step.on === 'board' ? 'On the board' : 'On the screen'}${step.focus?.length ? ` · ${step.focus.length} zoom${step.focus.length > 1 ? 's and highlights' : ' or highlight'}` : ''}`;
@@ -243,6 +251,22 @@ function stepBody(step: Step) {
   };
   const row = () => { const r = document.createElement('div');r.className = 'field-row';body.append(r);return r; };
   // An ⓘ beside a field's name that opens a short explanation under it.
+  // Maths in writing: an explanation, and buttons that put each kind in where the cursor is.
+  const withMaths = (l: HTMLLabelElement) => {
+    explain(l, 'Maths is written as by hand: 3/8 or (x+1)/(x−1) for a fraction, x^2 or x^(n+1) for a power, x_1 for a small number below, and √x or √(x+1) for a root. Brackets that only group are left out. A word with a slash, like km/h, stays as it is; write \\/ for a slash anywhere else.');
+    const input = l.querySelector<HTMLInputElement | HTMLTextAreaElement>('textarea, input')!, maths = document.createElement('div');maths.className = 'maths-tools';
+    for (const [label, title, before, after] of [['a/b', 'Fraction', '(', ')/()'], ['x²', 'Power', '^(', ')'], ['x₁', 'Small number below', '_(', ')'], ['√', 'Root', '√(', ')']] as const) {
+      const b = document.createElement('button');b.type = 'button';b.textContent = label;b.title = title;b.setAttribute('aria-label', title);
+      b.addEventListener('click', () => {
+        const from = input.selectionStart ?? input.value.length, to = input.selectionEnd ?? from, picked = input.value.slice(from, to);
+        input.setRangeText(before + picked + after, from, to, 'end');
+        const caret = from + before.length + picked.length;input.setSelectionRange(caret, caret);input.focus();
+        input.dispatchEvent(new Event('input'));
+      });
+      maths.append(b);
+    }
+    l.after(maths);
+  };
   const explain = (l: HTMLLabelElement, about: string) => {
     const name = l.firstChild!.textContent ?? '', input = l.querySelector('input, textarea, select')!;
     const head = document.createElement('span');head.className = 'field-name';head.textContent = name;
@@ -255,8 +279,30 @@ function stepBody(step: Step) {
     head.append(info);l.firstChild!.replaceWith(head, tip);
   };
   switch (step.type) {
+    case 'diagram': {
+      const kind = step.diagram ?? 'array';
+      choose('Diagram', kind, DIAGRAM_KINDS.map((k) => [k, DIAGRAM_LABELS[k]]), (v) => { step.diagram = v as DiagramKind; });
+      const EXAMPLE: Record<DiagramKind, string> = { array: '3, 8, 1, 9', stack: '1, 2, 3 (bottom to top)', queue: 'a, b, c (front to back)', list: '3 -> 8 -> 1', tree: '8(3(1, 6), 10(, 14))' };
+      const values = text('Values', step.text, (v) => { step.text = v; }, { placeholder: EXAMPLE[kind] });
+      explain(values, kind === 'tree' ? 'A tree is a value with its children in brackets, left then right: 8(3(1, 6), 10(, 14)). Leave one out for no child, as in 10(, 14).' : 'The values, separated by commas. A diagram straight after another of the same kind changes it, rather than drawing a new one: values that stay move to their new places, new ones appear and old ones fade away. So to push onto a stack, swap two values in an array or move a pointer, add a step with the diagram as it is next.');
+      const lit = text('Highlight', step.highlight, (v) => { step.highlight = v.trim() || undefined; }, { placeholder: kind === 'array' ? 'For example 8, or [2] for position 2' : 'For example 8' });
+      explain(lit, 'Values to light up, separated by commas. In an array, [2] lights up the cell at position 2, whatever is in it.');
+      if (kind === 'array' || kind === 'list') {
+        const ptr = text('Pointers', step.pointers, (v) => { step.pointers = v.trim() || undefined; }, { placeholder: kind === 'array' ? 'For example i=0, j=3' : 'For example head=3' });
+        explain(ptr, kind === 'array' ? 'Named arrows under the cells, like i=0: the name, then the position it points at. Change the position in the next step and the arrow moves there.' : 'Named arrows above the boxes, like head=3: the name, then the value it points at.');
+      }
+      break;
+    }
+    case 'quiz': {
+      withMaths(text('Question', step.text, (v) => { step.text = v; }, { area: true }));
+      withMaths(text('Answer', step.answer, (v) => { step.answer = v; }));
+      const think = number('Time to think (seconds)', step.wait, (v) => { step.wait = v; }, 2, 30, 1);
+      think.querySelector('input')!.placeholder = '5';
+      explain(think, 'The question is written and asked, then a countdown runs on the board while the class thinks. When it ends, the answer is written in green and ticked. Viewers can pause the video to take longer.');
+      break;
+    }
     case 'write': {
-      text('Write', step.text, (v) => { step.text = v; }, { area: true });
+      withMaths(text('Write', step.text, (v) => { step.text = v; }, { area: true }));
       const r = row();
       number('Size', step.size, (v) => { step.size = v; }, 24, 160, 2, r);
       const swatches = document.createElement('div');swatches.className = 'swatches';
@@ -314,6 +360,8 @@ function stepBody(step: Step) {
   }
   text(step.type === 'talk' ? 'The teacher says' : 'The teacher says, meanwhile', step.say, (v) => { step.say = v || undefined; }, { area: true, placeholder: step.type === 'talk' ? 'Something to the class…' : 'Optional' });
   number('Pause after (seconds)', step.pause, (v) => { step.pause = v; }, 0, 10, 0.1);
+  const chapter = text('Starts a chapter', step.chapter, (v) => { step.chapter = v.trim() ? v.slice(0, 100) : undefined; }, { placeholder: 'Optional: its title' });
+  explain(chapter, 'Names a chapter of the video that begins with this step. YouTube lists chapters under the video and on its timeline, so people can jump to a part. It needs at least three, each ten seconds or longer. Leave every step empty and Ara works chapters out from the lesson.');
   const tools = document.createElement('div');tools.className = 'step-tools';
   const tool = (label: string, title: string, run: () => void, cls = '') => { const b = document.createElement('button');b.type = 'button';b.textContent = label;b.title = title;if (cls) b.className = cls;b.addEventListener('click', run);tools.append(b); };
   tool('↑', 'Move up', () => move(step, -1));
@@ -399,12 +447,20 @@ function move(step: Step, by: number) {
   if (j < 0 || j >= lesson.steps.length) return;
   [lesson.steps[i], lesson.steps[j]] = [lesson.steps[j], lesson.steps[i]];changed();
 }
+/** A new diagram step: the open step's diagram, ready to change, or else an array to start from. */
+function diagramAfter(id: string): Step {
+  const before = lesson.steps.find((s) => s.id === open);
+  if (before?.type === 'diagram') return { id, type: 'diagram', diagram: before.diagram, text: before.text, ...(before.highlight ? { highlight: before.highlight } : {}), ...(before.pointers ? { pointers: before.pointers } : {}) };
+  return { id, type: 'diagram', diagram: 'array', text: '3, 8, 1, 9', pointers: 'i=0' };
+}
 function addStep(type: StepType, image?: string) {
   if (lesson.steps.length >= MAX_STEPS) return notify(`A lesson has up to ${MAX_STEPS} steps.`);
   if (type === 'image' && !image) { toggleAdd(false);return chooseImage((id) => addStep('image', id)); }
   const id = newId();
   const step: Step = type === 'write' ? { id, type, text: 'New line' } : type === 'shape' ? { id, type, shape: 'underline' } : type === 'code' ? { id, type, lang: 'python', text: 'print("Hello")' }
-    : type === 'terminal' ? { id, type, text: '$ python main.py\nHello' } : type === 'image' ? { id, type, image, focus: [] } : type === 'slide' ? { id, type, title: 'A slide', bullets: ['A first point'] } : type === 'talk' ? { id, type, say: 'Something to say.' } : { id, type };
+    : type === 'terminal' ? { id, type, text: '$ python main.py\nHello' } : type === 'image' ? { id, type, image, focus: [] } : type === 'slide' ? { id, type, title: 'A slide', bullets: ['A first point'] } : type === 'talk' ? { id, type, say: 'Something to say.' }
+    : type === 'quiz' ? { id, type, text: '1/2 + 1/4', answer: '3/4', say: 'Pause the video and have a go.' }
+    : type === 'diagram' ? diagramAfter(id) : { id, type };
   const at = lesson.steps.findIndex((s) => s.id === open);
   lesson.steps.splice(at < 0 ? lesson.steps.length : at + 1, 0, step);
   open = id;toggleAdd(false);changed();
@@ -473,7 +529,7 @@ $('voice').addEventListener('change', () => {
   if (value === 'keys') { $<HTMLSelectElement>('voice').value = lesson.voice;openKeys({ focus: 'voice', then: () => void renderVoices() });return; }
   lesson.voice = value;void renderVoices();changed();
 });
-$('captions').addEventListener('change', () => { lesson.captions = $<HTMLInputElement>('captions').checked;changed({ voice: false }); });
+$('captions').addEventListener('change', () => setCaptions($<HTMLInputElement>('captions').checked));
 $('title').addEventListener('input', () => { lesson.title = $<HTMLInputElement>('title').value || 'A lesson';changedQuietly(); });
 
 // ---- Files ----
@@ -506,7 +562,7 @@ async function showStart(replacing: boolean) {
     const first = t.lesson.steps.find((s) => s.type === 'write') ?? t.lesson.steps.find((s) => s.type === 'slide' || s.type === 'code');
     const preview = document.createElement('div'), glimpse = document.createElement('span');
     preview.className = `preview ${!first || first.type === 'write' ? t.lesson.board.kind : 'screen'}`;preview.setAttribute('aria-hidden', 'true');
-    glimpse.textContent = first?.type === 'code' ? (first.text ?? '').split('\n')[0] : first?.type === 'slide' ? first.title ?? '' : first?.text ?? t.title;
+    glimpse.textContent = first?.type === 'code' ? (first.text ?? '').split('\n')[0] : first?.type === 'slide' ? first.title ?? '' : first?.text ? readableMaths(first.text) : t.title;
     const hand = BOARD_FONTS[t.lesson.board.font];
     if (first?.type !== 'code') glimpse.style.font = `${hand.weight} 1em ${hand.file ? `"${hand.family}"` : hand.family}`;
     preview.append(glimpse);
@@ -583,12 +639,17 @@ const pane = (which: 'ready' | 'working' | 'done' | 'failed') => {
   ({ ready: $('start-export'), working: $('cancel-export'), done: $('download-lesson').hidden ? $('export-again') : $('download-lesson'), failed: $('retry-export') })[which].focus();
 };
 function readyPane() {
+  $<HTMLInputElement>('export-captions').checked = lesson.captions;
   const lines = project.audio.speech.length, todo = unvoiced().length, provider = aiVoice();
   $('export-summary').textContent = `${fmt(durationOf(project))} long${lines ? ` · ${lines} spoken line${lines > 1 ? 's' : ''}` : ''}`
     + (todo && provider ? `. ${todo} will be voiced with your ${provider === 'gemini' ? 'Gemini' : 'ElevenLabs'} key first.` : todo ? `. ${todo} still to be voiced; that happens first.` : '.')
     + (durationOf(project) > STREAM_FROM && 'showSaveFilePicker' in window ? ' You’ll choose where to save it, and it’s written there as it’s made.' : '');
   pane('ready');
 }
+/** Captions in the picture, chosen here as in Preferences. */
+const setCaptions = (on: boolean) => { lesson.captions = on;$<HTMLInputElement>('captions').checked = on;$<HTMLInputElement>('export-captions').checked = on;changed({ voice: false }); };
+$('export-captions').addEventListener('change', () => setCaptions($<HTMLInputElement>('export-captions').checked));
+$('without-captions').addEventListener('click', () => { setCaptions(false);readyPane(); });
 $('open-export').addEventListener('click', () => { setPlaying(false);dialog.showModal();if (!exporting) readyPane(); });
 $('close-export').addEventListener('click', () => dialog.close());
 $('cancel-export').addEventListener('click', () => { exporting?.abort();readyPane(); });
@@ -632,7 +693,7 @@ $('start-export').addEventListener('click', async () => {
       download(blob, video.name);
       $('export-file').textContent = `${video.name} · ${(blob.size / 1e6).toFixed(1)} MB · in your downloads`;
     }
-    pane('done');
+    youtubePane();pane('done');
   } catch (error) {
     if (file) await file.stream.abort().catch(() => {});
     if (signal.aborted) return;
@@ -642,6 +703,41 @@ $('start-export').addEventListener('click', async () => {
     changed({ voice: false });
   }
 });
+
+// What to upload with the video: its captions, a thumbnail and the chapters for its description.
+let chapters = '';
+function youtubePane() {
+  // Captions already in the picture would show twice with the file, so the file is offered only without them.
+  const spoken = project.audio.speech.some((line) => line.text.trim());
+  $('save-captions').hidden = !spoken || lesson.captions;$('captions-shown').hidden = !spoken || !lesson.captions;
+  const found = lessonChapters(lesson, stepTimes, durationOf(project));
+  chapters = chaptersText(found.chapters);
+  $('chapters-list').textContent = chapters;$('chapters-list').hidden = $('copy-chapters').hidden = !chapters;
+  $('chapters-note').textContent = found.reason ?? '';$('chapters-note').hidden = !found.reason;
+}
+$('save-captions').addEventListener('click', () => download(new Blob([captionsSrt(project)], { type: 'application/x-subrip' }), fileName('.srt')));
+$('copy-chapters').addEventListener('click', async () => {
+  const button = $<HTMLButtonElement>('copy-chapters');
+  await navigator.clipboard.writeText(chapters).then(() => { button.textContent = 'Copied';setTimeout(() => { button.textContent = 'Copy chapters'; }, 1500); }, () => notify('Copy the chapters from the list.'));
+});
+$('save-thumbnail').addEventListener('click', async () => {
+  const button = $<HTMLButtonElement>('save-thumbnail');
+  button.disabled = true;button.textContent = 'Making…';
+  try { download(await thumbnail(), fileName('-thumbnail.jpg')); }
+  catch (error) { notify((error as Error).message); }
+  finally { button.disabled = false;button.textContent = 'Thumbnail'; }
+});
+/** A picture of the lesson for YouTube, at the video's size: the board at its fullest, without captions. */
+async function thumbnail(): Promise<Blob> {
+  const at = thumbnailTime(project), still = thumbnailProject(project), old = { width: scene.output.width, height: scene.output.height };
+  try {
+    scene.resize(1280, 720);scene.titleCard = false;
+    await scene.warmup(still);scene.render(still, at);
+    const canvas = document.createElement('canvas');canvas.width = 1280;canvas.height = 720;
+    canvas.getContext('2d')!.drawImage(scene.output, 0, 0, 1280, 720);
+    return await new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(Error('The thumbnail could not be made.'))), 'image/jpeg', 0.9));
+  } finally { scene.resize(old.width, old.height);scene.titleCard = true;draw(); }
+}
 
 // ---- Start ----
 

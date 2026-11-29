@@ -6,6 +6,9 @@
  */
 import { BOARD_FONTS, BOARD_H, BOARD_W, DEFAULT_INK, ROLL_TIME, SHAPES, boardSurface, type Board, type BoardFont, type BoardItem, type Region, type Shape } from '../studio/board';
 import { CODE_LANGUAGES, diffTime, type CodeLanguage } from '../studio/code';
+import { layoutWrite } from '../studio/maths';
+import { checkDiagram, diagramValues, diagramWeight, layoutDiagram, DIAGRAM_KINDS, type DiagramKind } from '../studio/diagrams';
+import type { DiagramItem } from '../studio/board';
 import { LESSON_LIMITS } from '../studio/limits';
 import { offsetAt, parseProject, presetCode, timelineAt, type Beat, type CameraShot, type StudioProject } from '../studio/project';
 import { decodeCharacter, encodeCharacter } from '../app/share';
@@ -14,17 +17,23 @@ import type { SetId } from '../studio/catalog';
 
 // ---- The lesson file ----
 
-export type StepType = 'write' | 'shape' | 'slide' | 'code' | 'terminal' | 'image' | 'clear' | 'point' | 'talk';
+export type StepType = 'write' | 'quiz' | 'diagram' | 'shape' | 'slide' | 'code' | 'terminal' | 'image' | 'clear' | 'point' | 'talk';
 /** One thing done to a step's image, in order: zoom into a region, highlight one, or zoom back out to all of it. */
 export interface ImageAction { kind: 'zoom' | 'highlight' | 'all'; region?: Region }
 export interface Step {
   id: string; type: StepType;
   /** What the teacher says during the step. */
   say?: string;
+  /** Starts a chapter of the video with this title (for YouTube's chapters). */
+  chapter?: string;
   /** Seconds to wait after it (default 0.4). */
   pause?: number;
-  // write
+  // write (and a quiz's question)
   text?: string; size?: number; color?: string;
+  // quiz: the answer, written after the class has had `wait` seconds (2 to 30, default 5) to think
+  answer?: string; wait?: number;
+  // diagram: which kind, its values in `text` (see diagrams.ts), values to highlight, and pointers such as i=2
+  diagram?: DiagramKind; highlight?: string; pointers?: string;
   // shape: round or under the step before it ('underline', 'circle', 'box', 'tick', 'cross'), or placed by from/to
   shape?: Shape; from?: [number, number]; to?: [number, number]; fn?: string; range?: [number, number, number, number];
   // slide
@@ -92,7 +101,7 @@ export function lessonLength(lesson: Lesson): number {
 // ---- Reading a lesson ----
 
 const record = (v: unknown, label: string) => { if (!v || typeof v !== 'object' || Array.isArray(v)) throw Error(`${label} must be an object.`);return v as Record<string, unknown>; };
-export const STEP_FIELDS = ['id', 'type', 'say', 'pause', 'text', 'size', 'color', 'shape', 'from', 'to', 'fn', 'range', 'title', 'bullets', 'lang', 'fileName', 'highlights', 'errors', 'before', 'image', 'on', 'focus', 'x', 'y'];
+export const STEP_FIELDS = ['id', 'type', 'say', 'chapter', 'pause', 'text', 'answer', 'wait', 'diagram', 'highlight', 'pointers', 'size', 'color', 'shape', 'from', 'to', 'fn', 'range', 'title', 'bullets', 'lang', 'fileName', 'highlights', 'errors', 'before', 'image', 'on', 'focus', 'x', 'y'];
 export const MAX_STEPS = 200;
 
 /** Checks a lesson file and fills in defaults. The board's details are checked again when it becomes a scene. */
@@ -115,11 +124,22 @@ export function parseLesson(text: string): Lesson {
     const s = record(raw, `Step ${i + 1}`);
     for (const k of Object.keys(s)) if (!STEP_FIELDS.includes(k)) throw Error(`Step ${i + 1}: unsupported field ${k}.`);
     const type = s.type as StepType;
-    if (!['write', 'shape', 'slide', 'code', 'terminal', 'image', 'clear', 'point', 'talk'].includes(type)) throw Error(`Step ${i + 1}: type is write, shape, slide, code, terminal, image, clear, point or talk.`);
+    if (!['write', 'quiz', 'diagram', 'shape', 'slide', 'code', 'terminal', 'image', 'clear', 'point', 'talk'].includes(type)) throw Error(`Step ${i + 1}: type is write, quiz, diagram, shape, slide, code, terminal, image, clear, point or talk.`);
+    if (type === 'quiz' && (typeof s.text !== 'string' || !s.text.trim() || typeof s.answer !== 'string' || !s.answer.trim())) throw Error(`Step ${i + 1}: a quiz needs its question (text) and its answer.`);
+    if (type === 'diagram') {
+      const kind = (s.diagram ?? 'array') as DiagramKind;
+      if (!DIAGRAM_KINDS.includes(kind)) throw Error(`Step ${i + 1}: diagram is ${DIAGRAM_KINDS.join(', ')}.`);
+      for (const k of ['text', 'highlight', 'pointers']) if (s[k] !== undefined && (typeof s[k] !== 'string' || (s[k] as string).length > (k === 'text' ? 600 : 200))) throw Error(`Step ${i + 1}: ${k} is text.`);
+      if (typeof s.text !== 'string' || !s.text.trim()) throw Error(`Step ${i + 1}: a diagram needs its values (text).`);
+      const problem = checkDiagram({ kind, text: s.text });if (problem) throw Error(`Step ${i + 1}: ${problem}`);
+    }
+    if (s.answer !== undefined && (typeof s.answer !== 'string' || s.answer.length > 200)) throw Error(`Step ${i + 1}: answer is up to 200 characters.`);
+    if (s.wait !== undefined && (typeof s.wait !== 'number' || !(s.wait >= 2 && s.wait <= 30))) throw Error(`Step ${i + 1}: wait is 2 to 30 seconds.`);
     if (type === 'image' && (typeof s.image !== 'string' || !/^[a-zA-Z0-9_-]{1,64}$/.test(s.image))) throw Error(`Step ${i + 1}: an image step needs its image.`);
     const id = typeof s.id === 'string' && /^[a-zA-Z0-9_-]{1,40}$/.test(s.id) && !ids.has(s.id) ? s.id : `step-${i + 1}`;
     ids.add(id);
     if (s.say !== undefined && (typeof s.say !== 'string' || s.say.length > 600)) throw Error(`Step ${i + 1}: say is up to 600 characters.`);
+    if (s.chapter !== undefined && (typeof s.chapter !== 'string' || s.chapter.length > 100)) throw Error(`Step ${i + 1}: chapter is a title of up to 100 characters.`);
     if (type === 'shape' && !SHAPES.includes(s.shape as Shape)) throw Error(`Step ${i + 1}: shape is ${SHAPES.join(', ')}.`);
     if (s.before !== undefined && (typeof s.before !== 'string' || s.before.length > 6000)) throw Error(`Step ${i + 1}: before is code of up to 6000 characters.`);
     if (type === 'code' && s.lang !== undefined && !CODE_LANGUAGES.includes(s.lang as CodeLanguage)) throw Error(`Step ${i + 1}: lang is ${CODE_LANGUAGES.join(', ')}.`);
@@ -153,11 +173,13 @@ export const speechTime = (say?: string) => (say?.trim() ? 0.6 + words(say) * 0.
 /** Seconds a step takes to appear on the board. */
 function drawTime(step: Step): number {
   switch (step.type) {
-    case 'write': return Math.min(8, Math.max(0.7, [...(step.text ?? '')].length * 0.085));
+    // Letters and strokes (a fraction's bar, a root sign) as written; a new line as a letter.
+    case 'write': case 'quiz': { const laid = layoutWrite(step.text ?? '');return Math.min(8, Math.max(0.7, (laid.weight + laid.lines.length - 1) * 0.085)); }
     case 'shape': return step.shape === 'graph' ? 2.6 : step.shape === 'axes' ? 1.2 : 0.8;
     case 'slide': return 1 + 0.9 * (step.bullets?.length ?? 0);
     case 'code': return Math.min(18, Math.max(1.5, (step.text ?? '').replace(/\s+/g, ' ').length * 0.04));
     case 'terminal': return 1.6;
+    case 'diagram': return Math.min(7, 0.6 + diagramWeight({ kind: step.diagram ?? 'array', text: step.text ?? '', highlight: step.highlight, pointers: step.pointers }) * 0.3);
     case 'clear': return 1.1;
     case 'image': return 0.8;
     default: return 0;
@@ -189,7 +211,7 @@ class Layout {
 /** Where a step happens: slides, code and terminals on the projector screen; writing, marks and wipes on the board. */
 export const surfaceOf = (step: Pick<Step, 'type' | 'on'>): 'board' | 'projector' | undefined =>
   step.type === 'image' ? (step.on === 'board' ? 'board' : 'projector')
-    : step.type === 'slide' || step.type === 'code' || step.type === 'terminal' ? 'projector' : step.type === 'write' || step.type === 'shape' || step.type === 'clear' ? 'board' : undefined;
+    : step.type === 'slide' || step.type === 'code' || step.type === 'terminal' ? 'projector' : step.type === 'write' || step.type === 'quiz' || step.type === 'diagram' || step.type === 'shape' || step.type === 'clear' ? 'board' : undefined;
 
 /**
  * The size code or a terminal is shown at on the projector screen: 36 (32 for a terminal), smaller for long code so
@@ -259,16 +281,33 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
   // Writing big enough to read from the back of the room: the lesson's first writing larger, as its heading; a long
   // line smaller, so it fits its half of the board.
   const heading = lesson.steps.find((s) => s.type === 'write');
+  const diagramSize = (l: { w: number; h: number }) => Math.max(26, Math.min(72, Math.floor((0.42 * BOARD_W) / Math.max(1, l.w)), Math.floor((0.5 * BOARD_H) / Math.max(1, l.h))));
   const writingSize = (step: Step) => {
     if (step.size) return step.size;
-    const longest = Math.max(1, ...(step.text ?? '').split('\n').map((l) => [...l].length));
-    return Math.max(36, Math.min(step === heading ? 88 : 68, Math.floor((0.42 * BOARD_W) / (longest * 0.5))));
+    const wide = Math.max(0.5, layoutWrite(step.text ?? '').w);
+    return Math.max(36, Math.min(step === heading ? 88 : 68, Math.floor((0.42 * BOARD_W) / wide)));
   };
 
   stepTimes.clear();
   let lastSurface: 'board' | 'projector' = 'board', down = false, lastWipe = 0;
+  // The diagram on the board, which a diagram of the same kind after it changes rather than drawing anew.
+  let diagram: { item: DiagramItem; box: Box } | undefined;
+  // A new diagram and the changes after it (until a wipe or a diagram of another kind), laid out together, so it's
+  // sized and placed for the largest of them and a stack keeps room to grow.
+  const chainOf = (from: number) => {
+    const kind = lesson.steps[from].diagram ?? 'array', states = [];
+    for (let j = from; j < lesson.steps.length; j++) {
+      const s = lesson.steps[j];
+      if (s.type === 'clear' || (s.type === 'diagram' && (s.diagram ?? 'array') !== kind)) break;
+      if (s.type === 'diagram') states.push({ kind, text: s.text ?? '', highlight: s.highlight, pointers: s.pointers });
+    }
+    const rows = kind === 'stack' ? Math.max(1, ...states.map((st) => diagramValues(st).length)) : undefined;
+    const laid = states.map((st) => layoutDiagram({ ...st, rows }));
+    return { rows, w: Math.max(...laid.map((l) => l.w)), h: Math.max(...laid.map((l) => l.h)) };
+  };
   lesson.steps.forEach((step, i) => {
-    const voiced = voiceOf(step), said = voiced ? voiced.duration + 0.15 : speechTime(step.say), draw0 = drawTime(step);
+    const changes = step.type === 'diagram' && diagram?.item.kind === (step.diagram ?? 'array') ? diagram : undefined;
+    const voiced = voiceOf(step), said = voiced ? voiced.duration + 0.15 : speechTime(step.say), draw0 = changes ? 1.4 : drawTime(step);
     // A change to code: the code before it shows first (at once, if it's what the screen shows already), then changes.
     const before = step.type === 'code' && step.before?.trim() ? step.before : undefined;
     const showing = before !== undefined && [...projector.items].reverse().find((it) => it.type === 'code' && it.start >= lastWipe);
@@ -281,10 +320,16 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
     // goes over to it).
     if (surface === 'board' && down) { projector.shown![projector.shown!.length - 1][1] = start;start += ROLL_TIME;down = false; }
     // Where it goes on its surface.
-    let box: Box | undefined;
-    if (step.type === 'write') {
-      const lines = (step.text ?? '').split('\n'), size = writingSize(step);
-      box = layout.place(Math.max(...lines.map((l) => [...l].length)) * size * 0.5 / BOARD_W, lines.length * size * 1.25 / BOARD_H, step.x, step.y);
+    let box: Box | undefined, answerBox: Box | undefined, answerSize = 0;
+    if (step.type === 'write' || step.type === 'quiz') {
+      const laid = layoutWrite(step.text ?? ''), size = writingSize(step);
+      box = layout.place(laid.w * size / BOARD_W, laid.h * size / BOARD_H, step.x, step.y);
+      // A quiz's answer goes under its question, as large as the question if it fits its column.
+      if (step.type === 'quiz') {
+        const a = layoutWrite(step.answer ?? '');answerSize = Math.max(36, Math.min(size, Math.floor((0.42 * BOARD_W) / Math.max(0.5, a.w))));
+        const w = a.w * answerSize / BOARD_W, h = a.h * answerSize / BOARD_H;
+        answerBox = step.x !== undefined && step.y !== undefined ? layout.place(w, h, step.x, step.y + box.h + 0.03) : layout.place(w, h);
+      }
     } else if (step.type === 'code' || step.type === 'terminal') {
       // As drawn: a code window's title bar, padding and lines; a terminal's bar, padding and lines.
       const lines = (step.text ?? '').split('\n'), size = screenSize(step), was = step.before?.split('\n').length ?? 0;
@@ -293,7 +338,12 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
     else if (step.type === 'shape' && (step.shape === 'axes' || step.shape === 'graph')) box = layout.place(0.4, 0.4);
     else if (step.type === 'image') box = surface === 'projector' ? { x: 0.04, y: 0.05, w: 0.92, h: 0.9 } : layout.place(0.42, 0.5);
     else if (step.type === 'shape') box = layout.last;
-    if (step.type === 'clear') layout.reset();
+    else if (step.type === 'diagram') {
+      // A diagram's size: as large as reads well, within its half of the board and half its height.
+      if (changes) { box = changes.box;layout.last = box; }
+      else { const chain = chainOf(i), size = diagramSize(chain);box = layout.place((chain.w * size) / BOARD_W, (chain.h * size) / BOARD_H, step.x, step.y); }
+    }
+    if (step.type === 'clear') { layout.reset();diagram = undefined; }
     // A screen shows one thing at a time: a new slide or new code replaces what was there; a terminal joins code (and
     // replaces anything else).
     const onScreen = projector.items.filter((it) => it.type !== 'clear' && it.start >= lastWipe);
@@ -311,7 +361,7 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
     // Where the teacher goes: beside what they write, reaching across it so their body is clear of the line (past the
     // board's left edge for the first column if need be); beside the projector screen for what it shows; and to point
     // at the board, beside what they point at, on its right.
-    const writes = surface === 'board' && step.type !== 'point' && step.type !== 'image';
+    const writes = surface === 'board' && step.type !== 'point' && step.type !== 'image' && !changes;
     if (writes && box) start += stepTo(Math.max(-bw / 2 - 0.35, Math.min(bw / 2 - 0.3, (box.x + box.w / 2 - 0.5) * bw - 0.42)));
     // On the projector screen the camera shows the screen alone, so the teacher talks to the class beside it rather
     // than pointing (an arm reaching into the shot).
@@ -321,18 +371,44 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
       // The screen rolls down while the teacher goes over to it, and is down by the time they get there.
       if (!down) { start = Math.max(start, from + ROLL_TIME);projector.shown!.push([start, LESSON_LIMITS.duration]);down = true; }
     }
+    // A diagram changing: the teacher stands beside it on the left, where it was drawn from, and talks to the class while
+    // it changes (an arm reaching across would cover what's changing).
+    else if (changes) start += stepTo(Math.max(-bw / 2 - 0.35, (changes.box.x - 0.5) * bw - 0.45));
     else if (step.type === 'point') { const last = layouts.board.last ?? { x: 0.3, y: 0.3, w: 0.2, h: 0.1 };start += stepTo(Math.min(bw / 2 + 0.45, (last.x + last.w - 0.5) * bw + 0.5)); }
     // The teacher catches up with the lesson's clock (they wait, facing the class, while nothing is happening).
     if (teacherT < start - 1e-3) addBeat('idle', start - teacherT, facing.talk);
     const length = Math.max(draw, said) + (step.pause ?? 0.4);
+    // A quiz: the question asked (written and said), the class's time to think, then the answer written and ticked.
+    const wait = step.wait ?? 5, asked = Math.max(draw, said) + 0.3, answerDraw = step.type === 'quiz' ? drawTime({ id: '', type: 'write', text: step.answer }) : 0;
     const ink = step.color && /^#[0-9a-fA-F]{6}$/.test(step.color) ? step.color : undefined;
     const put = (item: BoardItem) => target.items.push(item);
     switch (step.type) {
       case 'write': put({ id: step.id, type: 'write', start, duration: draw, text: step.text ?? '', x: box!.x, y: box!.y, size: writingSize(step), ...(ink ? { color: ink } : {}), align: 'left' });break;
+      case 'diagram': {
+        const kind = step.diagram ?? 'array', chain = changes ? undefined : chainOf(i), size = changes ? changes.item.size : diagramSize(chain!), rows = changes ? changes.item.rows : chain!.rows;
+        const item: DiagramItem = { id: step.id, type: 'diagram', kind, text: step.text ?? '', ...(step.highlight ? { highlight: step.highlight } : {}), ...(step.pointers ? { pointers: step.pointers } : {}), x: box!.x, y: box!.y, size, start, duration: draw, ...(ink ? { color: ink } : {}), ...(rows ? { rows } : {}),
+          ...(changes ? { from: { text: changes.item.text, ...(changes.item.highlight ? { highlight: changes.item.highlight } : {}), ...(changes.item.pointers ? { pointers: changes.item.pointers } : {}) }, replaces: changes.item.id, x: changes.item.x, y: changes.item.y } : {}) };
+        put(item);diagram = { item, box: box! };
+        break;
+      }
+      case 'quiz': {
+        const size = writingSize(step), right = kind === 'chalkboard' ? '#a6e3a1' : '#1e8a3a', ask = start + asked, reveal = ask + wait, a = answerBox!;
+        put({ id: step.id, type: 'write', start, duration: draw, text: step.text ?? '', x: box!.x, y: box!.y, size, ...(ink ? { color: ink } : {}), align: 'left' });
+        // The countdown beside the question.
+        put({ id: `${step.id}-timer`, type: 'timer', start: ask, duration: wait, x: Math.min(0.94, box!.x + box!.w + 0.035 + (size * 0.8) / BOARD_W), y: Math.min(0.93, Math.max(0.07, box!.y + box!.h * 0.45)), size: size * 1.6 });
+        put({ id: `${step.id}-answer`, type: 'write', start: reveal, duration: answerDraw, text: step.answer ?? '', x: a.x, y: a.y, size: answerSize, color: right, align: 'left' });
+        const tick = (x: number, y: number): [number, number] => [Math.min(1, x), Math.min(1, y)];
+        const th = Math.min(a.h, (answerSize * 1.1) / BOARD_H), ty = a.y + (a.h - th) / 2;
+        put({ id: `${step.id}-tick`, type: 'shape', shape: 'tick', start: reveal + answerDraw, duration: 0.8, from: tick(a.x + a.w + 0.025, ty), to: tick(a.x + a.w + 0.025 + th * 0.9, ty + th), width: 6, color: right });
+        break;
+      }
       case 'shape': {
         const s = step.shape!, b = box ?? { x: 0.3, y: 0.3, w: 0.3, h: 0.1 };
-        const from: [number, number] = step.from ?? (s === 'underline' ? [b.x, b.y + b.h + 0.012] : s === 'tick' || s === 'cross' ? [b.x + b.w + 0.02, b.y] : [b.x, b.y]);
-        const to: [number, number] = step.to ?? (s === 'underline' ? [b.x + b.w, b.y + b.h + 0.012] : s === 'tick' || s === 'cross' ? [b.x + b.w + 0.02 + b.h * 0.8, b.y + b.h] : [b.x + b.w, b.y + b.h]);
+        // A box stands a little clear of the writing it goes round, so it never runs through a letter.
+        // A tick or cross is a line of writing high, beside the middle of what it marks (a fraction is two lines high).
+        const th = Math.min(b.h, 0.1), ty = b.y + (b.h - th) / 2;
+        const from: [number, number] = step.from ?? (s === 'underline' ? [b.x, b.y + b.h + 0.012] : s === 'tick' || s === 'cross' ? [b.x + b.w + 0.02, ty] : s === 'box' ? [b.x - 0.014, b.y - 0.008] : [b.x, b.y]);
+        const to: [number, number] = step.to ?? (s === 'underline' ? [b.x + b.w, b.y + b.h + 0.012] : s === 'tick' || s === 'cross' ? [b.x + b.w + 0.02 + th * 0.8, ty + th] : s === 'box' ? [b.x + b.w + 0.014, b.y + b.h] : [b.x + b.w, b.y + b.h]);
         const clampP = (p: [number, number]): [number, number] => [Math.min(1, Math.max(0, p[0])), Math.min(1, Math.max(0, p[1]))];
         put({ id: step.id, type: 'shape', start, duration: draw, shape: s, from: clampP(from), to: clampP(to), width: 6, ...(ink ? { color: ink } : {}), ...(s === 'graph' ? { fn: step.fn ?? 'x', range: step.range ?? [-5, 5, -5, 5] } : {}) } as BoardItem);
         break;
@@ -356,10 +432,16 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
       }
     }
     // A code step's errors and fixes take their own time.
-    const extra = step.type === 'image' ? (step.focus?.length ? 0.3 + step.focus.length * Math.max(2.2, (said - draw) / step.focus.length) : 0.6) : step.type === 'code' ? change + Math.max(0, ...(step.errors ?? []).map((e, n) => (e.fix ? 3.2 : 1.2) + n * 0.3), ...(step.highlights ?? []).map((h) => (h.at ?? 0.3) + 0.6)) : 0;
+    const extra = step.type === 'quiz' ? asked - draw + wait + answerDraw + 0.9 : step.type === 'image' ? (step.focus?.length ? 0.3 + step.focus.length * Math.max(2.2, (said - draw) / step.focus.length) : 0.6) : step.type === 'code' ? change + Math.max(0, ...(step.errors ?? []).map((e, n) => (e.fix ? 3.2 : 1.2) + n * 0.3), ...(step.highlights ?? []).map((h) => (h.at ?? 0.3) + 0.6)) : 0;
     const total = Math.max(length, draw + extra + 0.3);
     // What the teacher does: writes while the board draws, points at what's shown, or talks to the class.
-    if (writes && draw > 0) { addBeat('board_write', draw, facing.write, { board: 'board' });if (total - draw > 0.05) addBeat(said > draw ? 'talk' : 'idle', total - draw, said > draw ? facing.talk : facing.write); }
+    if (step.type === 'quiz') {
+      // Writes the question and asks it, waits with the class, then writes the answer and ticks it.
+      const done = asked + wait + answerDraw + 0.8;
+      addBeat('board_write', draw, facing.write, { board: 'board' });addBeat(said > draw ? 'talk' : 'idle', asked - draw, facing.talk);
+      addBeat('idle', wait, facing.talk);addBeat('board_write', answerDraw + 0.8, facing.write, { board: 'board' });
+      if (total - done > 0.05) addBeat('idle', total - done, facing.talk);
+    } else if (writes && draw > 0) { addBeat('board_write', draw, facing.write, { board: 'board' });if (total - draw > 0.05) addBeat(said > draw ? 'talk' : 'idle', total - draw, said > draw ? facing.talk : facing.write); }
     else if (points) { const p = Math.min(total, 3);addBeat('board_point', p, facing.point, { board: surface ?? 'board' });if (total - p > 0.05) addBeat(said > p ? 'talk' : 'idle', total - p, facing.talk); }
     else addBeat(said > 0 ? 'talk' : 'idle', total, facing.talk);
     // What the camera shows: the whole room to begin with, the screen while it shows something, the teacher and the
@@ -371,8 +453,16 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
     if (i === 0) addShot(shotLength, 'wide', 'all');
     else if (step.type === 'talk') addShot(shotLength, 'medium', 'teacher');
     else if (step.type === 'point') addShot(shotLength, 'wide', 'all');
+    // A diagram changing: the board, from the side away from the teacher, large enough to follow the change.
+    else if (changes) addShot(shotLength, 'close', 'board:board', { azimuth: 30, elevation: 3, zoom: 1.15 });
     else if (surface === 'projector') addShot(shotLength, 'medium', 'board:projector');
-    else addShot(shotLength, 'wide', 'all', { azimuth: 26, elevation: 5, zoom: 0.78 });
+    else if (step.type === 'quiz') {
+      // The question asked from the room; then the whole board, from the side away from the teacher, for the countdown and
+      // the answer, where the class can read them; then the room again.
+      const board = wait + answerDraw + 0.8, rest = total - asked - board;
+      addShot(shotLength - total + asked, 'wide', 'all', { azimuth: 26, elevation: 5, zoom: 0.78 });addShot(board, 'medium', 'board:board', { azimuth: 38, elevation: 4, zoom: 1.18 });
+      if (rest > 0.05) addShot(rest, 'wide', 'all', { azimuth: 26, elevation: 5, zoom: 0.78 });
+    } else addShot(shotLength, 'wide', 'all', { azimuth: 26, elevation: 5, zoom: 0.78 });
     if (step.say?.trim()) {
       const duration = Math.min(voiced?.duration ?? said, LESSON_LIMITS.duration - start);
       speech.push({ source: 'tts', id: `say-${step.id}`, name: `Step ${i + 1}`, actor: 'teacher', text: step.say.trim(), voice: lesson.voice, start, duration, offset: 0, speed: 1, volume: 1.35, pan: 0, effect: 'natural', ...(voiced ? { asset: voiced.asset } : {}) } as never);

@@ -11,6 +11,10 @@ import { lessonSchema } from '../src/educate/schema';
 import { TEMPLATES } from '../src/educate/templates';
 import { describeLesson, lessonGuide, parseAssistLesson } from '../src/educate/guide';
 import { SHAPES } from '../src/studio/board';
+import { durationOf } from '../src/studio/project';
+import { captionsSrt, chaptersText, lessonChapters, thumbnailProject, thumbnailTime } from '../src/educate/youtube';
+import { stepTimes } from '../src/educate/lesson';
+import { layoutDiagram, parseTree } from '../src/studio/diagrams';
 
 type Schema = Record<string, any>;
 /** Enough of JSON Schema for the lesson schema: types, const, enum, lengths, counts, ranges, patterns, properties. */
@@ -89,4 +93,81 @@ assert.deepEqual(validate(example, schema), [], 'the docs example keeps to the s
 assert.equal(example.$schema, 'https://ara3dgen.com/schemas/educate-lesson.v1.json');
 compileLesson(parseLesson(JSON.stringify(example)));
 console.log('OK the docs example opens');
+
+// For YouTube: captions timed to the voice, in caption-sized pieces; chapters YouTube accepts; a thumbnail moment.
+const tpl = (id: string) => parseLesson(JSON.stringify(TEMPLATES.find((t) => t.id === id)!.lesson));
+const equation = tpl('equation'), solved = compileLesson(equation), srt = captionsSrt(solved);
+const cues = srt.trim().split('\n\n').map((block) => block.split('\n'));
+const seconds = (t: string) => { const [h, m, rest] = t.split(':');const [sec, ms] = rest.split(',');return +h * 3600 + +m * 60 + +sec + +ms / 1000; };
+let last = 0;
+cues.forEach(([n, time, ...text], i) => {
+  assert.equal(n, String(i + 1), 'captions are numbered in order');
+  const [from, to] = time.split(' --> ').map(seconds);
+  assert.ok(from >= last - 1e-3 && to > from, `caption ${n} follows the one before and has a length`);last = to;
+  assert.ok(text.length >= 1 && text.length <= 2 && text.join(' ').length <= 84, `caption ${n} is one or two short lines`);
+});
+const lines = solved.audio.speech;
+assert.equal(seconds(cues[0][1].split(' --> ')[0]), +lines[0].start.toFixed(3), 'the first caption starts with the first words');
+assert.ok(Math.abs(seconds(cues.at(-1)![1].split(' --> ')[1]) - (lines.at(-1)!.start + lines.at(-1)!.duration)) < 0.01, 'the last caption ends with the last words');
+assert.equal(cues.map((c) => c.slice(2).join(' ')).join(' ').replace(/\s+/g, ' '), lines.map((l) => l.text.trim()).join(' ').replace(/\s+/g, ' '), 'the captions say every word, once');
+const shortOne = lessonChapters(equation, stepTimes, durationOf(solved));
+assert.equal(shortOne.chapters.length, 0, 'a short lesson has no chapters');assert.ok(shortOne.reason, 'and says why');
+const tour = tpl('masterclass'), toured = compileLesson(tour), marked = lessonChapters(tour, stepTimes, durationOf(toured));
+assert.deepEqual(marked.chapters.map((c) => c.title), ['Welcome', 'The character builder', 'Ara 3D Studio', 'Ara Play', 'Bring your own', 'For developers', 'Ara Educate', 'Recap'], 'marked chapters, in order');
+assert.equal(marked.chapters[0].at, 0, 'the first chapter starts the video');
+marked.chapters.forEach((c, i) => assert.ok((marked.chapters[i + 1]?.at ?? durationOf(toured)) - c.at >= 10, `chapter ${c.title} lasts ten seconds or more`));
+assert.match(chaptersText(marked.chapters), /^0:00 Welcome\n\d:\d\d The character builder/, 'chapters read as YouTube expects');
+const unmarked = { ...tour, steps: tour.steps.map(({ chapter: _, ...s }) => s) }, worked = lessonChapters(unmarked, (compileLesson(unmarked), stepTimes), durationOf(toured));
+assert.ok(worked.chapters.length >= 3 && worked.chapters[0].title === 'Introduction', 'without marks, chapters come from the lesson');
+const moment = thumbnailTime(solved);
+assert.ok(moment > lines.at(-2)!.start && moment < durationOf(solved), 'the thumbnail shows the board once it is full');
+const still = thumbnailProject(solved);
+assert.equal(still.texts.length, 0, 'the thumbnail has no captions');
+assert.equal(still.shots.length, 1, 'the thumbnail has one camera, on the room');assert.equal(still.shots[0].target, 'all');
+console.log('OK captions, chapters and a thumbnail moment for YouTube');
+
+// A quiz: the question written and asked, a countdown while the class thinks, then the answer in green and ticked.
+const fractions = tpl('fractions'), taught = compileLesson(fractions), quizStep = fractions.steps.find((st) => st.type === 'quiz')!, quizTime = stepTimes.get(quizStep.id)!;
+const board = taught.boards!.find((b) => b.id === 'board')!, byId = (id: string) => board.items.find((it) => it.id === id)!;
+const question = byId(quizStep.id), timer = byId(`${quizStep.id}-timer`), answer = byId(`${quizStep.id}-answer`), tick = byId(`${quizStep.id}-tick`);
+assert.ok(question.type === 'write' && timer.type === 'timer' && answer.type === 'write' && tick.type === 'shape', 'a quiz writes its question, counts down, writes its answer and ticks it');
+const asked = taught.audio.speech.find((l) => l.id === `say-${quizStep.id}`)!;
+assert.ok(timer.start >= question.start + question.duration && timer.start >= asked.start + asked.duration - 0.01, 'the countdown starts once the question is written and asked');
+assert.equal(timer.duration, 5, 'five seconds to think, unless the lesson says otherwise');
+assert.ok(Math.abs(answer.start - (timer.start + timer.duration)) < 1e-6 && answer.type === 'write' && answer.color === '#1e8a3a', 'the answer is written in green when the countdown ends');
+assert.ok(tick.start >= answer.start + answer.duration - 1e-6 && tick.start + tick.duration <= quizTime.end + 1e-6, 'then ticked, within the step');
+assert.ok(answer.type === 'write' && question.type === 'write' && answer.y > question.y, 'the answer goes under the question');
+const teacher = taught.actors[0];let beatAt = 0;const during = teacher.beats.filter((b) => { const from = beatAt;beatAt += b.duration;return from < timer.start + timer.duration - 0.1 && beatAt > timer.start + 0.1; });
+assert.ok(during.every((b) => b.clip === 'idle'), 'the teacher waits with the class during the countdown');
+assert.throws(() => parseLesson(JSON.stringify({ ...fractions, steps: [{ id: 'q', type: 'quiz', text: '2 + 2' }] })), /answer/, 'a quiz needs its answer');
+assert.throws(() => parseLesson(JSON.stringify({ ...fractions, steps: [{ id: 'q', type: 'quiz', text: '2 + 2', answer: '4', wait: 90 }] })), /wait/, 'thinking time is up to 30 seconds');
+console.log('OK quizzes: question, countdown, answer and tick, with the teacher waiting');
+
+// Diagrams: drawn once, then changed in place by the diagram steps after them, the teacher pointing as they change.
+const search = tpl('search'), searched = compileLesson(search), drawn = searched.boards!.find((b) => b.id === 'board')!.items.filter((it) => it.type === 'diagram');
+assert.equal(drawn.length, 4, 'four diagram steps make four diagram items');
+assert.ok(drawn[0].type === 'diagram' && !drawn[0].from && !drawn[0].replaces, 'the first is drawn anew');
+drawn.slice(1).forEach((it, n) => {
+  const prev = drawn[n];
+  assert.ok(it.type === 'diagram' && prev.type === 'diagram' && it.replaces === prev.id && it.from?.pointers === prev.pointers && it.x === prev.x && it.y === prev.y && it.size === prev.size, `change ${n + 1} turns the diagram before it into this one, in place`);
+});
+const searchTeacher = searched.actors[0];let tt = 0;
+const pointsAt = (time: number) => { tt = 0;for (const b of searchTeacher.beats) { if (time < tt + b.duration) return b.clip;tt += b.duration; }return ''; };
+const change = drawn[1];assert.equal(pointsAt(change.start + 0.3), 'talk', 'the teacher talks to the class beside the diagram as it changes');
+assert.equal(pointsAt(drawn[0].start + 0.3), 'board_write', 'and draws it the first time');
+const stacked = compileLesson(tpl('stack')).boards!.find((b) => b.id === 'board')!.items.filter((it) => it.type === 'diagram');
+assert.ok(stacked.every((it) => it.type === 'diagram' && it.rows === 3), 'a stack keeps room for its tallest');
+const bottomFirst = layoutDiagram({ kind: 'stack', text: '5', rows: 3 }).nodes[0], bottomLater = layoutDiagram({ kind: 'stack', text: '5, 8, 3', rows: 3 }).nodes[0];
+assert.equal(bottomFirst.y, bottomLater.y, 'so its bottom stays put as it grows');
+const tree = layoutDiagram({ kind: 'tree', text: '8(3(1, 6), 10(, 14))', highlight: '6' });
+assert.equal(tree.nodes.length, 6);assert.equal(tree.edges.length, 5, 'a tree joins each node to its children');
+const node = (v: string) => tree.nodes.find((n) => n.label === v)!;
+assert.ok(node('8').y < node('3').y && node('3').x < node('8').x && node('10').x > node('8').x && node('6').lit, 'left children to the left, right to the right, below their parent');
+assert.ok(parseTree('8(, 10)')!.right?.value === '10' && !parseTree('8(, 10)')!.left, 'an empty place is no child');
+assert.throws(() => parseLesson(JSON.stringify({ ...search, steps: [{ id: 'd', type: 'diagram', diagram: 'tree', text: '8(3' }] })), /brackets/, 'a tree with unmatched brackets is explained');
+assert.throws(() => parseLesson(JSON.stringify({ ...search, steps: [{ id: 'd', type: 'diagram', diagram: 'graph', text: '1' }] })), /diagram is/, 'only known diagrams');
+const arr = layoutDiagram({ kind: 'array', text: '4, 9, 2', pointers: 'i=1', highlight: '[2]' });
+assert.ok(arr.pointers[0].toX === arr.slots[1].x + arr.slots[1].w / 2 && arr.slots[2].lit && arr.nodes[2].lit, 'pointers point at positions; [2] lights cell 2');
+const dup = layoutDiagram({ kind: 'array', text: '7, 7' });assert.notEqual(dup.nodes[0].key, dup.nodes[1].key, 'the same value twice is told apart');
+console.log('OK diagrams: drawn, changed in place, stacks grow upward, trees and pointers laid out');
 console.log('Educate checks passed.');

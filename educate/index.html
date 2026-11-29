@@ -95,6 +95,8 @@
         <label><input type="radio" name="size" value="720" checked /><span>720p</span></label>
         <label><input type="radio" name="size" value="1080" /><span>1080p</span></label>
       </div>
+      <label class="switch"><input id="export-captions" type="checkbox" /><span></span>Captions in the video</label>
+      <p class="hint">For YouTube, toggle this off and upload the captions file instead.</p>
       <p id="export-summary" class="summary"></p>
       <button id="start-export" class="primary wide">Make the video</button>
     </div>
@@ -109,6 +111,13 @@
     <div id="export-done" class="export-pane" hidden>
       <div class="done-line"><span class="tick" aria-hidden="true">✓</span><div><b>Your video is ready</b><p id="export-file" class="summary"></p></div></div>
       <div class="dialog-tools"><a id="download-lesson" class="primary button" download="lesson.mp4">Download</a><button id="export-again" class="ghost">Make another</button></div>
+      <section class="youtube" aria-labelledby="youtube-title">
+        <h3 id="youtube-title">For YouTube</h3>
+        <div class="dialog-tools"><button id="save-captions">Captions (.srt)</button><button id="save-thumbnail">Thumbnail</button><button id="copy-chapters">Copy chapters</button></div>
+        <p id="captions-shown" class="summary" hidden>This video already shows captions, so the captions file would show them twice. <button id="without-captions" class="link">Make it without captions</button></p>
+        <pre id="chapters-list" class="chapters" hidden></pre>
+        <p id="chapters-note" class="summary" hidden></p>
+      </section>
     </div>
     <div id="export-failed" class="export-pane" hidden>
       <p id="export-error" class="error" role="alert"></p>
