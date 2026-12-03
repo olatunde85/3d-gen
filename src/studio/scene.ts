@@ -1,4 +1,5 @@
 /** Fixed-time scene rendering: no animation, camera or face state depends on wall-clock time. */
+import { applyDecor } from './set-decor';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { StudioActor } from './actor';
@@ -12,6 +13,8 @@ import { hasSet, loadedSet, loadSet } from './set-store';
 import { boardFocus, drawBoard, loadBoardFonts, type Board } from './board';
 import { BoardModel } from './board-model';
 import { onMouthReady, prepareMouths } from './mouths';
+import { SetAtmosphere } from './atmosphere';
+import { Glow } from './glow';
 
 /** What a shot frames: a character, or a board standing in the set. */
 interface Framed { stagePosition: THREE.Vector3; height: number; halfWidth?: number; framingPadding: number; framingBounds?: THREE.Box3; group: THREE.Object3D }
@@ -20,6 +23,7 @@ export class StudioScene {
   readonly renderer: THREE.WebGLRenderer;
   readonly output = document.createElement('canvas');
   readonly camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.03, 1000);
+  private decorKey = '';
   readonly scene = new THREE.Scene();
   readonly actors = new Map<string, StudioActor>();
   selectionId?: string;
@@ -45,6 +49,9 @@ export class StudioScene {
   /** Called when something arrives that a still frame should be drawn again with: a set, or a line's mouth. */
   onSetReady?: () => void;
   /** Under the cast on a baked set: catches the cast's shadows (the set's own light is baked). */
+  /** A set's weather (rain, a wet floor) and the glow round its lights, when its file asks for them. */
+  private atmosphere = new SetAtmosphere(this.scene);
+  private glow?: Glow;
   private shadowCatcher = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.42 }));
   constructor(readonly canvas: HTMLCanvasElement) {
     onMouthReady(() => this.onSetReady?.());
@@ -64,6 +71,7 @@ export class StudioScene {
   resize(width: number, height: number) {
     this.output.width = this.canvas.width = width; this.output.height = this.canvas.height = height;
     this.renderer.setSize(width, height, false); this.camera.aspect = width / height; this.camera.updateProjectionMatrix();
+    this.glow?.setSize(width, height);
   }
   /** Puts a cast on the stage. Characters leaving it are released: disposed, unless `release` keeps them for another scene. */
   async setActors(next: Map<string, StudioActor>, project: StudioProject, release = (actor: StudioActor) => actor.dispose()) {
@@ -95,7 +103,7 @@ export class StudioScene {
     // A set that isn't in this browser keeps the stand-in.
     if (isImportedSet(project.template) && !loadedSet(project.template)) {
       if (!this.setLoading && hasSet(project.template) && !this.setFailed.has(project.template)) { const id = project.template;this.setLoading = loadSet(id).then(() => { this.setLoading = undefined;this.onSetReady?.(); }, (error) => { this.setLoading = undefined;this.setFailed.add(id);console.error(error);this.onSetReady?.(); }); }
-      if (this.set?.group.name !== 'loading') { if (this.set) disposeSet(this.set.group);this.set = { group: Object.assign(new THREE.Group(), { name: 'loading' }), seats: [], background: '#15171a', floor: '#000000', key: '#fff3df', fill: '#dce6ff', exposure: 1 };this.scene.add(this.set.group);this.scene.background = new THREE.Color('#15171a'); }
+      if (this.set?.group.name !== 'loading') { this.setAtmosphere(undefined);if (this.set) disposeSet(this.set.group);this.set = { group: Object.assign(new THREE.Group(), { name: 'loading' }), seats: [], background: '#15171a', floor: '#000000', key: '#fff3df', fill: '#dce6ff', exposure: 1 };this.scene.add(this.set.group);this.scene.background = new THREE.Color('#15171a'); }
       return;
     }
     if (this.set) disposeSet(this.set.group);
@@ -117,12 +125,22 @@ export class StudioScene {
       this.key.color.set(sun.color);this.key.intensity = sun.intensity;this.rim.intensity = 0.6;
       this.fill.color.set(fill.color);this.fill.groundColor.set('#3a342e');this.fill.intensity = fill.intensity;
       this.scene.fog = null;
-      // The environment lights the cast softly and gives the set's surfaces a sheen over their baked light.
-      this.scene.environmentIntensity = 0.3;
+      // The environment lights the cast softly and gives the set's surfaces a sheen over their baked light: a bright
+      // room's sheen would make glossy paint shine like a lamp at night, so night sets take little of it.
+      this.scene.environmentIntensity = baked.mood === 'night' ? 0.08 : 0.3;
       const [x0, z0, x1, z1] = baked.room;
       this.shadowCatcher.scale.set(x1 - x0, 1, z1 - z0);this.shadowCatcher.position.set((x0 + x1) / 2, 0.003, (z0 + z1) / 2);
       this.shadowCatcher.receiveShadow = true;this.scene.add(this.shadowCatcher);
     }
+    this.setAtmosphere(baked);
+  }
+  private setAtmosphere(manifest: import('./set-files').SetManifest | undefined) {
+    const atmosphere = manifest?.atmosphere;
+    this.atmosphere.apply(atmosphere, manifest?.room ?? [0, 0, 1, 1], this.camera);
+    if (atmosphere?.glow) {
+      this.glow ??= new Glow(this.renderer, () => this.renderBaked(), this.canvas.width, this.canvas.height);
+      this.glow.strength = atmosphere.glow;
+    } else { this.glow?.dispose();this.glow = undefined; }
   }
   /** Puts the scene's boards in the set (built again when their kind or place changes) and shows each as it stands at `time`. */
   private updateBoards(project: StudioProject, time: number) {
@@ -149,6 +167,9 @@ export class StudioScene {
   }
   render(project: StudioProject, time: number) {
     this.updateSet(project);
+    // The set's wall colours and posters, as the film chooses (applied again when the set or the choice changes).
+    const decorKey = `${this.set?.group.uuid}|${JSON.stringify(project.decor ?? {})}`;
+    if (this.set && decorKey !== this.decorKey) { applyDecor(this.set.group, project.decor);this.decorKey = decorKey; }
     this.updateBoards(project, time);
     const at = shotAt(project, time), beat = at.shot;
     const vehicles=new VehicleStage(project,time,new Map([...this.actors].map(([id,actor])=>[id,actor.vehicleBody])));
@@ -204,7 +225,8 @@ export class StudioScene {
     const shadowExtent=Math.max(5,...subjects.map(a=>a.group.position.distanceTo(center)+2));
     if(Math.abs(this.key.shadow.camera.right-shadowExtent)>0.01){Object.assign(this.key.shadow.camera,{left:-shadowExtent,right:shadowExtent,top:shadowExtent,bottom:-shadowExtent});this.key.shadow.camera.updateProjectionMatrix();}
     this.key.target.position.set(center.x,center.y+.8,center.z);this.rim.position.set(center.x-3,center.y+4,center.z-4);
-    if (this.set?.baked) this.renderBaked(); else this.renderer.render(this.scene, this.camera);
+    this.atmosphere.update(time, this.camera);
+    if (this.set?.baked) { if (this.glow) this.glow.render(); else this.renderBaked(); } else this.renderer.render(this.scene, this.camera);
     // Compositing in one output canvas makes preview, PNG and MP4 use exactly the same picture.
     const ctx = this.output.getContext('2d')!, W = this.output.width, H = this.output.height;
     ctx.drawImage(this.renderer.domElement, 0, 0);
@@ -311,5 +333,5 @@ export class StudioScene {
     ctx.restore();
   }
   async warmup(project: StudioProject) { await prepareMouths(project);this.render(project, 0); await this.renderer.compileAsync(this.scene, this.camera); this.render(project, 0); }
-  dispose() { new Set(this.actors.values()).forEach(a => a.dispose()); if (this.set) disposeSet(this.set.group); this.environment.dispose(); this.key.shadow.map?.dispose(); this.renderer.dispose(); }
+  dispose() { new Set(this.actors.values()).forEach(a => a.dispose()); this.atmosphere.dispose();this.glow?.dispose(); if (this.set) disposeSet(this.set.group); this.environment.dispose(); this.key.shadow.map?.dispose(); this.renderer.dispose(); }
 }

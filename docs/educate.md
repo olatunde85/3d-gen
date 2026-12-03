@@ -33,8 +33,8 @@ A lesson is a list of steps, played in order. **＋ Add a step** adds one after 
 | **Terminal** | Commands type out and their output appears. Lines starting with `$ ` are commands |
 | **Image** | A diagram or photo, zoomed into, highlighted and zoomed back out |
 | **Slide** | A title and points, revealed one by one |
-| **Point** | The teacher points at what was just written |
-| **Wipe** | The board is wiped clean |
+| **Point** | The teacher turns towards what was just written and points at it |
+| **Wipe** | The teacher wipes the board with an eraser (a duster on a chalkboard), a half at a time, row by row; a clear board isn't wiped |
 
 Every step has **The teacher says, meanwhile**: the words spoken while it happens. Write them as they're said aloud ("two x plus three", not "2x + 3"). **Pause after** adds a wait, and **Starts a chapter** names a chapter of the video that begins with the step. Steps are timed for you: each lasts as long as its writing or its words, whichever is longer.
 
@@ -64,7 +64,7 @@ Slides, code, terminals and images go on a projector screen that rolls down when
 
 ## A student
 
-Turn on **A student who asks and answers** in Preferences to add a second person: a student who stands at the front, left of the board, and watches the teacher. Choose who they are and their voice; a free voice follows the character, and is never the teacher's own.
+Turn on **A student who asks and answers** in Preferences to add a second person: a student who stands at the front, left of the board, and watches the teacher. Choose who they are (a preset, or your own character with **Open a character file…**) and their voice; a free voice follows the character, and is never the teacher's own.
 
 Give them lines with **Student** under **＋ Add a step**. When they speak, they turn towards the class and the camera comes to them; the teacher turns to listen, and answers in the next step, still half turned towards them. A few questions in the places a learner would get stuck make a lesson feel like a conversation. Turning the student off gives their lines to the teacher.
 
@@ -74,10 +74,11 @@ The camera follows the lesson: the room while the teacher moves, the teacher and
 
 ## Preferences
 
-- **Where:** Classroom, Laboratory, Studio (plain), Office or Home library.
+- **Where:** Classroom, Laboratory, Studio (plain), Office or Home library. The board hangs on the room's back wall, with the room arranged to face it and the floor in front of it clear for the teacher and a student.
+- **The room** (all but the plain studio): the wall colours (slate blue, sky blue, sage green, sand and terracotta, mustard and teal, lilac or stone grey) and the posters on the walls (learning, maths, science, coding, languages or art).
 - **Writing board:** a whiteboard or a chalkboard.
 - **Handwriting:** Kalam, Caveat or Patrick Hand (fonts under the SIL Open Font Licence).
-- **Teacher:** any Ara preset. Lessons leave off weapons, carried items and sunglasses.
+- **Teacher:** any Ara preset, or your own character: save it in the character builder with **Save character**, then choose **Open a character file…** in the list. Lessons leave off weapons, carried items and sunglasses.
 - **Voice:** a free voice, or a voice from your own AI account (below). A free voice follows the teacher you choose.
 - **Captions:** show what the teacher (and the student) says on screen.
 - **Student:** a second person who asks and answers ([A student](#a-student)), with their own character and voice.
@@ -125,7 +126,7 @@ Before you build, Assist checks the lesson and lists anything **worth a look**: 
 
 ### Lesson files
 
-A lesson is a JSON file (`.ara-lesson.json`, `"kind": "ara-lesson"`, `"version": 1`): the room, the board, the teacher, the voice, an optional `student` (`{ "preset": "The Schoolgirl", "voice": "F1" }`), and the steps, each with `type`, what the teacher says (`say`) and the step's own fields. A talk step with `"by": "student"` is the student's line. Educate times the steps, lays the writing out and places the teacher; leave out positions and sizes unless you need them.
+A lesson is a JSON file (`.ara-lesson.json`, `"kind": "ara-lesson"`, `"version": 1`): the room (`set`, and `room`: `{ "walls": "sky", "posters": "maths" }`, for any set but the plain studio), the board, the teacher, the voice, an optional `student` (`{ "preset": "The Schoolgirl", "voice": "F1" }`), and the steps, each with `type`, what the teacher says (`say`) and the step's own fields. A talk step with `"by": "student"` is the student's line. Educate times the steps, lays the writing out and places the teacher; leave out positions and sizes unless you need them.
 
 ```json
 {

@@ -31,6 +31,12 @@ export function setSchema() {
         fill: { type: 'object', required: ['color', 'intensity'], properties: { color: colour, intensity: number } },
         exposure: number, background: colour,
       } },
+      atmosphere: { type: 'object', description: 'Weather and glow, drawn live in Studio.', properties: {
+        rain: { type: 'boolean', description: 'Rain falls round the camera.' },
+        wet: { type: 'number', minimum: 0, maximum: 1, description: 'How strongly the wet floor mirrors the lights above it.' },
+        floor: { type: 'array', minItems: 4, maxItems: 4, items: number, description: 'The wet floor: [minX, minZ, maxX, maxZ] (the room if absent).' },
+        glow: { type: 'number', minimum: 0, maximum: 1, description: 'A soft glow round bright lights.' },
+      } },
     },
   };
 }

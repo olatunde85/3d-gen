@@ -4,9 +4,11 @@
  * background as they're written, so the preview speaks and exporting doesn't wait for them. Only what lessons use is
  * loaded here: no Studio editor, set browser or staging maps.
  */
+import { POSTER_THEMES, WALL_COLOURS, type PosterTheme, type WallColours } from '../studio/set-decor';
 import { AssetLibrary, fetchSource } from '../core/assets';
 import { Engine } from '../app/engine';
-import { decodeCharacter } from '../app/share';
+import { decodeCharacter, encodeCharacter } from '../app/share';
+import { readCharacterSettings } from '../app/character-file';
 import { characterFor } from '../app/characters/build';
 import { PRESETS } from '../core/params';
 import { StudioScene } from '../studio/scene';
@@ -31,7 +33,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const BASE = import.meta.env.BASE_URL, STORAGE = 'ara.educate.lesson.v1', VOICES = 'ara.educate.voices.v1';
 const scene = new StudioScene($<HTMLCanvasElement>('view'));
 const sound = new AudioPlayback();
-let engine: Engine | undefined, lib: AssetLibrary | undefined;
+let engine: Engine | undefined, lib: AssetLibrary | undefined, libLoading: Promise<AssetLibrary> | undefined;
 /** Someone here for the first time (no lesson kept in this browser) starts from the start screen. */
 const firstVisit = (() => { try { return !localStorage.getItem(STORAGE); } catch { return false; } })();
 let lesson: Lesson = restore(), voices: Record<string, Voiced> = restoreVoices(), project: StudioProject = compileLesson(lesson, voices);
@@ -502,6 +504,18 @@ function pressed(container: string, items: [string, string | HTMLElement][], val
 }
 function renderSettings() {
   pressed('sets', Object.entries(LESSON_SETS).map(([id, s]) => [id, s!.label]), lesson.set, (v) => { lesson.set = v as Lesson['set'];changed({ voice: false }); });
+  // The room's walls and posters, in a set that has them.
+  const room = !!LESSON_SETS[lesson.set]?.decor;
+  $('room-group').hidden = !room;
+  if (room) {
+    pressed('walls', Object.entries(WALL_COLOURS).map(([k, c]) => {
+      const s = document.createElement('span');s.style.display = 'contents';
+      const swatch = document.createElement('i');swatch.className = 'swatch';swatch.style.background = `linear-gradient(${c.upper} 0 58%, ${c.lower} 58% 100%)`;
+      const name = document.createElement('small');name.textContent = c.label;s.append(swatch, name);return [k, s];
+    }), lesson.room?.walls ?? 'classic', (v) => { lesson.room = { ...lesson.room, walls: v as WallColours };changed({ voice: false }); });
+    const posters = $<HTMLSelectElement>('posters');
+    posters.replaceChildren(...Object.entries(POSTER_THEMES).map(([k, label]) => new Option(`Posters: ${label}`, k)));posters.value = lesson.room?.posters ?? 'general';
+  }
   // The board the teacher writes on; slides, code and terminals come on a projector screen that rolls down for them.
   pressed('boards', WRITING_BOARDS.map((k) => { const s = document.createElement('span');s.style.display = 'contents';s.innerHTML = `<i class="${k}"></i>`;s.append(BOARD_KIND_LABELS[k]);return [k, s]; }), lesson.board.kind, (v) => {
     lesson.board.kind = v as Lesson['board']['kind'];changed({ voice: false });
@@ -511,26 +525,66 @@ function renderSettings() {
     const sample = document.createElement('span');sample.className = 'sample';sample.textContent = 'F = m × a';sample.style.font = `${f.weight} 22px ${f.file ? `"${f.family}"` : f.family}`;
     const name = document.createElement('small');name.textContent = f.label;s.append(sample, name);return [k, s];
   }), lesson.board.font, (v) => { lesson.board.font = v as Lesson['board']['font'];changed({ voice: false }); });
-  const teacher = $<HTMLSelectElement>('teacher');
-  teacher.replaceChildren(...Object.keys(PRESETS).sort().map((n) => new Option(n.replace(/^The /, ''), n)));teacher.value = lesson.teacher.preset ?? 'The Doctor';
+  castPicker('teacher', lesson.teacher, 'The Doctor');
   // The student: who they are and their voice, when the lesson has one.
   $<HTMLInputElement>('has-student').checked = !!lesson.student;$('student-fields').hidden = !lesson.student;$('add-student-line').hidden = !lesson.student;
-  const pupil = $<HTMLSelectElement>('student');
-  pupil.replaceChildren(...Object.keys(PRESETS).sort().map((n) => new Option(n.replace(/^The /, ''), n)));pupil.value = lesson.student?.preset ?? DEFAULT_STUDENT;
+  castPicker('student', lesson.student ?? {}, DEFAULT_STUDENT);
   void renderVoices();
   $<HTMLInputElement>('captions').checked = lesson.captions;
   $<HTMLInputElement>('title').value = lesson.title;
 }
-$('teacher').addEventListener('change', () => {
-  const preset = $<HTMLSelectElement>('teacher').value, male = (PRESETS[preset]?.gender ?? 0.5) >= 0.5;
-  lesson.teacher = { preset };
-  // A free voice follows the teacher: a man's voice for a man, a woman's for a woman.
+$('posters').addEventListener('change', () => { lesson.room = { ...lesson.room, posters: $<HTMLSelectElement>('posters').value as PosterTheme };changed({ voice: false }); });
+/** A person's picker: their own character first (when they have one), then the presets. */
+function castPicker(id: 'teacher' | 'student', who: Cast, preset: string) {
+  const picker = $<HTMLSelectElement>(id), own = who.character ? decodeCharacter(who.character, 'medium') : null;
+  const presets = Object.keys(PRESETS).sort().map((n) => new Option(n.replace(/^The /, ''), n));
+  if (own) {
+    const mine = document.createElement('optgroup');mine.label = 'Your character';mine.append(new Option(own.name || 'Your character', 'own'));
+    const all = document.createElement('optgroup');all.label = 'Presets';all.append(...presets);picker.replaceChildren(mine, all);
+  } else picker.replaceChildren(...presets);
+  picker.value = own ? 'own' : who.preset ?? preset;
+}
+type Cast = { preset?: string; character?: string };
+/** Whether a person is a man, by their preset or their own character. */
+const isMale = (who: Cast) => ((who.character ? decodeCharacter(who.character, 'medium')?.gender : undefined) ?? PRESETS[who.preset ?? '']?.gender ?? 0.5) >= 0.5;
+/** The teacher becomes someone else; a free voice follows them: a man's voice for a man, a woman's for a woman. */
+function setTeacher(who: Cast) {
+  lesson.teacher = who;const male = isMale(who);
   const free = /^[FM][12]$/.test(lesson.voice), swap = free && (lesson.voice[0] === 'M') !== male;
   if (swap) { lesson.voice = `${male ? 'M' : 'F'}${lesson.voice[1]}`;void renderVoices(); }
-  changed({ teacher: true, voice: swap });
+  renderSettings();changed({ teacher: true, voice: swap });
+}
+/** The student becomes someone else; a free voice follows them, as it does the teacher. */
+function setStudent(who: Cast) {
+  const voice = lesson.student!.voice, free = /^[FM][12]$/.test(voice), swap = free && (voice[0] === 'M') !== isMale(who);
+  lesson.student = { ...who, voice: swap ? freeVoice(who, lesson.voice) : voice };
+  if (swap) void renderVoices();
+  renderSettings();changed({ teacher: true, voice: swap });
+}
+let openingFor: 'teacher' | 'student' = 'teacher';
+$('teacher').addEventListener('change', () => {
+  const value = $<HTMLSelectElement>('teacher').value;
+  if (value !== 'own') setTeacher({ preset: value });
+});
+for (const who of ['teacher', 'student'] as const) $(`${who}-file`).addEventListener('click', () => { openingFor = who;$('character-file').click(); });
+// A character file saved from the character builder (or Studio): the person it describes teaches, or is the student.
+$('character-file').addEventListener('change', async () => {
+  const input = $<HTMLInputElement>('character-file'), file = input.files?.[0];input.value = '';
+  if (!file) return;
+  try {
+    if (file.size > 100_000) throw Error('Use a character file smaller than 100 KB.');
+    const text = await file.text();
+    if (!libLoading) throw Error('Educate is still starting. Try again in a moment.');
+    const params = readCharacterSettings(text, (await libLoading).catalog);
+    if (params.imported) throw Error('This character is a model file kept in Studio, so it can’t be used in a lesson. Choose a character made in the character builder.');
+    const character = encodeCharacter({ ...params, detail: 'medium' });
+    if (!decodeCharacter(character, 'medium')) throw Error('This character has too many details to use in a lesson.');
+    if (openingFor === 'teacher') setTeacher({ character });else if (lesson.student) setStudent({ character });
+    notify(`${params.name || 'Your character'} is the ${openingFor} now.`);
+  } catch (error) { notify((error as Error).message); }
 });
 /** A free voice for a character: a man's or a woman's, and not the one already taken by the other speaker. */
-const freeVoice = (preset: string, taken?: string) => { const v = (PRESETS[preset]?.gender ?? 0.5) >= 0.5 ? 'M' : 'F';return taken === `${v}1` ? `${v}2` : `${v}1`; };
+const freeVoice = (who: Cast, taken?: string) => { const v = isMale(who) ? 'M' : 'F';return taken === `${v}1` ? `${v}2` : `${v}1`; };
 const DEFAULT_STUDENT = 'The Schoolgirl';
 /** The voices to choose from: Ara's free voices, then those of each AI provider connected, and a way to connect one. */
 async function renderVoices() {
@@ -556,7 +610,7 @@ $('voice').addEventListener('change', () => {
 $('has-student').addEventListener('change', () => {
   let told = '';
   if ($<HTMLInputElement>('has-student').checked) {
-    const preset = lesson.student?.preset ?? DEFAULT_STUDENT;lesson.student = { preset, voice: freeVoice(preset, lesson.voice) };
+    const who: Cast = lesson.student?.character ? { character: lesson.student.character } : { preset: lesson.student?.preset ?? DEFAULT_STUDENT };lesson.student = { ...who, voice: freeVoice(who, lesson.voice) };
   } else {
     // The student's lines become the teacher's.
     const lines = lesson.steps.filter((s) => s.by === 'student');for (const s of lines) delete s.by;
@@ -565,12 +619,8 @@ $('has-student').addEventListener('change', () => {
   renderSettings();changed({ teacher: true });if (told) notify(told);
 });
 $('student').addEventListener('change', () => {
-  const preset = $<HTMLSelectElement>('student').value, voice = lesson.student!.voice;
-  // A free voice follows the student, as it does the teacher.
-  const free = /^[FM][12]$/.test(voice), male = (PRESETS[preset]?.gender ?? 0.5) >= 0.5, swap = free && (voice[0] === 'M') !== male;
-  lesson.student = { preset, voice: swap ? freeVoice(preset, lesson.voice) : voice };
-  if (swap) void renderVoices();
-  changed({ teacher: true, voice: swap });
+  const value = $<HTMLSelectElement>('student').value;
+  if (value !== 'own') setStudent({ preset: value });
 });
 $('student-voice').addEventListener('change', () => {
   const value = $<HTMLSelectElement>('student-voice').value;
@@ -795,7 +845,7 @@ requestAnimationFrame(tick);
 (async () => {
   try {
     const assets = new URL(`${BASE}assets/`, location.href).href;
-    lib = await new AssetLibrary(fetchSource(assets)).initCatalog();engine = new Engine(lib, assets);
+    lib = await (libLoading = new AssetLibrary(fetchSource(assets)).initCatalog());engine = new Engine(lib, assets);
     await syncCast();
     void showImages();
     scheduleVoices();

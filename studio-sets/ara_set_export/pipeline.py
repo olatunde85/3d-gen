@@ -17,7 +17,7 @@ from mathutils import Vector
 from . import bundle as _bundle
 
 # What Studio accepts (src/studio/set-files.ts).
-LIMITS = {'triangles': 300_000, 'meshes': 400, 'megapixels': 200}
+LIMITS = {'triangles': 400_000, 'meshes': 400, 'megapixels': 200}
 SET_ID = re.compile(r'^[a-z0-9][a-z0-9-]{0,39}/[a-z0-9][a-z0-9-]{0,59}$')
 RELEASE = re.compile(r'^\d{1,4}(\.\d{1,4}){0,2}$')
 SIZES = (512, 1024, 2048, 4096)
@@ -424,6 +424,18 @@ def manifest(scene, lightmaps, preview):
     }
     if s.staging.strip():
         m['staging'] = s.staging.strip()
+    atmosphere = {}
+    if s.rain:
+        atmosphere['rain'] = True
+    if s.wet > 0:
+        atmosphere['wet'] = round(s.wet, 3)
+        (wx0, wy0), (wx1, wy1) = s.wet_min, s.wet_max
+        if wx0 < wx1 and wy0 < wy1:
+            atmosphere['floor'] = [round(wx0, 3), round(-wy1, 3), round(wx1, 3), round(-wy0, 3)]
+    if s.glow > 0:
+        atmosphere['glow'] = round(s.glow, 3)
+    if atmosphere:
+        m['atmosphere'] = atmosphere
     if preview:
         m['preview'] = preview
     return m

@@ -15,7 +15,7 @@ export const BAKED_LAYER = 1;
 /** The largest set file Studio takes. */
 export const MAX_SET_FILE = 64 * 1024 * 1024;
 /** The most a set may ask of the graphics card (textures of 200 megapixels take about 1 GB of its memory). */
-export const SET_LIMITS = { triangles: 300_000, meshes: 400, megapixels: 200 };
+export const SET_LIMITS = { triangles: 400_000, meshes: 400, megapixels: 200 };
 
 export interface SetManifest {
   kind: 'ara-studio-set'; version: 1;
@@ -35,6 +35,11 @@ export interface SetManifest {
   seats: { x: number; y: number; z: number; yaw: number }[];
   /** Light on the cast, matched to the bake: the sun's direction of travel, and a fill. */
   light: { sun: { direction: [number, number, number]; color: string; intensity: number }; fill: { color: string; intensity: number }; exposure: number; background: string };
+  /**
+   * Weather and glow: rain falling; a wet floor mirroring the lights (`wet`, its strength 0..1, over `floor`,
+   * [minX, minZ, maxX, maxZ], or the room); a glow round bright lights (`glow`, 0..1).
+   */
+  atmosphere?: { rain?: boolean; wet?: number; floor?: [number, number, number, number]; glow?: number };
 }
 
 /** What a baked set adds to a StudioSet: its manifest, for lighting the cast. */
@@ -79,6 +84,10 @@ function manifestOf({ json }: Parsed): SetManifest {
   const l = m.light;
   if (!l || !l.sun || !Array.isArray(l.sun.direction) || l.sun.direction.length !== 3 || !l.sun.direction.every(number) || !colour(l.sun.color) || !number(l.sun.intensity)
     || !l.fill || !colour(l.fill.color) || !number(l.fill.intensity) || !number(l.exposure) || !colour(l.background)) return fail('its light isn\'t right');
+  const a = m.atmosphere;
+  if (a !== undefined && (!a || typeof a !== 'object' || (a.rain !== undefined && typeof a.rain !== 'boolean')
+    || ![a.wet, a.glow].every((v) => v === undefined || (number(v) && v >= 0 && v <= 1))
+    || (a.floor !== undefined && (!Array.isArray(a.floor) || a.floor.length !== 4 || !a.floor.every(number) || a.floor[0] >= a.floor[2] || a.floor[1] >= a.floor[3])))) return fail('its atmosphere isn\'t right');
   return m as SetManifest;
 }
 
@@ -112,7 +121,10 @@ export async function buildSet(bytes: ArrayBuffer, options: { textures?: boolean
     const bitmap = await createImageBitmap(imageBlob(parsed, image), { imageOrientation: 'none' });
     const texture = new THREE.Texture(bitmap as unknown as HTMLImageElement);
     // The lightmap follows the model's second texture coordinates, which glTF stores flipped, as its own textures.
-    texture.flipY = false;texture.colorSpace = THREE.SRGBColorSpace;texture.channel = 1;texture.needsUpdate = true;
+    texture.flipY = false;texture.colorSpace = THREE.SRGBColorSpace;texture.channel = 1;
+    // No smaller copies for distant surfaces: a lightmap is many small islands, and its smaller copies blend each into
+    // its neighbours and the gaps between them (blotches on far walls). Light is soft, so the full size doesn't shimmer.
+    texture.generateMipmaps = false;texture.minFilter = THREE.LinearFilter;texture.needsUpdate = true;
     lightmaps.set(name, texture);
   }));
   const group = new THREE.Group();
@@ -130,6 +142,8 @@ export async function buildSet(bytes: ArrayBuffer, options: { textures?: boolean
       // environmentIntensity for it, not envMapIntensity; see StudioScene).
       if (map) { m.lightMap = map;m.lightMapIntensity = manifest.lightmaps[name].scale * Math.PI; }
       if (mesh.userData.ara_glass || mesh.parent?.userData.ara_glass) { m.transparent = true;m.depthWrite = false; }
+      // Neon and lamps are made far brighter than white for Blender's renders; a little over white glows here.
+      if (m.emissiveIntensity > 4) m.emissiveIntensity = 4;
     }
   });
   for (const light of lights) light.removeFromParent();

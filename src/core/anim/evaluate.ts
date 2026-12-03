@@ -333,7 +333,7 @@ export class Animator {
    * the clip. The live preview uses it so every clip blinks, as a game layering a face would.
    */
   frame(clip: Clip, time: number, opts: { rootMotion?: boolean; noSupport?: boolean; faceTime?: number; parcelGrounded?:boolean;vehicleLift?:number;/** false: Studio supplies vehicle flight motion. */vehicleMotion?:boolean;weaponPose?:WeaponPose;weaponYaw?:number;weaponPitch?:number;/** Perform a keyframed clip with the other side of the body (a left-footed kick, a left-hand throw). */mirror?:boolean;
-    /** Where the reaching hand goes, in floor space, for clips whose hand target only the scene knows (writing on a board, pointing at it); `weight` fades it. */reach?:{pos:[number,number,number];weight?:number} } = {}): Frame {
+    /** Where the reaching hand goes, in floor space, for clips whose hand target only the scene knows (writing on a board, pointing at it); `weight` fades it; `dir` and `palm`, when given, turn the hand (the way the fingers point, the way the palm faces); `flat` opens the hand, fingers together and a little bent, as on the back of a board eraser. */reach?:{pos:[number,number,number];weight?:number;dir?:[number,number,number];palm?:[number,number,number];flat?:boolean} } = {}): Frame {
     if(opts.mirror&&!clip.vehicleTransition)clip=mirrored(clip);
     const weapon=this.rig.weapon??'none',pose=ENCLOSED_CLIPS.has(clip.id)?'hidden':opts.weaponPose??(clip.vehicleTransition||clip.vehicleStunt||clip.category==='Aerial'||clip.category==='Swimming'||weapon==='grenade'&&RIDING_VEHICLES[clip.id]?'hidden':'hold');
     const mounted=weapon!=='none'&&weapon!=='grenade'&&pose!=='hidden'&&!!RIDING_VEHICLES[clip.id];
@@ -343,8 +343,14 @@ export class Animator {
       // The hand goes where the scene says; the chest turns a little towards it and the head looks at it.
       const [x,y,z]=opts.reach.pos,w=opts.reach.weight??1,yaw=Math.atan2(-x,Math.max(.05,z))*180/Math.PI,pitch=Math.atan2(1.55-y,Math.max(.2,Math.hypot(x,z)))*180/Math.PI;
       const add=(b:string,ch:Ch)=>{const c=sample.bones[b]??[0,0,0];return [c[0]+ch[0]*w,c[1]+ch[1]*w,c[2]+ch[2]*w] as Ch;};
-      sample={...sample,bones:{...sample.bones,Spine1:add('Spine1',[0,-yaw*.18,0]),Spine2:add('Spine2',[0,-yaw*.18,0]),Neck:add('Neck',[pitch*.3,-yaw*.2,0]),Head:add('Head',[pitch*.35,-yaw*.2,0])},
-        ik:{...sample.ik,[reaching]:{...sample.ik![reaching]!,pos:[x,y,z]}},ikWeight:{...sample.ikWeight,[reaching]:(sample.ikWeight?.[reaching]??1)*w}};
+      const flat:Record<string,Ch>={};
+      if(opts.reach.flat){
+        // The fingers lie along the eraser's back and bend over its top edge at their middle joints (the little finger,
+        // shorter, stays flat on the back); the thumb rests along its side.
+        for(const f of ['Index','Middle','Ring','Pinky'])for(const [k,deg]of (f==='Pinky'?[[1,8],[2,6],[3,4]]:[[1,10],[2,24],[3,20]])as [number,number][]){const key=`${reaching}Hand${f}${k}`,c=sample.bones[key]??[0,0,0];flat[key]=[c[0]+(deg-c[0])*w,c[1]*(1-w),c[2]*(1-w)];}
+        for(const [k,deg]of [[2,6],[3,4]]as const){const key=`${reaching}HandThumb${k}`,c=sample.bones[key]??[0,0,0];flat[key]=[c[0]+(deg-c[0])*w,c[1]*(1-w),c[2]*(1-w)];}}
+      sample={...sample,...(opts.reach.flat?{thumbs:{...sample.thumbs,[reaching]:(sample.thumbs?.[reaching]??0)*(1-w)}}:{}),bones:{...sample.bones,...flat,Spine1:add('Spine1',[0,-yaw*.18,0]),Spine2:add('Spine2',[0,-yaw*.18,0]),Neck:add('Neck',[pitch*.3,-yaw*.2,0]),Head:add('Head',[pitch*.35,-yaw*.2,0])},
+        ik:{...sample.ik,[reaching]:{...sample.ik![reaching]!,pos:[x,y,z],...(opts.reach.dir?{dir:opts.reach.dir}:{}),...(opts.reach.palm?{palm:opts.reach.palm}:{})}},ikWeight:{...sample.ikWeight,[reaching]:(sample.ikWeight?.[reaching]??1)*w}};
     }
     if(!mounted&&isFirearm(weapon)&&supportsWeaponAim(clip.id)&&opts.weaponPose&&pose!=='hidden'){
       const reference=clipById.get(clip.id==='pistol_aim_one_hand'&&pose==='aim'?'pistol_aim_one_hand':`${weapon}_${pose==='fire'?'fire':pose==='aim'?'aim':'idle'}`)!;

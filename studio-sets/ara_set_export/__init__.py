@@ -50,6 +50,11 @@ class AraSetSettings(bpy.types.PropertyGroup):
     fill_intensity: FloatProperty(name='Fill strength', default=0.6, min=0, soft_max=3)
     exposure: FloatProperty(name='Exposure', default=1.0, min=0.1, max=4)
     background: FloatVectorProperty(name='Background', subtype='COLOR_GAMMA', size=3, min=0, max=1, default=(0.8, 0.85, 0.9))
+    rain: BoolProperty(name='Rain', description='Rain falls in Studio, round the camera')
+    wet: FloatProperty(name='Wet floor', default=0.0, min=0, max=1, description='The floor mirrors the lights above it, in streaks and puddles (0 for a dry floor)')
+    wet_min: FloatVectorProperty(name='Wet from', size=2, subtype='XYZ', unit='LENGTH', description='The wet floor\'s corner at lowest X and Y (the room if left at zero)')
+    wet_max: FloatVectorProperty(name='Wet to', size=2, subtype='XYZ', unit='LENGTH', description='The wet floor\'s corner at highest X and Y')
+    glow: FloatProperty(name='Glow', default=0.0, min=0, max=1, description='A soft glow round bright lights: neon, lamps, lit windows (0 for none)')
     room_min: FloatVectorProperty(name='Room from', size=2, subtype='XYZ', unit='LENGTH', description='The floor\'s corner at lowest X and Y')
     room_max: FloatVectorProperty(name='Room to', size=2, subtype='XYZ', unit='LENGTH', description='The floor\'s corner at highest X and Y')
     samples: IntProperty(name='Samples', default=192, min=16, max=4096, description='Cycles samples for each lightmap (they are denoised)')
@@ -222,6 +227,10 @@ class ARA_PT_light(_Panel, bpy.types.Panel):
         s, col = context.scene.ara_set, self.layout.column()
         col.label(text='Characters are lit live, to match the bake.')
         for name in ('sun', 'sun_colour', 'sun_intensity', 'fill_colour', 'fill_intensity', 'exposure', 'background'):
+            col.prop(s, name)
+        col.separator()
+        col.label(text='Weather and glow, drawn live in Studio.')
+        for name in ('rain', 'wet', 'wet_min', 'wet_max', 'glow'):
             col.prop(s, name)
 
 

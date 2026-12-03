@@ -35,7 +35,35 @@ interface Timed { id: string; start: number; duration: number }
 export interface WriteItem extends Timed { type: 'write'; text: string; x: number; y: number; size: number; color?: string; align: 'left' | 'center' }
 export interface ShapeItem extends Timed { type: 'shape'; shape: Shape; from: Point; to: Point; color?: string; width: number; fn?: string; range?: [number, number, number, number] }
 export interface SlideItem extends Timed { type: 'slide'; title: string; bullets: string[] }
-export interface ClearItem extends Timed { type: 'clear' }
+/**
+ * A wipe. Without `wipes`, the board clears from left to right. With them, an eraser wipes each patch in turn, in
+ * strokes back and forth across it, working down; whatever is left of the board clears as the last patch is done.
+ */
+export interface ClearItem extends Timed { type: 'clear'; wipes?: Wipe[] }
+/**
+ * A patch wiped by the eraser: its middle runs from x0 to x1 and from y0 down to y1 (0 to 1 of the board), in
+ * `strokes` rows, each wiping a band `band` high (0 to 1 of the board's height). Times are the scene's.
+ */
+export interface Wipe { x0: number; x1: number; y0: number; y1: number; strokes: number; band: number; start: number; duration: number }
+/**
+ * The eraser's middle on a wipe, `p` (0 to 1) of the way through it: back and forth across the patch, a row at a
+ * time from y0 down to y1, slowing at each end and dropping to the next row there.
+ */
+export function eraserAt(w: Wipe, p: number): [number, number] {
+  const n = w.strokes, at = Math.min(n - 1e-9, Math.max(0, p) * n), k = Math.floor(at), f = at - k;
+  const across = 0.5 - 0.5 * Math.cos(Math.PI * f), x = w.x0 + (w.x1 - w.x0) * (k % 2 ? 1 - across : across);
+  const row = (i: number) => (n < 2 ? (w.y0 + w.y1) / 2 : w.y0 + ((w.y1 - w.y0) * Math.min(i, n - 1)) / (n - 1));
+  const drop = k < n - 1 ? smooth((f - 0.72) / 0.28) : 0;
+  return [x, row(k) + (row(k + 1) - row(k)) * drop];
+}
+/** The eraser's size on the board: a whiteboard eraser or a chalk duster, held upright, in metres. */
+export const ERASER = { w: 0.075, h: 0.15, depth: 0.04 };
+/** The wipe under way at `time`, and how far through it, or else the last one done. */
+function wipeAt(item: ClearItem, time: number): { wipe: Wipe; p: number } | undefined {
+  let found: { wipe: Wipe; p: number } | undefined;
+  for (const w of item.wipes ?? []) if (time >= w.start) found = { wipe: w, p: progress(w, time) };
+  return found;
+}
 /** A countdown while the class thinks: a ring that empties over its duration, the seconds left inside it. */
 export interface TimerItem extends Timed { type: 'timer'; x: number; y: number; size: number; color?: string }
 /** A region of an image: x, y, width and height, each 0 to 1 of the image. */
@@ -58,7 +86,8 @@ const images = new Map<string, CanvasImageSource & { width: number; height: numb
 export function setBoardImage(id: string, image: CanvasImageSource & { width: number; height: number }) { images.set(id, image); }
 export const hasBoardImage = (id: string) => images.has(id);
 /** Standing in the set (metres, facing `yaw` degrees, `width` metres across) or filling the frame. */
-export type BoardPlace = { x: number; z: number; yaw: number; width: number } | 'frame';
+/** Standing in the set (metres, facing `yaw` degrees, `width` metres across), on the wall behind it (`wall`: no legs), or filling the frame. */
+export type BoardPlace = { x: number; z: number; yaw: number; width: number; wall?: true } | 'frame';
 export interface Board { id: string; kind: BoardKind; font: BoardFont; place: BoardPlace; items: BoardItem[];
   /** A projector screen's times down, [from, to] seconds: it rolls down just before and back up just after (see boardRoll). */
   shown?: [number, number][] }
@@ -111,8 +140,9 @@ export function parseBoards(raw: unknown, limits: SceneLimits = FILM_LIMITS, sta
     let place: BoardPlace;
     if (b.place === undefined || b.place === 'frame') place = b.place === 'frame' ? 'frame' : { x: 0, z: -1.5, yaw: 0, width: 2 };
     else {
-      const p = record(b.place, `${label} place`);only(p, ['x', 'z', 'yaw', 'width'], `${label} place`);
-      place = { x: num(p.x, -stage, stage, `${label} x`, 0), z: num(p.z, -stage, stage, `${label} z`, -1.5), yaw: num(p.yaw, -180, 180, `${label} yaw`, 0), width: num(p.width, 0.8, 6, `${label} width`, 2) };
+      const p = record(b.place, `${label} place`);only(p, ['x', 'z', 'yaw', 'width', 'wall'], `${label} place`);
+      if (p.wall !== undefined && p.wall !== true) throw Error(`${label} place: wall is true, or left out.`);
+      place = { x: num(p.x, -stage, stage, `${label} x`, 0), z: num(p.z, -stage, stage, `${label} z`, -1.5), yaw: num(p.yaw, -180, 180, `${label} yaw`, 0), width: num(p.width, 0.8, 6, `${label} width`, 2), ...(p.wall === true ? { wall: true as const } : {}) };
     }
     if (!Array.isArray(b.items)) throw Error(`${label}: items is a list.`);
     total += b.items.length;
@@ -151,9 +181,19 @@ export function parseBoards(raw: unknown, limits: SceneLimits = FILM_LIMITS, sta
           if (!Array.isArray(bullets) || bullets.length > 8) throw Error(`${where}: up to 8 bullets.`);
           return { ...timed, type: 'slide', title: text(it.title ?? '', 120, `${where} title`), bullets: bullets.map((v, k) => text(v, 160, `${where} bullet ${k + 1}`)) };
         }
-        case 'clear':
-          only(it, ['id', 'type', 'start', 'duration'], where);
-          return { ...timed, type: 'clear' };
+        case 'clear': {
+          only(it, ['id', 'type', 'start', 'duration', 'wipes'], where);
+          if (it.wipes === undefined) return { ...timed, type: 'clear' };
+          if (!Array.isArray(it.wipes) || !it.wipes.length || it.wipes.length > 12) throw Error(`${where}: wipes is a list of 1 to 12 patches.`);
+          const wipes = it.wipes.map((raw, k): Wipe => {
+            const w = record(raw, `${where} wipe ${k + 1}`), at = `${where} wipe ${k + 1}`;
+            only(w, ['x0', 'x1', 'y0', 'y1', 'strokes', 'band', 'start', 'duration'], at);
+            return { x0: num(w.x0, 0, 1, `${at} x0`), x1: num(w.x1, 0, 1, `${at} x1`), y0: num(w.y0, 0, 1, `${at} y0`), y1: num(w.y1, 0, 1, `${at} y1`),
+              strokes: Math.round(num(w.strokes, 1, 40, `${at} strokes`)), band: num(w.band, 0.02, 1, `${at} band`), start: num(w.start, timed.start, timed.start + timed.duration, `${at} start`), duration: num(w.duration, 0.1, timed.duration, `${at} duration`) };
+          });
+          if (wipes.some((w) => w.start + w.duration > timed.start + timed.duration + 1e-6)) throw Error(`${where}: each wipe ends within the wipe's own time.`);
+          return { ...timed, type: 'clear', wipes };
+        }
         case 'diagram': {
           only(it, ['id', 'type', 'start', 'duration', 'kind', 'text', 'highlight', 'pointers', 'x', 'y', 'size', 'color', 'rows', 'from', 'replaces'], where);
           const kind = it.kind as DiagramKind, opt = (v: unknown, label: string) => (v === undefined ? undefined : text(v, 200, label));
@@ -306,15 +346,15 @@ export function boardWorld(board: Board, u: number, v: number, out = 0): [number
  * Where the pen is at `time` (0 to 1 across and down), whether it is drawing, and for how long it has been still. It
  * moves through each letter, along each line and round each circle as they draw, and rests where it stopped.
  */
-export function boardPen(board: Board, time: number): { at: [number, number]; drawing: boolean; still: number } {
-  let at: [number, number] = [0.5, 0.5], still = Infinity;
+export function boardPen(board: Board, time: number): { at: [number, number]; drawing: boolean; still: number; erasing: boolean } {
+  let at: [number, number] = [0.5, 0.5], still = Infinity, erasing = false;
   for (const item of board.items) {
     if (item.start > time || item.type === 'slide') continue;
     const p = progress(item, time), end = item.start + item.duration;
     const point = penOn(item, p, time);
-    if (point) { at = point;still = time >= end ? time - end : 0; }
+    if (point) { at = point;still = time >= end ? time - end : 0;erasing = item.type === 'clear' && !!item.wipes; }
   }
-  return { at, drawing: still === 0, still };
+  return { at, drawing: still === 0, still, erasing };
 }
 function penOn(item: BoardItem, p: number, time: number): [number, number] | undefined {
   // A little up-and-down as letters are formed.
@@ -348,7 +388,10 @@ function penOn(item: BoardItem, p: number, time: number): [number, number] | und
       const charW = (item.size * 0.6) / BOARD_W;
       return [item.x + Math.min(left, lines[n].length) * charW + 0.03, item.y + ((n + 1.6) * item.size * 1.5) / BOARD_H];
     }
-    case 'clear': return [0.05 + 0.9 * smooth(p), 0.5 + Math.sin(time * 9) * 0.18];
+    case 'clear': {
+      const at = item.wipes && wipeAt(item, time);
+      return at ? eraserAt(at.wipe, at.p) : [0.05 + 0.9 * smooth(p), 0.5 + Math.sin(time * 9) * 0.18];
+    }
     case 'diagram': {
       // While it's first drawn, at the value being drawn; a change isn't drawn by hand.
       if (item.from) return undefined;
@@ -432,7 +475,7 @@ export function loadBoardFonts(boards: readonly Board[], base = import.meta.env?
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const smooth = (v: number) => { const t = clamp(v, 0, 1);return t * t * (3 - 2 * t); };
 /** How far through its drawing an item is at `time` (0 before it starts, 1 once drawn). */
-const progress = (item: Timed, time: number) => (time < item.start ? 0 : item.duration <= 0 ? 1 : clamp((time - item.start) / item.duration, 0, 1));
+const progress = (item: Pick<Timed, 'start' | 'duration'>, time: number) => (time < item.start ? 0 : item.duration <= 0 ? 1 : clamp((time - item.start) / item.duration, 0, 1));
 /** A steady wobble for a hand-drawn line, the same every frame for the same item. */
 function wobble(id: string) { let h = 2166136261;for (const c of id) h = Math.imul(h ^ c.charCodeAt(0), 16777619);return ((h >>> 0) % 1000) / 1000 - 0.5; }
 
@@ -483,6 +526,29 @@ function chalkGrain(g: CanvasRenderingContext2D) {
 }
 let layer: HTMLCanvasElement | undefined;
 
+/**
+ * Wipes the content layer as a clear stands at `time`: the patches done so far, and the eraser's path so far through
+ * the one under way (a band as high as the eraser, back and forth). Without patches, a sweep from left to right.
+ */
+function erase(g: CanvasRenderingContext2D, item: ClearItem, time: number, p: number, W: number, H: number) {
+  if (!item.wipes) { g.clearRect(0, 0, smooth(p) * W, H);return; }
+  for (const w of item.wipes) {
+    if (time < w.start) break;
+    const q = progress(w, time), half = w.band / 2;
+    // The eraser's width, across the board, from its height (it's held upright, as tall as the band).
+    const across = (half * H * ERASER.w) / ERASER.h;
+    if (q >= 1) { const [ya, yb] = [Math.min(w.y0, w.y1) - half, Math.max(w.y0, w.y1) + half];g.clearRect(Math.min(w.x0, w.x1) * W - across, ya * H, Math.abs(w.x1 - w.x0) * W + 2 * across, (yb - ya) * H);continue; }
+    // Solid paint, so each stamp of the eraser wipes fully, whatever was drawn last.
+    g.save();g.globalCompositeOperation = 'destination-out';g.fillStyle = '#000';
+    const steps = Math.max(2, Math.ceil(q * w.strokes * 24));
+    for (let k = 0; k <= steps; k++) {
+      const [x, y] = eraserAt(w, (q * k) / steps);
+      g.fillRect(x * W - across, (y - half) * H, 2 * across, w.band * H);
+    }
+    g.restore();
+  }
+}
+
 /** Draws a board as it stands at `time` onto a W × H canvas: its surface and every item shown by then. */
 export function drawBoard(ctx: CanvasRenderingContext2D, board: Board, time: number, W: number, H: number) {
   ctx.save();
@@ -506,8 +572,8 @@ export function drawBoard(ctx: CanvasRenderingContext2D, board: Board, time: num
   for (const item of board.items) if (item.type === 'diagram' && item.replaces) replaced.set(item.replaces, item.start);
   for (let i = from; i < board.items.length; i++) {
     const item = board.items[i];
-    // The eraser sweeps left to right, wiping what was written before it; what comes after it is written on top.
-    if (i === wipe?.index) g.clearRect(0, 0, smooth(wipe.p) * W, H);
+    // The eraser wipes what was written before it; what comes after it is written on top.
+    if (i === wipe?.index) erase(g, board.items[i] as ClearItem, time, wipe.p, W, H);
     if (item.type === 'clear' || time < item.start || time >= (replaced.get(item.id) ?? Infinity)) continue;
     const p = progress(item, time);
     g.save();

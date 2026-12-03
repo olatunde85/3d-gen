@@ -72,7 +72,7 @@ export function parseStudioInput(text: string, catalog?: Catalog): StudioProject
   catch { throw Error('This is not valid JSON. Paste the complete JSON object, without surrounding explanation.'); }
   if (text.length > FILM_LIMITS.size && !(object(value) && value.lesson === true)) throw Error('Use JSON smaller than 100 KB.');
   if (!object(value) || value.version !== 2) return parseProject(source);
-  fields(value, ['kind', 'version', 'title', 'template', 'actors', 'shots', 'camera', 'view', 'aspect', 'caption', 'texts', 'audio', 'sceneName', 'transition', 'packs', 'lesson', 'boards'], 'Film');
+  fields(value, ['kind', 'version', 'title', 'template', 'actors', 'shots', 'camera', 'view', 'aspect', 'caption', 'texts', 'audio', 'sceneName', 'transition', 'packs', 'lesson', 'boards', 'decor'], 'Film');
   if (object(value.view)) fields(value.view, ['azimuth', 'elevation', 'zoom'], 'View');
   if (Array.isArray(value.shots)) value.shots.forEach((shot, i) => {
     if (object(shot)) {fields(shot, ['id', 'duration', 'shot', 'target','view','camera'], `Shot ${i + 1}`);if(object(shot.view))fields(shot.view,['azimuth','elevation','zoom'],`Shot ${i+1} view`);}

@@ -7,6 +7,7 @@ import { PRESETS } from '../core/params';
 import { BOARD_FONTS, SHAPES } from '../studio/board';
 import { CODE_LANGUAGES } from '../studio/code';
 import { LESSON_SETS, MAX_STEPS, WRITING_BOARDS } from './lesson';
+import { POSTER_THEMES, WALL_COLOURS } from '../studio/set-decor';
 
 export function lessonSchema() {
   const text = (max: number, description?: string) => ({ type: 'string', maxLength: max, ...(description ? { description } : {}) });
@@ -21,7 +22,7 @@ export function lessonSchema() {
       $schema: { type: 'string', description: 'This schema\'s address, so editors check the file as you type.' },
       kind: { const: 'ara-lesson' }, version: { const: 1 },
       title: text(80),
-      set: { enum: Object.keys(LESSON_SETS), default: 'classroom', description: 'Where the lesson happens.' },
+      set: { enum: Object.keys(LESSON_SETS), default: 'classroom', description: 'Where the lesson happens. The board hangs on the room\'s back wall; in every set but black-box, its walls and posters can be chosen (room).' },
       board: { type: 'object', additionalProperties: false, description: 'The board the teacher writes on. Slides, code and terminals go on a projector screen that comes down for them.', properties: {
         kind: { enum: [...WRITING_BOARDS], default: 'whiteboard' },
         font: { enum: Object.keys(BOARD_FONTS), default: 'kalam', description: 'The handwriting ("sans" is plain type).' },
@@ -39,6 +40,10 @@ export function lessonSchema() {
       captions: { type: 'boolean', default: true, description: 'Show what the teacher says as captions.' },
       aspect: { enum: ['landscape', 'portrait'], default: 'landscape' },
       view: { type: 'object', additionalProperties: false, description: 'A turn of the camera added to every shot.', properties: { azimuth: { type: 'number', minimum: -180, maximum: 180 }, elevation: { type: 'number', minimum: -30, maximum: 50 }, zoom: { type: 'number', minimum: 0.5, maximum: 2.5 } } },
+      room: { type: 'object', additionalProperties: false, description: `In a set whose room can be chosen (${Object.entries(LESSON_SETS).filter(([, v]) => v?.decor).map(([k]) => k).join(', ')}): its wall colours and the posters on its walls.`, properties: {
+        walls: { enum: Object.keys(WALL_COLOURS), description: Object.entries(WALL_COLOURS).map(([k, v]) => `${k}: ${v.label.toLowerCase()}`).join('; ') },
+        posters: { enum: Object.keys(POSTER_THEMES), default: 'general', description: 'Posters for a subject: general (learning), maths, science, coding, languages or art.' },
+      } },
       images: { type: 'object', description: 'The images image steps use, by ID, as data: URLs (PNG, JPEG or WebP). Educate writes these when it saves a lesson.', additionalProperties: { type: 'string', pattern: '^data:image/(png|jpeg|webp);base64,' } },
       steps: { type: 'array', minItems: 1, maxItems: MAX_STEPS, items: {
         type: 'object', required: ['type'], additionalProperties: false,

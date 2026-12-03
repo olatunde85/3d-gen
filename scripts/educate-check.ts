@@ -10,8 +10,9 @@ import { LESSON_SETS, STEP_FIELDS, compileLesson, lessonLength, parseLesson, rev
 import { lessonSchema } from '../src/educate/schema';
 import { TEMPLATES } from '../src/educate/templates';
 import { describeLesson, lessonGuide, parseAssistLesson } from '../src/educate/guide';
-import { SHAPES } from '../src/studio/board';
-import { durationOf } from '../src/studio/project';
+import { BOARD_H, BOARD_W, ERASER, SHAPES, boardSurface } from '../src/studio/board';
+import { layoutWrite } from '../src/studio/maths';
+import { durationOf, parseProject } from '../src/studio/project';
 import { captionsSrt, chaptersText, lessonChapters, thumbnailProject, thumbnailTime } from '../src/educate/youtube';
 import { stepTimes } from '../src/educate/lesson';
 import { layoutDiagram, parseTree } from '../src/studio/diagrams';
@@ -194,4 +195,31 @@ assert.throws(() => parseLesson(JSON.stringify({ ...loops, steps: [{ id: 'w', ty
 const fixed = parseAssistLesson(JSON.stringify({ ...loops, student: { preset: 'The Schoolboy', voice: loops.voice } }));
 assert.ok(fixed.student!.voice[0] === 'M' && fixed.student!.voice !== fixed.voice, 'an assistant\'s student gets a voice of their own');
 console.log('OK a student: their own lines, voice and shots, with the teacher listening');
+// Wiping and pointing: the teacher goes to the writing and wipes it all with an eraser, row by row; a clear board isn't
+// wiped; pointing turns towards what's pointed at.
+const wiping = parseLesson(JSON.stringify({ ...TEMPLATES[1].lesson, board: { kind: 'chalkboard', font: 'kalam' }, steps: [
+  ...['Forces', 'F = m × a', 'push · pull · gravity', 'friction slows things', 'mass in kilograms', 'acceleration in m/s^2', 'weight = m × g'].map((text, i) => ({ id: `w${i}`, type: 'write', text })),
+  { id: 'p', type: 'point', say: 'This one.' }, { id: 'c1', type: 'clear', say: 'Let me wipe the board.' }, { id: 'c2', type: 'clear', say: 'It is clear already.' }, { id: 'n', type: 'write', text: 'Newton' }, { id: 'c3', type: 'clear' }] }));
+const wiped = compileLesson(wiping), chalk = wiped.boards![0], clears = chalk.items.filter((it) => it.type === 'clear');
+assert.equal(clears.length, 3, 'every wipe is on the board');
+const [full, empty, one] = clears as Extract<typeof chalk.items[number], { type: 'clear' }>[];
+assert.ok(full.wipes && full.wipes.length === 2, 'a full board is wiped a half at a time');
+assert.ok(!empty.wipes && empty.duration === 0, 'a board that is clear already is not wiped');
+assert.ok(one.wipes?.length === 1 && one.duration < 1, 'one word is one quick wipe');
+const { height: chalkH } = boardSurface(chalk);
+for (const it of chalk.items.filter((it) => it.type === 'write' && it.start < full.start)) {
+  if (it.type !== 'write') continue;
+  const l = layoutWrite(it.text), box = [it.x, it.y, it.x + (l.w * it.size) / BOARD_W, it.y + (l.h * it.size) / BOARD_H];
+  const covers = full.wipes!.some((w) => { const across = (ERASER.w / ERASER.h) * (w.band / 2) * (BOARD_H / BOARD_W) * 2;return box[0] >= Math.min(w.x0, w.x1) - across / 2 - 1e-6 && box[2] <= Math.max(w.x0, w.x1) + across / 2 + 1e-6 && box[1] >= w.y0 - w.band / 2 - 1e-6 && box[3] <= w.y1 + w.band / 2 + 1e-6; });
+  assert.ok(covers, `the eraser goes over "${it.text}"`);
+}
+for (const w of full.wipes!) assert.ok(w.strokes < 2 || (w.y1 - w.y0) / (w.strokes - 1) <= w.band, 'the eraser\'s rows overlap, leaving nothing between them');
+assert.ok(Math.abs(full.wipes![0].band * chalkH - ERASER.h) < 1e-6, 'a row is as high as the eraser');
+const wiper = wiped.actors[0];let wt = 0;
+const beatsDuring = (a: number, b: number) => wiper.beats.filter((bt) => { const from = wt;wt += bt.duration;const hit = from < b - 0.05 && wt > a + 0.05;return hit; });
+for (const w of [...full.wipes!, ...one.wipes!]) { wt = 0;assert.ok(beatsDuring(w.start, w.start + w.duration).every((bt) => bt.clip === 'board_write'), 'the teacher wipes while the eraser moves'); }
+wt = 0;const pointing = wiper.beats.find((bt) => bt.clip === 'board_point')!;
+assert.ok(pointing.face !== undefined && pointing.face < -20 && pointing.face > -90, 'pointing, the teacher turns from the class towards what they point at');
+assert.ok(parseProject(JSON.stringify(wiped)).boards![0].items.some((it) => it.type === 'clear' && it.wipes?.length === 2), 'wipes are kept in a saved film');
+console.log('OK wiping: the teacher wipes what is written, row by row, and points towards it');
 console.log('Educate checks passed.');

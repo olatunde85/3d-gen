@@ -29,7 +29,7 @@ const heroAnimated = "import { createCharacter } from 'ara3d';\n\nconst hero = a
 export const TEMPLATES: Template[] = [
   {
     id: 'masterclass', subject: 'Masterclass', title: 'Ara 3D Gen in five minutes', about: 'Ara’s apps, bringing your own work, Ara for developers, and making lessons like this one.',
-    lesson: lesson('Ara 3D Gen in five minutes', 'office', 'whiteboard', 'Businesswoman', 'F2', [
+    lesson: { ...lesson('Ara 3D Gen in five minutes', 'classroom', 'whiteboard', 'Businesswoman', 'F2', [
       { chapter: 'Welcome', type: 'talk', say: 'Welcome to this masterclass on Ara 3D Gen. In five minutes, you will know what it does, how its apps fit together, and how to make a lesson just like this one.' },
       { type: 'write', text: 'Ara 3D Gen', say: 'Ara 3D Gen makes realistic 3D characters, films and games. It is free, it runs in your browser, and it is open source.' },
       { type: 'shape', shape: 'underline' },
@@ -39,10 +39,11 @@ export const TEMPLATES: Template[] = [
       { type: 'write', text: 'Play', say: 'And then you play.' },
       { type: 'point', say: 'Build it, film it, play it. A character you make in one app works in all three. Let us look at each one.' },
       { chapter: 'The character builder', type: 'slide', title: 'The character builder', bullets: ['Shape a body: age, heritage and build', 'Dress it: outfits, hair, tattoos and props', 'Over 250 animations, from walks to dances', 'Export GLB, FBX or OBJ for any engine'], say: 'The builder is where characters are made. Shape a body, dress it, and give it hair, tattoos and props. Pick from over two hundred and fifty animations, then export it for Unity, Unreal, Godot, Blender or the web.' },
-      { type: 'talk', say: 'Faces come alive too. Characters blink, glance around and show their feelings, and their lips move as they speak, just like mine.' },
+      { type: 'talk', say: 'Faces come alive too. Characters blink, glance around and show how they feel.' },
       { chapter: 'Ara 3D Studio', type: 'slide', title: 'Ara 3D Studio', bullets: ['Films of up to five scenes', 'Up to five characters on 71 sets', 'Voices, subtitles, music and sound', 'Export an MP4 with sound'], say: 'Studio is where you direct. Put up to five characters on one of seventy one sets, move them and the camera, give them voices, subtitles, music and sound effects, and export a finished video.' },
       { chapter: 'Ara Play', type: 'slide', title: 'Ara Play', bullets: ['Missions, races and endless runs', 'Campaigns of up to ten chapters', 'Publish online in about a minute', 'No code, no engine, no install'], say: 'And Play is where you make games. Missions, races and endless runs, strung into a campaign of up to ten chapters, and published online in about a minute. No code, and nothing to install.' },
-      { chapter: 'Bring your own', type: 'clear', say: 'Now, something that makes Ara different.' },
+      { type: 'talk', by: 'student', say: 'Can I use characters I already made somewhere else?' },
+      { chapter: 'Bring your own', type: 'clear', say: 'You can. And that is what makes Ara different.' },
       { type: 'write', text: 'Bring your own', say: 'You can bring your own work into Ara.' },
       { type: 'shape', shape: 'underline' },
       { type: 'write', text: 'Characters', say: 'Characters from Mixamo, VRoid or Blender, and every Ara animation plays on them.' },
@@ -62,6 +63,9 @@ export const TEMPLATES: Template[] = [
       { type: 'shape', shape: 'underline' },
       { type: 'slide', title: 'A lesson is a list of steps', bullets: ['Write on a whiteboard or a chalkboard', 'Mark it: underline, circle, tick or graph', 'Show slides, code, terminals and images', 'The teacher speaks every line'], say: 'You write the steps: what to write on the board, how to mark it, and what to show on the screen. The teacher writes, points and explains, and speaks every line you give them.' },
       { type: 'talk', say: 'Choose a whiteboard or a chalkboard to write on. When a step needs a slide or code, a screen rolls down for it, and rolls back up when the teacher returns to the board.' },
+      { type: 'talk', say: 'Choose where you teach, too. In this classroom you can paint the walls and pick the posters, so every lesson has a room of its own.' },
+      { type: 'talk', by: 'student', say: 'And can a lesson have a student, like me?' },
+      { type: 'talk', say: 'It can. A student asks and answers, in a voice of their own.' },
       { type: 'write', text: 'Up to 10 minutes', say: 'A lesson can run for up to ten minutes, and exports as a video with sound.' },
       { type: 'write', text: 'Free voices', say: 'The free voices are made right here in your browser.' },
       { type: 'shape', shape: 'tick' },
@@ -70,7 +74,7 @@ export const TEMPLATES: Template[] = [
       { type: 'shape', shape: 'underline' },
       { type: 'slide', title: 'Ara 3D Gen in four lines', bullets: ['Build, film and play, with one cast', 'Bring your own characters, moves, sets and keys', 'Code with it: command line, library, one tag', 'Teach with it: lessons as steps, out as video'], say: 'Build, film and play, with one cast of characters. Bring your own characters, moves, sets and keys. Write code with it, from the command line, a library or one tag. And teach with it: lessons written as steps, exported as video.' },
       { type: 'talk', say: 'So start from a template like this one, change the steps, and make it yours. Thank you for watching, and happy making.' },
-    ]),
+    ], { preset: 'The Schoolboy', voice: 'M2' }), room: { walls: 'sky', posters: 'general' } },
   },
   {
     id: 'equation', subject: 'Maths', title: 'Solving for x', about: 'An equation solved one step at a time, then checked.',

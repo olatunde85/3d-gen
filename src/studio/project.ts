@@ -1,4 +1,5 @@
 import {isAerialClip} from './aerial-motion';
+import { parseDecor, type Decor } from './set-decor';
 import {isFlightClip} from './helicopter-flight';
 import {manoeuvre} from '../core/props/vehicle-motion';
 import {supportsWeaponAim} from '../core/anim/riding-weapons';
@@ -50,6 +51,8 @@ export interface StudioProject {
   lesson?: true;
   /** Whiteboards, chalkboards and screens, and what appears on them (see board.ts). */
   boards?: Board[];
+  /** The set's wall colours and posters, for a set that offers them (see set-decor.ts). */
+  decor?: Decor;
 }
 export type Transition = 'cut' | 'fade';
 export const CAST = ['The Female Executive', 'The Adventurer', 'The Priest', 'The Miami Dealer', 'The Corporate High-Flier', 'The Gangster'];
@@ -163,6 +166,7 @@ export function parseProject(text: string): StudioProject {
     camera: p.camera, aspect: p.aspect, caption: p.caption === true, texts:parseTextCues(p.texts,ids,limits), audio:parseAudio(p.audio,ids,limits), view: parseView(p.view) };
   if (p.lesson === true) result.lesson = true;
   if (boards.length) result.boards = boards;
+  const decor = parseDecor(p.decor);if (decor) result.decor = decor;
   if(p.sceneName!==undefined){if(typeof p.sceneName!=='string')throw Error('Invalid scene name.');const name=p.sceneName.trim().slice(0,60);if(name)result.sceneName=name;}
   if(p.transition!==undefined){if(!member(p.transition,['cut','fade']))throw Error('Choose a cut or a fade between scenes.');if(p.transition==='fade')result.transition='fade';}
   const music=result.audio.music;if(music.track!=='none'&&music.duration===undefined&&(music.start??0)>=durationOf(result))throw Error('Music starts beyond the film. Set its duration or move its start earlier.');

@@ -37,7 +37,13 @@ refused(setFile({ manifest: { lightmaps: { yard: { image: 3, scale: 2 } } } }), 
 refused(setFile({ manifest: { version: 2 } }), /newer Studio/);
 refused(setFile({ lightmap: 16384 }), new RegExp(`too heavy.*268\\.4 megapixels of textures \\(up to ${SET_LIMITS.megapixels} megapixels`));
 assert.throws(() => readSetFile(buffer(new TextEncoder().encode('{"kind":"ara-studio"}'))), /Export for Ara Studio add-on/);
+refused(setFile({ manifest: { atmosphere: { wet: 2 } } }), /atmosphere/);
+refused(setFile({ manifest: { atmosphere: { rain: 'yes' } } }), /atmosphere/);
+refused(setFile({ manifest: { atmosphere: { floor: [4, 0, -4, 1] } } }), /atmosphere/);
 console.log('OK set files that can\'t be used are refused, saying why');
+const weather = { rain: true, wet: 0.65, floor: [-4, -42, 4, 30] as [number, number, number, number], glow: 0.5 };
+assert.deepEqual(readSetFile(buffer(setFile({ manifest: { atmosphere: weather } }))).manifest.atmosphere, weather);
+console.log('OK a set file can ask for rain, a wet floor and a glow');
 
 // The staging map, from the geometry: the box is an obstacle, the floor isn't; the seat and room come through.
 const known = await checkSetFile(buffer(setFile()));
@@ -80,7 +86,7 @@ try {
   const ok = run('set', 'check', file);
   assert.equal(ok.status, 0, ok.stderr);
   assert.match(ok.stdout, /^Tiny yard 1\.0 \(tester\/tiny-yard\) by Tester, CC0-1\.0: OK$/m);
-  assert.match(ok.stdout, /Cost: 24 of 300,000 triangles, 2 of 400 meshes/);assert.match(ok.stdout, /1 seat; staging map with 1 obstacle$/m);
+  assert.match(ok.stdout, /Cost: 24 of 400,000 triangles, 2 of 400 meshes/);assert.match(ok.stdout, /1 seat; staging map with 1 obstacle$/m);
   const json = JSON.parse(run('set', 'check', file, '--json').stdout);
   assert.equal(json.set.id, FIXTURE_ID);assert.equal(json.map.obstacles.length, 1);assert.equal(json.limits.triangles, SET_LIMITS.triangles);
   const bad = run('set', 'check', heavy);

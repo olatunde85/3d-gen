@@ -16,7 +16,7 @@
     <nav class="file-tools" aria-label="Lesson file">
       <button id="open-assist" class="ghost">Assist</button>
       <button id="new-lesson" class="ghost">New</button>
-      <button id="open-lesson" class="ghost">Open</button><input id="lesson-file" type="file" accept=".json,application/json" hidden />
+      <button id="open-lesson" class="ghost">Open</button><input id="lesson-file" type="file" accept=".json,application/json" hidden /><input id="character-file" type="file" accept=".json,application/json" hidden />
       <button id="save-lesson" class="ghost">Save</button>
       <button id="open-export" class="primary">Export video</button>
     </nav>
@@ -42,6 +42,12 @@
           <h3>Where</h3>
           <div id="sets" class="choices"></div>
         </div>
+        <div class="group" id="room-group" hidden>
+          <h3>The room</h3>
+          <div id="walls" class="walls" role="group" aria-label="Wall colours"></div>
+          <select id="posters" aria-label="Posters on the walls"></select>
+          <p class="hint">Paint the walls and choose the posters, so your lessons have a room of their own.</p>
+        </div>
         <div class="group">
           <h3>Writing board</h3>
           <div id="boards" class="segmented"></div>
@@ -53,7 +59,9 @@
         </div>
         <div class="group">
           <h3>Teacher</h3>
-          <select id="teacher"></select>
+          <select id="teacher" aria-label="The teacher"></select>
+          <button id="teacher-file" class="character-file">Open a character file</button>
+          <p class="hint">A preset, or your own character: save it in the character builder with <b>Save character</b>, then open the file here.</p>
         </div>
         <div class="group">
           <h3>Voice</h3>
@@ -66,6 +74,7 @@
           <label class="switch"><input id="has-student" type="checkbox" /><span></span>A student who asks and answers</label>
           <div id="student-fields" class="student-fields" hidden>
             <select id="student" aria-label="The student"></select>
+            <button id="student-file" class="character-file">Open a character file</button>
             <select id="student-voice" aria-label="The student’s voice"></select>
             <p class="hint">They stand at the front beside the board. Give them lines with Student under Add a step.</p>
           </div>

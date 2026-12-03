@@ -4,7 +4,8 @@
  * what they do, and what the camera shows. A lesson becomes an ordinary Studio scene (`lesson: true`, with a board),
  * so the preview, Studio and the video all play it the same way.
  */
-import { BOARD_FONTS, BOARD_H, BOARD_W, DEFAULT_INK, ROLL_TIME, SHAPES, boardSurface, type Board, type BoardFont, type BoardItem, type Region, type Shape } from '../studio/board';
+import { parseDecor, type Decor } from '../studio/set-decor';
+import { BOARD_FONTS, BOARD_H, BOARD_W, DEFAULT_INK, ERASER, ROLL_TIME, SHAPES, boardSurface, type Board, type BoardFont, type BoardItem, type Region, type Shape, type Wipe } from '../studio/board';
 import { CODE_LANGUAGES, diffTime, type CodeLanguage } from '../studio/code';
 import { layoutWrite } from '../studio/maths';
 import { checkDiagram, diagramValues, diagramWeight, layoutDiagram, DIAGRAM_KINDS, type DiagramKind } from '../studio/diagrams';
@@ -63,6 +64,8 @@ export interface Lesson {
   aspect: 'landscape' | 'portrait';
   /** Your turn of the camera, added to every shot's own angle: degrees round and up, and how far (1 = as chosen). */
   view?: { azimuth: number; elevation: number; zoom: number };
+  /** The room's wall colours and posters, in a set that offers them (see set-decor.ts). */
+  room?: Decor;
   steps: Step[];
 }
 /** When each step of the last lesson made into a scene starts and ends (seconds), for the editor's list and timeline. */
@@ -71,12 +74,16 @@ export const stepTimes = new Map<string, { start: number; end: number; type: Ste
 export interface Voiced { asset: string; duration: number; text: string; voice: string }
 
 /** Sets that suit a lesson, each with where its board stands (x, z metres; facing yaw degrees). */
-export const LESSON_SETS: Partial<Record<SetId, { label: string; board: { x: number; z: number; yaw: number } }>> = {
-  classroom: { label: 'Classroom', board: { x: 0.6, z: -1.2, yaw: 0 } },
-  laboratory: { label: 'Laboratory', board: { x: 0.4, z: -1.2, yaw: 0 } },
-  'black-box': { label: 'Studio (plain)', board: { x: 0.3, z: -1.0, yaw: 0 } },
-  office: { label: 'Office', board: { x: 0.4, z: -1.2, yaw: 0 } },
-  'home-library': { label: 'Home library', board: { x: 0.4, z: -1.2, yaw: 0 } },
+/**
+ * The sets lessons are given in, each with where its board goes (`wall`: hung on the wall, no legs) and whether its
+ * walls and posters can be chosen (`decor`).
+ */
+export const LESSON_SETS: Partial<Record<SetId, { label: string; board: { x: number; z: number; yaw: number; wall?: true }; decor?: true }>> = {
+  classroom: { label: 'Classroom', board: { x: 0, z: -5.47, yaw: 0, wall: true }, decor: true },
+  laboratory: { label: 'Laboratory', board: { x: 0, z: -5.47, yaw: 0, wall: true }, decor: true },
+  'black-box': { label: 'Studio (plain)', board: { x: 0, z: -5.97, yaw: 0, wall: true } },
+  office: { label: 'Office', board: { x: 0, z: -5.47, yaw: 0, wall: true }, decor: true },
+  'home-library': { label: 'Home library', board: { x: 0, z: -5.47, yaw: 0, wall: true }, decor: true },
 };
 export const WRITING_BOARDS = ['whiteboard', 'chalkboard'] as const;
 export type WritingBoard = typeof WRITING_BOARDS[number];
@@ -113,7 +120,7 @@ export function parseLesson(text: string): Lesson {
   if (text.length > 1_000_000) throw Error('Choose a lesson smaller than 1 MB.');
   const v = record(JSON.parse(text), 'A lesson');
   if (v.kind !== 'ara-lesson' || v.version !== 1) throw Error('Choose an Ara Educate lesson (kind "ara-lesson", version 1).');
-  for (const k of Object.keys(v)) if (!['$schema', 'kind', 'version', 'title', 'set', 'board', 'teacher', 'student', 'voice', 'captions', 'aspect', 'view', 'steps', 'images'].includes(k)) throw Error(`Unsupported field ${k}.`);
+  for (const k of Object.keys(v)) if (!['$schema', 'kind', 'version', 'title', 'set', 'board', 'teacher', 'student', 'voice', 'captions', 'aspect', 'view', 'room', 'steps', 'images'].includes(k)) throw Error(`Unsupported field ${k}.`);
   // Lessons made before the projector screen could choose a screen as their board: they write on a whiteboard now.
   const board = record(v.board ?? {}, 'board'), kind = (board.kind === 'screen' ? 'whiteboard' : board.kind ?? 'whiteboard') as WritingBoard;
   if (!WRITING_BOARDS.includes(kind)) throw Error(`board.kind is ${WRITING_BOARDS.join(' or ')}.`);
@@ -159,7 +166,14 @@ export function parseLesson(text: string): Lesson {
     ...(student ? { student: { ...(typeof student.preset === 'string' ? { preset: student.preset } : {}), ...(typeof student.character === 'string' ? { character: student.character } : {}), voice: student.voice as string } } : {}),
     voice: typeof v.voice === 'string' ? v.voice : 'F2', captions: v.captions !== false, aspect: v.aspect === 'portrait' ? 'portrait' : 'landscape', steps,
     ...(viewOf(v.view) ? { view: viewOf(v.view) } : {}),
+    ...(roomOf(v.room, set) ? { room: roomOf(v.room, set) } : {}),
   };
+}
+/** A lesson's room choices, for a set that has them (another set's choices are dropped). */
+function roomOf(raw: unknown, set: SetId): Decor | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  const decor = parseDecor(raw);
+  return LESSON_SETS[set]?.decor ? decor : undefined;
 }
 function viewOf(raw: unknown): Lesson['view'] {
   if (!raw || typeof raw !== 'object') return undefined;
@@ -196,6 +210,21 @@ function drawTime(step: Step): number {
 }
 
 interface Box { x: number; y: number; w: number; h: number }
+/** Where an item sits on the board (0 to 1 across and down), with room round it, for wiping it off. */
+function boundsOf(item: BoardItem): Box | undefined {
+  switch (item.type) {
+    case 'write': { const l = layoutWrite(item.text);return { x: item.x, y: item.y, w: (l.w * item.size) / BOARD_W, h: (l.h * item.size) / BOARD_H }; }
+    case 'diagram': { const l = layoutDiagram(item);return { x: item.x, y: item.y, w: (l.w * item.size) / BOARD_W, h: (l.h * item.size) / BOARD_H }; }
+    case 'image': return { x: item.x, y: item.y, w: item.w, h: item.h };
+    case 'timer': { const rx = (item.size * 0.6) / BOARD_W, ry = (item.size * 0.6) / BOARD_H;return { x: item.x - rx, y: item.y - ry, w: 2 * rx, h: 2 * ry }; }
+    case 'shape': {
+      // A circle is drawn a little outside the box it's given.
+      const w = Math.abs(item.to[0] - item.from[0]), h = Math.abs(item.to[1] - item.from[1]), px = (item.shape === 'circle' ? w * 0.1 : 0) + 0.015, py = (item.shape === 'circle' ? h * 0.18 : 0) + 0.02;
+      return { x: Math.min(item.from[0], item.to[0]) - px, y: Math.min(item.from[1], item.to[1]) - py, w: w + 2 * px, h: h + 2 * py };
+    }
+    default: return undefined;
+  }
+}
 /** Where things go: down the board's left column, then its right one; a clear starts again at the top. */
 class Layout {
   private y = 0.09;
@@ -262,10 +291,9 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
   // The teacher: where they stand along the board, and which way they face (board-relative).
   let station = -bw / 4;
   const path: number[] = [station];
-  // Board-relative facing: writing faces the board (turned a little to the class); pointing faces the class, turned
-  // towards the board on the right hand's side. Sidesteps face the board square on, so they travel along it (a turned
+  // Board-relative facing: writing faces the board (turned a little to the class). Sidesteps face the board square on, so they travel along it (a turned
   // sidestep would drift towards or away from it).
-  const facing = { write: 180 - 22, step: 180, talk: 12, point: -28 };
+  const facing = { write: 180 - 22, step: 180, talk: 12 };
   const addBeat = (clip: string, duration: number, face: number, extra: Partial<Beat> = {}) => {
     let left = duration;
     while (left > 1e-3) { const d = Math.min(12, left);beats.push({ id: `b${beats.length}`, clip, duration: +d.toFixed(3), move: false, face: (face + place.yaw + 540) % 360 - 180, ...extra });left -= d; }
@@ -313,6 +341,8 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
 
   stepTimes.clear();
   let lastSurface: 'board' | 'projector' = 'board', down = false, lastWipe = 0;
+  // Where the board's items start since it was last wiped.
+  let boardFrom = 0;
   // The diagram on the board, which a diagram of the same kind after it changes rather than drawing anew.
   let diagram: { item: DiagramItem; box: Box } | undefined;
   // A new diagram and the changes after it (until a wipe or a diagram of another kind), laid out together, so it's
@@ -334,7 +364,7 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
     // A change to code: the code before it shows first (at once, if it's what the screen shows already), then changes.
     const before = step.type === 'code' && step.before?.trim() ? step.before : undefined;
     const showing = before !== undefined && [...projector.items].reverse().find((it) => it.type === 'code' && it.start >= lastWipe);
-    const draw = before === undefined ? draw0 : showing && showing.type === 'code' && showing.text === before ? 0 : drawTime({ ...step, text: before });
+    let draw = before === undefined ? draw0 : showing && showing.type === 'code' && showing.text === before ? 0 : drawTime({ ...step, text: before });
     const change = before === undefined ? 0 : 0.5 + diffTime(before, step.text ?? '');
     let start = t;
     const surface = surfaceOf(step) ?? (step.type === 'point' ? lastSurface : undefined);
@@ -384,7 +414,7 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
     // Where the teacher goes: beside what they write, reaching across it so their body is clear of the line (past the
     // board's left edge for the first column if need be); beside the projector screen for what it shows; and to point
     // at the board, beside what they point at, on its right.
-    const writes = surface === 'board' && step.type !== 'point' && step.type !== 'image' && !changes;
+    const writes = surface === 'board' && step.type !== 'point' && step.type !== 'image' && step.type !== 'clear' && !changes;
     if (writes && box) start += stepTo(Math.max(-bw / 2 - 0.35, Math.min(bw / 2 - 0.3, (box.x + box.w / 2 - 0.5) * bw - 0.42)));
     // On the projector screen the camera shows the screen alone, so the teacher talks to the class beside it rather
     // than pointing (an arm reaching into the shot).
@@ -397,7 +427,35 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
     // A diagram changing: the teacher stands beside it on the left, where it was drawn from, and talks to the class while
     // it changes (an arm reaching across would cover what's changing).
     else if (changes) start += stepTo(Math.max(-bw / 2 - 0.35, (changes.box.x - 0.5) * bw - 0.45));
-    else if (step.type === 'point') { const last = layouts.board.last ?? { x: 0.3, y: 0.3, w: 0.2, h: 0.1 };start += stepTo(Math.min(bw / 2 + 0.45, (last.x + last.w - 0.5) * bw + 0.5)); }
+    // To point at the board (at what was written last, or a picture put up), the teacher stands just to its right.
+    else if (points && surface === 'board') { const last = layouts.board.last ?? { x: 0.3, y: 0.3, w: 0.2, h: 0.1 };start += stepTo(Math.min(bw / 2 + 0.45, (last.x + last.w - 0.5) * bw + 0.5)); }
+    // A wipe: the teacher goes to what's written and wipes it with the eraser, a patch at a time (as much as an arm
+    // reaches from where they stand), stepping along between patches. A clear board needs no wiping.
+    let wipes: Wipe[] | undefined;
+    if (step.type === 'clear') {
+      const marks = board.items.slice(boardFrom).map(boundsOf).filter((b): b is Box => !!b);
+      const { height } = boardSurface(board), band = ERASER.h / height, across = ERASER.w / bw;
+      if (teacherT < start - 1e-3) addBeat('idle', start - teacherT, facing.talk);
+      for (const left of [true, false]) {
+        const column = marks.filter((m) => m.x + m.w / 2 < 0.5 === left);
+        if (!column.length) continue;
+        const x0 = Math.max(0.005, Math.min(...column.map((m) => m.x)) - 0.01), x1 = Math.min(0.995, Math.max(...column.map((m) => m.x + m.w)) + 0.01);
+        const y0 = Math.max(0.005, Math.min(...column.map((m) => m.y)) - 0.012), y1 = Math.min(0.995, Math.max(...column.map((m) => m.y + m.h)) + 0.012);
+        const pieces = Math.max(1, Math.ceil(((x1 - x0) * bw) / 1.02));
+        for (let k = 0; k < pieces; k++) {
+          const a = x0 + ((x1 - x0) * k) / pieces, b = x0 + ((x1 - x0) * (k + 1)) / pieces;
+          // The eraser's middle stays inside the patch; its rows overlap, so nothing is left between them. A stroke takes
+          // longer the further it goes (a brisk hand: about 2 metres a second at its fastest).
+          const cx0 = a + across / 2, cx1 = Math.max(cx0, b - across / 2), cy0 = y0 + band / 2, cy1 = Math.max(cy0, y1 - band / 2);
+          const strokes = (cy1 - cy0) * height < 0.01 ? 1 : Math.ceil(((cy1 - cy0) * height) / (0.85 * ERASER.h)) + 1;
+          const duration = +(strokes * (0.16 + 0.45 * (cx1 - cx0) * bw) + 0.15).toFixed(3);
+          stepTo(Math.max(-bw / 2 - 0.3, Math.min(bw / 2 - 0.1, ((a + b) / 2 - 0.5) * bw - 0.15)));
+          (wipes ??= []).push({ x0: cx0, x1: cx1, y0: cy0, y1: cy1, strokes, band, start: +teacherT.toFixed(3), duration });
+          addBeat('board_write', duration, facing.write, { board: 'board' });
+        }
+      }
+      draw = wipes ? teacherT - start : 0;
+    }
     // The teacher catches up with the lesson's clock (they wait, facing the class, while nothing is happening).
     if (teacherT < start - 1e-3) addBeat('idle', start - teacherT, facing.talk);
     const length = Math.max(draw, said) + (step.pause ?? 0.4);
@@ -446,7 +504,11 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
         break;
       }
       case 'terminal': put({ id: step.id, type: 'terminal', start, duration: draw, text: step.text ?? '$ ', x: box!.x, y: box!.y, width: box!.w, size: screenSize(step) });break;
-      case 'clear': put({ id: step.id, type: 'clear', start, duration: draw });break;
+      case 'clear': {
+        const first = wipes?.[0].start ?? start, last = wipes ? Math.max(...wipes.map((w) => w.start + w.duration)) : start;
+        put({ id: step.id, type: 'clear', start: first, duration: +(last - first).toFixed(3), ...(wipes ? { wipes } : {}) });boardFrom = board.items.length;
+        break;
+      }
       case 'image': {
         const actions = step.focus ?? [], each = actions.length ? Math.max(2.2, (said - draw) / actions.length) : 0;
         put({ id: step.id, type: 'image', start, duration: draw, image: step.image!, x: box!.x, y: box!.y, w: box!.w, h: box!.h,
@@ -464,8 +526,14 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
       addBeat('board_write', draw, facing.write, { board: 'board' });addBeat(said > draw ? 'talk' : 'idle', asked - draw, facing.talk);
       addBeat('idle', wait, facing.talk);addBeat('board_write', answerDraw + 0.8, facing.write, { board: 'board' });
       if (total - done > 0.05) addBeat('idle', total - done, facing.talk);
-    } else if (writes && draw > 0) { addBeat('board_write', draw, facing.write, { board: 'board' });if (total - draw > 0.05) addBeat(said > draw ? 'talk' : 'idle', total - draw, said > draw ? facing.talk : facing.write); }
-    else if (points) { const p = Math.min(total, 3);addBeat('board_point', p, facing.point, { board: surface ?? 'board' });if (total - p > 0.05) addBeat(said > p ? 'talk' : 'idle', total - p, facing.talk); }
+    }
+    // Wiping is staged above; then the teacher talks to the class.
+    else if (step.type === 'clear') { if (total - draw > 0.05) addBeat(said > draw ? 'talk' : 'idle', total - draw, facing.talk); }
+    else if (writes && draw > 0) { addBeat('board_write', draw, facing.write, { board: 'board' });if (total - draw > 0.05) addBeat(said > draw ? 'talk' : 'idle', total - draw, said > draw ? facing.talk : facing.write); }
+    else if (points) {
+      // Turned halfway between the class and what they point at, so the arm points out to the side, the face is seen.
+      const last = layouts.board.last ?? { x: 0.3, w: 0.2 }, focus = surface === 'projector' ? 0 : (last.x + last.w / 2 - 0.5) * bw;
+      const p = Math.min(total, 3);addBeat('board_point', p, (Math.atan2(focus - station, -OUT) * deg) / 2, { board: surface ?? 'board' });if (total - p > 0.05) addBeat(said > p ? 'talk' : 'idle', total - p, facing.talk); }
     else if (byStudent(step)) addBeat('idle', total, towardsPupil(station));
     // Answering the student, the teacher turns half towards them.
     else if (step.type === 'talk' && byStudent(lesson.steps[i - 1] ?? step)) addBeat(said > 0 ? 'talk' : 'idle', total, (towardsPupil(station) + facing.talk) / 2);
@@ -521,6 +589,8 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
     actors: [{ id: 'teacher', character: teacherFor(lesson.teacher), detail: 'medium', x: +standAt.x.toFixed(3), y: 0, z: +standAt.z.toFixed(3), yaw: (facing.talk + place.yaw + 540) % 360 - 180, beats },
       ...(student ? [{ id: 'student', character: teacherFor(student), detail: 'medium', x: +pupilAt.x.toFixed(3), y: 0, z: +pupilAt.z.toFixed(3), yaw: pupilBeats[0]?.face ?? 0, beats: pupilBeats }] : [])],
     shots, texts, boards: usesProjector ? [board, projector] : [board], audio: { speech, effects: [], music: { track: 'none' } },
+    // A room with posters to choose shows learning posters unless the lesson chooses others.
+    ...(LESSON_SETS[lesson.set]?.decor ? { decor: { posters: 'general', ...lesson.room } } : {}),
   };
   // Studio measures a character's travel from a placement in the middle of it, in their own facing: ask it where each
   // one starts, and move the placement so they start where they should.

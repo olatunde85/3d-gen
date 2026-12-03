@@ -29,6 +29,7 @@ Then:
 3. **Fill in the Ara tab** in the 3D view's sidebar:
    - **Set:** an ID (`author/set`, in lower case), a name, a line about it, the author, a licence (such as CC-BY-4.0), a release (such as 1.0), a category, a kind of place and a time of day. The staging note tells Assist where things are, in metres, in Studio's axes (x across, z toward the front, which is Blender's −Y).
    - **Light on the cast:** the sun's colour and strength, a fill, the exposure and the background colour. Characters are lit live, so set these to sit them in the baked light.
+   - **Weather and glow** (under Light on the cast): **Rain** falls round the camera; **Wet floor** makes the floor mirror the lights above it, smeared in streaks as wet asphalt does and sharper in puddles (0 for a dry floor), over the area between **Wet from** and **Wet to** (the room if left at zero); **Glow** puts a soft halo round bright lights such as neon, lamps and lit windows. Studio draws all three live, so they don't change the bake.
    - **Room and seats:** select the floor and choose **Room from selection**; place the 3D cursor where a character would sit and choose **Add seat**, then turn the seat so its −Y axis points the way a seated character faces, and set its height to the seat's.
    - **Selected:** tick **Glass** for see-through panes (not baked), **Self-lit** for things that show their own colour and glow (a sky dome, a lit sign; not baked either), **Leave out** for helpers and stand-ins, and **Bake its colour** for a material whose colour comes from nodes (noise, mixes without an image), which glTF can't carry.
 4. **Check** shows what the set will cost Studio and anything to fix. **Export set** bakes a copy of your file in the background, so you can keep working; the status bar shows its progress, and Esc stops it. The set file goes next to your `.blend`, named after the set, unless you choose another place.
@@ -51,7 +52,7 @@ Studio takes a set of up to:
 
 | | |
 |---|---|
-| Triangles | 300,000 |
+| Triangles | 400,000 |
 | Separate meshes (one per material on each object) | 400 |
 | Textures, lightmaps included | 200 megapixels |
 | File | 64 MB |
@@ -77,6 +78,7 @@ A set file is a binary glTF (`.glb`) that any glTF viewer opens. Its `extras.ara
 | `light` | `sun` (`direction` of travel, `color`, `intensity`), `fill` (`color`, `intensity`), `exposure` and `background` |
 | `lightmaps` | By name: `image` (an index into the GLB's images) and `scale` |
 | `preview` | Optional: the index of the set's picture among the GLB's images |
+| `atmosphere` | Optional: `rain` (true or false), `wet` (the wet floor's strength, 0 to 1), `floor` (its area, `[minX, minZ, maxX, maxZ]`; the room if absent) and `glow` (the glow's strength, 0 to 1) |
 
 Coordinates are glTF's: Y up, the front toward +Z. Each mesh names its lightmap in its extras as `ara_lightmap`, and glass is marked `ara_glass`. A lightmap holds the light falling on the surfaces, without their colour, divided by its `scale` and stored as sRGB; Studio multiplies the scale back. The lightmap follows the mesh's second UV map.
 

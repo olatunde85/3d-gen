@@ -25,7 +25,7 @@ import {ridingClip,boardingScale} from '../core/props/vehicle-actions';
 import type { Seat } from './sets/builder';
 import { hipsAt, isSeated, nearestSeat, seatedAt, SEAT_REACH, type Sitter } from './seating';
 import { BOARD_CLIPS } from '../core/anim/clips/teaching';
-import { boardFocus, boardPen, boardWorld, DEFAULT_INK, type Board } from './board';
+import { boardFocus, boardPen, boardSurface, boardWorld, DEFAULT_INK, ERASER, type Board } from './board';
 
 export class StudioActor {
   readonly group = new THREE.Group();
@@ -43,6 +43,9 @@ export class StudioActor {
   private bones: THREE.Bone[];
   /** The marker in the hand while writing on a board. */
   private marker?: THREE.Mesh;
+  private eraser?: THREE.Group;
+  /** Which way the right palm faces from its bones (learnt at the board, where it faces the board). */
+  private palmSign = 1;
   private sittingHips?: [number, number, number];
   private rides=new Map<string,Vehicle>();
   private base={position:new THREE.Vector3(),yaw:0};
@@ -119,28 +122,97 @@ export class StudioActor {
     })));
   }
   /**
-   * Where the right hand goes at the board, in this character's floor space: holding the marker just off the surface
-   * where the pen is (resting at the side once it has been still a moment), or pointing at what was written last.
+   * Where the hand goes at the board, in this character's floor space. Writing: the right hand holds the marker just
+   * off the surface where the pen is (resting at the side once it has been still a moment). Wiping: the open hand lies
+   * on the eraser's back, flat on the board. Pointing: the hand on the side of what's pointed at (`left`) reaches along the
+   * line from its shoulder to it, the arm almost straight and the finger along that line.
    */
   private boardReach(project: StudioProject, time: number, beat: Beat, state: { x: number; y: number; z: number; yaw: number }) {
     const board = project.boards?.find((x) => x.place !== 'frame' && (beat.board === undefined || x.id === beat.board));
     if (!board) return undefined;
-    const writing = beat.clip === 'board_write', pen = writing ? boardPen(board, time) : { at: boardFocus(board, time), still: 0 };
-    const [wx, wy, wz] = boardWorld(board, pen.at[0], pen.at[1], writing ? 0.085 : 0.22);
-    const a = (state.yaw * Math.PI) / 180, dx = wx - state.x, dz = wz - state.z;
-    const weight = writing ? 1 - Math.min(1, Math.max(0, (pen.still - 0.8) / 0.6)) : 1;
-    return { pos: [(dx * Math.cos(a) - dz * Math.sin(a)) / this.scale, (wy - state.y) / this.scale, (dx * Math.sin(a) + dz * Math.cos(a)) / this.scale] as [number, number, number], weight: weight * weight * (3 - 2 * weight) };
+    const a = (state.yaw * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+    // Set to floor space: a point, or (without the move and the scale) a direction.
+    const local = ([wx, wy, wz]: [number, number, number]): [number, number, number] => { const dx = wx - state.x, dz = wz - state.z;return [(dx * cos - dz * sin) / this.scale, (wy - state.y) / this.scale, (dx * sin + dz * cos) / this.scale]; };
+    const turn = ([x, y, z]: [number, number, number]): [number, number, number] => [x * cos - z * sin, y, x * sin + z * cos];
+    if (beat.clip === 'board_point') {
+      const at = boardFocus(board, time), on = local(boardWorld(board, at[0], at[1], 0));
+      const left = on[0] > 0, shoulder: [number, number, number] = [left ? 0.17 : -0.17, 1.42, 0.02];
+      const to = [on[0] - shoulder[0], on[1] - shoulder[1], on[2] - shoulder[2]], d = Math.hypot(to[0], to[1], to[2]) || 1;
+      const dir: [number, number, number] = [to[0] / d, to[1] / d, to[2] / d], reach = Math.max(0.35, Math.min(d - 0.12, 0.62));
+      return { pos: [shoulder[0] + dir[0] * reach, shoulder[1] + dir[1] * reach, shoulder[2] + dir[2] * reach] as [number, number, number], dir, palm: [0, -1, 0] as [number, number, number], weight: 1, left };
+    }
+    const pen = boardPen(board, time), weight = 1 - Math.min(1, Math.max(0, (pen.still - 0.8) / 0.6)), eased = weight * weight * (3 - 2 * weight);
+    if (pen.erasing) {
+      // The wrist sits behind the eraser's back and a little below its middle, the fist closed over it.
+      const { height } = boardSurface(board), yaw = board.place === 'frame' ? 0 : (board.place.yaw * Math.PI) / 180;
+      // The palm on the eraser's back, the fingers bending over its top edge: the wrist that far below the eraser's
+      // middle (from the wrist to the middle knuckles of the fingers, less half the eraser), just off its back.
+      return { pos: local(boardWorld(board, pen.at[0], pen.at[1] + (0.135 * this.scale - ERASER.h / 2) / height, ERASER.depth + 0.02)), dir: [0, 1, 0] as [number, number, number], palm: turn([-Math.sin(yaw), 0, -Math.cos(yaw)]), flat: true, weight: eased };
+    }
+    return { pos: local(boardWorld(board, pen.at[0], pen.at[1], 0.085)), weight: eased };
   }
   /**
-   * While writing on a board, a marker in the right fist, in the colour being written: from the fist to the pen's point
-   * on the board as the hand writes, and held in the fist once the hand rests.
+   * At the board, what's in the right hand: the marker, in the colour being written, from the fist to the pen's point
+   * on the board as the hand writes and held in the fist once the hand rests; or the eraser under the open hand, flat
+   * on the board while the hand is at it and held against the palm away from it (stepping along between patches).
    */
-  private placeMarker(project: StudioProject, time: number, beat: Beat) {
-    const board = beat.clip === 'board_write' ? project.boards?.find((x) => x.place !== 'frame' && (beat.board === undefined || x.id === beat.board)) : undefined;
+  private placeMarker(project: StudioProject, time: number, beat: Beat, before?: Beat, after?: Beat) {
+    const writing = beat.clip === 'board_write' ? project.boards?.find((x) => x.place !== 'frame' && (beat.board === undefined || x.id === beat.board)) : undefined;
+    // Between the patches of a wipe, the one wiping steps along with the eraser still in hand.
+    const between = !writing && beat.move && before?.clip === 'board_write' && after?.clip === 'board_write';
+    const wiping = between ? project.boards?.find((x) => { if (x.place === 'frame') return false;const p = boardPen(x, time);return p.erasing && p.still === 0; }) : undefined;
+    const board = writing ?? wiping;
     const index = this.character.rig!.bones.findIndex((b) => b.name === boneFor(this.character.rig!.type, 'RightHand'));
-    if (!board || index < 0) { if (this.marker) this.marker.visible = false;return; }
+    if (!board || index < 0) { if (this.marker) this.marker.visible = false;if (this.eraser) this.eraser.visible = false;return; }
+    const pen = boardPen(board, time), chalk = board.kind === 'chalkboard';
+    this.group.updateMatrixWorld(true);
+    const hand = this.bones[index], wrist = hand.getWorldPosition(new THREE.Vector3()), q = hand.getWorldQuaternion(new THREE.Quaternion());
+    const fingers = new THREE.Vector3(0, 1, 0).applyQuaternion(q), across = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+    const fist = wrist.clone().addScaledVector(fingers, 0.075 * this.scale);
+    if (pen.erasing) {
+      if (this.marker) this.marker.visible = false;
+      if (!this.eraser || this.eraser.name !== (chalk ? 'duster' : 'eraser')) {
+        if (this.eraser) { this.eraser.removeFromParent();this.eraser.traverse((o) => { const m = o as THREE.Mesh;if (m.isMesh) { m.geometry.dispose();(m.material as THREE.Material).dispose(); } }); }
+        // A felt pad under a back: grey felt on black for a whiteboard; pale felt on wood for chalk. Its felt face is at
+        // z = 0, its back at z = depth.
+        const eraser = new THREE.Group(), felt = 0.012, back = ERASER.depth - felt;
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(ERASER.w, ERASER.h, felt), new THREE.MeshStandardMaterial({ color: chalk ? '#d9cfb8' : '#8e9093', roughness: 1 }));pad.position.z = felt / 2;
+        const top = new THREE.Mesh(new THREE.BoxGeometry(ERASER.w * 0.96, ERASER.h * 0.98, back), new THREE.MeshStandardMaterial({ color: chalk ? '#8a6440' : '#26282c', roughness: chalk ? 0.7 : 0.45 }));top.position.z = felt + back / 2;
+        for (const m of [pad, top]) { m.castShadow = true;eraser.add(m); }
+        eraser.name = chalk ? 'duster' : 'eraser';this.eraser = eraser;this.group.add(eraser);
+      }
+      // The palm from the hand's own bones: its middle part way from the wrist to the knuckles, facing out of the palm.
+      const at = (name: string) => { const i = this.character.rig!.bones.findIndex((b) => b.name === boneFor(this.character.rig!.type, name));return i < 0 ? undefined : this.bones[i].getWorldPosition(new THREE.Vector3()); };
+      const indexBase = at('RightHandIndex1'), pinkyBase = at('RightHandPinky1'), bases = ['RightHandIndex1', 'RightHandMiddle1', 'RightHandRing1', 'RightHandPinky1'].map(at).filter((p): p is THREE.Vector3 => !!p);
+      // The knuckles' middle, between the middle and ring fingers: the eraser sits centred under the hand.
+      const knuckles = bases.length ? bases.reduce((sum, p) => sum.add(p), new THREE.Vector3()).multiplyScalar(1 / bases.length) : fist;
+      const along = knuckles.clone().sub(wrist).normalize(), middle = wrist.clone().lerp(knuckles, 0.85);
+      const facing = indexBase && pinkyBase ? new THREE.Vector3().crossVectors(indexBase.clone().sub(wrist), pinkyBase.clone().sub(wrist)).normalize() : across.clone();
+      const yaw = ((board.place === 'frame' ? 0 : board.place.yaw) * Math.PI) / 180, normal = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+      const surface = new THREE.Vector3(...boardWorld(board, 0.5, 0.5, 0)), off = middle.clone().sub(surface).dot(normal);
+      // Which way the palm faces is learnt at the board, where it faces the board.
+      if (writing && off < ERASER.depth + 0.06) this.palmSign = facing.dot(normal) < 0 ? 1 : -1;
+      const palm = facing.multiplyScalar(this.palmSign), world = new THREE.Matrix4();
+      if (writing && off < ERASER.depth + 0.06) {
+        // Flat on the board under the palm, upright along the fingers, its top edge just under the lowest of the middle
+        // knuckles where the fingers bend over it (so they bend over the edge, not into the eraser).
+        const up = along.clone().addScaledVector(normal, -along.dot(normal)).normalize(), side = new THREE.Vector3().crossVectors(up, normal);
+        const bends = ['RightHandIndex2', 'RightHandMiddle2', 'RightHandRing2'].map(at).filter((p): p is THREE.Vector3 => !!p).map((p) => p.clone().sub(middle).dot(up));
+        const top = bends.length ? Math.min(...bends) - 0.004 * this.scale : ERASER.h / 2;
+        world.makeBasis(side, up, normal).setPosition(middle.clone().addScaledVector(up, top - ERASER.h / 2).addScaledVector(normal, 0.001 - off));
+      } else {
+        // Against the palm: its back to the palm, its felt facing out.
+        const out = palm.clone(), up = along.clone().addScaledVector(out, -along.dot(out)).normalize(), side = new THREE.Vector3().crossVectors(up, out.clone().negate());
+        world.makeBasis(side, up, out.clone().negate()).setPosition(middle.clone().addScaledVector(out, 0.015 * this.scale + ERASER.depth));
+      }
+      const inGroup = new THREE.Matrix4().copy(this.group.matrixWorld).invert().multiply(world);
+      inGroup.decompose(this.eraser.position, this.eraser.quaternion, this.eraser.scale);
+      this.eraser.visible = true;
+      return;
+    }
+    if (this.eraser) this.eraser.visible = false;
     // Chalk is a short white stick; a marker is longer and thicker.
-    const chalk = board.kind === 'chalkboard', want = chalk ? 'chalk' : 'marker';
+    const want = chalk ? 'chalk' : 'marker';
     if (this.marker?.name !== want) {
       if (this.marker) { this.marker.removeFromParent();this.marker.geometry.dispose();(this.marker.material as THREE.Material).dispose(); }
       const body = chalk ? new THREE.CylinderGeometry(0.0058, 0.0062, 1, 12) : new THREE.CylinderGeometry(0.0095, 0.0095, 1, 14);
@@ -148,11 +220,7 @@ export class StudioActor {
     }
     const ink = this.inkAt(board, time);
     (this.marker.material as THREE.MeshStandardMaterial).color.set(ink);
-    this.group.updateMatrixWorld(true);
-    const hand = this.bones[index], wrist = hand.getWorldPosition(new THREE.Vector3()), q = hand.getWorldQuaternion(new THREE.Quaternion());
-    const fingers = new THREE.Vector3(0, 1, 0).applyQuaternion(q), across = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
-    const fist = wrist.clone().addScaledVector(fingers, 0.075 * this.scale);
-    const pen = boardPen(board, time), tip = new THREE.Vector3(...boardWorld(board, pen.at[0], pen.at[1], 0.003));
+    const tip = new THREE.Vector3(...boardWorld(board, pen.at[0], pen.at[1], 0.003));
     // Its tip on the pen's point and its back in the fist; held across the fist when the hand is away from the board.
     const length = chalk ? 0.075 : 0.13, toBoard = tip.clone().sub(fist), onBoard = toBoard.length() < length + 0.06;
     const dir = onBoard ? toBoard.clone().normalize() : across.clone().multiplyScalar(-1);
@@ -179,7 +247,7 @@ export class StudioActor {
     const stage=this.stage(project,time,track),state=stage.actor(track);
     const reach=BOARD_CLIPS.has(clip.id)?this.boardReach(project,time,b,state):undefined;
     // Pointing is done with the hand on the board's side: the left hand (the clip mirrored) when the board is on the left.
-    const mirror=clip.id==='board_point'&&!!reach&&reach.pos[0]>0;
+    const mirror=clip.id==='board_point'&&!!reach&&'left' in reach&&!!reach.left;
     let frame = state.passenger?passengerFrame(this.animator,b,local,state,this.scale,faceTime):this.animator.frame(clip, local, { vehicleMotion:false,faceTime,parcelGrounded:parcel.grounded,vehicleLift:lift,weaponPose:b.weaponPose,weaponPitch:b.weaponPitch,weaponYaw:b.weaponYaw,reach,mirror });
     frame=this.withExpression(frame,track,at.index);
     const previousClip=clipById.get(track.beats[Math.max(0,at.index-1)].clip)!,fromVehicle=VEHICLE_FOR_CLIP[previousClip.id],toVehicle=VEHICLE_FOR_CLIP[clip.id];
@@ -266,7 +334,7 @@ export class StudioActor {
     this.hidden=!!track.beats[at.index].hidden;this.group.visible=!this.hidden;
     this.group.position.y += this.seatLift(project, track, seats, track.beats[at.index].clip, at.phase);
     this.base={position:this.group.position.clone(),yaw:this.group.rotation.y};
-    this.placeMarker(project,time,track.beats[at.index]);
+    this.placeMarker(project,time,track.beats[at.index],track.beats[at.index-1],track.beats[at.index+1]);
     // A flown jet pitches and banks about its main-gear contact; the pilot rides in the same frame.
     this.jet=state.vehicle?.model==='jet'&&!state.passenger?jetAttitude(project,track,time,this.scale):undefined;
     if(this.jet){

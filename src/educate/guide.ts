@@ -2,6 +2,7 @@
  * Writing lessons with an AI assistant: the guide it follows, Ara's checks on what it writes, and what to look over
  * before building it. Used by Assist in Ara Educate and by the ara3d MCP server (so nothing here needs a browser).
  */
+import { POSTER_THEMES, WALL_COLOURS } from '../studio/set-decor';
 import { PRESETS } from '../core/params';
 import { CODE_LANGUAGES } from '../studio/code';
 import { EXPRESSION_FUNCTIONS } from '../studio/expression';
@@ -32,6 +33,7 @@ FORMAT
   "kind": "ara-lesson", "version": 1,
   "title": "up to 80 characters",
   "set": one of ${Object.keys(LESSON_SETS).map((s) => `"${s}"`).join(', ')},
+  "room": optional, in any set but "black-box": { "walls": one of ${Object.keys(WALL_COLOURS).map((w) => `"${w}"`).join(', ')}, "posters": one of ${Object.keys(POSTER_THEMES).map((t) => `"${t}"`).join(', ')} (posters for the lesson's subject) },
   "board": { "kind": ${WRITING_BOARDS.map((b) => `"${b}"`).join(' or ')}, "font": ${Object.keys(BOARD_FONTS).map((f) => `"${f}"`).join(', ')} (handwriting; "kalam" is a good default) },
   "teacher": { "preset": one of ${TEACHERS.map((t) => `"${t}" (${isMan(t) ? 'man' : 'woman'})`).join(', ')} },
   "voice": "F1" or "F2" for a woman, "M1" or "M2" for a man (match the teacher),

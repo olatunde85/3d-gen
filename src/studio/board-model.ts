@@ -56,10 +56,10 @@ export class BoardModel {
       box(0.09, cy - h / 2, 0.06, 0, (cy - h / 2) / 2, -0.06, black);
       box(Math.min(0.9, w * 0.45), 0.03, 0.42, 0, 0.015, -0.06, black);
     } else {
-      // A tray for markers or chalk, and legs with feet (on castors for a whiteboard).
+      // A tray for markers or chalk, and legs with feet (on castors for a whiteboard); a board on a wall has no legs.
       box(w * 0.92, 0.025, 0.07, 0, cy - h / 2 - border - 0.012, 0.04, frame);
-      const legH = cy - h / 2 - border;
-      for (const side of [-1, 1]) {
+      const legH = cy - h / 2 - border, onWall = board.place !== 'frame' && board.place.wall;
+      if (!onWall) for (const side of [-1, 1]) {
         const x = side * (w / 2 + border * 0.5);
         box(0.045, cy + h / 2 + border - 0.02, 0.045, x, (cy + h / 2 + border) / 2, -0.03, frame);
         box(0.06, 0.04, 0.62, x, 0.09, -0.03, frame);
@@ -68,7 +68,7 @@ export class BoardModel {
           wheel.position.set(x, 0.04, z - 0.03);wheel.castShadow = true;this.group.add(wheel);
         }
       }
-      if (legH > 0.3) box(w + border, 0.03, 0.03, 0, 0.32, -0.03, frame);
+      if (legH > 0.3 && !onWall) box(w + border, 0.03, 0.03, 0, 0.32, -0.03, frame);
       // Markers on a whiteboard's tray.
       if (board.kind === 'whiteboard') ['#1f3a93', '#c0262d', '#1b1b1b'].forEach((c, i) => {
         const pen = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.12, 10).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 }));
