@@ -81,6 +81,7 @@ The camera follows the lesson: the room while the teacher moves, the teacher and
 - **Teacher:** any Ara preset, or your own character: save it in the character builder with **Save character**, then choose **Open a character file…** in the list. Lessons leave off weapons, carried items and sunglasses.
 - **Voice:** a free voice, or a voice from your own AI account (below). A free voice follows the teacher you choose.
 - **Captions:** show what the teacher (and the student) says on screen.
+- **Background music:** a track from Ara's music library (two made for lessons: Happy Education and Playful Learning) under the whole lesson. It fades in, dips under every line and fades out at the end. **Volume** sets how loud.
 - **Student:** a second person who asks and answers ([A student](#a-student)), with their own character and voice.
 
 ## Voices

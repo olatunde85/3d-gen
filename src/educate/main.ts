@@ -26,7 +26,8 @@ import { addImage, imageBitmap, imagesData, keepImages, loadImages } from './ima
 import { readableMaths } from '../studio/maths';
 import { DIAGRAM_KINDS, DIAGRAM_LABELS, type DiagramKind } from '../studio/diagrams';
 import { captionsSrt, chaptersText, lessonChapters, thumbnailProject, thumbnailTime } from './youtube';
-import { LESSON_SETS, MAX_STEPS, WRITING_BOARDS, compileLesson, lessonLength, newLesson, parseLesson, stepTimes, type Lesson, type Step, type StepType, type Voiced } from './lesson';
+import { MUSIC_TRACKS } from '../studio/audio/tracks';
+import { LESSON_MUSIC_VOLUME, type LessonMusic, LESSON_SETS, MAX_STEPS, WRITING_BOARDS, compileLesson, lessonLength, newLesson, parseLesson, stepTimes, type Lesson, type Step, type StepType, type Voiced } from './lesson';
 import type { Region } from '../studio/board';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -530,6 +531,15 @@ function renderSettings() {
   $<HTMLInputElement>('has-student').checked = !!lesson.student;$('student-fields').hidden = !lesson.student;$('add-student-line').hidden = !lesson.student;
   castPicker('student', lesson.student ?? {}, DEFAULT_STUDENT);
   void renderVoices();
+  // Background music: none, or a track from Ara's library (the education tracks first), and how loud.
+  const music = $<HTMLSelectElement>('music'), byCategory = new Map<string, HTMLOptGroupElement>();
+  for (const t of [...MUSIC_TRACKS].filter((t) => t.id !== 'none').sort((a, b) => Number(b.category === 'Education') - Number(a.category === 'Education'))) {
+    let group = byCategory.get(t.category);
+    if (!group) { group = document.createElement('optgroup');group.label = t.category;byCategory.set(t.category, group); }
+    group.append(new Option(`${t.name} · ${t.artist}`, t.id));
+  }
+  music.replaceChildren(new Option('No music', 'none'), ...byCategory.values());music.value = lesson.music?.track ?? 'none';
+  $('music-volume-row').hidden = !lesson.music;$<HTMLInputElement>('music-volume').value = String(lesson.music?.volume ?? LESSON_MUSIC_VOLUME);
   $<HTMLInputElement>('captions').checked = lesson.captions;
   $<HTMLInputElement>('title').value = lesson.title;
 }
@@ -628,6 +638,12 @@ $('student-voice').addEventListener('change', () => {
   lesson.student!.voice = value;void renderVoices();changed();
 });
 $('captions').addEventListener('change', () => setCaptions($<HTMLInputElement>('captions').checked));
+$('music').addEventListener('change', () => {
+  const track = $<HTMLSelectElement>('music').value;
+  if (track === 'none') delete lesson.music;else lesson.music = { track: track as LessonMusic, volume: lesson.music?.volume ?? LESSON_MUSIC_VOLUME };
+  renderSettings();changed({ voice: false });
+});
+$('music-volume').addEventListener('change', () => { if (lesson.music) { lesson.music.volume = Number($<HTMLInputElement>('music-volume').value);changed({ voice: false }); } });
 $('title').addEventListener('input', () => { lesson.title = $<HTMLInputElement>('title').value || 'A lesson';changedQuietly(); });
 
 // ---- Files ----

@@ -2,6 +2,7 @@
  * Writing lessons with an AI assistant: the guide it follows, Ara's checks on what it writes, and what to look over
  * before building it. Used by Assist in Ara Educate and by the ara3d MCP server (so nothing here needs a browser).
  */
+import { MUSIC_TRACKS } from '../studio/audio/tracks';
 import { POSTER_THEMES, WALL_COLOURS } from '../studio/set-decor';
 import { PRESETS } from '../core/params';
 import { CODE_LANGUAGES } from '../studio/code';
@@ -34,6 +35,7 @@ FORMAT
   "title": "up to 80 characters",
   "set": one of ${Object.keys(LESSON_SETS).map((s) => `"${s}"`).join(', ')},
   "room": optional, in any set but "black-box": { "walls": one of ${Object.keys(WALL_COLOURS).map((w) => `"${w}"`).join(', ')}, "posters": one of ${Object.keys(POSTER_THEMES).map((t) => `"${t}"`).join(', ')} (posters for the lesson's subject) },
+  "music": optional background music, { "track": one of ${MUSIC_TRACKS.filter((t) => t.id !== 'none').map((t) => `"${t.id}"`).join(', ')} ("happy-education" and "playful-learning" suit lessons), "volume": 0.1 to 0.3 } (leave it out for none),
   "board": { "kind": ${WRITING_BOARDS.map((b) => `"${b}"`).join(' or ')}, "font": ${Object.keys(BOARD_FONTS).map((f) => `"${f}"`).join(', ')} (handwriting; "kalam" is a good default) },
   "teacher": { "preset": one of ${TEACHERS.map((t) => `"${t}" (${isMan(t) ? 'man' : 'woman'})`).join(', ')} },
   "voice": "F1" to "F5" for a woman, "M1" to "M5" for a man (match the teacher),

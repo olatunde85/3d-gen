@@ -6,7 +6,8 @@
 import { PRESETS } from '../core/params';
 import { BOARD_FONTS, SHAPES } from '../studio/board';
 import { CODE_LANGUAGES } from '../studio/code';
-import { LESSON_SETS, MAX_STEPS, WRITING_BOARDS } from './lesson';
+import { LESSON_MUSIC_VOLUME, LESSON_SETS, MAX_STEPS, WRITING_BOARDS } from './lesson';
+import { MUSIC_TRACKS } from '../studio/audio/tracks';
 import { POSTER_THEMES, WALL_COLOURS } from '../studio/set-decor';
 
 export function lessonSchema() {
@@ -43,6 +44,10 @@ export function lessonSchema() {
       room: { type: 'object', additionalProperties: false, description: `In a set whose room can be chosen (${Object.entries(LESSON_SETS).filter(([, v]) => v?.decor).map(([k]) => k).join(', ')}): its wall colours and the posters on its walls.`, properties: {
         walls: { enum: Object.keys(WALL_COLOURS), description: Object.entries(WALL_COLOURS).map(([k, v]) => `${k}: ${v.label.toLowerCase()}`).join('; ') },
         posters: { enum: Object.keys(POSTER_THEMES), default: 'general', description: 'Posters for a subject: general (learning), maths, science, coding, languages or art.' },
+      } },
+      music: { type: 'object', additionalProperties: false, required: ['track'], description: 'Music from Ara\'s library under the whole lesson: quiet, and quieter still while anyone speaks.', properties: {
+        track: { enum: MUSIC_TRACKS.filter((t) => t.id !== 'none').map((t) => t.id), description: MUSIC_TRACKS.filter((t) => t.id !== 'none').map((t) => `${t.id}: ${t.description.toLowerCase()}`).join('; ') },
+        volume: { type: 'number', minimum: 0, maximum: 1, default: LESSON_MUSIC_VOLUME, description: 'How loud, from 0 to 1. Keep it low (0.1 to 0.3) so the teacher is easy to hear.' },
       } },
       images: { type: 'object', description: 'The images image steps use, by ID, as data: URLs (PNG, JPEG or WebP). Educate writes these when it saves a lesson.', additionalProperties: { type: 'string', pattern: '^data:image/(png|jpeg|webp);base64,' } },
       steps: { type: 'array', minItems: 1, maxItems: MAX_STEPS, items: {

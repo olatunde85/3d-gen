@@ -1,7 +1,7 @@
 /**
  * Numbers and maths written in an English line, in words, so a voice reads them as a teacher would: 1,250 → one
  * thousand two hundred and fifty; 3.14 → three point one four; 2nd → second; 45% → forty-five percent; x² → x squared;
- * 3 + 4 = 7 → three plus four equals seven; 10:30 → ten thirty; in 1998 → in nineteen ninety-eight.
+ * 3 + 4 = 7 → three plus four equals seven; 2x → two ex; 10:30 → ten thirty; in 1998 → in nineteen ninety-eight.
  */
 const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
 const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
@@ -36,14 +36,30 @@ function year(n: number) {
 }
 const number = (whole: string, fraction?: string) => cardinal(Number(whole.replace(/,/g, ''))) + (fraction ? ` point ${digits(fraction)}` : '');
 
+/** Letters as they're said, for a letter on its own (a variable such as x, or a point A): two ex, not "tux". */
+const LETTERS: Record<string, string> = { a: 'ay', b: 'bee', c: 'see', d: 'dee', e: 'ee', f: 'eff', g: 'jee', h: 'aitch', i: 'eye', j: 'jay', k: 'kay', l: 'el', m: 'em', n: 'en', o: 'oh', p: 'pee', q: 'cue', r: 'ar', s: 'ess', t: 'tee', u: 'you', v: 'vee', w: 'double you', x: 'ex', y: 'why', z: 'zed' };
+const MATHS = String.raw`[=+×÷*^²³<>≤≥≠/−-]`;
+const letter = (l: string) => LETTERS[l.toLowerCase()] ?? l;
+function speakLetters(text: string) {
+  return text
+    // A minus between numbers or letters (3y - 2), marked as one before the letters become words.
+    .replace(/(?<=(?:\d|(?<![a-zA-Z'’])[a-zA-Z]))\s+[-−]\s+(?=(?:\d|[a-zA-Z](?![a-zA-Z'’])))/g, ' − ')
+    // A number times a letter: 2x, 3ab → two ex, three ay bee (not 2nd or 3rd).
+    .replace(/(\d)(?!(?:st|nd|rd|th)\b)([a-zA-Z]{1,3})\b/g, (_, d: string, ls: string) => `${d} ${Array.from(ls, letter).join(' ')}`)
+    // A letter beside a maths sign is a variable, even "a" (a² + b² = c²).
+    .replace(new RegExp(String.raw`(?<![\w'’])([a-zA-Z])(?![\w'’])(?=\s*${MATHS})|(?<=${MATHS}\s*)([a-zA-Z])(?![\w'’])`, 'g'), (_, a?: string, b?: string) => letter((a ?? b)!))
+    // Any other letter on its own, except the words "a" and "I": "get x on its own", "point B".
+    .replace(/(?<![\w'’.-])([b-zB-HJ-Z])(?![\w'’-]|\.\w)/g, (_, l: string) => letter(l));
+}
+
 /** The line with its numbers and maths signs in words. */
 export function speakNumbers(text: string): string {
-  return text
+  return speakLetters(text)
     // Powers, written as ² ³ or ^2.
     .replace(/(\w)\s*(?:²|\^2)(?!\d)/g, '$1 squared').replace(/(\w)\s*(?:³|\^3)(?!\d)/g, '$1 cubed').replace(/(\w)\s*\^(\d+)/g, (_, a, p) => `${a} to the power of ${cardinal(Number(p))}`)
     // Signs between numbers or letters.
     .replace(/(\w)\s*=\s*(?=[\w(−-])/g, '$1 equals ').replace(/(\w)\s*\+\s*(?=[\w(])/g, '$1 plus ').replace(/(\w)\s*[×*]\s*(?=[\w(])/g, '$1 times ')
-    .replace(/(\w)\s*÷\s*(?=[\w(])/g, '$1 divided by ').replace(/(\d)\s+[−-]\s+(?=\d)/g, '$1 minus ').replace(/(\d)\s*≠\s*/g, '$1 is not equal to ')
+    .replace(/(\w)\s*÷\s*(?=[\w(])/g, '$1 divided by ').replace(/(\d)\s+[−-]\s+(?=\d)/g, '$1 minus ').replace(/(\w) − (?=\w)/g, '$1 minus ').replace(/(\d)\s*≠\s*/g, '$1 is not equal to ')
     .replace(/(\d)\s*≤\s*/g, '$1 is at most ').replace(/(\d)\s*≥\s*/g, '$1 is at least ').replace(/(\d)\s*<\s*(?=\d)/g, '$1 is less than ').replace(/(\d)\s*>\s*(?=\d)/g, '$1 is greater than ')
     // Money, percentages, times of day, years, ordinals, then any other number.
     .replace(/([$£€])(\d[\d,]*)(?:\.(\d{2}))?\b/g, (_, sign: string, whole: string, cents?: string) => {

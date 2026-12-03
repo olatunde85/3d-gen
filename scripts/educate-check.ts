@@ -222,4 +222,19 @@ wt = 0;const pointing = wiper.beats.find((bt) => bt.clip === 'board_point')!;
 assert.ok(pointing.face !== undefined && pointing.face < -20 && pointing.face > -90, 'pointing, the teacher turns from the class towards what they point at');
 assert.ok(parseProject(JSON.stringify(wiped)).boards![0].items.some((it) => it.type === 'clear' && it.wipes?.length === 2), 'wipes are kept in a saved film');
 console.log('OK wiping: the teacher wipes what is written, row by row, and points towards it');
+// Background music: a library track under the lesson, quiet and ducking under the voices; none by default.
+{
+  const base = JSON.parse(JSON.stringify(TEMPLATES[0].lesson));
+  assert.equal(compileLesson(parseLesson(JSON.stringify(base))).audio.music.track, 'none', 'a lesson has no music unless it asks');
+  const withMusic = parseLesson(JSON.stringify({ ...base, music: { track: 'happy-education' } }));
+  assert.deepEqual(withMusic.music, { track: 'happy-education', volume: 0.2 }, 'music takes the lesson default volume');
+  const film = compileLesson(withMusic).audio.music;
+  assert.ok(film.track === 'happy-education' && film.volume === 0.2 && film.ducking && film.fadeIn > 0 && film.fadeOut > 0, 'the film plays the music, ducking under the voices');
+  assert.equal(parseProject(JSON.stringify(compileLesson(withMusic))).audio.music.track, 'happy-education', 'the music is kept in a saved film');
+  assert.equal(parseLesson(JSON.stringify({ ...base, music: { track: 'none' } })).music, undefined, 'music "none" is no music');
+  assert.throws(() => parseLesson(JSON.stringify({ ...base, music: { track: 'kazoo' } })), /music.track/);
+  assert.throws(() => parseLesson(JSON.stringify({ ...base, music: { track: 'playful-learning', volume: 2 } })), /volume/);
+  assert.ok(JSON.stringify(lessonSchema()).includes('playful-learning') && lessonGuide('').includes('"music"'), 'the schema and the guide offer the music');
+  console.log('OK background music: a library track under the lesson, ducking under the voices');
+}
 console.log('Educate checks passed.');

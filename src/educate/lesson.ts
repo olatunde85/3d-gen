@@ -16,6 +16,7 @@ import { decodeCharacter, encodeCharacter } from '../app/share';
 import type { TextCue } from '../studio/text';
 import type { SetId } from '../studio/catalog';
 import { shownText } from '../studio/audio/expressions';
+import { MUSIC_TRACKS, type MusicId } from '../studio/audio/tracks';
 
 // ---- The lesson file ----
 
@@ -67,8 +68,13 @@ export interface Lesson {
   view?: { azimuth: number; elevation: number; zoom: number };
   /** The room's wall colours and posters, in a set that offers them (see set-decor.ts). */
   room?: Decor;
+  /** Music from Ara's library under the whole lesson, quiet, and quieter still while anyone speaks (volume 0 to 1). */
+  music?: { track: LessonMusic; volume: number };
   steps: Step[];
 }
+export type LessonMusic = Exclude<MusicId, 'none'>;
+/** How loud a lesson's music is unless it says: well under the voices. */
+export const LESSON_MUSIC_VOLUME = 0.2;
 /** When each step of the last lesson made into a scene starts and ends (seconds), for the editor's list and timeline. */
 export const stepTimes = new Map<string, { start: number; end: number; type: StepType }>();
 /** A line already voiced: its audio and length, for the words and voice it was made with. */
@@ -121,7 +127,7 @@ export function parseLesson(text: string): Lesson {
   if (text.length > 1_000_000) throw Error('Choose a lesson smaller than 1 MB.');
   const v = record(JSON.parse(text), 'A lesson');
   if (v.kind !== 'ara-lesson' || v.version !== 1) throw Error('Choose an Ara Educate lesson (kind "ara-lesson", version 1).');
-  for (const k of Object.keys(v)) if (!['$schema', 'kind', 'version', 'title', 'set', 'board', 'teacher', 'student', 'voice', 'captions', 'aspect', 'view', 'room', 'steps', 'images'].includes(k)) throw Error(`Unsupported field ${k}.`);
+  for (const k of Object.keys(v)) if (!['$schema', 'kind', 'version', 'title', 'set', 'board', 'teacher', 'student', 'voice', 'captions', 'aspect', 'view', 'room', 'music', 'steps', 'images'].includes(k)) throw Error(`Unsupported field ${k}.`);
   // Lessons made before the projector screen could choose a screen as their board: they write on a whiteboard now.
   const board = record(v.board ?? {}, 'board'), kind = (board.kind === 'screen' ? 'whiteboard' : board.kind ?? 'whiteboard') as WritingBoard;
   if (!WRITING_BOARDS.includes(kind)) throw Error(`board.kind is ${WRITING_BOARDS.join(' or ')}.`);
@@ -168,7 +174,18 @@ export function parseLesson(text: string): Lesson {
     voice: typeof v.voice === 'string' ? v.voice : 'F2', captions: v.captions !== false, aspect: v.aspect === 'portrait' ? 'portrait' : 'landscape', steps,
     ...(viewOf(v.view) ? { view: viewOf(v.view) } : {}),
     ...(roomOf(v.room, set) ? { room: roomOf(v.room, set) } : {}),
+    ...(musicOf(v.music) ? { music: musicOf(v.music) } : {}),
   };
+}
+/** A lesson's music: a track from Ara's library and how loud, or none. */
+function musicOf(raw: unknown): Lesson['music'] {
+  if (raw === undefined || raw === null) return undefined;
+  const m = record(raw, 'music');
+  for (const k of Object.keys(m)) if (k !== 'track' && k !== 'volume') throw Error(`music: unsupported field ${k}.`);
+  if (m.track === 'none') return undefined;
+  if (typeof m.track !== 'string' || !MUSIC_TRACKS.some((t) => t.id === m.track)) throw Error(`music.track is one of ${MUSIC_TRACKS.filter((t) => t.id !== 'none').map((t) => t.id).join(', ')}.`);
+  if (m.volume !== undefined && (typeof m.volume !== 'number' || !(m.volume >= 0 && m.volume <= 1))) throw Error('music.volume is from 0 to 1.');
+  return { track: m.track as LessonMusic, volume: m.volume ?? LESSON_MUSIC_VOLUME };
 }
 /** A lesson's room choices, for a set that has them (another set's choices are dropped). */
 function roomOf(raw: unknown, set: SetId): Decor | undefined {
@@ -589,7 +606,10 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
     camera: 'locked', view: { azimuth: 0, elevation: 4, zoom: 1 },
     actors: [{ id: 'teacher', character: teacherFor(lesson.teacher), detail: 'medium', x: +standAt.x.toFixed(3), y: 0, z: +standAt.z.toFixed(3), yaw: (facing.talk + place.yaw + 540) % 360 - 180, beats },
       ...(student ? [{ id: 'student', character: teacherFor(student), detail: 'medium', x: +pupilAt.x.toFixed(3), y: 0, z: +pupilAt.z.toFixed(3), yaw: pupilBeats[0]?.face ?? 0, beats: pupilBeats }] : [])],
-    shots, texts, boards: usesProjector ? [board, projector] : [board], audio: { speech, effects: [], music: { track: 'none' } },
+    shots, texts, boards: usesProjector ? [board, projector] : [board], audio: { speech, effects: [], music: lesson.music
+      // The music fades in, ducks under every line, and fades out at the end.
+      ? { track: lesson.music.track, volume: lesson.music.volume, ducking: true, fadeIn: 1.5, fadeOut: 2.5 }
+      : { track: 'none' } },
     // A room with posters to choose shows learning posters unless the lesson chooses others.
     ...(LESSON_SETS[lesson.set]?.decor ? { decor: { posters: 'general', ...lesson.room } } : {}),
   };

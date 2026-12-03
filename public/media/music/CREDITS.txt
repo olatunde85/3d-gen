@@ -1,6 +1,6 @@
 Ara Studio recorded music
 
-Tracks supplied in music-for-ara by the project owner. Copyright belongs to
+Tracks supplied for Ara by the project owner. Copyright belongs to
 the respective creators; the music is not covered by Ara's MIT code licence.
 These are compressed, loudness-matched derivatives for use in Studio films.
 
@@ -43,6 +43,16 @@ Spy Agent Mission Music
 Artist: Sound4Stock
 Original: sound4stock-spy-agent-mission-music-574523.mp3
 Web file: spy-mission-574523.mp3
+
+Happy Education
+Artist: 331Music
+Original: 331music-happy-education-591970.mp3
+Web file: happy-education-591970.mp3
+
+Classroom Education · Playful Learning
+Artist: AlexRockBeat
+Original: alexrockbeat-classroom-education-playful-learning-whimsical-school-kids-background-623790.mp3
+Web file: playful-learning-623790.mp3
 
 Old School Salsa 02
 Artist: VJGalaxy

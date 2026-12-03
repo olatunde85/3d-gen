@@ -252,3 +252,5 @@ html dialog.ai-assist {
   .view-tools .hint { display: none; }
 }
 button.character-file { display: block; margin-top: 8px; justify-self: start; font-size: 13px; }
+.music-volume { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+.music-volume input { flex: 1; }
