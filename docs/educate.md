@@ -85,7 +85,7 @@ The camera follows the lesson: the room while the teacher moves, the teacher and
 
 ## Voices
 
-Free voices (F1, F2, M1 and M2) are made here in your browser, automatically, as you write. The first time, Educate downloads them once (about 130 MB). The chip in the top bar shows how far it has got.
+Free voices (F1 to F5, women's, and M1 to M5, men's) are made here in your browser, automatically, as you write. The first time, Educate downloads them once (about 195 MB). Numbers and maths are read as words: 2x + 3 = 11 is "two x plus three equals eleven". A line can start with a laugh, `<laugh>`, with voices F2, F5 and M3, or a breath, `<breath>`, with M2 and M5; other voices leave it out, and captions never show it. The chip in the top bar shows how far it has got.
 
 Voices from your own Gemini or ElevenLabs account use your key and your allowance, so they're never made automatically: choose **Make voices**, or they're made when you export. Connect a key with **Connect AI voices…** in the voice list; see [Your own AI and voices](keys.md). Keys stay in your browser.
 

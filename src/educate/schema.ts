@@ -36,7 +36,7 @@ export function lessonSchema() {
         character: { type: 'string', description: 'A character code from the Ara builder, instead of a preset.' },
         voice: { type: 'string', description: 'The student\'s voice, as for the teacher: best a different one.' },
       } },
-      voice: { type: 'string', default: 'M1', description: 'F1 or F2 (a woman\'s voice), M1 or M2 (a man\'s), made free in the browser; or a provider voice such as gemini/Kore, made with the person\'s own key.' },
+      voice: { type: 'string', default: 'M1', description: 'F1 to F5 (a woman\'s voice), M1 to M5 (a man\'s), made free in the browser; or a provider voice such as gemini/Kore, made with the person\'s own key. A line can start with <laugh> (voices F2, F5, M3) or <breath> (M2, M5).' },
       captions: { type: 'boolean', default: true, description: 'Show what the teacher says as captions.' },
       aspect: { enum: ['landscape', 'portrait'], default: 'landscape' },
       view: { type: 'object', additionalProperties: false, description: 'A turn of the camera added to every shot.', properties: { azimuth: { type: 'number', minimum: -180, maximum: 180 }, elevation: { type: 'number', minimum: -30, maximum: 50 }, zoom: { type: 'number', minimum: 0.5, maximum: 2.5 } } },

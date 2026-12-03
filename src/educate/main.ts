@@ -550,13 +550,13 @@ const isMale = (who: Cast) => ((who.character ? decodeCharacter(who.character, '
 /** The teacher becomes someone else; a free voice follows them: a man's voice for a man, a woman's for a woman. */
 function setTeacher(who: Cast) {
   lesson.teacher = who;const male = isMale(who);
-  const free = /^[FM][12]$/.test(lesson.voice), swap = free && (lesson.voice[0] === 'M') !== male;
+  const free = /^[FM][1-5]$/.test(lesson.voice), swap = free && (lesson.voice[0] === 'M') !== male;
   if (swap) { lesson.voice = `${male ? 'M' : 'F'}${lesson.voice[1]}`;void renderVoices(); }
   renderSettings();changed({ teacher: true, voice: swap });
 }
 /** The student becomes someone else; a free voice follows them, as it does the teacher. */
 function setStudent(who: Cast) {
-  const voice = lesson.student!.voice, free = /^[FM][12]$/.test(voice), swap = free && (voice[0] === 'M') !== isMale(who);
+  const voice = lesson.student!.voice, free = /^[FM][1-5]$/.test(voice), swap = free && (voice[0] === 'M') !== isMale(who);
   lesson.student = { ...who, voice: swap ? freeVoice(who, lesson.voice) : voice };
   if (swap) void renderVoices();
   renderSettings();changed({ teacher: true, voice: swap });
@@ -600,7 +600,7 @@ async function renderVoices() {
   const provider = aiVoice();
   $('voice-hint').textContent = provider
     ? `Made with your own ${provider === 'gemini' ? 'Gemini' : 'ElevenLabs'} key, only when you choose Make voices or export. Your key stays in this browser.`
-    : 'Free voices are made here in your browser, automatically. The first time, it downloads them once (about 130 MB).';
+    : 'Free voices are made here in your browser, automatically. The first time, it downloads them once (about 195 MB).';
 }
 $('voice').addEventListener('change', () => {
   const value = $<HTMLSelectElement>('voice').value;

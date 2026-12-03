@@ -68,10 +68,10 @@ export function setupAssist(editor: AssistEditor) {
     example: assistExample,
     examples: ASSIST_EXAMPLES,
     prepare:{
-      note:'Dialogue is voiced automatically once the film checks out. Ara’s own voices run on your device (about 265 MB the first time); Gemini and ElevenLabs voices use your key. The warehouse example includes its recorded dialogue.',
+      note:'Dialogue is voiced automatically once the film checks out. Ara’s own voices run on your device (about 195 MB the first time); Gemini and ElevenLabs voices use your key. The warehouse example includes its recorded dialogue.',
       // Provider voices use the visitor's allowance, so they're voiced automatically only when Keys allows it.
       needed:project=>(hasScriptedSpeech(project)||hasUnmadeSound(project))&&(keySettings().autoVoices||!hasUnmadeSound(project)&&!project.audio.speech.some(c=>c.source==='tts'&&!c.asset&&!!voiceProvider(c.voice))),
-      // Lines in Ara's own voices need the 265 MB voice download, so Ask Ara leaves them for Sound.
+      // Lines in Ara's own voices need the 195 MB voice download, so Ask Ara leaves them for Sound.
       quick:project=>project.audio.speech.every(c=>c.source!=='tts'||!c.text.trim()||!!c.asset||!!voiceProvider(c.voice)),
       run:(project,options)=>prepareExampleDialogue(project,editor.catalog(),options),
       write:(project,json)=>JSON.stringify({...JSON.parse(json),audio:project.audio},null,2),
@@ -113,7 +113,7 @@ export function setupAssist(editor: AssistEditor) {
         await editor.update(next);
         document.getElementById('open-sound')?.click();
         window.setTimeout(() => (document.getElementById('sound-generate-all') as HTMLButtonElement | null)?.click(), 400);
-        return 'Switched to Ara’s voices and voicing the lines in Sound (free, on this device; the first time downloads about 265 MB).';
+        return 'Switched to Ara’s voices and voicing the lines in Sound (free, on this device; the first time downloads about 195 MB).';
       } });
       if (unmade) fixes.push({ label: 'Use library audio instead', run: async () => {
         const next = structuredClone(editor.project());

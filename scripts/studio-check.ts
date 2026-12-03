@@ -77,7 +77,7 @@ const TYPES: Record<string, string> = {
   '.webp':'image/webp','.png': 'image/png', '.jpg': 'image/jpeg', '.pack': 'application/octet-stream', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json',
 };
 const server = createServer((req, res) => {
-  if(audioOnly&&req.url?.startsWith('/__tts-model/')){const name=req.url.slice('/__tts-model/'.length).split('?')[0];if(!/^(?:onnx\/(?:duration_predictor|text_encoder|vector_estimator|vocoder)\.onnx|onnx\/(?:tts|unicode_indexer)\.json|voice_styles\/[FM][12]\.json)$/.test(name)){res.writeHead(404).end();return;}const file=join(process.env.STUDIO_TTS_FIXTURE??join(import.meta.dirname,'../out/studio-speech-model'),name);if(!existsSync(file)){res.writeHead(404).end();return;}const data=readFileSync(file);res.setHeader('Content-Length',data.length);res.setHeader('Content-Type','application/octet-stream');res.end(data);return;}
+  if(audioOnly&&req.url?.startsWith('/__tts-model/')){const name=req.url.slice('/__tts-model/'.length).split('?')[0];if(!/^(?:onnx\/(?:duration_predictor|text_encoder|vector_estimator|vocoder)\.onnx|onnx\/(?:tts|unicode_indexer)\.json|voice_styles\/[FM][1-5]\.json)$/.test(name)){res.writeHead(404).end();return;}const file=join(process.env.STUDIO_TTS_FIXTURE??join(import.meta.dirname,'../out/studio-speech-model'),name);if(!existsSync(file)){res.writeHead(404).end();return;}const data=readFileSync(file);res.setHeader('Content-Length',data.length);res.setHeader('Content-Type','application/octet-stream');res.end(data);return;}
   let path = normalize(join(DIST, decodeURIComponent((req.url ?? '/').split('?')[0])));
   if (existsSync(path) && statSync(path).isDirectory()) path = join(path, 'index.html');
   if (!path.startsWith(DIST) || !existsSync(path)) {

@@ -15,6 +15,7 @@ import { offsetAt, parseProject, presetCode, timelineAt, type Beat, type CameraS
 import { decodeCharacter, encodeCharacter } from '../app/share';
 import type { TextCue } from '../studio/text';
 import type { SetId } from '../studio/catalog';
+import { shownText } from '../studio/audio/expressions';
 
 // ---- The lesson file ----
 
@@ -57,7 +58,7 @@ export interface Lesson {
   teacher: { preset?: string; character?: string };
   /** A student who asks and answers (talk steps with `by: 'student'`), standing at the front beside the board. */
   student?: { preset?: string; character?: string; voice: string };
-  /** The teacher's voice: F1, F2, M1, M2 (free voices in the browser) or a provider voice such as gemini/Kore. */
+  /** The teacher's voice: F1 to F5 or M1 to M5 (free voices in the browser) or a provider voice such as gemini/Kore. */
   voice: string;
   /** Show what the teacher says as captions. */
   captions: boolean;
@@ -130,7 +131,7 @@ export function parseLesson(text: string): Lesson {
   if (!LESSON_SETS[set]) throw Error(`set is one of ${Object.keys(LESSON_SETS).join(', ')}.`);
   const teacher = record(v.teacher ?? { preset: 'The Doctor' }, 'teacher');
   const student = v.student === undefined || v.student === null ? undefined : record(v.student, 'student');
-  if (student && (typeof student.voice !== 'string' || !student.voice)) throw Error('student needs a voice: F1, F2, M1, M2 or a provider voice.');
+  if (student && (typeof student.voice !== 'string' || !student.voice)) throw Error('student needs a voice: F1 to F5, M1 to M5 or a provider voice.');
   if (!Array.isArray(v.steps) || !v.steps.length || v.steps.length > MAX_STEPS) throw Error(`A lesson has 1 to ${MAX_STEPS} steps.`);
   const ids = new Set<string>();
   const steps = v.steps.map((raw, i): Step => {
@@ -569,7 +570,7 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
     if (step.say?.trim()) {
       const duration = Math.min(voiced?.duration ?? said, LESSON_LIMITS.duration - start);
       speech.push({ source: 'tts', id: `say-${step.id}`, name: `Step ${i + 1}`, actor: byStudent(step) ? 'student' : 'teacher', text: step.say.trim(), voice: voiceFor(step), start, duration, offset: 0, speed: 1, volume: 1.35, pan: 0, effect: 'natural', ...(voiced ? { asset: voiced.asset } : {}) } as never);
-      if (lesson.captions) texts.push({ id: `cap-${step.id}`, text: step.say.trim(), start, duration: Math.min(duration + 0.3, LESSON_LIMITS.duration - start), style: 'subtitle', anchor: 'screen', x: 0.5, y: 0.92, size: 26, color: '#ffffff', background: '#151820' });
+      if (lesson.captions && shownText(step.say)) texts.push({ id: `cap-${step.id}`, text: shownText(step.say), start, duration: Math.min(duration + 0.3, LESSON_LIMITS.duration - start), style: 'subtitle', anchor: 'screen', x: 0.5, y: 0.92, size: 26, color: '#ffffff', background: '#151820' });
     }
     if (surface) lastSurface = surface;
     stepTimes.set(step.id, { start, end: start + total, type: step.type });

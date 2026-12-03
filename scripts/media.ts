@@ -1,5 +1,5 @@
 /**
- * Site videos live in a GitHub release, not in git, so re-rendering them never grows the repository.
+ * Site videos and Ara's voice model live in a GitHub release, not in git, so changing them never grows the repository.
  * `scripts/media.json` records which version of each video the site uses.
  *
  *   npm run media:fetch     downloads any missing video into public/media (the build runs this)
@@ -9,9 +9,9 @@
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 
 interface Entry { asset: string; sha256: string; size: number }
 interface Manifest { repo: string; release: string; files: Record<string, Entry> }
@@ -34,7 +34,7 @@ async function fetchMedia() {
     if (!response.ok) throw Error(`media: could not download ${name} (${response.status}). Set ARA_SKIP_MEDIA=1 to build without videos.`);
     const bytes = Buffer.from(await response.arrayBuffer());
     if (sha(bytes) !== entry.sha256) throw Error(`media: ${name} failed its checksum.`);
-    writeFileSync(file, bytes);
+    mkdirSync(dirname(file), { recursive: true });writeFileSync(file, bytes);
   }
 }
 
@@ -49,8 +49,8 @@ function publishMedia() {
       if (!existsSync(file)) throw Error(`media: ${name} is missing from public/media.`);
       const bytes = readFileSync(file), hash = sha(bytes);
       if (hash === manifest.files[name].sha256) continue;
-      // Each version gets its own asset name, so earlier builds keep working.
-      const asset = name.replace(/(\.[^.]+)$/, `-${hash.slice(0, 8)}$1`), copy = join(work, asset);
+      // Each version gets its own asset name, so earlier builds keep working; a file in a folder is named by its path.
+      const asset = name.replace(/\//g, '--').replace(/(\.[^.]+)$/, `-${hash.slice(0, 8)}$1`), copy = join(work, asset);
       copyFileSync(file, copy);gh('release', 'upload', manifest.release, copy, '--repo', manifest.repo, '--clobber');
       manifest.files[name] = { asset, sha256: hash, size: bytes.length };
       console.log(`media: published ${name} as ${asset}`);

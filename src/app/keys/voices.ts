@@ -1,18 +1,17 @@
 /**
  * Every voice a line can use: Ara's own voices (free, on this device) and the voices of connected providers. A voice
- * is named "F1" … "M2" for Ara's, or "provider/voice" (such as "gemini/Kore" or "elevenlabs/<voice id>").
+ * is named "F1" … "F5" or "M1" … "M5" for Ara's, or "provider/voice" (such as "gemini/Kore" or "elevenlabs/<voice id>").
  */
 import { call, elevenVoiceList, PROVIDERS, type ProviderId } from './providers';
 import { keySettings, type SavedKey } from './store';
 import { ProviderError } from './http';
+import { ARA_VOICE_IDS, ARA_VOICE_SOURCE, ARA_VOICE_TEXT } from '../../studio/audio/voices';
+import { expressionGuide } from '../../studio/audio/expressions';
 
 export interface Voice { id: string; name: string; detail?: string; gender?: 'female' | 'male'; preview?: string }
 export interface VoiceGroup { label: string; provider?: ProviderId; voices: Voice[] }
 
-export const ARA_VOICES: Voice[] = [
-  { id: 'F1', name: 'Ara · Female 1', gender: 'female' }, { id: 'F2', name: 'Ara · Female 2', gender: 'female' },
-  { id: 'M1', name: 'Ara · Male 1', gender: 'male' }, { id: 'M2', name: 'Ara · Male 2', gender: 'male' },
-];
+export const ARA_VOICES: Voice[] = ARA_VOICE_IDS.map((id) => ({ id, name: `Ara · ${id[0] === 'F' ? 'Female' : 'Male'} ${id[1]}`, gender: id[0] === 'F' ? 'female' : 'male' }));
 
 /** Gemini's prebuilt voices with Google's description of each. */
 const GEMINI: [string, string, 'female' | 'male'][] = [
@@ -25,7 +24,7 @@ const GEMINI: [string, string, 'female' | 'male'][] = [
 ];
 const GEMINI_VOICES: Voice[] = GEMINI.map(([name, detail, gender]) => ({ id: `gemini/${name}`, name, detail: `${gender}, ${detail.toLowerCase()}`, gender }));
 
-export const VOICE_PATTERN = /^(F1|F2|M1|M2|gemini\/[A-Za-z]{2,40}|elevenlabs\/[A-Za-z0-9]{8,64})$/;
+export const VOICE_PATTERN = new RegExp(`^(${ARA_VOICE_SOURCE}|gemini/[A-Za-z]{2,40}|elevenlabs/[A-Za-z0-9]{8,64})$`);
 export const isVoice = (id: unknown): id is string => typeof id === 'string' && VOICE_PATTERN.test(id);
 export const voiceProvider = (id: string): ProviderId | undefined => id.startsWith('gemini/') ? 'gemini' : id.startsWith('elevenlabs/') ? 'elevenlabs' : undefined;
 
@@ -91,7 +90,7 @@ export function defaultVoice(index: number, gender?: number): string {
   const from = (list: Voice[]) => { const fit = want ? list.filter(v => v.gender === want) : list; return fit.length ? fit[index % fit.length].id : undefined; };
   if (s.keys.elevenlabs && eleven?.voices.length) { const v = from(eleven.voices.filter(v => !v.detail?.startsWith('your voice'))); if (v) return v; }
   if (s.keys.gemini) { const v = from(GEMINI_VOICES); if (v) return v; }
-  return want === 'male' ? (index % 2 ? 'M2' : 'M1') : want === 'female' ? (index % 2 ? 'F2' : 'F1') : 'M2';
+  return want === 'male' ? `M${(index % 5) + 1}` : want === 'female' ? `F${(index % 5) + 1}` : 'M2';
 }
 
 /** What voicing these lines involves, for the button that voices them. HTML. */
@@ -99,7 +98,7 @@ export function generationNote(lines: { voice: string; text: string }[]): string
   if (!lines.length) return 'Lines are voiced in the voice chosen for each speaker. You can also record your own.';
   const s = keySettings(), parts: string[] = [];
   const ara = lines.filter(l => !voiceProvider(l.voice)).length;
-  if (ara) parts.push(`${ara} with Ara voices, on this device and free (about 265 MB to download the first time). <a href="../third-party/speech/MODEL-LICENSE.txt" target="_blank" rel="noopener">Model terms</a>`);
+  if (ara) parts.push(`${ara} with Ara voices, on this device and free (about 195 MB to download the first time). <a href="../third-party/speech/MODEL-LICENSE.txt" target="_blank" rel="noopener">Model terms</a>`);
   for (const id of ['gemini', 'elevenlabs'] as const) {
     const mine = lines.filter(l => voiceProvider(l.voice) === id);
     if (!mine.length) continue;
@@ -267,7 +266,7 @@ export async function playVoiceSample(voiceId: string, sentence: string, progres
  * visitor's own first), so the AI can cast each speaker and direct their lines.
  */
 export async function voiceGuide(): Promise<string> {
-  const s = keySettings(), lines = ['VOICES', "- F1, F2: female; M1, M2: male. Ara voices, free, spoken on the user's device. They ignore delivery."];
+  const s = keySettings(), lines = ['VOICES', `- ${ARA_VOICE_TEXT}: Ara voices, free, spoken on the user's device. They ignore delivery. ${expressionGuide()}`];
   if (s.keys.gemini) lines.push(`- Google Gemini (connected): ${GEMINI_VOICES.map(v => `${v.id} (${v.detail})`).join(', ')}. delivery is plain words, such as "whispered urgently" or "warm and slow".`);
   if (s.keys.elevenlabs) {
     try {

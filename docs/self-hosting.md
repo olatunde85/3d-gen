@@ -83,11 +83,11 @@ Studio needs no server API or API key: sets, music, sound effects, recording and
 
 **Serving it:** the build ships the compressed music in `media/music/` and the sound effects in `media/effects/`, each with its credits. Serve `.mp3` as `audio/mpeg`, `.wasm` as `application/wasm` and `.mjs` as JavaScript. Every file is under Cloudflare Pages' 25 MiB limit.
 
-**The speech model:** typed dialogue downloads the Supertonic 2 model (about 265 MB) from Hugging Face the first time it's used, pinned to revision `75e6727618a02f323c720cba9478152d4bc16ca4` of `Supertone/supertonic-2`. It isn't part of the build. To serve it yourself, copy that model directory to a CORS-enabled host (object storage or a model host), keep its licence with it, and set `VITE_STUDIO_TTS_MODEL_URL` before building. The directory needs:
+**The speech model:** typed dialogue downloads Ara's copy of the Supertonic 3 model (about 195 MB) the first time it's used, from `media/voices/supertonic-3/`. `npm run media:fetch` (part of the build) puts it there from the media release. Its weights are stored at half precision, and its two largest files are split into parts of 24 MiB, under Cloudflare's 25 MiB limit, which the browser joins. To serve a whole-file copy from another host instead, run `npm run setup:studio-speech`, copy `out/studio-speech-model` to a CORS-enabled host with its licence, and set `VITE_STUDIO_TTS_MODEL_URL` before building. That directory has:
 
 - `onnx/tts.json` and `onnx/unicode_indexer.json`
 - `onnx/duration_predictor.onnx`, `text_encoder.onnx`, `vector_estimator.onnx` and `vocoder.onnx`
-- `voice_styles/F1.json`, `F2.json`, `M1.json` and `M2.json`
+- `voice_styles/F1.json` to `F5.json` and `M1.json` to `M5.json`
 
 The speech runtime (about 14 MiB, single-threaded, no cross-origin isolation headers needed) loads only when speech is generated. The character builder and normal Studio playback never load it.
 

@@ -16,6 +16,131 @@
       "asset": "ara-educate-lesson-5c7500d0.mp4",
       "sha256": "5c7500d096d8dfcccc5cb4af20df67fc67503a75d2f09fda1cd20b4a4602f4a0",
       "size": 15033127
+    },
+    "voices/supertonic-3/LICENSE": {
+      "asset": "voices--supertonic-3--LICENSE",
+      "sha256": "0d944a9110fed9a9602d60e0423a272903e7bd21ab060490774efc77c2275e9f",
+      "size": 15007
+    },
+    "voices/supertonic-3/NOTICE": {
+      "asset": "voices--supertonic-3--NOTICE",
+      "sha256": "7e4db529d2b839386c8a9cf7f7ceb2658b18dcaeef3dc18ecc04c8f54275b333",
+      "size": 437
+    },
+    "voices/supertonic-3/onnx/duration_predictor.onnx": {
+      "asset": "voices--supertonic-3--onnx--duration_predictor-c3eb9141.onnx",
+      "sha256": "c3eb91414d5ff8a7a239b7fe9e34e7e2bf8a8140d8375ffb14718b1c639325db",
+      "size": 3700147
+    },
+    "voices/supertonic-3/onnx/text_encoder.onnx": {
+      "asset": "voices--supertonic-3--onnx--text_encoder-0506c3a8.onnx",
+      "sha256": "0506c3a8c8b33a7105281326205a68a0e97b0dcd9cfed819a24fd09148c07f83",
+      "size": 18474644
+    },
+    "voices/supertonic-3/onnx/tts.json": {
+      "asset": "voices--supertonic-3--onnx--tts-42078d3a.json",
+      "sha256": "42078d3aef1cd43ab43021f3c54f47d2d75ceb4e75f627f118890128b06a0d09",
+      "size": 8253
+    },
+    "voices/supertonic-3/onnx/unicode_indexer.json": {
+      "asset": "voices--supertonic-3--onnx--unicode_indexer-9bf7346e.json",
+      "sha256": "9bf7346e43883a81f8645c81224f786d43c5b57f3641f6e7671a7d6c493cb24f",
+      "size": 277676
+    },
+    "voices/supertonic-3/onnx/vector_estimator.onnx.part0": {
+      "asset": "voices--supertonic-3--onnx--vector_estimator.onnx-3a5bd34e.part0",
+      "sha256": "3a5bd34e3d87ba741e02058ff1132dc668952868c03d1eb15788a0ac9e286f3d",
+      "size": 25165824
+    },
+    "voices/supertonic-3/onnx/vector_estimator.onnx.part1": {
+      "asset": "voices--supertonic-3--onnx--vector_estimator.onnx-ce648ca3.part1",
+      "sha256": "ce648ca3b5406b682d61fabaaeee95f51f11d682be675f9f5c32f12216c1fb41",
+      "size": 25165824
+    },
+    "voices/supertonic-3/onnx/vector_estimator.onnx.part2": {
+      "asset": "voices--supertonic-3--onnx--vector_estimator.onnx-a09f33ff.part2",
+      "sha256": "a09f33ff23c4bc54137207ebedc0343239cdfe806087379ccece03cff4c3975c",
+      "size": 25165824
+    },
+    "voices/supertonic-3/onnx/vector_estimator.onnx.part3": {
+      "asset": "voices--supertonic-3--onnx--vector_estimator.onnx-ab106056.part3",
+      "sha256": "ab106056386ddbf9748c2f0462fa39e9e7c2933e49e4886481a2d940c6cf38aa",
+      "size": 25165824
+    },
+    "voices/supertonic-3/onnx/vector_estimator.onnx.part4": {
+      "asset": "voices--supertonic-3--onnx--vector_estimator.onnx-ea465355.part4",
+      "sha256": "ea465355651b69e57370d78586fe29076222c206995d2b5c207c0f31758ed2be",
+      "size": 25165824
+    },
+    "voices/supertonic-3/onnx/vector_estimator.onnx.part5": {
+      "asset": "voices--supertonic-3--onnx--vector_estimator.onnx-6e72261e.part5",
+      "sha256": "6e72261e0193011799fecf7289210350f704419baa825bc0e784e718bea6822f",
+      "size": 2905847
+    },
+    "voices/supertonic-3/onnx/vocoder.onnx.part0": {
+      "asset": "voices--supertonic-3--onnx--vocoder.onnx-5e870b77.part0",
+      "sha256": "5e870b7727efd0a56aae661cb1947e1e6b343be5622299e491ea78cd6d031e4f",
+      "size": 25165824
+    },
+    "voices/supertonic-3/onnx/vocoder.onnx.part1": {
+      "asset": "voices--supertonic-3--onnx--vocoder.onnx-2d796a56.part1",
+      "sha256": "2d796a56ab40f524f787c16c581a87e6e629e0000c5630963ab925efd049b625",
+      "size": 25165824
+    },
+    "voices/supertonic-3/onnx/vocoder.onnx.part2": {
+      "asset": "voices--supertonic-3--onnx--vocoder.onnx-bd705223.part2",
+      "sha256": "bd705223cea7243ed55a5615a2797c26ab1f71b36aef8d8fa67242e6bc48651b",
+      "size": 479168
+    },
+    "voices/supertonic-3/voice_styles/F1.json": {
+      "asset": "voices--supertonic-3--voice_styles--F1-bbdec6ee.json",
+      "sha256": "bbdec6ee00231c2c742ad05483df5334cab3b52fda3ba38e6a07059c4563dbc2",
+      "size": 292046
+    },
+    "voices/supertonic-3/voice_styles/F2.json": {
+      "asset": "voices--supertonic-3--voice_styles--F2-7c722c6a.json",
+      "sha256": "7c722c6a72707b1a77f035d67f0d1351ba187738e06f7683e8c72b1df3477fc6",
+      "size": 292423
+    },
+    "voices/supertonic-3/voice_styles/F3.json": {
+      "asset": "voices--supertonic-3--voice_styles--F3-12f6ef25.json",
+      "sha256": "12f6ef2573baa2defa1128069cb59f203e3ab67c92af77b42df8a0e3a2f7c6ab",
+      "size": 290794
+    },
+    "voices/supertonic-3/voice_styles/F4.json": {
+      "asset": "voices--supertonic-3--voice_styles--F4-c2fa764c.json",
+      "sha256": "c2fa764c1225a76dfc3e2c73e8aa4f70d9ee48793860eb34c295fff01c2e032b",
+      "size": 291808
+    },
+    "voices/supertonic-3/voice_styles/F5.json": {
+      "asset": "voices--supertonic-3--voice_styles--F5-45966e73.json",
+      "sha256": "45966e73316415626cf41a7d1c6f3b4c70dbc1ba2bee5c1978ef0ce33244fc8d",
+      "size": 291479
+    },
+    "voices/supertonic-3/voice_styles/M1.json": {
+      "asset": "voices--supertonic-3--voice_styles--M1-e3560468.json",
+      "sha256": "e35604687f5d23694b8e91593a93eec0e4eca6c0b02bb8ed69139ab2ea6b0a5b",
+      "size": 291748
+    },
+    "voices/supertonic-3/voice_styles/M2.json": {
+      "asset": "voices--supertonic-3--voice_styles--M2-b76cbf62.json",
+      "sha256": "b76cbf62bac707c710cf0ae5aba5e31eea1a6339a9734bfae33ab98499534a50",
+      "size": 292055
+    },
+    "voices/supertonic-3/voice_styles/M3.json": {
+      "asset": "voices--supertonic-3--voice_styles--M3-ea1ac35c.json",
+      "sha256": "ea1ac35ccb91b0d7ecad533a2fbd0eec10c91513d8951e3b25fbba99954e159b",
+      "size": 290198
+    },
+    "voices/supertonic-3/voice_styles/M4.json": {
+      "asset": "voices--supertonic-3--voice_styles--M4-ca8eefad.json",
+      "sha256": "ca8eefad4fcd989c9379032ff3e50738adc547eeb5e221b82593a6d7b3bac303",
+      "size": 291522
+    },
+    "voices/supertonic-3/voice_styles/M5.json": {
+      "asset": "voices--supertonic-3--voice_styles--M5-dd22b927.json",
+      "sha256": "dd22b92740314321f8ae11c5e87f8dd60d060f15dd3a632b5adf77f471f77af2",
+      "size": 291469
     }
   }
 }

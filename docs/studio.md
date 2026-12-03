@@ -120,7 +120,7 @@ Choose **Sound** above the timeline. It has three tabs: **Dialogue**, **Music** 
 
 There are three ways to add a line, all starting at the playhead:
 
-1. **+ Line:** type what someone says. **Voice all lines** at the foot of the tab voices every line that needs it, and says what that involves first. Ara's four voices are free and run on your device; the first time downloads a speech model of about 265 MB, and your dialogue isn't sent anywhere. Gemini and ElevenLabs voices use your key.
+1. **+ Line:** type what someone says. **Voice all lines** at the foot of the tab voices every line that needs it, and says what that involves first. Ara's ten voices (F1 to F5 and M1 to M5) are free and run on your device; the first time downloads a speech model of about 195 MB, and your dialogue isn't sent anywhere. Numbers and maths are read as words. Start a line with `<laugh>` for a laugh (voices F2, F5 and M3) or `<breath>` for a breath (M2 and M5); other voices leave it out. Gemini and ElevenLabs voices use your key.
 2. **Record:** allow the microphone, record and stop. Recording needs HTTPS or localhost.
 3. **Upload:** a WAV, MP3, M4A, Ogg or WebM file, up to 60 seconds and 24 MB.
 
@@ -340,7 +340,7 @@ Each character's performance is directed on its own, on a shared clock.
 
 - **Sets:** original geometry and textures in the source code.
 - **Music and sound effects:** supplied for Ara. Credits ship in `media/music/CREDITS.txt` and `media/effects/CREDITS.txt`. The recordings keep their own rights and aren't covered by the MIT code licence.
-- **Speech:** the optional Supertonic 2 model and voices are **OpenRAIL-M**, including its use restrictions, and are downloaded only when you generate speech. ONNX Runtime Web is MIT. Notices ship in `third-party/speech/` and are linked from the sound editor.
+- **Speech:** the Supertonic 3 model and voices are **OpenRAIL-M**, including its use restrictions, and are downloaded only when you generate speech. Ara serves its own copy, with its weights stored at half precision. ONNX Runtime Web is MIT. Notices ship in `third-party/speech/` and are linked from the sound editor.
 - **Video:** [Mediabunny](https://mediabunny.dev/) (MPL 2.0) encodes the MP4. Every build includes its licence and source in `third-party/mediabunny/`, linked from the export dialog.
 
 Character assets and motion capture keep their usual terms. Hosting, the speech model and the Studio tests are covered in [Self-hosting](self-hosting.md#studio).

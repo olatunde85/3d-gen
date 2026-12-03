@@ -7,6 +7,7 @@ vendor
 public/assets
 # Site videos come from the "media" GitHub release (scripts/media.json)
 public/media/*.mp4
+public/media/voices/
 out/
 .DS_Store
 

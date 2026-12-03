@@ -1,11 +1,16 @@
 /**
- * Speech for a line: Ara's own voices run on this device (on demand, in a worker); Gemini and ElevenLabs voices use the
+ * Speech for a line: Ara's own voices (Supertonic 3) run on this device (on demand, in a worker); Gemini and ElevenLabs voices use the
  * visitor's own key. Either way the result is saved as a WAV in the local audio library.
  */
 import { putAsset, wavBlob, type AudioAsset, type SpeechOrigin } from './assets';
 import { speakCloud, voiceProvider } from '../../app/keys/voices';
-export const MODEL_REVISION='75e6727618a02f323c720cba9478152d4bc16ca4';
-export const MODEL_BASE=`https://huggingface.co/Supertone/supertonic-2/resolve/${MODEL_REVISION}`;
+import { shownText } from './expressions';
+/** Which model voices a line, recorded with what it made (lines from an earlier model are made again). */
+export const MODEL_REVISION='supertonic-3-3cadd1ee-f16';
+/** Where the site serves Ara's copy of the model (public/media, from the media release), and the files it serves in
+ * parts of up to 24 MiB, by how many. */
+export const MODEL_PATH='media/voices/supertonic-3';
+export const MODEL_PARTS:Record<string,number>={'onnx/vector_estimator.onnx':6,'onnx/vocoder.onnx':3};
 let worker:Worker|undefined,busy=false;
 export function cancelSpeechGeneration(){worker?.terminate();worker=undefined;busy=false;}
 export function releaseSpeechEngine(){if(!busy)cancelSpeechGeneration();}
@@ -19,7 +24,9 @@ export async function speakLocally(text:string,voice:string,progress:(message:st
       const abort=()=>{cancelSpeechGeneration();reject(new DOMException('Speech generation cancelled','AbortError'));};signal?.addEventListener('abort',abort,{once:true});
       worker!.onmessage=(event:MessageEvent)=>{const data=event.data;if(data.type==='progress')progress(data.message);else{signal?.removeEventListener('abort',abort);if(data.type==='result')resolve(data);else reject(Error(data.message));}};
       worker!.onerror=()=>{signal?.removeEventListener('abort',abort);cancelSpeechGeneration();reject(Error('Ara’s voices couldn’t start in this browser. Try a shorter line, or record or upload it instead.'));};
-      const base=import.meta.env.VITE_STUDIO_TTS_MODEL_URL||MODEL_BASE;worker!.postMessage({text,voice,base});
+      // A test's own copy of the model comes whole; the site's own is in parts.
+      const own=import.meta.env.VITE_STUDIO_TTS_MODEL_URL,base=own||new URL(import.meta.env.BASE_URL+MODEL_PATH,location.href).href;
+      worker!.postMessage({text,voice,base,parts:own?{}:MODEL_PARTS});
     });
   }finally{busy=false;}
 }
@@ -32,7 +39,7 @@ export async function generateSpeech(text:string,voice:string,progress:(message:
   signal?.throwIfAborted();
   const cloud=!!voiceProvider(voice);
   if(!cloud)progress('Loading Ara’s voices…');
-  const spoken=cloud?await speakCloud(voice,text,delivery,signal):{...await speakLocally(text,voice,progress,signal),model:MODEL_REVISION};
+  const spoken=cloud?await speakCloud(voice,shownText(text),delivery,signal):{...await speakLocally(text,voice,progress,signal),model:MODEL_REVISION};
   signal?.throwIfAborted();
   const origin:SpeechOrigin={text,voice,model:cloud?spoken.model:MODEL_REVISION,...(cloud&&delivery?{delivery}:{})};
   return putAsset(wavBlob([spoken.samples],spoken.sampleRate),text.slice(0,60),spoken.samples.length/spoken.sampleRate,spoken.sampleRate,1,origin);

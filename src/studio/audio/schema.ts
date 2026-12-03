@@ -7,13 +7,15 @@ export const MAX_SPEECH = 24, MAX_SOUND_EFFECTS=64;
 export const VOICE_EFFECTS = ['natural','robotic','dramatic','radio','telephone','echo'] as const;
 export const EFFECT_LABELS:Record<VoiceEffect,string>={natural:'Natural',robotic:'Robotic',dramatic:'Dramatic',radio:'Radio',telephone:'Telephone',echo:'Echo'};
 export type VoiceEffect = typeof VOICE_EFFECTS[number];
-export const STUDIO_VOICES=['F1','F2','M1','M2'] as const;
+import { ARA_VOICE_IDS, ARA_VOICE_SOURCE, ARA_VOICE_TEXT } from './voices';
+import { expressionGuide } from './expressions';
+export const STUDIO_VOICES=ARA_VOICE_IDS;
 /** Ara's own voices, or a provider voice such as gemini/Kore or elevenlabs/<voice id> (spoken with the visitor's own key). */
-export const SPEECH_VOICE_PATTERN=/^(F1|F2|M1|M2|gemini\/[A-Za-z]{2,40}|elevenlabs\/[A-Za-z0-9]{8,64})$/;
+export const SPEECH_VOICE_PATTERN=new RegExp(`^(${ARA_VOICE_SOURCE}|gemini/[A-Za-z]{2,40}|elevenlabs/[A-Za-z0-9]{8,64})$`);
 export type SpeechVoice=string;
 /** The VOICES part of an Assist guide when no voice provider is connected. */
-export const ARA_VOICE_GUIDE='VOICES\n- F1, F2: female; M1, M2: male. Ara voices, free, spoken on the user\'s device. They ignore delivery.';
-export const VOICE_LABELS={F1:'Studio voice · F1',F2:'Studio voice · F2',M1:'Studio voice · M1',M2:'Studio voice · M2'};
+export const ARA_VOICE_GUIDE=`VOICES\n- ${ARA_VOICE_TEXT}: Ara voices, free, spoken on the user's device. They ignore delivery. ${expressionGuide()}`;
+export const VOICE_LABELS=Object.fromEntries(ARA_VOICE_IDS.map(v=>[v,`Studio voice · ${v}`]))as Record<typeof ARA_VOICE_IDS[number],string>;
 export const speechActor=(id:string)=>id==='narrator'?'actor:narrator':id;
 export const resolveSpeechActor=(id:string)=>id==='actor:narrator'?'narrator':id;
 export interface SpeechCue {source:'tts'|'file'|'recording';id:string;name:string;actor:string;text:string;voice:SpeechVoice;delivery?:string;asset?:string;start:number;duration:number;offset:number;speed:number;volume:number;pan:number;effect:VoiceEffect}
@@ -43,7 +45,7 @@ export function parseAudio(raw:unknown,actors:Set<string>,limits:SceneLimits=FIL
     if(asset!==undefined&&!/^[a-f0-9]{64}$/.test(asset))throw Error(`${label}: invalid audio asset ID.`);
     if(!asset&&!text.trim()&&(value.source??'tts')!=='tts')throw Error(`${label}: add dialogue text or an audio asset.`);
     const voice=value.voice??'F1',effect=value.effect??'natural',source=value.source??(asset?'file':'tts');if(!['tts','file','recording'].includes(String(source)))throw Error(`${label}: invalid speech source.`);
-    if(typeof voice!=='string'||!SPEECH_VOICE_PATTERN.test(voice))throw Error(`${label}: choose F1, F2, M1 or M2, or a provider voice such as gemini/Kore.`);if(!VOICE_EFFECTS.includes(effect as never))throw Error(`${label}: unsupported voice effect.`);
+    if(typeof voice!=='string'||!SPEECH_VOICE_PATTERN.test(voice))throw Error(`${label}: choose ${ARA_VOICE_TEXT}, or a provider voice such as gemini/Kore.`);if(!VOICE_EFFECTS.includes(effect as never))throw Error(`${label}: unsupported voice effect.`);
     const delivery=value.delivery===undefined?undefined:str(value.delivery,200,`${label} delivery`).trim()||undefined;
     const start=num(value.start,0,last,label,0),duration=num(value.duration,.1,end,label,3);if(start+duration>end+1e-7)throw Error(`${label}: finish within ${within}.`);
     return{source:source as SpeechCue['source'],id,name:str(value.name,80,label,`Speech ${i+1}`),actor,text,voice,...(delivery?{delivery}:{}),asset,start,duration,

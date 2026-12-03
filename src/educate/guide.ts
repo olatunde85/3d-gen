@@ -36,14 +36,14 @@ FORMAT
   "room": optional, in any set but "black-box": { "walls": one of ${Object.keys(WALL_COLOURS).map((w) => `"${w}"`).join(', ')}, "posters": one of ${Object.keys(POSTER_THEMES).map((t) => `"${t}"`).join(', ')} (posters for the lesson's subject) },
   "board": { "kind": ${WRITING_BOARDS.map((b) => `"${b}"`).join(' or ')}, "font": ${Object.keys(BOARD_FONTS).map((f) => `"${f}"`).join(', ')} (handwriting; "kalam" is a good default) },
   "teacher": { "preset": one of ${TEACHERS.map((t) => `"${t}" (${isMan(t) ? 'man' : 'woman'})`).join(', ')} },
-  "voice": "F1" or "F2" for a woman, "M1" or "M2" for a man (match the teacher),
+  "voice": "F1" to "F5" for a woman, "M1" to "M5" for a man (match the teacher),
   "student": optional, only when the description asks for a student or a conversation: { "preset": one of ${STUDENTS.map((t) => `"${t}" (${isMan(t) ? 'male' : 'female'})`).join(', ')}, "voice": a voice matching them and different from the teacher's },
   "captions": true, "aspect": "landscape",
   "steps": [ ...up to ${MAX_STEPS} steps, in order... ]
 }
 
 STEPS
-Every step can have "say": what the teacher says while it happens (up to 600 characters), and "pause": seconds to wait after it. A lesson of a few minutes can mark where its parts begin with "chapter": a short title (up to 100 characters) on the step that starts each part, for YouTube's chapters; YouTube needs at least three, each ten seconds or longer.
+Every step can have "say": what the teacher says while it happens (up to 600 characters; it can start with <laugh> with voices F2, F5 and M3, or <breath> with M2 and M5, which captions leave out), and "pause": seconds to wait after it. A lesson of a few minutes can mark where its parts begin with "chapter": a short title (up to 100 characters) on the step that starts each part, for YouTube's chapters; YouTube needs at least three, each ten seconds or longer.
 - {"type":"write","text":"..."}: handwriting on the board. Short: up to 3 lines (use \\n), each up to 22 characters. Formulas and key words, not sentences. Use real symbols: × ÷ − ± π ≤ ≥ ≠ →. Maths is written as by hand: 3/8 or (x+1)/(x−1) is a stacked fraction, x^2 or x^(n+1) a power, x_1 or a_(n+1) a small number below, √x or √(x+1) a root (brackets that only group aren't written). A fraction takes two lines' height, so keep a step with fractions to one line. Optional "color": "#c0262d" (red), "#1e8a3a" (green), "#1f3a93" (blue).
 - {"type":"shape","shape":"underline"|"circle"|"box"|"tick"|"cross"}: marks the writing just before it.
 - {"type":"shape","shape":"graph","fn":"2*x+1","range":[-5,5,-5,5]}: axes with a curve. fn is in x with + - * / ^, parentheses, pi, e and ${EXPRESSION_FUNCTIONS.join(', ')}. range is [xMin, xMax, yMin, yMax]. {"type":"shape","shape":"axes"} draws empty axes.
@@ -80,13 +80,13 @@ export function parseAssistLesson(json: string): Lesson {
   if (lesson.steps.some((s) => s.type === 'image')) throw Error('Leave out image steps: the person adds their own pictures after.');
   const preset = lesson.teacher.preset ?? 'The Doctor';
   if (!PRESETS[preset]) throw Error(`teacher.preset is one of ${TEACHERS.join(', ')}.`);
-  if (!/^[FM][12]$/.test(lesson.voice) || (lesson.voice[0] === 'M') !== isMan(preset)) lesson.voice = isMan(preset) ? 'M1' : 'F1';
+  if (!/^[FM][1-5]$/.test(lesson.voice) || (lesson.voice[0] === 'M') !== isMan(preset)) lesson.voice = isMan(preset) ? 'M1' : 'F1';
   // The student: a known character, with a voice that suits them and isn't the teacher's.
   if (lesson.student) {
     const who = lesson.student.preset ?? 'The Schoolgirl';
     if (!lesson.student.character && !PRESETS[who]) throw Error(`student.preset is one of ${STUDENTS.join(', ')}.`);
     const v = lesson.student.voice, kind = isMan(who) ? 'M' : 'F';
-    if (!/^[FM][12]$/.test(v) || v[0] !== kind || v === lesson.voice) lesson.student.voice = lesson.voice === `${kind}1` ? `${kind}2` : `${kind}1`;
+    if (!/^[FM][1-5]$/.test(v) || v[0] !== kind || v === lesson.voice) lesson.student.voice = lesson.voice === `${kind}1` ? `${kind}2` : `${kind}1`;
   }
   // Ara's own checks on everything drawn and said (and the 10-minute limit).
   const kept = new Map(stepTimes);
