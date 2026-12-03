@@ -16,7 +16,7 @@ export function cancelSpeechGeneration(){worker?.terminate();worker=undefined;bu
 export function releaseSpeechEngine(){if(!busy)cancelSpeechGeneration();}
 
 /** Ara's own voices: speaks a line on this device. */
-export async function speakLocally(text:string,voice:string,progress:(message:string)=>void,signal?:AbortSignal){
+export async function speakLocally(text:string,voice:string,progress:(message:string)=>void,signal?:AbortSignal,lang='en'){
   signal?.throwIfAborted();if(busy)throw Error('Wait for the current line to finish.');busy=true;
   try{
     worker??=new Worker(new URL('./tts-worker.ts',import.meta.url),{type:'module'});
@@ -26,7 +26,7 @@ export async function speakLocally(text:string,voice:string,progress:(message:st
       worker!.onerror=()=>{signal?.removeEventListener('abort',abort);cancelSpeechGeneration();reject(Error('Ara’s voices couldn’t start in this browser. Try a shorter line, or record or upload it instead.'));};
       // A test's own copy of the model comes whole; the site's own is in parts.
       const own=import.meta.env.VITE_STUDIO_TTS_MODEL_URL,base=own||new URL(import.meta.env.BASE_URL+MODEL_PATH,location.href).href;
-      worker!.postMessage({text,voice,base,parts:own?{}:MODEL_PARTS});
+      worker!.postMessage({text,voice,base,parts:own?{}:MODEL_PARTS,lang});
     });
   }finally{busy=false;}
 }
@@ -34,20 +34,20 @@ export async function speakLocally(text:string,voice:string,progress:(message:st
 /** Which engine voices a line, as recorded with its audio. */
 export const speechModel=(voice:string,model?:string)=>voiceProvider(voice)?model??voice:MODEL_REVISION;
 
-/** Speaks a line in a voice and saves it. */
-export async function generateSpeech(text:string,voice:string,progress:(message:string)=>void,signal?:AbortSignal,delivery?:string):Promise<AudioAsset>{
+/** Speaks a line in a voice and saves it. `lang` is the line's language for Ara's own voices (provider voices hear it in the words). */
+export async function generateSpeech(text:string,voice:string,progress:(message:string)=>void,signal?:AbortSignal,delivery?:string,lang='en'):Promise<AudioAsset>{
   signal?.throwIfAborted();
   const cloud=!!voiceProvider(voice);
   if(!cloud)progress('Loading Ara’s voices…');
-  const spoken=cloud?await speakCloud(voice,shownText(text),delivery,signal):{...await speakLocally(text,voice,progress,signal),model:MODEL_REVISION};
+  const spoken=cloud?await speakCloud(voice,shownText(text),delivery,signal):{...await speakLocally(text,voice,progress,signal,lang),model:MODEL_REVISION};
   signal?.throwIfAborted();
-  const origin:SpeechOrigin={text,voice,model:cloud?spoken.model:MODEL_REVISION,...(cloud&&delivery?{delivery}:{})};
+  const origin:SpeechOrigin={text,voice,model:cloud?spoken.model:MODEL_REVISION,...(cloud&&delivery?{delivery}:{}),...(!cloud&&lang!=='en'?{lang}:{})};
   return putAsset(wavBlob([spoken.samples],spoken.sampleRate),text.slice(0,60),spoken.samples.length/spoken.sampleRate,spoken.sampleRate,1,origin);
 }
 
 /** Whether saved speech still matches its line's words, voice and direction. */
-export function speechIsCurrent(asset:Pick<AudioAsset,'speech'>,cue:{text:string;voice:string;delivery?:string}){
+export function speechIsCurrent(asset:Pick<AudioAsset,'speech'>,cue:{text:string;voice:string;delivery?:string;lang?:string}){
   const o=asset.speech;if(!o)return true;
   if(o.text!==cue.text||o.voice!==cue.voice||(o.delivery??'')!==(voiceProvider(cue.voice)?cue.delivery??'':''))return false;
-  return voiceProvider(cue.voice)?true:o.model===MODEL_REVISION;
+  return voiceProvider(cue.voice)?true:o.model===MODEL_REVISION&&(o.lang??'en')===(cue.lang??'en');
 }

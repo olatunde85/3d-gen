@@ -6,3 +6,16 @@ export const ARA_VOICE_SOURCE = '[FM][1-5]';
 export const isAraVoice = (id: string): id is AraVoice => /^[FM][1-5]$/.test(id);
 /** Ara's voices in a sentence, for guides and messages. */
 export const ARA_VOICE_TEXT = 'F1 to F5 (women) and M1 to M5 (men)';
+
+/** The languages Ara's voices speak (Supertonic 3's): code, English name and own name. */
+export const VOICE_LANGUAGES = [
+  ['en', 'English', 'English'], ['ar', 'Arabic', 'العربية'], ['bg', 'Bulgarian', 'Български'], ['hr', 'Croatian', 'Hrvatski'], ['cs', 'Czech', 'Čeština'],
+  ['da', 'Danish', 'Dansk'], ['nl', 'Dutch', 'Nederlands'], ['et', 'Estonian', 'Eesti'], ['fi', 'Finnish', 'Suomi'], ['fr', 'French', 'Français'],
+  ['de', 'German', 'Deutsch'], ['el', 'Greek', 'Ελληνικά'], ['hi', 'Hindi', 'हिन्दी'], ['hu', 'Hungarian', 'Magyar'], ['id', 'Indonesian', 'Bahasa Indonesia'],
+  ['it', 'Italian', 'Italiano'], ['ja', 'Japanese', '日本語'], ['ko', 'Korean', '한국어'], ['lv', 'Latvian', 'Latviešu'], ['lt', 'Lithuanian', 'Lietuvių'],
+  ['pl', 'Polish', 'Polski'], ['pt', 'Portuguese', 'Português'], ['ro', 'Romanian', 'Română'], ['ru', 'Russian', 'Русский'], ['sk', 'Slovak', 'Slovenčina'],
+  ['sl', 'Slovenian', 'Slovenščina'], ['es', 'Spanish', 'Español'], ['sv', 'Swedish', 'Svenska'], ['tr', 'Turkish', 'Türkçe'], ['uk', 'Ukrainian', 'Українська'],
+  ['vi', 'Vietnamese', 'Tiếng Việt'],
+] as const;
+export type VoiceLanguage = typeof VOICE_LANGUAGES[number][0];
+export const isVoiceLanguage = (v: unknown): v is VoiceLanguage => typeof v === 'string' && VOICE_LANGUAGES.some(([code]) => code === v);

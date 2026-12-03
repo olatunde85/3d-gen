@@ -2,6 +2,7 @@
  * Writing lessons with an AI assistant: the guide it follows, Ara's checks on what it writes, and what to look over
  * before building it. Used by Assist in Ara Educate and by the ara3d MCP server (so nothing here needs a browser).
  */
+import { VOICE_LANGUAGES } from '../studio/audio/voices';
 import { MUSIC_TRACKS } from '../studio/audio/tracks';
 import { POSTER_THEMES, WALL_COLOURS } from '../studio/set-decor';
 import { PRESETS } from '../core/params';
@@ -36,6 +37,7 @@ FORMAT
   "set": one of ${Object.keys(LESSON_SETS).map((s) => `"${s}"`).join(', ')},
   "room": optional, in any set but "black-box": { "walls": one of ${Object.keys(WALL_COLOURS).map((w) => `"${w}"`).join(', ')}, "posters": one of ${Object.keys(POSTER_THEMES).map((t) => `"${t}"`).join(', ')} (posters for the lesson's subject) },
   "music": optional background music, { "track": one of ${MUSIC_TRACKS.filter((t) => t.id !== 'none').map((t) => `"${t.id}"`).join(', ')} ("happy-education" and "playful-learning" suit lessons), "volume": 0.1 to 0.3 } (leave it out for none),
+  "language": optional, the language the lesson is in, one of ${VOICE_LANGUAGES.map(([c, n]) => `"${c}" (${n})`).join(', ')}; "en" when left out. Write every "say", and everything written on the board, in that language (the free voices speak it, and the board writes any alphabet),
   "board": { "kind": ${WRITING_BOARDS.map((b) => `"${b}"`).join(' or ')}, "font": ${Object.keys(BOARD_FONTS).map((f) => `"${f}"`).join(', ')} (handwriting; "kalam" is a good default) },
   "teacher": { "preset": one of ${TEACHERS.map((t) => `"${t}" (${isMan(t) ? 'man' : 'woman'})`).join(', ')} },
   "voice": "F1" to "F5" for a woman, "M1" to "M5" for a man (match the teacher),
@@ -46,7 +48,7 @@ FORMAT
 
 STEPS
 Every step can have "say": what the teacher says while it happens (up to 600 characters; it can start with <laugh> with voices F2, F5 and M3, or <breath> with M2 and M5, which captions leave out), and "pause": seconds to wait after it. A lesson of a few minutes can mark where its parts begin with "chapter": a short title (up to 100 characters) on the step that starts each part, for YouTube's chapters; YouTube needs at least three, each ten seconds or longer.
-- {"type":"write","text":"..."}: handwriting on the board. Short: up to 3 lines (use \\n), each up to 22 characters. Formulas and key words, not sentences. Use real symbols: × ÷ − ± π ≤ ≥ ≠ →. Maths is written as by hand: 3/8 or (x+1)/(x−1) is a stacked fraction, x^2 or x^(n+1) a power, x_1 or a_(n+1) a small number below, √x or √(x+1) a root (brackets that only group aren't written). A fraction takes two lines' height, so keep a step with fractions to one line. Optional "color": "#c0262d" (red), "#1e8a3a" (green), "#1f3a93" (blue).
+- {"type":"write","text":"..."}: handwriting on the board. Short: up to 3 lines (use \\n), each up to 22 characters. Formulas and key words, not sentences. Use real symbols: × ÷ − ± π ≤ ≥ ≠ →. Maths is written as by hand: 3/8 or (x+1)/(x−1) is a stacked fraction, x^2 or x^(n+1) a power, x_1 or a_(n+1) a small number below, √x or √(x+1) a root (brackets that only group aren't written). A fraction takes two lines' height, so keep a step with fractions to one line. Optional "color": "#c0262d" (red), "#1e8a3a" (green), "#1f3a93" (blue); on a chalkboard each is drawn as chalk of its colour, and leaving it out writes in the board's own ink (white chalk, or a blue marker).
 - {"type":"shape","shape":"underline"|"circle"|"box"|"tick"|"cross"}: marks the writing just before it.
 - {"type":"shape","shape":"graph","fn":"2*x+1","range":[-5,5,-5,5]}: axes with a curve. fn is in x with + - * / ^, parentheses, pi, e and ${EXPRESSION_FUNCTIONS.join(', ')}. range is [xMin, xMax, yMin, yMax]. {"type":"shape","shape":"axes"} draws empty axes.
 - {"type":"shape","shape":"arrow"|"line","from":[x,y],"to":[x,y]}: positions from 0 to 1 across and down the board. Only when you know the layout; prefer the marks above.

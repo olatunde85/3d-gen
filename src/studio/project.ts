@@ -1,5 +1,6 @@
 import {isAerialClip} from './aerial-motion';
 import { parseDecor, type Decor } from './set-decor';
+import { isVoiceLanguage, type VoiceLanguage } from './audio/voices';
 import {isFlightClip} from './helicopter-flight';
 import {manoeuvre} from '../core/props/vehicle-motion';
 import {supportsWeaponAim} from '../core/anim/riding-weapons';
@@ -53,6 +54,8 @@ export interface StudioProject {
   boards?: Board[];
   /** The set's wall colours and posters, for a set that offers them (see set-decor.ts). */
   decor?: Decor;
+  /** The language its lines are spoken in by Ara's own voices (English when absent; see voices.ts). */
+  language?: VoiceLanguage;
 }
 export type Transition = 'cut' | 'fade';
 export const CAST = ['The Female Executive', 'The Adventurer', 'The Priest', 'The Miami Dealer', 'The Corporate High-Flier', 'The Gangster'];
@@ -167,6 +170,7 @@ export function parseProject(text: string): StudioProject {
   if (p.lesson === true) result.lesson = true;
   if (boards.length) result.boards = boards;
   const decor = parseDecor(p.decor);if (decor) result.decor = decor;
+  if (p.language !== undefined && p.language !== 'en') { if (!isVoiceLanguage(p.language)) throw Error('Choose a language the voices speak, such as fr or es.');result.language = p.language; }
   if(p.sceneName!==undefined){if(typeof p.sceneName!=='string')throw Error('Invalid scene name.');const name=p.sceneName.trim().slice(0,60);if(name)result.sceneName=name;}
   if(p.transition!==undefined){if(!member(p.transition,['cut','fade']))throw Error('Choose a cut or a fade between scenes.');if(p.transition==='fade')result.transition='fade';}
   const music=result.audio.music;if(music.track!=='none'&&music.duration===undefined&&(music.start??0)>=durationOf(result))throw Error('Music starts beyond the film. Set its duration or move its start earlier.');

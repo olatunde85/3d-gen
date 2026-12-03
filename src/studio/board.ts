@@ -19,11 +19,35 @@ export const BOARD_KIND_LABELS: Record<BoardKind, string> = { whiteboard: 'White
 export const isProjected = (kind: BoardKind) => kind === 'screen' || kind === 'projector';
 /** Handwriting fonts (SIL Open Font License, in public/fonts), and plain type for screens. A page loads only the fonts its boards use. */
 export const BOARD_FONTS = {
-  kalam: { label: 'Kalam', family: 'Ara Kalam', file: 'fonts/kalam.woff2', weight: 400 },
-  caveat: { label: 'Caveat', family: 'Ara Caveat', file: 'fonts/caveat.woff2', weight: 600 },
-  'patrick-hand': { label: 'Patrick Hand', family: 'Ara Patrick Hand', file: 'fonts/patrick-hand.woff2', weight: 400 },
-  sans: { label: 'Plain type', family: '"Helvetica Neue", Arial, sans-serif', file: '', weight: 600 },
+  kalam: { label: 'Kalam', family: 'Ara Kalam', file: 'fonts/kalam.woff2', ext: 'fonts/kalam-ext.woff2', weight: 400 },
+  caveat: { label: 'Caveat', family: 'Ara Caveat', file: 'fonts/caveat.woff2', ext: 'fonts/caveat-ext.woff2', weight: 600 },
+  'patrick-hand': { label: 'Patrick Hand', family: 'Ara Patrick Hand', file: 'fonts/patrick-hand.woff2', ext: 'fonts/patrick-hand-ext.woff2', weight: 400 },
+  sans: { label: 'Plain type', family: '"Helvetica Neue", Arial, sans-serif', file: '', ext: '', weight: 600 },
 } as const;
+/**
+ * Each handwriting font's other letters, in a second file loaded only when they're written: Central European and
+ * Turkish letters in all three, Hindi in Kalam, Cyrillic in Caveat and Vietnamese in Patrick Hand.
+ */
+const EXT_RANGE = 'U+0100-1FFF, U+20A0-20CF';
+/** Handwriting for alphabets the board fonts don't have (SIL OFL, public/fonts), each loaded only when it's written. */
+const SCRIPT_FONTS = [
+  { family: 'Ara Hand Arabic', file: 'fonts/hand-arabic.woff2', range: 'U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF', test: /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/ },
+  { family: 'Ara Hand Greek', file: 'fonts/hand-greek.woff2', range: 'U+0370-03FF, U+1F00-1FFF', test: /[\u0370-\u03FF\u1F00-\u1FFF]/ },
+  { family: 'Ara Hand Japanese', file: 'fonts/hand-japanese.woff2', range: 'U+3000-30FF, U+3400-4DBF, U+4E00-9FFF, U+FF00-FFEF', test: /[\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uFF66-\uFF9F]/ },
+  { family: 'Ara Hand Korean', file: 'fonts/hand-korean.woff2', range: 'U+1100-11FF, U+3130-318F, U+AC00-D7AF', test: /[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]/ },
+] as const;
+/** Alphabets that one board font has in full, written all in that font: Hindi, Cyrillic, Vietnamese. */
+const SCRIPT_BOARD_FONTS: [RegExp, BoardFont][] = [[/[\u0900-\u097F]/, 'kalam'], [/[\u0400-\u052F]/, 'caveat'], [/[\u1EA0-\u1EF9\u01A0\u01A1\u01AF\u01B0]/, 'patrick-hand']];
+/**
+ * The fonts to write a text in, best first: the handwriting for its alphabet (when the chosen font hasn't it), the
+ * chosen font, then any other alphabet's, so mixed writing (x = ٥) still finds every letter.
+ */
+export function boardFamilies(font: typeof BOARD_FONTS[BoardFont], text = ''): string {
+  if (!font.file) return font.family;
+  const script = SCRIPT_FONTS.find((f) => f.test.test(text))?.family, own = SCRIPT_BOARD_FONTS.find(([re, f]) => re.test(text) && BOARD_FONTS[f] !== font);
+  const list = ([script ?? (own ? BOARD_FONTS[own[1]].family : undefined), font.family, ...SCRIPT_FONTS.map((f) => f.family)] as (string | undefined)[]).filter((f, i, a): f is string => !!f && a.indexOf(f) === i);
+  return `${list.map((f) => `"${f}"`).join(', ')}, sans-serif`;
+}
 export type BoardFont = keyof typeof BOARD_FONTS;
 export const SHAPES = ['line', 'arrow', 'underline', 'box', 'circle', 'tick', 'cross', 'axes', 'graph'] as const;
 export type Shape = typeof SHAPES[number];
@@ -32,7 +56,8 @@ export const MAX_BOARDS = 4;
 
 type Point = [number, number];
 interface Timed { id: string; start: number; duration: number }
-export interface WriteItem extends Timed { type: 'write'; text: string; x: number; y: number; size: number; color?: string; align: 'left' | 'center' }
+/** Writing; `align` 'right' is writing that goes right to left (Arabic), with `x` its right edge. */
+export interface WriteItem extends Timed { type: 'write'; text: string; x: number; y: number; size: number; color?: string; align: 'left' | 'center' | 'right' }
 export interface ShapeItem extends Timed { type: 'shape'; shape: Shape; from: Point; to: Point; color?: string; width: number; fn?: string; range?: [number, number, number, number] }
 export interface SlideItem extends Timed { type: 'slide'; title: string; bullets: string[] }
 /**
@@ -103,6 +128,25 @@ export function boardRoll(board: Board, time: number): number {
 
 /** The ink a board writes in when an item doesn't choose one. */
 export const DEFAULT_INK: Record<BoardKind, string> = { whiteboard: '#1f3a93', chalkboard: '#f4f1e6', screen: '#f5f6f8', projector: '#f5f6f8' };
+
+/**
+ * An ink as it shows on its board, so writing is always easy to read: on a chalkboard a dark ink becomes chalk of its
+ * colour (blue → pale blue chalk, black → white chalk), and on a whiteboard a pale one becomes a marker of its colour.
+ */
+export function inkOn(color: string | undefined, kind: BoardKind): string {
+  if (!color) return DEFAULT_INK[kind];
+  if ((kind !== 'chalkboard' && kind !== 'whiteboard') || !/^#[0-9a-f]{6}$/i.test(color)) return color;
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255), max = Math.max(r, g, b), min = Math.min(r, g, b), l = (max + min) / 2, d = max - min;
+  const s = d ? d / (1 - Math.abs(2 * l - 1)) : 0, h = !d ? 0 : max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  const hex = (sat: number, light: number) => {
+    const c = (1 - Math.abs(2 * light - 1)) * sat, x = c * (1 - Math.abs((h % 2) - 1)), m = light - c / 2;
+    const [rr, gg, bb] = h < 1 ? [c, x, 0] : h < 2 ? [x, c, 0] : h < 3 ? [0, c, x] : h < 4 ? [0, x, c] : h < 5 ? [x, 0, c] : [c, 0, x];
+    return '#' + [rr, gg, bb].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('');
+  };
+  if (kind === 'chalkboard' && l < 0.62) return d < 0.12 ? DEFAULT_INK.chalkboard : hex(Math.min(s, 0.8), 0.76);
+  if (kind === 'whiteboard' && l > 0.58) return d < 0.12 ? DEFAULT_INK.whiteboard : hex(Math.max(s, 0.65), 0.36);
+  return color;
+}
 export const defaultFont = (kind: BoardKind): BoardFont => (isProjected(kind) ? 'sans' : 'kalam');
 
 // ---- Reading boards from a film ----
@@ -159,7 +203,7 @@ export function parseBoards(raw: unknown, limits: SceneLimits = FILM_LIMITS, sta
       switch (it.type) {
         case 'write':
           only(it, ['id', 'type', 'start', 'duration', 'text', 'x', 'y', 'size', 'color', 'align'], where);
-          if (it.align !== undefined && it.align !== 'left' && it.align !== 'center') throw Error(`${where}: align is left or center.`);
+          if (it.align !== undefined && it.align !== 'left' && it.align !== 'center' && it.align !== 'right') throw Error(`${where}: align is left, center or right.`);
           return { ...timed, type: 'write', text: text(it.text, 2000, where), x: num(it.x, 0, 1, `${where} x`, 0.06), y: num(it.y, 0, 1, `${where} y`, 0.12), size: num(it.size, 12, 300, `${where} size`, 64), color: colour(it.color, where), align: (it.align as 'left' | 'center') ?? 'left' };
         case 'shape': {
           only(it, ['id', 'type', 'start', 'duration', 'shape', 'from', 'to', 'color', 'width', 'fn', 'range'], where);
@@ -292,7 +336,7 @@ export function boardItemEnd(item: BoardItem): number {
 function itemCentre(item: BoardItem, time = Infinity): [number, number] {
   if (item.type === 'write') {
     const laid = layoutWrite(item.text), w = (laid.w * item.size) / BOARD_W, h = (laid.h * item.size) / BOARD_H;
-    return [item.align === 'center' ? item.x : item.x + w / 2, item.y + h / 2];
+    return [item.align === 'center' ? item.x : item.align === 'right' ? item.x - w / 2 : item.x + w / 2, item.y + h / 2];
   }
   if (item.type === 'shape') return [(item.from[0] + item.to[0]) / 2, (item.from[1] + item.to[1]) / 2];
   if (item.type === 'timer') return [item.x, item.y];
@@ -363,6 +407,8 @@ function penOn(item: BoardItem, p: number, time: number): [number, number] | und
     case 'write': {
       // Along the writing as it's laid out (widths estimated), maths included.
       const laid = layoutWrite(item.text), pen = penInWriting(laid, p), width = (laid.lines[pen.line].w * item.size) / BOARD_W;
+      // Right-to-left writing: the pen starts at the right edge and moves left.
+      if (item.align === 'right') return [item.x - (pen.x * item.size) / BOARD_W, item.y + (pen.y * item.size) / BOARD_H + (p < 1 ? scribble(item.size) : 0)];
       const x0 = item.align === 'center' ? item.x - width / 2 : item.x;
       return [x0 + (pen.x * item.size) / BOARD_W, item.y + (pen.y * item.size) / BOARD_H + (p < 1 ? scribble(item.size) : 0)];
     }
@@ -454,20 +500,37 @@ function drawImage(g: CanvasRenderingContext2D, item: ImageItem, time: number, p
 
 // ---- Fonts ----
 
-const loading = new Map<BoardFont, Promise<void>>();
-/** Loads the handwriting fonts these boards use (once per page); draws wait for them in exports. */
+let registered = false;
+/** Tells the page about every handwriting font (nothing downloads until a font is needed). */
+function registerFonts(base: string) {
+  if (registered || typeof FontFace === 'undefined') return;registered = true;
+  for (const f of Object.values(BOARD_FONTS)) {
+    if (!f.file) continue;
+    document.fonts.add(new FontFace(f.family, `url(${base}${f.file})`, { weight: String(f.weight) }));
+    document.fonts.add(new FontFace(f.family, `url(${base}${f.ext})`, { weight: String(f.weight), unicodeRange: EXT_RANGE }));
+  }
+  // Any weight, so a bold board font's writing isn't made bold artificially.
+  for (const f of SCRIPT_FONTS) document.fonts.add(new FontFace(f.family, `url(${base}${f.file})`, { weight: '100 900', unicodeRange: f.range }));
+}
+/** The text written on a board, item by item. */
+const boardTexts = (board: Board) => board.items.flatMap((it) => it.type === 'write' || it.type === 'diagram' ? [it.text] : it.type === 'slide' ? [it.title, ...it.bullets] : []);
+/** Which fonts these boards' writing needs, to load them again only when that changes. */
+export function boardFontKey(boards: readonly Board[]): string {
+  const need = new Set<string>();
+  for (const b of boards) { const font = BOARD_FONTS[b.font];if (!font.file) continue;need.add(font.family);for (const t of boardTexts(b)) { need.add(boardFamilies(font, t).split(',')[0]);if (/[\u0100-\u1FFF]/.test(t)) need.add(`${font.family} ext`); } }
+  return [...need].sort().join('|');
+}
+/** Loads the handwriting these boards' writing uses, its alphabets included; draws wait for it in exports. */
 export function loadBoardFonts(boards: readonly Board[], base = import.meta.env?.BASE_URL ?? '/'): Promise<void> {
-  const wanted = [...new Set(boards.map((b) => b.font))].filter((f) => BOARD_FONTS[f].file);
-  return Promise.all(wanted.map((f) => {
-    let p = loading.get(f);
-    if (!p) {
-      const { family, file, weight } = BOARD_FONTS[f];
-      const face = new FontFace(family, `url(${base}${file})`, { weight: String(weight) });
-      p = face.load().then((loaded) => { document.fonts.add(loaded); }, () => { loading.delete(f); });
-      loading.set(f, p);
-    }
-    return p;
-  })).then(() => undefined);
+  if (typeof document === 'undefined' || !document.fonts) return Promise.resolve();
+  registerFonts(base);
+  const loads: Promise<unknown>[] = [];
+  for (const b of boards) {
+    const font = BOARD_FONTS[b.font];if (!font.file) continue;
+    loads.push(document.fonts.load(`${font.weight} 40px "${font.family}"`, 'Aa'));
+    for (const t of boardTexts(b)) loads.push(document.fonts.load(`${font.weight} 40px ${boardFamilies(font, t)}`, t));
+  }
+  return Promise.all(loads.map((p) => p.catch(() => undefined))).then(() => undefined);
 }
 
 // ---- Drawing ----
@@ -571,11 +634,14 @@ export function drawBoard(ctx: CanvasRenderingContext2D, board: Board, time: num
   const replaced = new Map<string, number>();
   for (const item of board.items) if (item.type === 'diagram' && item.replaces) replaced.set(item.replaces, item.start);
   for (let i = from; i < board.items.length; i++) {
-    const item = board.items[i];
+    let item = board.items[i];
     // The eraser wipes what was written before it; what comes after it is written on top.
     if (i === wipe?.index) erase(g, board.items[i] as ClearItem, time, wipe.p, W, H);
     if (item.type === 'clear' || time < item.start || time >= (replaced.get(item.id) ?? Infinity)) continue;
     const p = progress(item, time);
+    // An ink is drawn as it shows on this board (see inkOn).
+    if ('color' in item && item.color) item = { ...item, color: inkOn(item.color, board.kind) } as typeof item;
+    writing = item.type === 'write' || item.type === 'diagram' ? item.text : item.type === 'slide' ? [item.title, ...item.bullets].join(' ') : '';
     g.save();
     if (item.type === 'write') drawWrite(g, item, p, k, W, H, font, ink);
     else if (item.type === 'shape') drawShape(g, item, p, k, W, H, ink);
@@ -595,10 +661,15 @@ export function drawBoard(ctx: CanvasRenderingContext2D, board: Board, time: num
   ctx.restore();
 }
 
+/** The text of the item being drawn, so its writing takes the handwriting for its alphabet. */
+let writing = '';
 function setFont(g: CanvasRenderingContext2D, font: typeof BOARD_FONTS[BoardFont], size: number) {
-  g.font = `${font.weight} ${size}px ${font.file ? `"${font.family}"` : font.family}`;
+  g.font = `${font.weight} ${size}px ${boardFamilies(font, writing)}`;
 }
 
+const segmenter = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : undefined;
+/** A text's letters as a reader sees them: an accented letter, or a syllable written as one, is one. */
+export const graphemes = (text: string) => (segmenter ? Array.from(segmenter.segment(text), (s) => s.segment) : [...text]);
 /** Layouts of writing measured with the board's font, kept while the same writing is drawn frame after frame. */
 const laidOut = new Map<string, WriteLayout>();
 /**
@@ -614,7 +685,7 @@ function drawWrite(g: CanvasRenderingContext2D, item: WriteItem, p: number, k: n
   g.fillStyle = g.strokeStyle = item.color ?? ink;g.textBaseline = 'alphabetic';g.lineCap = 'round';g.lineJoin = 'round';
   let left = p * laid.weight;
   for (const line of laid.lines) {
-    const x0 = item.align === 'center' ? item.x * W - (line.w * size) / 2 : item.x * W, base = item.y * H + line.baseline * size;
+    const rtl = item.align === 'right', x0 = item.align === 'center' ? item.x * W - (line.w * size) / 2 : rtl ? item.x * W - line.w * size : item.x * W, base = item.y * H + line.baseline * size;
     for (const m of line.marks) {
       if (left <= 0) return;
       const part = Math.min(1, left / m.weight);left -= m.weight;
@@ -629,7 +700,16 @@ function drawWrite(g: CanvasRenderingContext2D, item: WriteItem, p: number, k: n
         continue;
       }
       if (m.scale !== 1) setFont(g, font, size * m.scale);
-      const chars = [...m.text], shown = part * chars.length, x = x0 + m.x * size, y = base + m.y * size, s = size * m.scale;
+      const x = x0 + m.x * size, y = base + m.y * size, s = size * m.scale;
+      if (rtl) {
+        // Right to left: the writing revealed from its right edge as the pen moves left (its letters join as they go).
+        const mw = g.measureText(m.text).width;
+        g.save();g.beginPath();g.rect(x + mw * (1 - part) - 1, y - s * 1.3, mw * part + 2, s * 1.9);g.clip();g.fillText(m.text, x, y);g.restore();
+        if (m.scale !== 1) setFont(g, font, size);
+        continue;
+      }
+      // Whole letters (a letter with its accents, or a joined syllable), so none is drawn in pieces.
+      const chars = graphemes(m.text), shown = part * chars.length;
       const whole = Math.floor(shown), rest = shown - whole;
       if (whole >= chars.length) g.fillText(m.text, x, y);
       else {

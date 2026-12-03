@@ -15,7 +15,7 @@ import { StudioScene } from '../studio/scene';
 import { StudioActor } from '../studio/actor';
 import { orbitControls } from '../studio/orbit';
 import { durationOf, type StudioProject } from '../studio/project';
-import { BOARD_FONTS, BOARD_KIND_LABELS, DEFAULT_INK, SHAPES, loadBoardFonts } from '../studio/board';
+import { BOARD_FONTS, BOARD_KIND_LABELS, DEFAULT_INK, SHAPES, inkOn, loadBoardFonts } from '../studio/board';
 import { CODE_LANGUAGES } from '../studio/code';
 import { voiceMenu, voiceName, voiceProvider } from '../app/keys/voices';
 import { openKeys } from '../app/keys/dialog';
@@ -27,6 +27,7 @@ import { readableMaths } from '../studio/maths';
 import { DIAGRAM_KINDS, DIAGRAM_LABELS, type DiagramKind } from '../studio/diagrams';
 import { captionsSrt, chaptersText, lessonChapters, thumbnailProject, thumbnailTime } from './youtube';
 import { MUSIC_TRACKS } from '../studio/audio/tracks';
+import { VOICE_LANGUAGES, type VoiceLanguage } from '../studio/audio/voices';
 import { LESSON_MUSIC_VOLUME, type LessonMusic, LESSON_SETS, MAX_STEPS, WRITING_BOARDS, compileLesson, lessonLength, newLesson, parseLesson, stepTimes, type Lesson, type Step, type StepType, type Voiced } from './lesson';
 import type { Region } from '../studio/board';
 
@@ -137,7 +138,7 @@ async function makeVoices(signal?: AbortSignal): Promise<void> {
     if (!todo) return;
     voiceState('working', `Voicing ${todo} line${todo > 1 ? 's' : ''}…`);
     const done = await prepareDialogue(project, { signal: own.signal, progress: (m) => voiceState('working', m.replace(/^Line (\d+) of (\d+) · [^·]+· /, 'Line $1 of $2 · ').replace('Loading Ara’s voices…', 'Getting the free voices ready…')) });
-    for (const cue of done.audio.speech) if (cue.asset) voices[cue.id.slice(4)] = { asset: cue.asset, duration: cue.duration, text: cue.text, voice: cue.voice };
+    for (const cue of done.audio.speech) if (cue.asset) voices[cue.id.slice(4)] = { asset: cue.asset, duration: cue.duration, text: cue.text, voice: cue.voice, ...(done.language ? { lang: done.language } : {}) };
     try { localStorage.setItem(VOICES, JSON.stringify(voices)); } catch { /* Voices are made again next time. */ }
     changed({ voice: false });
     voiceState('ready', 'Voices ready');
@@ -317,7 +318,7 @@ function stepBody(step: Step) {
       const swatches = document.createElement('div');swatches.className = 'swatches';
       const inks = ['', '#c0262d', '#1e8a3a', '#1f3a93', '#1b1b1b', '#ffe58a'];
       for (const ink of inks) {
-        const b = document.createElement('button');b.type = 'button';if (ink) b.style.setProperty('--swatch', ink);else b.className = 'ink';
+        const b = document.createElement('button');b.type = 'button';if (ink) b.style.setProperty('--swatch', inkOn(ink, lesson.board.kind));else b.className = 'ink';
         b.title = ink ? ink : `The board's ink (${DEFAULT_INK[lesson.board.kind]})`;b.setAttribute('aria-pressed', String((step.color ?? '') === ink));
         b.addEventListener('click', () => { step.color = ink || undefined;changed();renderSteps(); });
         swatches.append(b);
@@ -531,6 +532,9 @@ function renderSettings() {
   $<HTMLInputElement>('has-student').checked = !!lesson.student;$('student-fields').hidden = !lesson.student;$('add-student-line').hidden = !lesson.student;
   castPicker('student', lesson.student ?? {}, DEFAULT_STUDENT);
   void renderVoices();
+  const language = $<HTMLSelectElement>('language');
+  if (!language.options.length) language.replaceChildren(...VOICE_LANGUAGES.map(([code, name, own]) => new Option(name === own ? name : `${own} · ${name}`, code)));
+  language.value = lesson.language ?? 'en';
   // Background music: none, or a track from Ara's library (the education tracks first), and how loud.
   const music = $<HTMLSelectElement>('music'), byCategory = new Map<string, HTMLOptGroupElement>();
   for (const t of [...MUSIC_TRACKS].filter((t) => t.id !== 'none').sort((a, b) => Number(b.category === 'Education') - Number(a.category === 'Education'))) {
@@ -638,6 +642,11 @@ $('student-voice').addEventListener('change', () => {
   lesson.student!.voice = value;void renderVoices();changed();
 });
 $('captions').addEventListener('change', () => setCaptions($<HTMLInputElement>('captions').checked));
+$('language').addEventListener('change', () => {
+  const code = $<HTMLSelectElement>('language').value;
+  if (code === 'en') delete lesson.language;else lesson.language = code as VoiceLanguage;
+  changed();
+});
 $('music').addEventListener('change', () => {
   const track = $<HTMLSelectElement>('music').value;
   if (track === 'none') delete lesson.music;else lesson.music = { track: track as LessonMusic, volume: lesson.music?.volume ?? LESSON_MUSIC_VOLUME };

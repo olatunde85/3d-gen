@@ -29,13 +29,13 @@ export async function prepareDialogue(project:StudioProject,options:SpeechPrepar
     for(const cue of next.audio.speech){
       signal.throwIfAborted();if(cue.source!=='tts'||!cue.text.trim())continue;
       const asset=cue.asset?await getAsset(cue.asset):undefined;
-      if(!asset||!speechIsCurrent(asset,cue))cues.push(cue);
+      if(!asset||!speechIsCurrent(asset,{...cue,lang:next.language}))cues.push(cue);
     }
     for(const [index,cue]of cues.entries()){
       signal.throwIfAborted();
-      const key=JSON.stringify([speechModel(cue.voice),cue.voice,cue.text,cue.delivery??'']),cached=takes.get(key);
+      const key=JSON.stringify([speechModel(cue.voice),cue.voice,cue.text,cue.delivery??'',next.language??'en']),cached=takes.get(key);
       let asset:AudioAsset|undefined=cached?await getAsset(cached):undefined;
-      if(!asset){asset=await generateSpeech(cue.text,cue.voice,message=>progress(`Line ${index+1} of ${cues.length} · ${cue.name} · ${message}`),signal,cue.delivery);takes.set(key,asset.id);if(takes.size>128)takes.delete(takes.keys().next().value!);}
+      if(!asset){asset=await generateSpeech(cue.text,cue.voice,message=>progress(`Line ${index+1} of ${cues.length} · ${cue.name} · ${message}`),signal,cue.delivery,next.language);takes.set(key,asset.id);if(takes.size>128)takes.delete(takes.keys().next().value!);}
       signal.throwIfAborted();
       const duration=Math.max(cue.duration,asset.duration/cue.speed);
       const end=limitsFor(next).duration;

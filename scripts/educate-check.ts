@@ -10,7 +10,7 @@ import { LESSON_SETS, STEP_FIELDS, compileLesson, lessonLength, parseLesson, rev
 import { lessonSchema } from '../src/educate/schema';
 import { TEMPLATES } from '../src/educate/templates';
 import { describeLesson, lessonGuide, parseAssistLesson } from '../src/educate/guide';
-import { BOARD_H, BOARD_W, ERASER, SHAPES, boardSurface } from '../src/studio/board';
+import { BOARD_H, BOARD_W, DEFAULT_INK, ERASER, SHAPES, boardSurface, graphemes, inkOn } from '../src/studio/board';
 import { layoutWrite } from '../src/studio/maths';
 import { durationOf, parseProject } from '../src/studio/project';
 import { captionsSrt, chaptersText, lessonChapters, thumbnailProject, thumbnailTime } from '../src/educate/youtube';
@@ -236,5 +236,32 @@ console.log('OK wiping: the teacher wipes what is written, row by row, and point
   assert.throws(() => parseLesson(JSON.stringify({ ...base, music: { track: 'playful-learning', volume: 2 } })), /volume/);
   assert.ok(JSON.stringify(lessonSchema()).includes('playful-learning') && lessonGuide('').includes('"music"'), 'the schema and the guide offer the music');
   console.log('OK background music: a library track under the lesson, ducking under the voices');
+}
+// Languages: the free voices speak the lesson's, a line is made again in a new one, and Arabic is laid out from the right.
+{
+  const base = JSON.parse(JSON.stringify(TEMPLATES[0].lesson));
+  assert.equal(parseLesson(JSON.stringify(base)).language, undefined, 'a lesson is in English unless it says');
+  const french = parseLesson(JSON.stringify({ ...base, language: 'fr' }));
+  assert.equal(compileLesson(french).language, 'fr', 'the film is voiced in the lesson\'s language');
+  assert.equal(parseProject(JSON.stringify(compileLesson(french))).language, 'fr', 'a saved film keeps its language');
+  assert.throws(() => parseLesson(JSON.stringify({ ...base, language: 'yo' })), /language is one of/);
+  const said = french.steps.find((s) => s.say)!, voiced = { [said.id]: { asset: 'a'.repeat(64), duration: 2, text: said.say!.trim(), voice: french.voice } };
+  assert.ok(!compileLesson(french, voiced).audio.speech.find((c) => c.id === `say-${said.id}`)?.asset, 'a line voiced in English is made again in French');
+  assert.ok(compileLesson(french, { [said.id]: { ...voiced[said.id], lang: 'fr' } }).audio.speech.find((c) => c.id === `say-${said.id}`)?.asset, 'a line voiced in French is kept');
+  const arabic = compileLesson(parseLesson(JSON.stringify({ ...base, language: 'ar', steps: [{ type: 'write', text: 'المعادلات' }, { type: 'write', text: 'الحل' }] })));
+  const written = arabic.boards![0].items.filter((it) => it.type === 'write') as { align: string; x: number }[];
+  assert.ok(written.every((it) => it.align === 'right' && it.x > 0.5), 'Arabic is written right to left, from the right of the board');
+  assert.ok(lessonGuide('').includes('"language"') && JSON.stringify(lessonSchema()).includes('"vi"'), 'the guide and schema offer the languages');
+  console.log('OK languages: voices in the lesson\'s language, Arabic from the right');
+}
+// Inks show on their board: dark inks as chalk of their colour on a chalkboard, pale ones as markers on a whiteboard.
+{
+  const light = (hex: string) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));return (Math.max(r, g, b) + Math.min(r, g, b)) / 510; };
+  for (const ink of ['#1f3a93', '#c0262d', '#1e8a3a', '#1b1b1b']) assert.ok(light(inkOn(ink, 'chalkboard')) > 0.6, `${ink} shows on a chalkboard`);
+  assert.ok(light(inkOn('#ffe58a', 'whiteboard')) < 0.5, 'pale ink shows on a whiteboard');
+  assert.equal(inkOn('#1f3a93', 'whiteboard'), '#1f3a93', 'an ink that shows already is kept');
+  assert.equal(inkOn(undefined, 'chalkboard'), DEFAULT_INK.chalkboard);
+  assert.deepEqual(graphemes('Việt नमस्ते'), ['V', 'i', 'ệ', 't', ' ', 'न', 'म', 'स्ते'], 'whole letters, accents and joined syllables kept together');
+  console.log('OK inks show on their board; letters are written whole');
 }
 console.log('Educate checks passed.');

@@ -23,7 +23,7 @@ A lesson is a list of steps, played in order. **＋ Add a step** adds one after 
 
 | Step | What happens |
 |---|---|
-| **Write** | The teacher handwrites words or a formula on the board, in an ink colour of your choice. Maths is written as by hand: fractions stacked, powers raised, roots under a root sign |
+| **Write** | The teacher handwrites words or a formula on the board, in an ink colour of your choice (on a chalkboard, chalk of that colour, so it's always easy to read). Maths is written as by hand: fractions stacked, powers raised, roots under a root sign |
 | **Quiz** | A question for the class: it's written and asked, a countdown runs on the board while they think, then the answer is written in green and ticked. **Time to think** sets the countdown (5 seconds unless you change it) |
 | **Diagram** | An array, stack, queue, linked list or tree, drawn on the board, with values highlighted and named pointers. A diagram straight after another of the same kind changes it: values slide to their new places, new ones appear and old ones fade away |
 | **Mark** | Underline, circle, box, tick or cross the writing before it, draw a line or arrow, or plot a graph (`2*x+1`, `sin(x)`) on axes |
@@ -81,6 +81,7 @@ The camera follows the lesson: the room while the teacher moves, the teacher and
 - **Teacher:** any Ara preset, or your own character: save it in the character builder with **Save character**, then choose **Open a character file…** in the list. Lessons leave off weapons, carried items and sunglasses.
 - **Voice:** a free voice, or a voice from your own AI account (below). A free voice follows the teacher you choose.
 - **Captions:** show what the teacher (and the student) says on screen.
+- **Language:** the language the lesson is in, one of 31: English, Arabic, Bulgarian, Croatian, Czech, Danish, Dutch, Estonian, Finnish, French, German, Greek, Hindi, Hungarian, Indonesian, Italian, Japanese, Korean, Latvian, Lithuanian, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish, Turkish, Ukrainian and Vietnamese. Write the steps in it: the free voices speak it, and the board writes its letters by hand, right to left for Arabic. Gemini and ElevenLabs voices follow the words. Numbers and maths are read as words in English.
 - **Background music:** a track from Ara's music library (two made for lessons: Happy Education and Playful Learning) under the whole lesson. It fades in, dips under every line and fades out at the end. **Volume** sets how loud.
 - **Student:** a second person who asks and answers ([A student](#a-student)), with their own character and voice.
 

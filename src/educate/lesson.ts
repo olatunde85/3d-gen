@@ -17,6 +17,7 @@ import type { TextCue } from '../studio/text';
 import type { SetId } from '../studio/catalog';
 import { shownText } from '../studio/audio/expressions';
 import { MUSIC_TRACKS, type MusicId } from '../studio/audio/tracks';
+import { VOICE_LANGUAGES, isVoiceLanguage, type VoiceLanguage } from '../studio/audio/voices';
 
 // ---- The lesson file ----
 
@@ -70,6 +71,8 @@ export interface Lesson {
   room?: Decor;
   /** Music from Ara's library under the whole lesson, quiet, and quieter still while anyone speaks (volume 0 to 1). */
   music?: { track: LessonMusic; volume: number };
+  /** The language the lesson is in, which Ara's free voices speak (English when absent). */
+  language?: VoiceLanguage;
   steps: Step[];
 }
 export type LessonMusic = Exclude<MusicId, 'none'>;
@@ -78,7 +81,7 @@ export const LESSON_MUSIC_VOLUME = 0.2;
 /** When each step of the last lesson made into a scene starts and ends (seconds), for the editor's list and timeline. */
 export const stepTimes = new Map<string, { start: number; end: number; type: StepType }>();
 /** A line already voiced: its audio and length, for the words and voice it was made with. */
-export interface Voiced { asset: string; duration: number; text: string; voice: string }
+export interface Voiced { asset: string; duration: number; text: string; voice: string; lang?: string }
 
 /** Sets that suit a lesson, each with where its board stands (x, z metres; facing yaw degrees). */
 /**
@@ -127,7 +130,7 @@ export function parseLesson(text: string): Lesson {
   if (text.length > 1_000_000) throw Error('Choose a lesson smaller than 1 MB.');
   const v = record(JSON.parse(text), 'A lesson');
   if (v.kind !== 'ara-lesson' || v.version !== 1) throw Error('Choose an Ara Educate lesson (kind "ara-lesson", version 1).');
-  for (const k of Object.keys(v)) if (!['$schema', 'kind', 'version', 'title', 'set', 'board', 'teacher', 'student', 'voice', 'captions', 'aspect', 'view', 'room', 'music', 'steps', 'images'].includes(k)) throw Error(`Unsupported field ${k}.`);
+  for (const k of Object.keys(v)) if (!['$schema', 'kind', 'version', 'title', 'set', 'board', 'teacher', 'student', 'voice', 'captions', 'aspect', 'view', 'room', 'music', 'language', 'steps', 'images'].includes(k)) throw Error(`Unsupported field ${k}.`);
   // Lessons made before the projector screen could choose a screen as their board: they write on a whiteboard now.
   const board = record(v.board ?? {}, 'board'), kind = (board.kind === 'screen' ? 'whiteboard' : board.kind ?? 'whiteboard') as WritingBoard;
   if (!WRITING_BOARDS.includes(kind)) throw Error(`board.kind is ${WRITING_BOARDS.join(' or ')}.`);
@@ -175,6 +178,7 @@ export function parseLesson(text: string): Lesson {
     ...(viewOf(v.view) ? { view: viewOf(v.view) } : {}),
     ...(roomOf(v.room, set) ? { room: roomOf(v.room, set) } : {}),
     ...(musicOf(v.music) ? { music: musicOf(v.music) } : {}),
+    ...(v.language === undefined || v.language === 'en' ? {} : isVoiceLanguage(v.language) ? { language: v.language } : (() => { throw Error(`language is one of ${VOICE_LANGUAGES.map(([c]) => c).join(', ')}.`); })()),
   };
 }
 /** A lesson's music: a track from Ara's library and how loud, or none. */
@@ -231,7 +235,7 @@ interface Box { x: number; y: number; w: number; h: number }
 /** Where an item sits on the board (0 to 1 across and down), with room round it, for wiping it off. */
 function boundsOf(item: BoardItem): Box | undefined {
   switch (item.type) {
-    case 'write': { const l = layoutWrite(item.text);return { x: item.x, y: item.y, w: (l.w * item.size) / BOARD_W, h: (l.h * item.size) / BOARD_H }; }
+    case 'write': { const l = layoutWrite(item.text), w = (l.w * item.size) / BOARD_W;return { x: item.align === 'right' ? item.x - w : item.align === 'center' ? item.x - w / 2 : item.x, y: item.y, w, h: (l.h * item.size) / BOARD_H }; }
     case 'diagram': { const l = layoutDiagram(item);return { x: item.x, y: item.y, w: (l.w * item.size) / BOARD_W, h: (l.h * item.size) / BOARD_H }; }
     case 'image': return { x: item.x, y: item.y, w: item.w, h: item.h };
     case 'timer': { const rx = (item.size * 0.6) / BOARD_W, ry = (item.size * 0.6) / BOARD_H;return { x: item.x - rx, y: item.y - ry, w: 2 * rx, h: 2 * ry }; }
@@ -243,21 +247,25 @@ function boundsOf(item: BoardItem): Box | undefined {
     default: return undefined;
   }
 }
-/** Where things go: down the board's left column, then its right one; a clear starts again at the top. */
+/**
+ * Where things go: down the board's left column, then its right one; a clear starts again at the top. Right to left
+ * (Arabic), the right column first, each thing against its column's right edge.
+ */
 class Layout {
   private y = 0.09;
   private column = 0;
   last?: Box;
   /** Set when something didn't fit below what's there, and was put over it. */
   full = false;
-  constructor(private screen: boolean) {}
+  constructor(private screen: boolean, private rtl = false) {}
   reset() { this.y = 0.09;this.column = 0;this.last = undefined; }
   place(w: number, h: number, x?: number, y?: number): Box {
     if (x !== undefined && y !== undefined) return (this.last = { x, y, w, h });
     const width = this.screen ? 0.9 : 0.42;
     if (this.y + h > 0.94 && (this.column === 0 && !this.screen)) { this.column = 1;this.y = 0.09; }
     if (this.y + h > 0.94 + 1e-6) this.full = true;
-    const box = { x: this.screen ? 0.05 : 0.05 + this.column * 0.5, y: Math.min(this.y, 0.94 - h), w: Math.min(w, width), h };
+    const left = this.screen ? 0.05 : 0.05 + (this.rtl ? 1 - this.column : this.column) * 0.5, bw = Math.min(w, width);
+    const box = { x: this.rtl ? left + width - bw : left, y: Math.min(this.y, 0.94 - h), w: bw, h };
     this.y = box.y + h + 0.045;
     return (this.last = box);
   }
@@ -293,7 +301,7 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
   // A voiced line counts when it was made with the step's words and the lesson's voice.
   const student = lesson.student, byStudent = (step: Step) => !!student && step.by === 'student' && step.type === 'talk';
   const voiceFor = (step: Step) => (byStudent(step) ? student!.voice : lesson.voice);
-  const voiceOf = (step: Step) => { const v = voices[step.id];return v && v.text === step.say?.trim() && v.voice === voiceFor(step) ? v : undefined; };
+  const voiceOf = (step: Step) => { const v = voices[step.id];return v && v.text === step.say?.trim() && v.voice === voiceFor(step) && (v.lang ?? 'en') === (lesson.language ?? 'en') ? v : undefined; };
   const kind = lesson.board.kind, spot = LESSON_SETS[lesson.set]!.board;
   const place = { ...spot, width: BOARD_WIDTH[kind] };
   const board: Board = { id: 'board', kind, font: lesson.board.font, place, items: [] };
@@ -303,7 +311,7 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
   const { width: bw } = boardSurface(board), yaw = (place.yaw * Math.PI) / 180;
   // Along the board (metres from its middle) to a point in the set, `out` metres in front of it.
   const at = (along: number, out: number) => ({ x: place.x + along * Math.cos(yaw) + out * Math.sin(yaw), z: place.z - along * Math.sin(yaw) + out * Math.cos(yaw) });
-  const layouts = { board: new Layout(false), projector: new Layout(true) };
+  const rtl = lesson.language === 'ar', layouts = { board: new Layout(false, rtl), projector: new Layout(true, rtl) };
   const beats: Beat[] = [], shots: CameraShot[] = [], speech: StudioProject['audio']['speech'] = [], texts: TextCue[] = [];
   let t = 0, teacherT = 0;
   // The teacher: where they stand along the board, and which way they face (board-relative).
@@ -482,7 +490,7 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
     const ink = step.color && /^#[0-9a-fA-F]{6}$/.test(step.color) ? step.color : undefined;
     const put = (item: BoardItem) => target.items.push(item);
     switch (step.type) {
-      case 'write': put({ id: step.id, type: 'write', start, duration: draw, text: step.text ?? '', x: box!.x, y: box!.y, size: writingSize(step), ...(ink ? { color: ink } : {}), align: 'left' });break;
+      case 'write': put({ id: step.id, type: 'write', start, duration: draw, text: step.text ?? '', x: rtl ? box!.x + box!.w : box!.x, y: box!.y, size: writingSize(step), ...(ink ? { color: ink } : {}), align: rtl ? 'right' : 'left' });break;
       case 'diagram': {
         const kind = step.diagram ?? 'array', chain = changes ? undefined : chainOf(i), size = changes ? changes.item.size : diagramSize(chain!), rows = changes ? changes.item.rows : chain!.rows;
         const item: DiagramItem = { id: step.id, type: 'diagram', kind, text: step.text ?? '', ...(step.highlight ? { highlight: step.highlight } : {}), ...(step.pointers ? { pointers: step.pointers } : {}), x: box!.x, y: box!.y, size, start, duration: draw, ...(ink ? { color: ink } : {}), ...(rows ? { rows } : {}),
@@ -492,10 +500,10 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
       }
       case 'quiz': {
         const size = writingSize(step), right = kind === 'chalkboard' ? '#a6e3a1' : '#1e8a3a', ask = start + asked, reveal = ask + wait, a = answerBox!;
-        put({ id: step.id, type: 'write', start, duration: draw, text: step.text ?? '', x: box!.x, y: box!.y, size, ...(ink ? { color: ink } : {}), align: 'left' });
+        put({ id: step.id, type: 'write', start, duration: draw, text: step.text ?? '', x: rtl ? box!.x + box!.w : box!.x, y: box!.y, size, ...(ink ? { color: ink } : {}), align: rtl ? 'right' : 'left' });
         // The countdown beside the question.
         put({ id: `${step.id}-timer`, type: 'timer', start: ask, duration: wait, x: Math.min(0.94, box!.x + box!.w + 0.035 + (size * 0.8) / BOARD_W), y: Math.min(0.93, Math.max(0.07, box!.y + box!.h * 0.45)), size: size * 1.6 });
-        put({ id: `${step.id}-answer`, type: 'write', start: reveal, duration: answerDraw, text: step.answer ?? '', x: a.x, y: a.y, size: answerSize, color: right, align: 'left' });
+        put({ id: `${step.id}-answer`, type: 'write', start: reveal, duration: answerDraw, text: step.answer ?? '', x: rtl ? a.x + a.w : a.x, y: a.y, size: answerSize, color: right, align: rtl ? 'right' : 'left' });
         const tick = (x: number, y: number): [number, number] => [Math.min(1, x), Math.min(1, y)];
         const th = Math.min(a.h, (answerSize * 1.1) / BOARD_H), ty = a.y + (a.h - th) / 2;
         put({ id: `${step.id}-tick`, type: 'shape', shape: 'tick', start: reveal + answerDraw, duration: 0.8, from: tick(a.x + a.w + 0.025, ty), to: tick(a.x + a.w + 0.025 + th * 0.9, ty + th), width: 6, color: right });
@@ -612,6 +620,7 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
       : { track: 'none' } },
     // A room with posters to choose shows learning posters unless the lesson chooses others.
     ...(LESSON_SETS[lesson.set]?.decor ? { decor: { posters: 'general', ...lesson.room } } : {}),
+    ...(lesson.language ? { language: lesson.language } : {}),
   };
   // Studio measures a character's travel from a placement in the middle of it, in their own facing: ask it where each
   // one starts, and move the placement so they start where they should.

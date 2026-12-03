@@ -10,7 +10,7 @@ import { sceneById,isImportedSet,isOutdoorScene } from './catalog';
 import {VehicleStage} from './vehicle-stage';
 import { BAKED_LAYER } from './set-files';
 import { hasSet, loadedSet, loadSet } from './set-store';
-import { boardFocus, drawBoard, loadBoardFonts, type Board } from './board';
+import { boardFocus, boardFontKey, drawBoard, loadBoardFonts, type Board } from './board';
 import { BoardModel } from './board-model';
 import { onMouthReady, prepareMouths } from './mouths';
 import { SetAtmosphere } from './atmosphere';
@@ -147,7 +147,7 @@ export class StudioScene {
     const standing = (project.boards ?? []).filter((b) => b.place !== 'frame');
     for (const [id, entry] of this.boards) if (!standing.some((b) => b.id === id)) { entry.model.dispose();this.boards.delete(id); }
     // The fonts the boards use load once; the boards are drawn again when they arrive.
-    const fontKey = [...new Set((project.boards ?? []).map((b) => b.font))].sort().join();
+    const fontKey = boardFontKey(project.boards ?? []);
     if (fontKey && fontKey !== this.boardFontKey) {
       this.boardFontKey = fontKey;
       this.boardFonts = loadBoardFonts(project.boards!).then(() => { for (const { model } of this.boards.values()) model.invalidate();this.onSetReady?.(); });
