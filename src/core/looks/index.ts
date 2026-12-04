@@ -11,6 +11,8 @@ import { mouthShadeLayer } from './mouth';
 import { earringPearls, earrings, metalMaterial } from './jewelry';
 import { baseBody, paintOverlay, overlaySurface, type Layer } from './overlay';
 import { tattooLayers } from './tattoos';
+import { makeupLayer } from './makeup';
+import { browStubbleLayer } from './brows';
 import { braidTexture, hairCardTexture, spikeTexture } from './textures';
 import type { TexOut } from '../garments/textures';
 import { merge } from '../garments/ring';
@@ -104,10 +106,13 @@ export async function buildLooks(lib: AssetLibrary, i: LooksInput): Promise<Look
   const proc = isProceduralHair(p.hair) ? p.hair : '';
 
   // --- Skin overlay ---
-  const layers: Layer[] = [mouthShadeLayer(base), ...hairLayers(proc, facial, hairColor, beardColor), ...tattooLayers(base, tattoos, p.tattooInk ?? '#1c2128')];
+  // Makeup's shades follow the skin: deeper with more African in the mix (adults only).
+  const makeup = adult ? +(p.makeup ?? 0).toFixed(2) : 0, eth = p.african + p.asian + p.caucasian || 1, depth = +Math.min(1, (p.african / eth) * 1.1).toFixed(2);
+  const made = makeupLayer(base, makeup, depth, p.lipstick ?? 'auto', p.eyeMakeup ?? 'soft'), shaved = p.browShave === 'shaved' ? browStubbleLayer(base, p.beardColor ?? '#241a13') : undefined;
+  const layers: Layer[] = [mouthShadeLayer(base), ...(shaved ? [shaved] : []), ...(made ? [made] : []), ...hairLayers(proc, facial, hairColor, beardColor), ...tattooLayers(base, tattoos, p.tattooInk ?? '#1c2128')];
   if (layers.length) {
     const size = i.low ? 1024 : 2048;
-    const key = `look_${hashKey(JSON.stringify([tattoos, p.tattooInk, proc, facial, hairColor, beardColor, size]))}`;
+    const key = `look_${hashKey(JSON.stringify([tattoos, p.tattooInk, proc, facial, hairColor, beardColor, size, makeup ? [makeup, depth, p.lipstick ?? 'auto', p.eyeMakeup ?? 'soft'] : 0, shaved ? p.beardColor : 0]))}`;
     const map = `${key}.png`;
     let cache = paintedFaces.get(lib);
     if (!cache) paintedFaces.set(lib, (cache = new Map()));

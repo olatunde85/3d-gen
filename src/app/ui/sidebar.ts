@@ -1,4 +1,6 @@
 /** The sidebar: every character control, in display order. */
+import { EYE_MAKEUP, EYE_MAKEUP_LABELS, LIPSTICKS, LIPSTICK_LABELS, type EyeMakeup, type Lipstick } from '../../core/looks/makeup';
+import { BROW_SHAVES, BROW_SHAVE_LABELS, type BrowShave } from '../../core/looks/brows';
 import { EXPRESSIONS, EXPRESSION_LABELS, type ExpressionId } from '../../core/face';
 import { FACIAL_HAIR, FACIAL_HAIR_LABELS, type FacialHairId } from '../../core/looks';
 import { ageToYears, DETAILS, yearsToAge, type HumanParams } from '../../core/params';
@@ -16,7 +18,7 @@ export function sidebar(ctx: Ctx): void {
     section('Body', true,
       slider(ctx, 'Gender', () => p().gender, (v) => store.set({ gender: v }), 0, 1, 0.01, (v) => (v < 0.35 ? 'female' : v > 0.65 ? 'male' : 'mixed')),
       slider(ctx, 'Age', () => ageToYears(p().age), (v) => store.set({ age: yearsToAge(v) }), 12, 90, 1, (v) => `${v.toFixed(0)} y`),
-      macro(ctx, 'Muscle', 'muscle'), macro(ctx, 'Weight', 'weight'), macro(ctx, 'Height', 'height'), macro(ctx, 'Proportions', 'proportions'),
+      macro(ctx, 'Muscle', 'muscle'), macro(ctx, 'Weight', 'weight'), macro(ctx, 'Height', 'height'), macro(ctx, 'Proportions', 'proportions'), macro(ctx, 'Attractiveness', 'attractiveness'),
       macro(ctx, 'Breast size', 'breastSize'), macro(ctx, 'Breast firmness', 'breastFirmness'),
     ),
     section('Ethnicity', false,
@@ -24,9 +26,12 @@ export function sidebar(ctx: Ctx): void {
       macro(ctx, 'African', 'african'), macro(ctx, 'Asian', 'asian'), macro(ctx, 'Caucasian', 'caucasian'),
     ),
     section('Skin & eyes', true,
-      picker(ctx, cat.skins, 'skin', [{ id: 'auto', name: 'Auto', src: thumb('picker-thumbs/skin-auto.png') }]), color(ctx, 'Skin tint', 'skinTint'),
+      picker(ctx, cat.skins, 'skin', [{ id: 'auto', name: 'Auto', src: thumb('picker-thumbs/skin-auto.png') }]), color(ctx, 'Skin tint', 'skinTint'), macro(ctx, 'Makeup', 'makeup'),
+      selectRow(ctx, 'Lipstick', LIPSTICKS.map((l) => [l, LIPSTICK_LABELS[l]]), () => ctx.store.params.lipstick, (v) => ctx.store.set({ lipstick: v as Lipstick })),
+      selectRow(ctx, 'Eye makeup', EYE_MAKEUP.map((l) => [l, EYE_MAKEUP_LABELS[l]]), () => ctx.store.params.eyeMakeup, (v) => ctx.store.set({ eyeMakeup: v as EyeMakeup })),
       el('div', { className: 'sub', textContent: 'Eyes' }), picker(ctx, cat.eyes, 'eyes'),
       el('div', { className: 'sub', textContent: 'Eyebrows' }), picker(ctx, cat.eyebrows, 'eyebrows', none('picker-thumbs/eyebrows-none.png')),
+      selectRow(ctx, 'Shaved', BROW_SHAVES.map((l) => [l, BROW_SHAVE_LABELS[l]]), () => ctx.store.params.browShave, (v) => ctx.store.set({ browShave: v as BrowShave })),
       el('div', { className: 'sub', textContent: 'Eyelashes' }), picker(ctx, cat.eyelashes, 'eyelashes', none('picker-thumbs/eyelashes-none.png')),
     ),
     section('Hair', true, hairPanel(ctx)),

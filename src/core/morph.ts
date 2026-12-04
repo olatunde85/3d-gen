@@ -3,6 +3,7 @@
  * height, proportions, ethnicity, breast) blend between a lattice of targets;
  * detail sliders add individual targets on top.
  */
+import { withAttractiveness } from './attractiveness';
 import type { AssetLibrary, Slider } from './assets';
 import type { HumanParams } from './params';
 
@@ -31,7 +32,9 @@ function tri(v: number, lo: string, mid: string, hi: string): W {
 }
 
 /** Target name -> weight for the given parameters. */
-export function targetWeights(p: HumanParams, sliders: Map<string, Slider>): Map<string, number> {
+export function targetWeights(built: HumanParams, sliders: Map<string, Slider>): Map<string, number> {
+  // The face sliders and proportions as the attractiveness setting leaves them.
+  const p = { ...built, ...withAttractiveness(built) };
   const out = new Map<string, number>();
   const add = (name: string, w: number) => {
     if (Math.abs(w) > 1e-5) out.set(name, (out.get(name) ?? 0) + w);

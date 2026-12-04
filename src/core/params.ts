@@ -6,6 +6,8 @@ import { DEFAULT_VEHICLE_STYLE, VEHICLE_CHOICES, sanitizeVehicleStyle, type Vehi
 import { WEAPONS, type WeaponId } from './props/weapons';
 import { EARRINGS, FACIAL_HAIR, TATTOOS, type EarringId, type FacialHairId, type Metal, type TattooId } from './looks';
 import { EXPRESSIONS, type ExpressionId } from './face';
+import { EYE_MAKEUP, LIPSTICKS, type EyeMakeup, type Lipstick } from './looks/makeup';
+import { BROW_SHAVES, type BrowShave } from './looks/brows';
 
 export const DETAILS = ['low', 'medium', 'high'] as const;
 export type Detail = (typeof DETAILS)[number];
@@ -20,6 +22,16 @@ export interface HumanParams {
   weight: number;
   height: number;
   proportions: number; // 0 uncommon .. 1 idealised
+  /** 0 plain .. 0.5 as built .. 1 striking (adults only; see attractiveness.ts). */
+  attractiveness: number;
+  /** Makeup, 0 none .. 1 full: lipstick, eyeshadow and blush in shades that suit the skin (adults only; see looks/makeup.ts). */
+  makeup: number;
+  /** Lipstick colour with makeup ('auto' suits the skin). */
+  lipstick: Lipstick;
+  /** Eye makeup style with makeup. */
+  eyeMakeup: EyeMakeup;
+  /** Shaved eyebrows: none, one or two slits through each brow, or shaved off (a faint stubble shadow). */
+  browShave: BrowShave;
   african: number;
   asian: number;
   caucasian: number;
@@ -107,6 +119,11 @@ export const DEFAULT_PARAMS: HumanParams = {
   weight: 0.5,
   height: 0.5,
   proportions: 0.7,
+  attractiveness: 0.5,
+  makeup: 0,
+  lipstick: 'auto',
+  eyeMakeup: 'soft',
+  browShave: 'none',
   african: 0.1,
   asian: 0.1,
   caucasian: 0.8,
@@ -720,7 +737,7 @@ export function sanitizeParams(raw: unknown, base: HumanParams = DEFAULT_PARAMS)
   const str = (v: unknown, d: string, max = 80) => (typeof v === 'string' && v.length <= max ? v : d);
   const color = (v: unknown, d: string) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v : d);
   const oneOf = <T extends string>(v: unknown, opts: readonly T[], d: T): T => (opts.includes(v as T) ? (v as T) : d);
-  for (const k of ['gender', 'muscle', 'weight', 'height', 'proportions', 'african', 'asian', 'caucasian', 'breastSize', 'breastFirmness'] as const)
+  for (const k of ['gender', 'muscle', 'weight', 'height', 'proportions', 'attractiveness', 'makeup', 'african', 'asian', 'caucasian', 'breastSize', 'breastFirmness'] as const)
     out[k] = num(src[k], 0, 1, base[k]);
   // Same range as the app's age slider (12-90 years).
   out.age = num(src.age, yearsToAge(12), 1, base.age);
@@ -746,6 +763,9 @@ export function sanitizeParams(raw: unknown, base: HumanParams = DEFAULT_PARAMS)
   out.vehicleStyle=sanitizeVehicleStyle(src.vehicleStyle??base.vehicleStyle);
   out.facialHair = oneOf(src.facialHair, FACIAL_HAIR, base.facialHair);
   out.earrings = oneOf(src.earrings, EARRINGS, base.earrings);
+  out.lipstick = oneOf(src.lipstick, LIPSTICKS, base.lipstick ?? 'auto');
+  out.eyeMakeup = oneOf(src.eyeMakeup, EYE_MAKEUP, base.eyeMakeup ?? 'soft');
+  out.browShave = oneOf(src.browShave, BROW_SHAVES, base.browShave ?? 'none');
   out.earringMetal = oneOf(src.earringMetal, ['gold', 'silver'] as const, base.earringMetal);
   out.tattoos = Array.isArray(src.tattoos) ? [...new Set(src.tattoos.filter((t): t is TattooId => TATTOOS.includes(t as TattooId)))] : base.tattoos;
   out.accessories = Array.isArray(src.accessories) ? src.accessories.filter((a): a is string => typeof a === 'string' && a.length <= 40).slice(0, 40) : base.accessories;

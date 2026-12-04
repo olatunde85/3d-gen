@@ -120,8 +120,17 @@ Garments are grown from the body surface or wrapped around it with convex-hull r
 - **Facial hair:** stubble, mustache (alone or over stubble), goatee, short beard or full beard, with a *Beard colour*. Beards are hair cards (alpha-masked strips, the usual game approach) over a stubble layer. With facial bones on, they follow the jaw.
 - **Tattoos** (adults 18+ only): tribal armband, full sleeve, forearm bands, chest piece, back piece, and Yoruba-style cheek marks, with an ink colour.
 - **Earrings:** studs, small hoops or big hoops, in gold or silver.
+- **Makeup** (adults 18+ only): a *Makeup* slider from none to full, painting lipstick, eyeshadow and blush in shades that suit the skin. *Lipstick* picks the colour (to suit the skin, classic red, nude, pink, coral, berry or plum), and *Eye makeup* the style: soft, smoky (darker, smudged under the eye too) or winged liner.
+- **Shaved eyebrows:** one or two slits through each brow, or shaved off, leaving a faint stubble shadow in the beard colour.
 
-Tattoos, stubble and shaved scalps are painted into one RGBA "Skin details" texture in the body's UV space:
+## Attractiveness
+
+*Attractiveness* (adults 18+ only) runs from plain (0) through the character as built (0.5) to striking (1). It starts from the character's own face and body:
+- **Up:** the face's most distinctive features ease towards the average, the character's gender is more clearly defined (fuller lips and higher cheekbones; a firmer chin and jaw), the eyes open a little and lose their bags, and the body's proportions become more idealised.
+- **Down:** the reverse: distinctive features a little stronger, tired eyes and plainer proportions.
+- **What it never changes:** skin, ethnicity, age, weight, height and the nose's width.
+
+Tattoos, stubble, makeup and shaved scalps are painted into one RGBA "Skin details" texture in the body's UV space:
 - **Placement:** the texture sits on a thin copy of the skin it covers, 0.4 mm above it.
 - **Fit:** designs are defined on the unmorphed base mesh, so they keep their shape on every body.
 - **Speed:** the texture is cached while you move sliders.

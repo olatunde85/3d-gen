@@ -1,4 +1,6 @@
 /** Character-only LLM contract. IDs and ranges come from the installed builder catalogues. */
+import { EYE_MAKEUP, LIPSTICKS } from '../core/looks/makeup';
+import { BROW_SHAVES } from '../core/looks/brows';
 import type { Catalog } from '../core/assets';
 import { DEFAULT_PARAMS, PRESETS, DETAILS, sanitizeParams, yearsToAge, type HumanParams } from '../core/params';
 import { GARMENTS, OUTFIT_SETS, PATTERNS } from '../core/garments';
@@ -20,6 +22,11 @@ const FIELD_NOTES:Record<string,string>={
   weight:'0 = slimmest, 0.5 = average, 1 = heaviest.',
   height:'0 = shortest, 0.5 = average for the gender and age, 1 = tallest. Not centimetres: the exported height depends on the whole body.',
   proportions:'Below 0.5 = less common proportions, 0.5 = neutral, 1 = idealised proportions.',
+  makeup:'0 = none, up to 1 = full makeup: lipstick, eyeshadow and blush in shades that suit the skin. Adults only.',
+  lipstick:'Lipstick colour with makeup: auto suits the skin; or red, nude, pink, coral, berry, plum.',
+  eyeMakeup:'Eye makeup style with makeup: soft, smoky (darker and smudged under the eye) or winged (a bold liner flicked out).',
+  browShave:'Shaved eyebrows: none, slit (one slit through each brow), double-slit (two) or shaved (no brows, a faint stubble shadow).',
+  attractiveness:'0.5 = the character as built; up to 1 = more striking (features eased towards average, clearer definition, rested eyes); down to 0 = plainer. Adults only; never changes skin, ethnicity, age, weight or nose width.',
   african:'Share of African features in the ethnic mix. african, asian and caucasian are relative: they are divided by their total, so 1/1/1 is an even mix.',
   asian:'Share of Asian features in the ethnic mix, relative to african and caucasian.',
   caucasian:'Share of Caucasian features in the ethnic mix, relative to african and asian.',
@@ -61,7 +68,7 @@ export function characterRules(cat:Catalog){
     top:enumeration(['none',...garments('top')]),jacket:enumeration(['none',...garments('jacket')]),bottom:enumeration(['none',...garments('bottom')]),
     shoes:enumeration(['none','sandals','combat_boots','flipflops',...items('shoes'),...garments('feet')]),hat:enumeration(['none',...items('hats'),...garments('hat')]),
     detail:enumeration(DETAILS),rig:enumeration(['none','game','game_lite','full']),restPose:enumeration(['A','T']),weapon:enumeration(WEAPONS),carry:enumeration(CARRIED),
-    vehicle:enumeration(VEHICLE_CHOICES),expression:enumeration(EXPRESSIONS),facialHair:enumeration(FACIAL_HAIR),earrings:enumeration(EARRINGS),earringMetal:enumeration(['gold','silver']),teeth:enumeration(['none',...items('teeth')]),
+    vehicle:enumeration(VEHICLE_CHOICES),expression:enumeration(EXPRESSIONS),facialHair:enumeration(FACIAL_HAIR),earrings:enumeration(EARRINGS),lipstick:enumeration(LIPSTICKS),eyeMakeup:enumeration(EYE_MAKEUP),browShave:enumeration(BROW_SHAVES),earringMetal:enumeration(['gold','silver']),teeth:enumeration(['none',...items('teeth')]),
     accessories:{type:'array'},tattoos:{type:'array'},modifiers:{type:'object'},garmentStyles:{type:'object'},
   });
   return rules;
