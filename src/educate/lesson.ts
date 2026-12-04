@@ -97,7 +97,6 @@ export const LESSON_SETS: Partial<Record<SetId, { label: string; board: { x: num
 };
 export const WRITING_BOARDS = ['whiteboard', 'chalkboard'] as const;
 export type WritingBoard = typeof WRITING_BOARDS[number];
-const SIDESTEP_RATE = 1.6;
 const BOARD_WIDTH: Record<WritingBoard, number> = { whiteboard: 1.9, chalkboard: 2.2 };
 
 export function newLesson(kind: WritingBoard = 'whiteboard'): Lesson {
@@ -319,7 +318,7 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
   const path: number[] = [station];
   // Board-relative facing: writing faces the board (turned a little to the class). Sidesteps face the board square on, so they travel along it (a turned
   // sidestep would drift towards or away from it).
-  const facing = { write: 180 - 22, step: 180, talk: 12 };
+  const facing = { write: 180 - 22, talk: 12 };
   const addBeat = (clip: string, duration: number, face: number, extra: Partial<Beat> = {}) => {
     let left = duration;
     while (left > 1e-3) { const d = Math.min(12, left);beats.push({ id: `b${beats.length}`, clip, duration: +d.toFixed(3), move: false, face: (face + place.yaw + 540) % 360 - 180, ...extra });left -= d; }
@@ -343,15 +342,14 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
     let left = duration;
     while (left > 1e-3) { const d = Math.min(12, left);shots.push({ id: `c${shots.length}`, duration: +d.toFixed(3), shot, target, view });left -= d; }
   };
-  // Moves along the board: brisk sidesteps facing it (the sidestep at 1.6 times its own pace, about 0.6 m a second)
-  // for a short way, or turning and walking (1.49 m a second) for a long one.
+  // Moves along the board: the teacher turns and walks there, upright, as people do, then turns back for the next
+  // action. A short way is walked at an easier pace (a step or two), a long one at a full walk (1.49 m a second).
   const stepTo = (along: number) => {
     const d = along - station;
-    if (Math.abs(d) < 0.3) return 0;
-    const walk = Math.abs(d) > 1, time = Math.abs(d) / (walk ? 1.49 : 0.38 * SIDESTEP_RATE);
-    // Facing the board, the right is +along: a step to the right is strafe_right; walking right faces +along.
-    if (walk) addBeat('walk', time, d > 0 ? 90 : -90, { move: true, exact: true });
-    else addBeat(d > 0 ? 'strafe_right' : 'strafe_left', time, facing.step, { move: true, exact: true, rate: SIDESTEP_RATE });
+    if (Math.abs(d) < 0.35) return 0;
+    const rate = Math.min(1, Math.max(0.7, Math.abs(d) / 1.2)), time = Math.abs(d) / (1.49 * rate);
+    // Facing the board, the right is +along: walking right faces +along.
+    addBeat('walk', time, d > 0 ? 90 : -90, { move: true, exact: true, ...(rate < 1 ? { rate: +rate.toFixed(2) } : {}) });
     station = along;path.push(station);
     return time;
   };
