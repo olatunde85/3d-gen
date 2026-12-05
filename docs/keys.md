@@ -60,7 +60,7 @@ Conversations last until the browser closes; **＋** starts a new one. In Play, 
 
 ## Voices
 
-Sound's voice menus list Ara's four free voices, Gemini's 30 voices and the voices in your ElevenLabs account, your own voices first. **▶** plays a sample: ElevenLabs' own preview, or a short sentence in the voice.
+Sound's voice menus list Ara's ten free voices, Gemini's 30 voices and the voices in your ElevenLabs account, your own voices first. **▶** plays a sample: ElevenLabs' own preview, or a short sentence in the voice.
 
 **How it's said** directs Gemini and ElevenLabs voices. Pick a preset (**Whispered**, **Shouting**, **Excited**, **Nervous**, **Sad**, **Angry**, **Laughing**, **Sarcastic**, **Calm**, **Out of breath**) or describe it in your own words. ElevenLabs works best with a word or two, such as *whispers* or *excited*; Gemini understands phrases such as *warm and slow*. Ara's own voices don't take direction.
 
