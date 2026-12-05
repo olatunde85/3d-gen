@@ -143,6 +143,8 @@ export class AssetLibrary {
   targetFiles?: Record<string, string>;
   /** The web copy's texture size: textures read with small = true come from web/textures. */
   webTextureSize?: number;
+  /** Textures the web copy leaves out because they're already that small: read from textures/. */
+  private fullTextures = new Set<string>();
   private targetLoads = new Map<string, Promise<void>>();
   private proxies = new Map<string, Promise<Pack<ProxyMeta>>>();
   private textures = new Map<string, Promise<Uint8Array>>();
@@ -194,8 +196,8 @@ export class AssetLibrary {
     if (!index) return this.init();
     this.catalog = JSON.parse(new TextDecoder().decode(cat));
     this.base = decodePack<BaseMeta>(base);
-    const web = JSON.parse(new TextDecoder().decode(index)) as { textureSize: number; targets: Record<string, string> };
-    this.targetFiles = web.targets;this.webTextureSize = web.textureSize;
+    const web = JSON.parse(new TextDecoder().decode(index)) as { textureSize: number; targets: Record<string, string>; full?: string[] };
+    this.targetFiles = web.targets;this.webTextureSize = web.textureSize;this.fullTextures = new Set(web.full ?? []);
     this.targets = { meta: { targets: {} }, arrays: { idx: new Uint16Array(0), dx: new Int16Array(0), dy: new Int16Array(0), dz: new Int16Array(0) } };
     return this;
   }
@@ -241,7 +243,7 @@ export class AssetLibrary {
   texture(name: string, small = false): Promise<Uint8Array> {
     const gen = this.generated.get(name);
     if (gen) return Promise.resolve(gen);
-    const path = small && this.webTextureSize ? `web/textures/${name}` : `textures/${name}`;
+    const path = small && this.webTextureSize && !this.fullTextures.has(name) ? `web/textures/${name}` : `textures/${name}`;
     let p = this.textures.get(path);
     if (!p) this.textures.set(path, (p = this.source.read(path)));
     return p;

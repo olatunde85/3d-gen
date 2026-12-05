@@ -44,8 +44,8 @@ async function recolour(source: string, dyeFile: string, solidFile: string | und
     const out = Buffer.from(data);
     for (let i = 0; i < n; i++) out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = Math.round(255 * Math.min(1, MEAN * (lum[i] / mean) ** k));
     const image = sharp(out, { raw: { width: info.width, height: info.height, channels: 4 } }).resize(size, size, { fit: 'inside', withoutEnlargement: true });
-    // Grey (with alpha for PNG): a third of the size of a colour image.
-    await (png ? image.toColourspace('b-w').png({ compressionLevel: 9, adaptiveFiltering: true }) : image.removeAlpha().toColourspace('b-w').jpeg({ quality: 88, mozjpeg: true })).toFile(file);
+    // Grey JPEG, or a 256-colour palette PNG with alpha like the originals.
+    await (png ? image.png({ compressionLevel: 9, palette: true, quality: 100, colours: 256, effort: 10, dither: 1 }) : image.removeAlpha().toColourspace('b-w').jpeg({ quality: 88, mozjpeg: true })).toFile(file);
   };
   await write(dyeContrast(mean, minContrast), dyeFile, 1024);
   if (solidFile) await write(SOLID_CONTRAST, solidFile, 512);

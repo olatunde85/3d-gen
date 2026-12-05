@@ -2,13 +2,13 @@
  * Builds the web copy of the character data that the ara3d library downloads, in public/assets/web/:
  *   - targets/: each body-shape target in its own small file (the face's expression units in one), so a page fetches
  *     only the shapes its character uses instead of the whole targets.pack;
- *   - textures/: every texture at most 1024 pixels across, for characters built at low or medium detail;
- *   - index.json: which file holds each target.
+ *   - textures/: every texture larger than 1024 pixels, at 1024, for characters built at low or medium detail;
+ *   - index.json: which file holds each target, and which textures are already small enough to read from textures/.
  * Everything is made from public/assets, so it needs npm run setup-assets first. It runs as part of setup-assets and
  * release-cli; the builder and the command line keep using the full files.
  *   npx tsx scripts/build-web-assets.ts
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import sharp from 'sharp';
 import { decodePack, encodePack } from '../src/core/pack';
@@ -46,19 +46,21 @@ for (const [file, names] of files) {
   const data = encodePack(meta, arrays);bytes += data.length;
   writeFileSync(join(web, 'targets', file), data);
 }
-writeFileSync(join(web, 'index.json'), JSON.stringify({ textureSize: SIZE, targets: index }));
 console.log(`web/targets: ${files.size} files for ${Object.keys(index).length} targets, ${(bytes / 1e6).toFixed(1)} MB in all`);
 
 // --- Textures: the same formats, at most 1024 pixels across -------------------------------------------------------
 let before = 0, after = 0;
+const full: string[] = [];
 for (const name of readdirSync(join(assets, 'textures'))) {
   const from = join(assets, 'textures', name), to = join(web, 'textures', name), source = readFileSync(from);
   const { width = 0, height = 0, isPalette } = await sharp(source).metadata();
   before += source.length;
-  if (Math.max(width, height) <= SIZE) { copyFileSync(from, to);after += source.length;continue; }
+  // Already small enough: not copied; the library reads it from textures/ (index.json lists these as `full`).
+  if (Math.max(width, height) <= SIZE) { full.push(name);continue; }
   const image = sharp(source).resize({ width: SIZE, height: SIZE, fit: 'inside' });
   // Palette PNGs (most of the hair, teeth and eyes) stay palette PNGs; full-colour ones stay full colour.
   const out = extname(name) === '.png' ? await image.png({ compressionLevel: 9, palette: !!isPalette, quality: 100, effort: 10 }).toBuffer() : await image.jpeg({ quality: 86, mozjpeg: true }).toBuffer();
   writeFileSync(to, out);after += out.length;
 }
-console.log(`web/textures: ${(before / 1e6).toFixed(1)} MB -> ${(after / 1e6).toFixed(1)} MB`);
+console.log(`web/textures: ${(before / 1e6).toFixed(1)} MB -> ${(after / 1e6).toFixed(1)} MB (${full.length} already small enough, read from textures/)`);
+writeFileSync(join(web, 'index.json'), JSON.stringify({ textureSize: SIZE, targets: index, full }));

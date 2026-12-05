@@ -8,7 +8,10 @@
  *   vendor/mh/makehuman/data  - base mesh, morph targets, skeleton, slider defs (makehuman repo)
  *   vendor/sys                - skins, hair, clothes, eyes... (makehuman_system_assets_cc0.zip)
  */
-import { EXTRA_NAMES } from './extra-assets';
+import { EXTRA_NAMES, EXTRA_PACKS } from './extra-assets';
+
+/** The community outfits and hairstyles, whose textures are kept at 1024 pixels so the data stays small. */
+const EXTRA_IDS = new Set(Object.values(EXTRA_PACKS).flatMap((p) => p.ids));
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import sharp from 'sharp';
@@ -135,7 +138,7 @@ async function texture(src: string, name: string, kind: 'color' | 'normal', max 
     file = `${name}.png`;
     // 256-colour palette PNG with alpha: a standard PNG every engine reads, ~70% smaller for
     // hair, eyes and lashes, and visually identical (they're mostly shades of one colour).
-    pipeline = pipeline.png({ compressionLevel: 9, palette: true, quality: 100, colours: 256, effort: 10, dither: 1 });
+    pipeline = pipeline.png({ compressionLevel: 9, palette: true, quality: 90, colours: 256, effort: 10, dither: 1 });
   } else {
     file = `${name}.jpg`;
     pipeline = pipeline.removeAlpha().jpeg({ quality: kind === 'normal' ? 92 : 87, mozjpeg: true });
@@ -169,13 +172,13 @@ async function material(mhmatPath: string, id: string, kind: ProxyKind | 'skin')
   if (m.diffuseTexture) {
     const src = join(dir, m.diffuseTexture);
     if (existsSync(src)) {
-      mat.diffuse = await texture(src, `${kind}_${id}`, 'color', kind === 'eyes' ? 1024 : 2048);
+      mat.diffuse = await texture(src, `${kind}_${id}`, 'color', kind === 'eyes' || EXTRA_IDS.has(id) ? 1024 : 2048);
       if (mat.diffuse.endsWith('.png') && kind !== 'eyes') mat.alpha = 'mask';
     }
   }
   if (m.normalmapTexture) {
     const src = join(dir, m.normalmapTexture);
-    if (existsSync(src)) mat.normal = await texture(src, `${kind}_${id}_normal`, 'normal', 2048);
+    if (existsSync(src)) mat.normal = await texture(src, `${kind}_${id}_normal`, 'normal', EXTRA_IDS.has(id) ? 1024 : 2048);
   }
   return mat;
 }
