@@ -11,6 +11,12 @@ export interface AssetMaterial {
   metalness: number;
   diffuse?: string; // texture file name in assets/textures
   normal?: string;
+  /** Outfits and hair: a light grey copy of `diffuse` that a chosen colour dyes (see scripts/outfit-dye.ts). */
+  dye?: string;
+  /** Outfits: `dye` with the print flattened away, for a plain fabric. */
+  solid?: string;
+  /** Outfits: the colour that multiplies `solid` back to the outfit's own average colour. */
+  average?: string;
   alpha: 'opaque' | 'mask' | 'blend';
   doubleSided: boolean;
 }

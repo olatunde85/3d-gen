@@ -9,6 +9,10 @@ import { EXPRESSIONS, type ExpressionId } from './face';
 import { EYE_MAKEUP, LIPSTICKS, type EyeMakeup, type Lipstick } from './looks/makeup';
 import { BROW_SHAVES, type BrowShave } from './looks/brows';
 
+/** A MakeHuman outfit's fabric (see HumanParams.outfitPattern). */
+export const OUTFIT_PATTERNS = ['as-made', 'solid'] as const;
+export type OutfitPattern = (typeof OUTFIT_PATTERNS)[number];
+export const OUTFIT_PATTERN_LABELS: Record<OutfitPattern, string> = { 'as-made': 'As made', solid: 'Solid colour' };
 export const DETAILS = ['low', 'medium', 'high'] as const;
 export type Detail = (typeof DETAILS)[number];
 
@@ -77,6 +81,8 @@ export interface HumanParams {
   shoes: string;
   hat: string;
   outfitTint: string;
+  /** A MakeHuman outfit's fabric: as made (its print), or solid (one plain colour: the outfit tint, or its own average colour). */
+  outfitPattern: OutfitPattern;
   // Output
   detail: Detail;
   // Rigging
@@ -154,6 +160,7 @@ export const DEFAULT_PARAMS: HumanParams = {
   shoes: 'shoes01',
   hat: 'none',
   outfitTint: '#ffffff',
+  outfitPattern: 'as-made',
   detail: 'medium',
   rig: 'game',
   faceBones: true,
@@ -330,13 +337,13 @@ export const PRESETS: Record<string, Partial<HumanParams>> = {
     outfit: 'set_wedding_gown', shoes: 'heels', accessories: ['bridal_veil', 'pearl_necklace'],
     garmentStyles: { heels: { pattern: 'nappa', color: '#efe7d8' } },
   },
-  // Spy on a covert mission: a short red satin halter cocktail dress with a plunging neckline and an
-  // open back, a discreet earpiece and black patent pumps.
+  // Spy on a covert mission: a long black halter gown with a flared train, a discreet earpiece and
+  // black patent pumps.
   'The Covert Spy': {
     gender: 0, age: 0.56, muscle: 0.55, weight: 0.38, height: 0.62, proportions: 0.95, breastSize: 0.6, breastFirmness: 0.65,
     african: 0.05, asian: 0.1, caucasian: 0.85, eyes: 'green', eyebrows: 'eyebrow010', eyelashes: 'eyelashes02',
     hair: 'long01', hairTint: '#2a1a14', earrings: 'studs', earringMetal: 'gold', expression: 'neutral',
-    outfit: 'set_cocktail_dress', shoes: 'heels', accessories: ['earpiece'],
+    outfit: 'toigo_halter_dress_with_fluted_skirt', shoes: 'heels', accessories: ['earpiece'],
     garmentStyles: { heels: { pattern: 'patent', color: '#141416' } },
   },
   // Professional hitman: slim black suit, white shirt and black tie, black leather gloves, polished
@@ -440,6 +447,109 @@ export const PRESETS: Record<string, Partial<HumanParams>> = {
   'Athletic woman': {
     gender: 0, muscle: 0.6, weight: 0.45, height: 0.55, african: 0.15, asian: 0.15, caucasian: 0.7, breastSize: 0.55, hair: 'ponytail01',
     outfit: 'female_sportsuit01', shoes: 'shoes03', eyebrows: 'eyebrow010', eyelashes: 'eyelashes02', eyes: 'green',
+  },
+  // Gala guest: a floor-length red halter gown with a train, long straight hair, red lips and winged liner,
+  // pearl drops and a fine gold chain.
+  'The Gala Guest': {
+    gender: 0, age: 0.54, muscle: 0.5, weight: 0.4, height: 0.62, proportions: 0.95, breastSize: 0.55, attractiveness: 0.7,
+    african: 0.1, asian: 0.05, caucasian: 0.85, eyes: 'brown', eyebrows: 'eyebrow010', eyelashes: 'eyelashes02',
+    hair: 'culturalibre_hair_01', hairTint: '#3a2418', earrings: 'pearl_drops', earringMetal: 'gold', expression: 'neutral',
+    makeup: 0.8, lipstick: 'red', eyeMakeup: 'winged',
+    outfit: 'toigo_halter_dress_with_fluted_skirt', outfitTint: '#b0182a', outfitPattern: 'solid', shoes: 'heels', accessories: ['fine_pendant'],
+    garmentStyles: { heels: { pattern: 'patent', color: '#7a0e1a' } },
+  },
+  // Jazz singer: a black flapper dress, a curled-under bob with a fringe, berry lips and smoky eyes, a pearl necklace.
+  'The Jazz Singer': {
+    gender: 0, age: 0.56, muscle: 0.45, weight: 0.42, height: 0.55, proportions: 0.9, breastSize: 0.5, attractiveness: 0.65,
+    african: 0.9, asian: 0, caucasian: 0.1, eyes: 'blackbrown', eyebrows: 'eyebrow011', eyelashes: 'eyelashes02',
+    hair: 'toigo_curled_under_bob_with_bangs', hairTint: '#1a120e', earrings: 'pearl_drops', earringMetal: 'gold', expression: 'neutral',
+    makeup: 0.6, lipstick: 'berry', eyeMakeup: 'smoky',
+    outfit: 'aethelraed_flapper_dress', outfitTint: '#1a1a1e', outfitPattern: 'solid', shoes: 'heels', accessories: ['pearl_necklace', 'bangles'],
+    garmentStyles: { heels: { pattern: 'patent', color: '#1a1a1e' } },
+  },
+  // Power lawyer: a charcoal herringbone double-breasted suit, a sharp blunt bob, nude lips and soft eye makeup, a gold watch
+  // and a briefcase.
+  'The Power Lawyer': {
+    gender: 0, age: 0.62, muscle: 0.5, weight: 0.42, height: 0.62, proportions: 0.85, breastSize: 0.5, attractiveness: 0.72,
+    african: 0.05, asian: 0.85, caucasian: 0.1, eyes: 'darkbrown', eyebrows: 'eyebrow010', eyelashes: 'eyelashes02',
+    hair: 'toigo_blunt_bob', hairTint: '#141010', earrings: 'studs', earringMetal: 'gold', expression: 'neutral',
+    makeup: 0.5, lipstick: 'nude', eyeMakeup: 'soft',
+    outfit: 'toigo_female_double-breasted_suit', shoes: 'heels', carry: 'briefcase', accessories: ['watch_gold'],
+    garmentStyles: { heels: { pattern: 'patent', color: '#141416' } },
+  },
+  // Newsreader: a black skirt suit with a white blouse and a cameo brooch, an inverted bob, pink lips and soft eye makeup, pearl drops.
+  'The Newsreader': {
+    gender: 0, age: 0.6, muscle: 0.45, weight: 0.45, height: 0.58, proportions: 0.85, breastSize: 0.5, attractiveness: 0.62,
+    african: 0.55, asian: 0.05, caucasian: 0.4, eyes: 'brown', eyebrows: 'eyebrow010', eyelashes: 'eyelashes02',
+    hair: 'toigo_inverted_bob', hairTint: '#2a1a12', earrings: 'pearl_drops', earringMetal: 'silver', expression: 'neutral',
+    makeup: 0.6, lipstick: 'pink', eyeMakeup: 'soft',
+    outfit: 'toigo_female_suit', shoes: 'heels',
+    garmentStyles: { heels: { pattern: 'nappa', color: '#141416' } },
+  },
+  // Party girl: a black strapless ruffle dress, a braided bun, pink lips and winged liner, small gold hoops.
+  'The Party Girl': {
+    gender: 0, age: 0.5, muscle: 0.5, weight: 0.38, height: 0.56, proportions: 0.95, breastSize: 0.55, attractiveness: 0.7,
+    african: 0.1, asian: 0.1, caucasian: 0.8, eyes: 'bluegreen', eyebrows: 'eyebrow010', eyelashes: 'eyelashes02',
+    hair: 'elvs_reverse_french_braid_bun', hairTint: '#8a5a30', earrings: 'small_hoops', earringMetal: 'gold', expression: 'neutral',
+    makeup: 0.8, lipstick: 'pink', eyeMakeup: 'winged',
+    outfit: 'toigo_strapless_ruffle_top_dress', outfitTint: '#1a1a1e', outfitPattern: 'solid', shoes: 'heels', accessories: ['bangles'],
+    garmentStyles: { heels: { pattern: 'patent', color: '#141416' } },
+  },
+  // Garden party guest: the tiered floral dress as made, a French braid, coral lips and soft eye makeup.
+  'The Garden Party Guest': {
+    gender: 0, age: 0.55, muscle: 0.45, weight: 0.45, height: 0.55, proportions: 0.85, breastSize: 0.5, attractiveness: 0.6,
+    african: 0.05, asian: 0.2, caucasian: 0.75, eyes: 'lightblue', eyebrows: 'eyebrow011', eyelashes: 'eyelashes02',
+    hair: 'elvs_french_braid_variation', hairTint: '#c8a070', earrings: 'studs', earringMetal: 'gold', expression: 'neutral',
+    makeup: 0.45, lipstick: 'coral', eyeMakeup: 'soft',
+    outfit: 'toigo_dress_with_tiered_skirt', shoes: 'sandals', carry: 'straw_tote', accessories: ['sunglasses_sleek'],
+  },
+  // Gallery owner: a black cut-out dress, a blunt bob with a fringe, plum lips and winged liner, a long gold chain.
+  'The Gallery Owner': {
+    gender: 0, age: 0.64, muscle: 0.45, weight: 0.4, height: 0.62, proportions: 0.9, breastSize: 0.45, attractiveness: 0.62,
+    african: 0.6, asian: 0.3, caucasian: 0.1, eyes: 'blackbrown', eyebrows: 'eyebrow010', eyelashes: 'eyelashes02',
+    hair: 'toigo_blunt_bob_with_bangs', hairTint: '#100c0a', earrings: 'big_hoops', earringMetal: 'gold', expression: 'neutral',
+    makeup: 0.75, lipstick: 'plum', eyeMakeup: 'winged',
+    outfit: 'toigo_cut_out_dress', outfitTint: '#18181c', outfitPattern: 'solid', shoes: 'heels', accessories: ['gold_necklace_long'],
+    garmentStyles: { heels: { pattern: 'patent', color: '#141416' } },
+  },
+  // Bridesmaid: the lace bodice dress in blush pink, long straight hair, rose-pink lips and soft eye makeup, pearls.
+  'The Bridesmaid': {
+    gender: 0, age: 0.52, muscle: 0.45, weight: 0.45, height: 0.56, proportions: 0.9, breastSize: 0.5, attractiveness: 0.62,
+    african: 0.3, asian: 0.05, caucasian: 0.65, eyes: 'green', eyebrows: 'eyebrow010', eyelashes: 'eyelashes02',
+    hair: 'culturalibre_hair_01', hairTint: '#5a3a24', earrings: 'pearl_drops', earringMetal: 'silver', expression: 'neutral',
+    makeup: 0.55, lipstick: 'pink', eyeMakeup: 'soft',
+    outfit: 'toigo_bodice_dress_with_lace_ruffle_skirt', outfitTint: '#f0c4cc', outfitPattern: 'solid', shoes: 'heels', accessories: ['pearl_necklace'],
+    garmentStyles: { heels: { pattern: 'nappa', color: '#ead6cc' } },
+  },
+  // Oracle of an ancient temple: an ivory tunic, double braids, winged liner, gold necklace, arm cuffs and bangles,
+  // sandals.
+  'The Oracle': {
+    gender: 0, age: 0.6, muscle: 0.45, weight: 0.42, height: 0.6, proportions: 0.85, breastSize: 0.45, attractiveness: 0.6,
+    african: 0.35, asian: 0.1, caucasian: 0.55, eyes: 'grey', eyebrows: 'eyebrow011', eyelashes: 'eyelashes02',
+    hair: 'elvs_double_mh_braid', hairTint: '#2a1a12', earrings: 'big_hoops', earringMetal: 'gold', expression: 'neutral',
+    makeup: 0.55, lipstick: 'nude', eyeMakeup: 'winged',
+    outfit: 'wdg_mycenaean_tunic', outfitTint: '#f2ece0', outfitPattern: 'solid', shoes: 'sandals', accessories: ['gold_necklace', 'arm_cuffs', 'bangles'],
+  },
+  // A slow Sunday at home: a kimono robe, hair in a low bun, no makeup, slides and a phone.
+  'The Sunday Lounger': {
+    gender: 0, age: 0.58, muscle: 0.4, weight: 0.5, height: 0.54, proportions: 0.75, breastSize: 0.5, attractiveness: 0.6,
+    african: 0.75, asian: 0.05, caucasian: 0.2, eyes: 'darkbrown', eyebrows: 'eyebrow011', eyelashes: 'eyelashes01',
+    hair: 'rehmanpolanski_hair_bun_brown', hairTint: '#1e1410', expression: 'neutral',
+    outfit: 'mindfront_kimono', shoes: 'slides', carry: 'phone',
+  },
+  // Gentleman at a black-tie evening: a white dinner jacket, short combed hair, polished oxfords, a gold watch.
+  'The Gentleman': {
+    gender: 1, age: 0.6, muscle: 0.6, weight: 0.45, height: 0.64, proportions: 0.8, attractiveness: 0.62,
+    african: 0.1, asian: 0.05, caucasian: 0.85, eyes: 'blue', eyebrows: 'eyebrow007',
+    hair: 'short02', hairTint: '#2a1c14', facialHair: 'none', expression: 'neutral',
+    outfit: 'toigo_suit_with_dinner_jacket', shoes: 'oxfords', accessories: ['watch_gold'],
+  },
+  // Best man at a wedding: a dark suit with a bow tie, short tousled hair, oxfords and a silver watch.
+  'The Best Man': {
+    gender: 1, age: 0.55, muscle: 0.6, weight: 0.5, height: 0.62, proportions: 0.75, attractiveness: 0.58,
+    african: 0.85, asian: 0, caucasian: 0.15, eyes: 'blackbrown', eyebrows: 'eyebrow001',
+    hair: 'culturalibre_hair_05', hairTint: '#141010', facialHair: 'stubble', beardColor: '#141010', expression: 'neutral',
+    outfit: 'toigo_suit_with_jacket_and_bowtie', shoes: 'oxfords', accessories: ['watch_silver'],
   },
   'Businesswoman': {
     eyes: 'blackbrown',
@@ -766,6 +876,7 @@ export function sanitizeParams(raw: unknown, base: HumanParams = DEFAULT_PARAMS)
   out.lipstick = oneOf(src.lipstick, LIPSTICKS, base.lipstick ?? 'auto');
   out.eyeMakeup = oneOf(src.eyeMakeup, EYE_MAKEUP, base.eyeMakeup ?? 'soft');
   out.browShave = oneOf(src.browShave, BROW_SHAVES, base.browShave ?? 'none');
+  out.outfitPattern = oneOf(src.outfitPattern, OUTFIT_PATTERNS, base.outfitPattern ?? 'as-made');
   out.earringMetal = oneOf(src.earringMetal, ['gold', 'silver'] as const, base.earringMetal);
   out.tattoos = Array.isArray(src.tattoos) ? [...new Set(src.tattoos.filter((t): t is TattooId => TATTOOS.includes(t as TattooId)))] : base.tattoos;
   out.accessories = Array.isArray(src.accessories) ? src.accessories.filter((a): a is string => typeof a === 'string' && a.length <= 40).slice(0, 40) : base.accessories;

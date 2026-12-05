@@ -8,7 +8,7 @@
  * the character, however it was made: here, in Detailed, from a ready-made character or a link.
  */
 import { clipById } from '../../core/anim/clips';
-import { DEFAULT_PARAMS, PRESETS, yearsToAge, type HumanParams } from '../../core/params';
+import { DEFAULT_PARAMS, PRESETS, yearsToAge, type HumanParams, type OutfitPattern } from '../../core/params';
 import type { Ctx } from './context';
 import { $, el } from './dom';
 import type { History } from './history';
@@ -243,8 +243,10 @@ export function quickBuild(ctx: Ctx, hist: History): void {
     return targets.flatMap((t) => {
       const title = targets.length > 1 ? `${t.label}: ` : '';
       if (!t.key)
-        return [colourRow('colours', `${title}Tint`, Q.TINTS, t.color, (c) => apply('colours', { outfitTint: c })),
-          el('div', { className: 'qb-note', textContent: "A tint shades this outfit's own colours. For any colour you like, pick an outfit such as Business suit, Streetwear, Soldier or Buba & sokoto." })];
+        return [colourRow('colours', `${title}Colour`, Q.TINTS, t.color, (c) => apply('colours', { outfitTint: c })),
+          row('colours', `${title}Fabric`, [{ id: 'as-made', label: 'As made' }, { id: 'solid', label: 'Solid' }].map((o) => ({ ...o, on: (q.outfitPattern ?? 'as-made') === o.id })),
+            (id) => apply('colours', { outfitPattern: id as OutfitPattern })),
+          el('div', { className: 'qb-note', textContent: 'A colour dyes the whole outfit, keeping its folds and print. Solid takes the print away for one plain colour.' })];
       const set = (patch: { pattern?: string; color?: string; color2?: string }) =>
         apply('colours', { garmentStyles: { ...p().garmentStyles, [t.key]: { pattern: t.pattern, color: t.color, color2: t.color2, ...p().garmentStyles[t.key], ...patch } } });
       return [

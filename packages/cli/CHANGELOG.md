@@ -2,6 +2,24 @@
 
 Releases of the `ara3d` package (command-line tool, browser library, `<ara-character>` embed and MCP server) and of `ara3d-data`, the character data the library loads. Versions follow [semantic versioning](https://semver.org/). While the version starts with 0, a minor release (0.6 → 0.7) can change how something behaves; patch releases only fix things.
 
+## 0.23.0 — 2026-12-05
+
+- **Characters:** five settings, in `params` and the character guide and schema:
+  - `attractiveness` (0 plain, 0.5 as built, 1 striking): features eased towards the average, gender more clearly defined, rested eyes and idealised proportions; it never changes skin, ethnicity, age, weight or nose width. Adults only.
+  - `makeup` (0 none to 1 full): lipstick, eyeshadow and blush in shades that suit the skin, with `lipstick` (`auto`, `red`, `nude`, `pink`, `coral`, `berry`, `plum`) and `eyeMakeup` (`soft`, `smoky`, `winged`). Adults only.
+  - `browShave`: `slit` or `double-slit` through each eyebrow, or `shaved` (a faint stubble shadow).
+- **Clothes and hair** (needs `ara3d-data` 1.3.0):
+  - 14 outfits and 13 hairstyles from MakeHuman community asset packs (CC0): double-breasted suits, a skirt suit, a dinner jacket, a suit with a bow tie, a kimono robe, an ancient tunic, seven dresses, bobs, braids and buns.
+  - `outfitTint` dyes an outfit any colour, keeping its folds and print as shading (it used to only darken), and `outfitPattern: 'solid'` replaces the print with one plain colour. `hairTint` dyes hair the same way, so dark hair can be made blonde.
+  - The skin under a neckline or hem shows instead of leaving a gap at the outfit's edge.
+- **Presets:** 12 new, 77 in all: The Gala Guest, The Jazz Singer, The Power Lawyer, The Newsreader, The Party Girl, The Garden Party Guest, The Gallery Owner, The Bridesmaid, The Oracle, The Sunday Lounger, The Gentleman and The Best Man. The Covert Spy wears a long black halter gown.
+- **Voices:** Ara's free voices are Supertonic 3: `F1`–`F5` and `M1`–`M5` in films and lessons. A line can start with `<laugh>` (F2, F5, M3) or take a `<breath>` (M2, M5); numbers and maths are read as words in English.
+- **Lessons:** `lesson_guide`, `create_lesson` and `ara3d schema lesson` know:
+  - `language`: any of 31 languages the free voices speak, with writing on the board in every alphabet (Arabic right to left).
+  - `music`: a track from Ara's music library under the whole lesson (`happy-education` and `playful-learning` among them), with a `volume`.
+  - `room`: wall colours and posters, in every set but the plain studio.
+- **Films:** a `language` for their lines, and the two education music tracks.
+
 ## 0.22.0 — 2026-11-29
 
 - **Presets rest with a neutral face.** 40 presets carried a fixed smile, frown or determined look into everything made with them. Every preset is now neutral at rest; choose an expression with `setExpression()`, the embed's `expression` attribute or a film's beats.

@@ -3,7 +3,7 @@ import { EYE_MAKEUP, EYE_MAKEUP_LABELS, LIPSTICKS, LIPSTICK_LABELS, type EyeMake
 import { BROW_SHAVES, BROW_SHAVE_LABELS, type BrowShave } from '../../core/looks/brows';
 import { EXPRESSIONS, EXPRESSION_LABELS, type ExpressionId } from '../../core/face';
 import { FACIAL_HAIR, FACIAL_HAIR_LABELS, type FacialHairId } from '../../core/looks';
-import { ageToYears, DETAILS, yearsToAge, type HumanParams } from '../../core/params';
+import { ageToYears, DETAILS, OUTFIT_PATTERN_LABELS, OUTFIT_PATTERNS, yearsToAge, type HumanParams, type OutfitPattern } from '../../core/params';
 import type { Ctx } from './context';
 import { color, macro, none, picker, section, selectRow, slider, thumb } from './controls';
 import { $, el } from './dom';
@@ -47,7 +47,8 @@ export function sidebar(ctx: Ctx): void {
     section('Tattoos', false, tattooPanel(ctx)),
     section('Clothing', true,
       el('div', { className: 'hint', textContent: 'Pick a full outfit, or "Separate pieces" to combine tops, bottoms, wrappers and accessories.' }),
-      picker(ctx, cat.outfits, 'outfit', [{ id: 'none', name: 'Separate pieces', src: thumb('picker-thumbs/separate-pieces.png') }], outfitSetEntries(ctx)), outfitSetStyle(ctx), color(ctx, 'Outfit tint', 'outfitTint'),
+      picker(ctx, cat.outfits, 'outfit', [{ id: 'none', name: 'Separate pieces', src: thumb('picker-thumbs/separate-pieces.png') }], outfitSetEntries(ctx)), outfitSetStyle(ctx), color(ctx, 'Outfit colour', 'outfitTint'),
+      selectRow(ctx, 'Fabric', OUTFIT_PATTERNS.map((l) => [l, OUTFIT_PATTERN_LABELS[l]]), () => ctx.store.params.outfitPattern, (v) => ctx.store.set({ outfitPattern: v as OutfitPattern })),
       piecesPanel(ctx),
       el('div', { className: 'sub', textContent: 'Footwear' }),
       picker(ctx, cat.shoes, 'shoes', ([['none', 'Barefoot'], ['sandals', 'Sandals'], ['combat_boots', 'Combat boots'], ['heels', 'High heels'], ['flipflops', 'Flip-flops'], ['sneakers', 'Sneakers'], ['loafers', 'Loafers'], ['oxfords', 'Oxfords'], ['slides', 'Slides']] as const)

@@ -22,7 +22,7 @@ function slotsOf(p: HumanParams): Partial<Record<ColorSlot, Slot>> {
   // An outfit set whose pieces share one fabric (a suit, a gown): `outfit` colours that fabric.
   const shared = set?.patterns ? sharedPieces(set) : [];
   if (set?.patterns) slots.outfit = { read: (q) => q.garmentStyles[set.id]?.color ?? set.color!, write: (q, color) => styled(q, set.id, color) };
-  // A whole-body outfit: its colour is multiplied over the fabric, so it can darken but not lighten.
+  // A whole-body outfit: its colour dyes the fabric, keeping its folds and print as shading.
   else if (p.outfit !== 'none' && !set) slots.outfit = { read: (q) => q.outfitTint, write: (q, color) => ({ ...q, outfitTint: color }) };
   for (const part of ['top', 'jacket', 'bottom'] as const) {
     const id = dressed[part];

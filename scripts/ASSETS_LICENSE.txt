@@ -9,6 +9,11 @@ under CC0 1.0 Universal (public domain dedication) in September 2020 by:
 
 CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
 
+Some clothes and hairstyles come from MakeHuman community asset packs (suits01,
+dress01 and hair01), also released under CC0 1.0, by Margaret Toigo, Elvaerwyn,
+culturalibre, RehmanPolanski, aethelraed, mindfront and wdg
+(http://static.makehumancommunity.org/assets/assetpacks.html).
+
 Motion capture: the Walk, Slouch walk, Run, Strafe left/right, Jump, Low punch,
 Cry and the chair (sit down, sit idle, stand up) animations are retargeted from
 the CMU Graphics Lab Motion Capture Database (http://mocap.cs.cmu.edu), using

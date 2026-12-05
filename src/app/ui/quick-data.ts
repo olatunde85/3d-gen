@@ -208,8 +208,8 @@ export const PALETTE: Option[] = [
 ].map(([id, label, swatch]) => ({ id, label, swatch }));
 /** Tints only darken an outfit's own colours, so they're light. */
 export const TINTS: Option[] = [
-  ['natural', 'Natural', '#ffffff'], ['warm', 'Warm', '#f2dcc0'], ['red', 'Red', '#f0a8a0'], ['rose', 'Rose', '#f0c0d0'], ['gold', 'Gold', '#f0dc98'],
-  ['green', 'Green', '#b8dcb0'], ['teal', 'Teal', '#a8d8d4'], ['blue', 'Blue', '#a8c0f0'], ['purple', 'Purple', '#cab4e8'], ['grey', 'Grey', '#b8b8b8'], ['dark', 'Dark', '#707070'],
+  ['natural', 'As made', '#ffffff'], ['ivory', 'Ivory', '#f2ece0'], ['red', 'Red', '#b0182a'], ['rose', 'Rose', '#e8a0b4'], ['gold', 'Gold', '#c9a24a'],
+  ['green', 'Emerald', '#1f6a48'], ['teal', 'Teal', '#1f7a7a'], ['blue', 'Blue', '#1f3f8a'], ['purple', 'Purple', '#5a2a7a'], ['grey', 'Grey', '#8a8a8e'], ['dark', 'Black', '#1a1a1e'],
 ].map(([id, label, swatch]) => ({ id, label, swatch }));
 
 const PATTERN_NAMES: Record<string, string> = {
@@ -255,7 +255,7 @@ export function colourTargets(p: HumanParams): ColourTarget[] {
       ...(set.patterns || set.bottom === 'none' ? [] : piece(set.bottom, 'Bottom')),
     ];
   }
-  if (p.outfit !== 'none') return [{ key: '', label: 'Outfit', patterns: [], pattern: '', color: p.outfitTint, names: ['Tint', ''] }];
+  if (p.outfit !== 'none') return [{ key: '', label: 'Outfit', patterns: [], pattern: '', color: p.outfitTint, names: ['Colour', ''] }];
   return [...piece(p.top, 'Top'), ...piece(p.jacket, 'Jacket'), ...piece(p.bottom, 'Bottom')];
 }
 

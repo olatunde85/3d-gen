@@ -11,6 +11,8 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 import type { Readable, Writable } from 'node:stream';
+import { PRESETS } from '../src/core/params';
+const COUNT = Object.keys(PRESETS).length;
 
 const root = resolve(import.meta.dirname, '..'), dist = join(root, 'dist'), out = join(root, 'out/characters');
 if (!existsSync(join(dist, 'index.html'))) throw Error('Build the site first: npm run build');
@@ -44,7 +46,7 @@ try {
     await send('Page.navigate', { url: `http://127.0.0.1:${port}/characters/` });await sleep(1200);
     await until("document.querySelectorAll('.char').length > 0", 'cards');
     const total = await evaluate<number>("document.querySelectorAll('.char').length");
-    assert.equal(total, 65, `${name}: every preset has a card`);
+    assert.equal(total, COUNT, `${name}: every preset has a card`);
     // Every portrait loads.
     await evaluate("Promise.all([...document.images].map((i) => { i.loading = 'eager'; return i.decode().catch(() => {}); }))");
     const broken = await evaluate<string[]>("[...document.querySelectorAll('.char img')].filter((i) => !i.naturalWidth).map((i) => i.alt)");
@@ -66,12 +68,12 @@ try {
     assert.ok(women.includes('Nurse') && !women.includes('Road Worker'), 'women filter');
     assert.match(await evaluate<string>('location.search'), /filter=women/);
     await evaluate("document.querySelector('[data-filter=all]').click()");
-    assert.equal((await shown()).length, 65);
+    assert.equal((await shown()).length, COUNT);
     const href = await evaluate<string>("[...document.querySelectorAll('.char')].find((c) => c.querySelector('.char-name').textContent === 'Nurse').querySelector('.char-glb').getAttribute('href')");
     assert.match(href, /app\/#preset=The%20Nurse&download$/);
     assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'), `${name}: no sideways scroll`);
     await photo(`characters-${name}`, { x: 0, y: 0, width, height });
-    console.log(`OK ${name}: 65 cards with portraits, search, filters and links`);
+    console.log(`OK ${name}: ${COUNT} cards with portraits, search, filters and links`);
   }
   // Download .glb: the builder opens the character and saves a .glb at once.
   const downloads = mkdtempSync(join(tmpdir(), 'ara-glb-'));

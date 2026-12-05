@@ -29,7 +29,7 @@ const heroAnimated = "import { createCharacter } from 'ara3d';\n\nconst hero = a
 export const TEMPLATES: Template[] = [
   {
     id: 'masterclass', subject: 'Masterclass', title: 'Ara 3D Gen in five minutes', about: 'Ara’s apps, bringing your own work, Ara for developers, and making lessons like this one.',
-    lesson: { ...lesson('Ara 3D Gen in five minutes', 'classroom', 'whiteboard', 'Businesswoman', 'F2', [
+    lesson: { ...lesson('Ara 3D Gen in five minutes', 'classroom', 'whiteboard', 'The Power Lawyer', 'F2', [
       { chapter: 'Welcome', type: 'talk', say: 'Welcome to this masterclass on Ara 3D Gen. In five minutes, you will know what it does, how its apps fit together, and how to make a lesson just like this one.' },
       { type: 'write', text: 'Ara 3D Gen', say: 'Ara 3D Gen makes realistic 3D characters, films and games. It is free, it runs in your browser, and it is open source.' },
       { type: 'shape', shape: 'underline' },
@@ -74,7 +74,7 @@ export const TEMPLATES: Template[] = [
       { type: 'shape', shape: 'underline' },
       { type: 'slide', title: 'Ara 3D Gen in four lines', bullets: ['Build, film and play, with one cast', 'Bring your own characters, moves, sets and keys', 'Code with it: command line, library, one tag', 'Teach with it: lessons as steps, out as video'], say: 'Build, film and play, with one cast of characters. Bring your own characters, moves, sets and keys. Write code with it, from the command line, a library or one tag. And teach with it: lessons written as steps, exported as video.' },
       { type: 'talk', say: 'So start from a template like this one, change the steps, and make it yours. Thank you for watching, and happy making.' },
-    ], { preset: 'The Schoolboy', voice: 'M2' }), room: { walls: 'sky', posters: 'general' } },
+    ], { preset: 'The Party Girl', voice: 'F5' }), room: { walls: 'sky', posters: 'general' } },
   },
   {
     id: 'equation', subject: 'Maths', title: 'Solving for x', about: 'An equation solved one step at a time, then checked.',

@@ -5,12 +5,13 @@
  *   npm run setup-assets
  */
 import { spawnSync } from 'node:child_process';
-import { closeSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
+import { closeSync, cpSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { Unzip, UnzipInflate } from 'fflate';
 import { MOCAP_FILES, MOCAP_SOURCE, MOCAP_TAKES } from './mocap-takes';
+import { EXTRA_PACKS, packUrl } from './extra-assets';
 
 const ROOT = join(import.meta.dirname, '..');
 const VENDOR = join(ROOT, 'vendor');
@@ -99,6 +100,20 @@ async function fetchSystemAssets() {
   await unzip(zip, sys);
 }
 
+/** Clothes and hair chosen from MakeHuman community asset packs (CC0; see extra-assets.ts), added to the system assets. */
+async function fetchExtraAssets() {
+  for (const [pack, { folder, ids }] of Object.entries(EXTRA_PACKS)) {
+    const into = join(VENDOR, 'sys', folder);
+    if (ids.every((id) => existsSync(join(into, id)))) { log(`${pack}: already present`);continue; }
+    const zip = join(VENDOR, 'dl', 'packs', `${pack}.zip`), dir = join(VENDOR, 'dl', 'packs', pack);
+    log(`${pack}: downloading…`);
+    await download(packUrl(pack), zip);
+    rmSync(dir, { recursive: true, force: true });
+    await unzip(zip, dir);
+    for (const id of ids) cpSync(join(dir, folder, id), join(into, id), { recursive: true });
+  }
+}
+
 /**
  * CMU motion-capture takes (vendor/mocap/cmu). Only needed to rebuild the clip data with
  * `npm run build-mocap`; the baked data is committed, so a failed download isn't fatal.
@@ -120,6 +135,7 @@ async function fetchMocap() {
 
 fetchMakeHumanData();
 await fetchSystemAssets();
+await fetchExtraAssets();
 await fetchMocap();
 log('building public/assets…');
 await import('./build-assets');

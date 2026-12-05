@@ -37,7 +37,7 @@
 
 ### The character builder
 
-Shape a body, dress it, give it hair, tattoos and a weapon, pick from **261 animations** and export **GLB, FBX, OBJ or a ZIP bundle** for Unity, Unreal, Godot, Blender or the web. Start from 65 ready-made characters, or open your own.
+Shape a body, dress it, give it hair, tattoos and a weapon, pick from **261 animations** and export **GLB, FBX, OBJ or a ZIP bundle** for Unity, Unreal, Godot, Blender or the web. Start from 77 ready-made characters, or open your own.
 
 <p align="center"><img src="docs/media/demo.gif" alt="A motion-captured walk, a face with expressions that talks, and riding a bicycle in Ara 3D Gen" width="560"></p>
 
@@ -119,7 +119,7 @@ Online character generators are convenient, but you rent them. Ara 3D Gen is you
 
 - **Realistic humans:** built on the CC0 MakeHuman dataset: 900+ morph targets, 219 detail sliders, 20 photo-based skins across age, ethnicity and sex, and three detail levels (about 5k to 120k triangles).
 - **Quick build:** tap options (body, heritage, 44 outfit styles, colours, hair, extras, vehicles and an action) and watch the character update, with undo and *Surprise me*. *Detailed* has every slider.
-- **65 presets:** the Chef, Footballer, Doctor, Airline Pilot, Getaway Driver, Female Executive, Yoruba Warrior and more, on the [characters page](https://ara3dgen.com/characters/) with search, filters and a one-click .glb download, plus reproducible random characters.
+- **77 presets:** the Chef, Footballer, Doctor, Airline Pilot, Getaway Driver, Female Executive, Yoruba Warrior and more, on the [characters page](https://ara3dgen.com/characters/) with search, filters and a one-click .glb download, plus reproducible random characters.
 - **Clothing:** MakeHuman outfits, or mix-and-match tops, bottoms, uniforms and 30+ accessories in recolourable fabrics, from denim, linen and leather to camo and printed patterns.
 - **Hair and looks:** MakeHuman hairstyles plus buzz cut, punk mohawk, cornrows and box braids; stubble, mustaches and beards; tattoos and earrings.
 - **Faces that come alive:** blinking and glances, 9 expressions with teeth and tongue, a talking clip and lip-sync mouth shapes, exported as blend shapes.

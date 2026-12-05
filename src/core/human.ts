@@ -359,10 +359,20 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   const gparts = buildGarments(lib, coords, bodyNormals, fv, pieces, fitted);
 
   // --- Body (hide skin that clothes cover, to avoid poke-through) ---
-  // Asset proxies hide any face touching one of their deleted vertices (MakeHuman behaviour);
-  // fitted garments hide faces they fully cover.
+  // Asset proxies hide any face touching one of their deleted vertices (MakeHuman behaviour); an outfit's deleted
+  // vertices only count where all their neighbours are deleted too, since outfits often delete a ring beyond their
+  // edge (a neckline, a hem), which would leave a hole in the skin there. Fitted garments hide faces they fully cover.
   const assetDel = new Uint8Array(lib.base.meta.vertexCount);
-  for (const px of [pOutfit, pShoes, pHat]) if (px) for (const v of px.arrays.deleteVerts as Uint32Array) assetDel[v] = 1;
+  for (const px of [pShoes, pHat]) if (px) for (const v of px.arrays.deleteVerts as Uint32Array) assetDel[v] = 1;
+  if (pOutfit) {
+    const del = new Uint8Array(assetDel.length), edge = new Uint8Array(assetDel.length);
+    for (const v of pOutfit.arrays.deleteVerts as Uint32Array) del[v] = 1;
+    for (let f = 0; f < fv.length / 4; f++) {
+      const c = [fv[f * 4], fv[f * 4 + 1], fv[f * 4 + 2], fv[f * 4 + 3]];
+      if (c.some((v) => !del[v])) for (const v of c) edge[v] = 1;
+    }
+    for (let v = 0; v < del.length; v++) if (del[v] && !edge[v]) assetDel[v] = 1;
+  }
   const coveredFaces = new Uint8Array(fv.length / 4);
   for (const g of gparts) if (g.hides) for (let f = 0; f < coveredFaces.length; f++) coveredFaces[f] |= g.hides[f];
   const hiddenFace = (f: number) => (coveredFaces[f] | assetDel[fv[f * 4]] | assetDel[fv[f * 4 + 1]] | assetDel[fv[f * 4 + 2]] | assetDel[fv[f * 4 + 3]]) !== 0;
@@ -460,10 +470,17 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     parts.push([hd ? subdivide(m) : m, { ...toMaterial(shoesItem.material!), name: 'Shoes' }]);
     groundParts.push(m);
   }
+  let outfitMesh: PolyMesh | undefined;
   if (pOutfit && outfit) {
     const m = proxyMesh(pOutfit, coords, bskin, faceD);
     const mat = toMaterial(outfit.material!);
-    parts.push([hd ? subdivide(m) : m, { ...mat, name: 'Outfit', color: tint(mat.color, p.outfitTint) }]);
+    outfitMesh = hd ? subdivide(m) : m;
+    // A chosen colour dyes the outfit's grey copy (keeping its folds and weave); white keeps the outfit as made. Solid
+    // flattens the print: the chosen colour, or the outfit's own average colour.
+    const am = outfit.material!, chosen = p.outfitTint.toLowerCase() !== '#ffffff';
+    const look = p.outfitPattern === 'solid' && am.solid ? { map: am.solid, color: chosen ? p.outfitTint : am.average ?? '#d6d6d6' }
+      : chosen && am.dye ? { map: am.dye, color: p.outfitTint } : { color: tint(mat.color, p.outfitTint) };
+    parts.push([outfitMesh, { ...mat, name: 'Outfit', ...look }]);
   }
   /** Skin mixed from several lookups (see GPart.skinMix). */
   const mixedSkin = (m: PolyMesh, mix: NonNullable<(typeof gparts)[number]['skinMix']>): PolyMesh => {
@@ -500,7 +517,9 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       const P = m.positions;
       m = compact(m, (_, c) => c.reduce((s, v) => s + P[v * 3 + 1], 0) / c.length < brim + 0.05);
     }
-    parts.push([m, { ...mat, name: 'Hair', color: tint(mat.color, p.hairTint), doubleSided: true }]);
+    // A chosen colour dyes the hair's grey copy (keeping its strands); white keeps the hair as made.
+    const dyed = hair.material?.dye && p.hairTint.toLowerCase() !== '#ffffff';
+    parts.push([m, { ...mat, name: 'Hair', ...(dyed ? { map: hair.material!.dye, color: p.hairTint } : { color: tint(mat.color, p.hairTint) }), doubleSided: true }]);
   }
   for (const [hm, mat] of looks.hair) {
     let m = hm;
@@ -518,6 +537,8 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   let minY = Infinity, maxBodyY = -Infinity;
   for (const m of [body, ...groundParts]) for (let i = 1; i < m.positions.length; i += 3) minY = Math.min(minY, m.positions[i]);
   for (let i = 1; i < body.positions.length; i += 3) maxBodyY = Math.max(maxBodyY, body.positions[i]);
+  // A floor-length outfit (a gown's train, a robe's hem) that reaches below the feet lies on the floor instead.
+  if (outfitMesh) for (let i = 1; i < outfitMesh.positions.length; i += 3) outfitMesh.positions[i] = Math.max(outfitMesh.positions[i], minY + 0.002);
   const xf = (src: Float32Array) => {
     const out = new Float32Array(src.length);
     for (let i = 0; i < src.length; i += 3) {

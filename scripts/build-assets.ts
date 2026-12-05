@@ -8,6 +8,7 @@
  *   vendor/mh/makehuman/data  - base mesh, morph targets, skeleton, slider defs (makehuman repo)
  *   vendor/sys                - skins, hair, clothes, eyes... (makehuman_system_assets_cc0.zip)
  */
+import { EXTRA_NAMES } from './extra-assets';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import sharp from 'sharp';
@@ -15,6 +16,7 @@ import type { AssetMaterial, BaseMeta, Catalog, CatalogItem, ProxyKind, ProxyMet
 import { encodePack } from '../src/core/pack';
 import { REGION } from '../src/core/garments/body';
 import { addRacerCasualShirtTexture, addSportsuitRacerVariant } from './sportsuit-racer-variant';
+import { addHairDyes, addOutfitDyes } from './outfit-dye';
 
 const ROOT = join(import.meta.dirname, '..');
 const MH = join(ROOT, 'vendor/mh/makehuman/data');
@@ -449,7 +451,7 @@ async function proxiesIn(folder: string, kind: ProxyKind, ext = '.mhclo', filter
     const f = readdirSync(d).find((x) => x.endsWith(ext));
     if (!f) continue;
     const item = await buildProxy(join(d, f), kind, id);
-    item.name = pretty(id);
+    item.name = EXTRA_NAMES[id] ?? pretty(id);
     items.push(item);
   }
   return items;
@@ -527,13 +529,14 @@ async function main() {
   const outfits = clothes.filter((c) => !isTag(c, 'shoes') && !isTag(c, 'hats'));
   await addSportsuitRacerVariant(OUT, outfits);
   await addRacerCasualShirtTexture(OUT, outfits);
+  await addOutfitDyes(OUT, outfits);
 
   const catalog: Catalog = {
     skins,
     eyes,
     eyebrows: await proxiesIn('eyebrows', 'eyebrows'),
     eyelashes: await proxiesIn('eyelashes', 'eyelashes'),
-    hair: await proxiesIn('hair', 'hair'),
+    hair: await proxiesIn('hair', 'hair').then(async (hair) => { await addHairDyes(OUT, hair);return hair; }),
     outfits,
     shoes,
     hats,
