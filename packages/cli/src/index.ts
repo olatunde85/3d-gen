@@ -10,7 +10,7 @@
  * Characters are built in a background worker, so the page stays responsive, and exported with the same exporter as
  * the Ara builder and the ara3d CLI. The character data loads from a free CDN by default.
  */
-import { LoopRepeat, NumberKeyframeTrack, type AnimationAction, type AnimationClip, type AnimationMixer, type Group, type Object3D, type Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, LoopRepeat, NumberKeyframeTrack, type InterleavedBufferAttribute, type AnimationAction, type AnimationClip, type AnimationMixer, type Group, type Object3D, type Vector3 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import AraWorker from './library/worker?worker&inline';
 import type { CharacterInput as WorkerInput, Generated, GenerateOptions, ModelInput } from './library/generate';
@@ -237,6 +237,40 @@ type Morphable = { morphTargetDictionary?: Record<string, number>; morphTargetIn
  * The clips move the face through `root.araFace` (one value per face shape, written by the mixer, see clipFaces) rather
  * than the blend shapes themselves, so a clip never replaces the expression; each update() adds them together.
  */
+/**
+ * Gives each part of a character (skin, eyes, each garment, the beard) a geometry of its own vertices. The GLB shares
+ * one vertex list and one set of face shapes between all its parts, and three.js packs a part's face shapes into a
+ * texture over every vertex of its geometry: shared, that is one texture of the whole character per part, which ran
+ * to gigabytes for a character with many parts. Parts the face shapes don't move (clothes, boots) keep none.
+ */
+function ownVertices(root: Object3D) {
+  root.traverse((object) => {
+    const mesh = object as unknown as Morphable & { isMesh?: boolean; geometry: BufferGeometry };
+    const g = mesh.isMesh ? mesh.geometry : undefined;
+    if (!g?.index) return;
+    const index = g.index.array, n = g.attributes.position.count, at = new Int32Array(n).fill(-1), used: number[] = [];
+    for (let i = 0; i < index.length; i++) if (at[index[i]] < 0) { at[index[i]] = used.length;used.push(index[i]); }
+    if (used.length === n) return;
+    const pick = (a: BufferAttribute | InterleavedBufferAttribute) => {
+      const size = a.itemSize, src = a.array, out = new (src.constructor as new (n: number) => typeof src)(used.length * size);
+      if (a instanceof BufferAttribute) for (let i = 0; i < used.length; i++) for (let k = 0; k < size; k++) out[i * size + k] = src[used[i] * size + k];
+      else for (let i = 0; i < used.length; i++) for (let k = 0; k < size; k++) out[i * size + k] = a.getComponent(used[i], k);
+      return new BufferAttribute(out, size, a.normalized);
+    };
+    const own = new BufferGeometry();
+    own.name = g.name;
+    for (const [name, a] of Object.entries(g.attributes)) own.setAttribute(name, pick(a));
+    const ids = new (used.length < 65536 ? Uint16Array : Uint32Array)(index.length);
+    for (let i = 0; i < index.length; i++) ids[i] = at[index[i]];
+    own.setIndex(new BufferAttribute(ids, 1));
+    const shapes = g.morphAttributes.position?.map(pick);
+    if (shapes?.some((s) => s.array.some((x) => x !== 0))) { own.morphAttributes.position = shapes;own.morphTargetsRelative = g.morphTargetsRelative; }
+    else { delete mesh.morphTargetDictionary;delete mesh.morphTargetInfluences; }
+    own.computeBoundingBox();own.computeBoundingSphere();
+    mesh.geometry = own;
+  });
+}
+
 function faceControls(root: Group & { araFace?: number[] }, resting: string) {
   const meshes: Morphable[] = [];
   root.traverse((o) => { const m = o as Morphable;if (m.morphTargetDictionary && m.morphTargetInfluences) meshes.push(m); });
@@ -387,6 +421,7 @@ export async function createCharacter(input: CharacterInput, options?: Character
   const generated = await run(input, options), loader = new GLTFLoader();
   const load = async (data: Uint8Array) => {
     const gltf = await loader.parseAsync(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) as ArrayBuffer, '');
+    ownVertices(gltf.scene);
     return { scene: gltf.scene, animations: gltf.animations };
   };
   const [main, ...rest] = generated.files, character = await load(main.data);

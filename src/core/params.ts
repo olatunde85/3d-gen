@@ -551,6 +551,16 @@ export const PRESETS: Record<string, Partial<HumanParams>> = {
     hair: 'culturalibre_hair_05', hairTint: '#141010', facialHair: 'stubble', beardColor: '#141010', expression: 'neutral',
     outfit: 'toigo_suit_with_jacket_and_bowtie', shoes: 'oxfords', accessories: ['watch_silver'],
   },
+  // Father Christmas: a red velvet suit trimmed with white fur, a broad black belt with a gold buckle, a stocking cap,
+  // white gloves and tall black boots; a long white beard, white hair and a portly build.
+  'Santa Claus': {
+    gender: 1, age: 0.83, muscle: 0.35, weight: 1, height: 0.5, proportions: 0.45, attractiveness: 0.5,
+    african: 0, asian: 0, caucasian: 1, eyes: 'blue', eyebrows: 'eyebrow006',
+    hair: 'short04', hairTint: '#efece6', facialHair: 'long_beard', beardColor: '#f1eee8', expression: 'neutral',
+    outfit: 'set_santa', shoes: 'tall_boots', hat: 'santa_hat', accessories: ['gloves'],
+    garmentStyles: { gloves: { pattern: 'nappa', color: '#f1efe9', color2: '#000000' } },
+    modifiers: { 'stomach/stomach-pregnant': 1, 'torso/torso-scale-depth': 0.45, 'torso/torso-scale-horiz': 0.2, 'hip/hip-scale-horiz': 0.2, 'head/head-fat': 0.3, 'neck/neck-scale-horiz': 0.3 },
+  },
   'Businesswoman': {
     eyes: 'blackbrown',
     gender: 0, age: 0.6, muscle: 0.45, weight: 0.5, height: 0.6, hair: 'bob02', outfit: 'female_elegantsuit01',

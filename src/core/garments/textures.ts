@@ -220,10 +220,10 @@ export type Pattern =
   | 'techwear' | 'molle' | 'tattered' | 'beadbands' | 'khaki' | 'adire' | 'adire_panel'
   | 'ankara_floral' | 'ankara_web' | 'lace' | 'damask' | 'pleated' | 'foil' | 'straw' | 'denim' | 'rib' | 'jersey' | 'nappa' | 'workwear'
   | 'tropical' | 'resort_geo' | 'linen' | 'suiting' | 'patent' | 'shemagh' | 'satin' | 'striped'
-  | 'stripes' | 'hoops' | 'sport_print' | 'pinstripe';
+  | 'stripes' | 'hoops' | 'sport_print' | 'pinstripe' | 'velvet';
 
 export const PATTERNS: Pattern[] = [
-  'solid', 'khaki', 'camo', 'kente', 'asooke', 'ankara', 'ankara_floral', 'ankara_web', 'adire', 'adire_panel', 'lace', 'damask', 'pleated', 'foil', 'denim', 'jersey', 'workwear', 'tropical', 'resort_geo', 'linen', 'suiting', 'nappa', 'patent', 'shemagh', 'satin', 'striped', 'stripes', 'hoops', 'sport_print', 'pinstripe',
+  'solid', 'khaki', 'camo', 'kente', 'asooke', 'ankara', 'ankara_floral', 'ankara_web', 'adire', 'adire_panel', 'lace', 'damask', 'pleated', 'foil', 'denim', 'jersey', 'workwear', 'tropical', 'resort_geo', 'linen', 'suiting', 'nappa', 'patent', 'shemagh', 'satin', 'striped', 'stripes', 'hoops', 'sport_print', 'pinstripe', 'velvet',
   'shuka', 'leather', 'hide', 'leopard', 'techwear', 'tattered',
 ];
 
@@ -656,6 +656,16 @@ export function makePattern(p: Pattern, c1: string, c2: string, seed = 1, repeat
         const c = mixc(A, B, Math.max(0, streak - 0.45) * 0.5);
         return { c: mul(c, 0.97 + 0.03 * warp), h: warp * 0.15 + streak * 0.1 };
       }, false, 0.4);
+    }
+    case 'velvet': {
+      // Velvet (c1): a short dense pile whose crushed patches catch the light differently, lighter where the pile
+      // lies flat (c2 tints those) and deeper where it stands; a fine speckle of fibre ends over it.
+      return render(S, (u, v) => {
+        const crush = fbm(u, v, 3, seed, 4), lie = fbm(u * 1.7 + 0.3, v * 1.3, 5, seed + 3, 3);
+        const pile = pnoise(u, v, 220, seed + 5);
+        const c = mixc(mul(A, 0.82 + 0.3 * crush), B, Math.max(0, lie - 0.55) * 0.55);
+        return { c: mul(c, 0.94 + 0.08 * pile), h: crush * 0.5 + pile * 0.2 };
+      }, false, 0.8);
     }
     case 'shemagh': {
       // Keffiyeh cotton: a net of small c1 diamonds joined at their points on a c2 ground (about

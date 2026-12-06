@@ -129,6 +129,8 @@ window.motionTest = async () => {
   // Lip-sync from a Web Audio node: a buzzing tone opens the mouth; stop() closes it.
   const ctx = new AudioContext();await ctx.resume();
   const tone = ctx.createOscillator();tone.type = 'sawtooth';tone.frequency.value = 150;const gain = ctx.createGain();gain.gain.value = 0.5;tone.connect(gain);tone.start();
+  // Headless Chrome can take a second or two to start its audio clock; lip-sync is measured once sound flows.
+  for (let i = 0; i < 250 && ctx.currentTime === 0; i++) await new Promise((r) => setTimeout(r, 20));
   const meshes = [];hero.scene.traverse((o) => { if (o.morphTargetDictionary) meshes.push(o); });
   const mouth = () => Math.max(...['viseme_aa', 'viseme_O', 'viseme_E', 'viseme_SS'].map((n) => Math.max(...meshes.map((m) => m.morphTargetDictionary[n] === undefined ? 0 : m.morphTargetInfluences[m.morphTargetDictionary[n]]))));
   const sync = hero.lipSync(gain);let open = 0;
@@ -219,7 +221,7 @@ try {
   mkdirSync(out, { recursive: true });
 
   const lists = await evaluate('window.lists');
-  assert.deepEqual(lists, { presets: 77, clips: 261, vehicles: 15 });console.log('OK lists', JSON.stringify(lists));
+  assert.deepEqual(lists, { presets: 78, clips: 261, vehicles: 15 });console.log('OK lists', JSON.stringify(lists));
   const cases: [string, unknown, object, object][] = [
     ['soldier-rifle-backpack', 'The Soldier', { animations: ['walk', 'idle'], weapon: 'rifle', carry: 'backpack' }, { play: 'walk', az: 0.6, dist: 4.2 }],
     ['ara-character-file', { preset: 'The Bride', params: { name: 'Ada', ageYears: 30 } }, { animations: ['locomotion'], rootMotion: false }, { play: 'run', az: -0.5, dist: 4.2 }],

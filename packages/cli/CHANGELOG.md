@@ -2,6 +2,13 @@
 
 Releases of the `ara3d` package (command-line tool, browser library, `<ara-character>` embed and MCP server) and of `ara3d-data`, the character data the library loads. Versions follow [semantic versioning](https://semver.org/). While the version starts with 0, a minor release (0.6 → 0.7) can change how something behaves; patch releases only fix things.
 
+## 0.24.0
+
+- **Presets:** Santa Claus, 78 in all, in the Father Christmas suit with white gloves and a long white beard.
+- **Clothes:** the `set_santa` outfit set (a red velvet coat with white fur trim, padded round the belly, a broad black belt with a gold buckle, and matching trousers); `santa_hat`, a stocking cap with a fur brim and pom-pom; `tall_boots`, leather boots to just below the knee with turned-down tops; and a `velvet` pattern.
+- **Facial hair:** `long_beard`, down to the middle of the chest in wavy locks, with a big mustache. A grey or white `beardColor` turns the eyebrows the same colour.
+- **Memory:** `createCharacter()` and `<ara-character>` give each part of a character its own vertices, and only the parts the face moves carry face shapes. A character on a page takes a tenth to a twentieth of the memory it did: The Miami Dealer about 40 MB instead of about 690 MB.
+
 ## 0.23.0 — 2026-12-05
 
 - **Characters:** five settings, in `params` and the character guide and schema:

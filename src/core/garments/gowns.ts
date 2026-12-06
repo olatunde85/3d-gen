@@ -222,9 +222,11 @@ function pelvisSkin(b: Body, P: Float32Array, waist: number): Float32Array {
 /**
  * How the short skirt moves, as a mix of weights (see GPart.skinMix): fitted at the waist; below
  * the hips shared between the pelvis and the thigh on its own side, wholly the thigh at the hem, and
- * gradually across the middle (between the legs), so it never splits as the legs part.
+ * gradually across the middle (between the legs), so it never splits as the legs part. `reach` is how much of the
+ * hem follows the thigh (the rest stays with the pelvis): looser cloth, a coat's skirt, follows the legs less. `across` is how wide the change from one thigh to the other is across the middle.
+ * Weights depend only on where a point is, so parts laid over the skirt (a trim, a hem) move with it.
  */
-function skirtMix(b: Body, P: Float32Array, hem: number): GPart['skinMix'] {
+export function skirtMix(b: Body, P: Float32Array, hem: number, reach = 1, across = cm(8)): GPart['skinMix'] {
   const n = P.length / 3, hip = b.L.hipY;
   const fill = (p: Vec3) => {
     const a = new Float32Array(P.length);
@@ -240,7 +242,7 @@ function skirtMix(b: Body, P: Float32Array, hem: number): GPart['skinMix'] {
   for (let i = 0; i < n; i++) {
     const x = P[i * 3], y = P[i * 3 + 1];
     const fitted = smooth((y - hip + cm(6)) / cm(10));
-    const swing = smooth((hip - y) / (hip - hem)), wl = smooth((x + cm(4)) / cm(8));
+    const swing = reach * smooth((hip - y) / (hip - hem)), wl = smooth((x + across / 2) / across);
     own[i] = fitted;
     pelvis[i] = (1 - fitted) * (1 - swing);
     left[i] = (1 - fitted) * swing * wl;

@@ -29,6 +29,7 @@ import { STREET } from './street';
 import { TRADES } from './trades';
 import { SWIMWEAR } from './swimwear';
 import { WRIST } from './wrist';
+import { SANTA } from './santa';
 import { NECKLACES } from './necklaces';
 import { YORUBA } from './yoruba';
 import { SHERIFF } from './sheriff';
@@ -759,6 +760,7 @@ export const GARMENTS: GarmentDef[] = [
   ...BEACH,
   HEELS,
   SNEAKERS,
+  ...SANTA,
   LOAFERS,
   OXFORDS,
   SLIDES,

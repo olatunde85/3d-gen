@@ -4,7 +4,7 @@
  */
 import type { AssetLibrary, AssetMaterial, CatalogItem, ProxyMeta, Slider } from './assets';
 import { blendInfluences, compact, subdivide, vertexNormals, type PolyMesh } from './geometry';
-import { browSlitFaces } from './looks/brows';
+import { browSlitFaces, greyBrows } from './looks/brows';
 import { archFeet, buildGarments, dressing, outfitsUsed } from './garments';
 import { attachProps } from './props/equip';
 import type { Vec3 } from './math';
@@ -438,7 +438,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   }
   // Brows and lashes are blended (soft hair edges) rather than cut out at 50% alpha (hard, jagged).
   // Shaved brows: slits cut through them, or none at all (their stubble is painted on the skin).
-  if (pBrows && brows && p.browShave !== 'shaved') { const m = proxyMesh(pBrows, coords, bskin, faceD), keep = browSlitFaces(m, p.browShave ?? 'none');parts.push([p.browShave === 'slit' || p.browShave === 'double-slit' ? compact(m, keep) : m, { ...toMaterial(brows.material!), name: 'Eyebrows', alpha: 'blend', opacity: 0.9 }]); }
+  if (pBrows && brows && p.browShave !== 'shaved' && !greyBrows(p)) { const m = proxyMesh(pBrows, coords, bskin, faceD), keep = browSlitFaces(m, p.browShave ?? 'none');parts.push([p.browShave === 'slit' || p.browShave === 'double-slit' ? compact(m, keep) : m, { ...toMaterial(brows.material!), name: 'Eyebrows', alpha: 'blend', opacity: 0.9 }]); }
   if (pLashes && lashes) parts.push([proxyMesh(pLashes, coords, bskin, faceD), { ...toMaterial(lashes.material!), name: 'Eyelashes', alpha: 'blend' }]);
   // Mouth interior: hidden behind the lips until the mouth opens.
   const jawJoint = (name: string): Vec3 => {

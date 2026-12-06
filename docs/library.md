@@ -105,7 +105,7 @@ const exec = await createCharacter('The Female Executive', {
 |---|---|
 | `outfit` | A suit, gown or other outfit made of one fabric. On a whole-body outfit it dyes the fabric, keeping its folds and print as shading; for one plain colour without the print, set `outfitPattern: 'solid'` in the character's settings |
 | `top`, `jacket`, `bottom` | Separate pieces, such as a shirt worn under a suit, or a T-shirt and jeans |
-| `shoes` | Heels, sneakers, oxfords, loafers and slides |
+| `shoes` | Heels, sneakers, oxfords, loafers, tall boots and slides |
 | `carry` | The bag or other carried item |
 | `vehicle` | The vehicle's paint (or a horse's coat) |
 

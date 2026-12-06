@@ -95,6 +95,10 @@ export const OUTFIT_SETS: OutfitSet[] = [
     id: 'set_wedding_gown', label: 'Wedding gown & veil', top: 'wedding_gown', bottom: 'none', accessories: ['bridal_veil', 'pearl_necklace'], shoes: 'heels',
   },
   {
+    id: 'set_santa', label: 'Father Christmas suit', top: 'santa_coat', bottom: 'santa_trousers', accessories: ['gloves'], shoes: 'tall_boots', hat: 'santa_hat',
+    patterns: ['velvet', 'solid'], color: '#b3141c', color2: '#e0505a',
+  },
+  {
     id: 'set_cocktail_dress', label: 'Red cocktail dress (short)', top: 'cocktail_dress', bottom: 'none', accessories: [], shoes: 'heels',
   },
 ];

@@ -6,18 +6,19 @@ import type { AssetLibrary } from '../assets';
 import { compact, type PolyMesh } from '../geometry';
 import type { Material } from '../mesh';
 import { ageToYears, type HumanParams } from '../params';
-import { beardCards, boxBraids, buzzCards, cornrows, hairLayers, isProceduralHair, spikes, type HeadCtx } from './hair';
+import { beardCards, boxBraids, browCards, buzzCards, cornrows, hairLayers, isProceduralHair, spikes, type HeadCtx } from './hair';
 import { mouthShadeLayer } from './mouth';
 import { earringPearls, earrings, metalMaterial } from './jewelry';
 import { baseBody, paintOverlay, overlaySurface, type Layer } from './overlay';
 import { tattooLayers } from './tattoos';
 import { makeupLayer } from './makeup';
-import { browStubbleLayer } from './brows';
+import { browStubbleLayer, greyBrows } from './brows';
 import { braidTexture, hairCardTexture, spikeTexture } from './textures';
 import type { TexOut } from '../garments/textures';
 import { merge } from '../garments/ring';
 
 export { TATTOOS, TATTOO_LABELS, type TattooId } from './tattoos';
+export { greyBrows } from './brows';
 export { FACIAL_HAIR, FACIAL_HAIR_LABELS, HAIRSTYLES, isProceduralHair, type FacialHairId, type HairstyleId } from './hair';
 export { EARRINGS, EARRING_LABELS, type EarringId, type Metal } from './jewelry';
 
@@ -166,6 +167,10 @@ export async function buildLooks(lib: AssetLibrary, i: LooksInput): Promise<Look
     // Facial hair sits in the light round the mouth; a dark colour reads as black there, so it is lifted a little.
     const color = lifted(beardColor);
     out.beard.push([beard, hairMat('Beard', tex(lib, 'gen_hair_card', hairCardTexture), { color, alpha: 'mask', doubleSided: true, roughness: 0.75 })]);
+  }
+  if (greyBrows(p)) {
+    const brows = grown('brows', () => browCards(ctx));
+    if (brows) out.beard.push([brows, hairMat('Eyebrows', tex(lib, 'gen_hair_card', hairCardTexture), { color: lifted(beardColor), alpha: 'mask', doubleSided: true, roughness: 0.75 })]);
   }
 
   const ear = p.earrings ?? 'none';

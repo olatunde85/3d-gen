@@ -398,7 +398,7 @@ for (const [label, p] of cases.filter((_, i) => i % shards === shard)) {
     if (label.startsWith('look')) {
       // Every character has the skin overlay (mouth shading, plus any tattoos, stubble or scalp).
       if (!mats.includes('Skin details')) fail(`${label}: skin overlay missing`);
-      if (['mustache', 'mustache_stubble', 'goatee', 'short_beard', 'full_beard'].includes(p.facialHair) !== mats.includes('Beard')) fail(`${label}: beard cards`);
+      if (['mustache', 'mustache_stubble', 'goatee', 'short_beard', 'full_beard', 'long_beard'].includes(p.facialHair) !== mats.includes('Beard')) fail(`${label}: beard cards`);
       if ((p.earrings !== 'none') !== (mats.includes('Silver') || mats.includes('Gold'))) fail(`${label}: earrings`);
       if (['mohawk', 'cornrows', 'box_braids'].includes(p.hair) && !p.hat?.startsWith('fedora') && !mats.some((m) => m === 'Braids' || m === 'Hair spikes')) fail(`${label}: hair geometry missing`);
     }

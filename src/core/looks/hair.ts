@@ -20,10 +20,10 @@ export const HAIRSTYLES = [
 export type HairstyleId = (typeof HAIRSTYLES)[number]['id'];
 export const isProceduralHair = (id: string): id is HairstyleId => HAIRSTYLES.some((h) => h.id === id);
 
-export const FACIAL_HAIR = ['none', 'stubble', 'mustache', 'mustache_stubble', 'goatee', 'short_beard', 'full_beard'] as const;
+export const FACIAL_HAIR = ['none', 'stubble', 'mustache', 'mustache_stubble', 'goatee', 'short_beard', 'full_beard', 'long_beard'] as const;
 export type FacialHairId = (typeof FACIAL_HAIR)[number];
 export const FACIAL_HAIR_LABELS: Record<FacialHairId, string> = {
-  none: 'Clean shaven', stubble: 'Stubble', mustache: 'Mustache', mustache_stubble: 'Mustache & stubble', goatee: 'Goatee', short_beard: 'Short beard', full_beard: 'Full beard',
+  none: 'Clean shaven', stubble: 'Stubble', mustache: 'Mustache', mustache_stubble: 'Mustache & stubble', goatee: 'Goatee', short_beard: 'Short beard', full_beard: 'Full beard', long_beard: 'Long beard',
 };
 
 // --- Masks on the base body ------------------------------------------------------------------
@@ -114,6 +114,12 @@ function beardLength(p: Vec3, style: FacialHairId): number {
       return 0.065 + 0.03 * chin;
     case 'full_beard':
       return (z < 0.9 ? 0.08 : 0.11) + 0.2 * chin;
+    case 'long_beard': {
+      // Down to the middle of the chest from the chin, shorter up the cheeks, the hairs under the jaw long enough to
+      // hang in behind the front ones and fill the beard out.
+      const front = smoothstep(0.6, 1.15, z), low = smoothstep(6.85, 6.4, y);
+      return 0.55 + 1.5 * front * low + 0.9 * chin;
+    }
     default:
       return 0;
   }
@@ -294,10 +300,10 @@ function mergeAll(parts: PolyMesh[]): PolyMesh | undefined {
   const pos: number[] = [], uv: number[] = [], fs: number[] = [], fv: number[] = [], fu: number[] = [], ref: number[] = [];
   for (const m of parts) {
     const vo = pos.length / 3, uo = uv.length / 2;
-    pos.push(...m.positions);
+    for (const x of m.positions) pos.push(x);
     for (let i = 0; i < m.positions.length / 3; i++) ref.push(m.ref?.[i] ?? -1);
-    uv.push(...m.uvs);
-    fs.push(...m.faceSizes);
+    for (const x of m.uvs) uv.push(x);
+    for (const x of m.faceSizes) fs.push(x);
     for (const v of m.faceVerts) fv.push(v + vo);
     for (const t of m.faceUVs) fu.push(t + uo);
   }
@@ -528,6 +534,7 @@ function beardThin(p: V): number {
 /** Beard / mustache hair cards rooted on the face. */
 export function beardCards(c: HeadCtx, style: FacialHairId): PolyMesh | undefined {
   if (style === 'none' || style === 'stubble') return undefined;
+  if (style === 'long_beard') return longBeardCards(c);
   const down: V = [0, -1, 0];
   return scatterCards(c, {
     seed: c.seed * 31 + 7,
@@ -572,6 +579,137 @@ export function beardCards(c: HeadCtx, style: FacialHairId): PolyMesh | undefine
         point: (s) => add(add(base0, mul(S, L * s)), add(mul(down, L * droop * s * s), mul(W, curl * s * 8))),
         taper: (s) => 1 - 0.35 * s,
       };
+    },
+  });
+}
+
+/**
+ * A long, full beard down to the middle of the chest, with a big mustache sweeping out over the corners of the mouth
+ * into it. Long hairs fall in soft waves, spread a little as they go down, and lie over the chest (and whatever is
+ * worn on it) rather than through it: below the chin each hair is kept in front of the chest by a margin, wider down
+ * the middle, where a coat fastens.
+ */
+function longBeardCards(c: HeadCtx): PolyMesh | undefined {
+  const down: V = [0, -1, 0];
+  // The front of the chest and neck: the farthest-forward point of the body in each 1 cm cell across and down.
+  const cell = 0.1, front = new Map<string, number>();
+  let chinY = Infinity, chestTop = -Infinity;
+  for (let v = 0; v < c.regions.length; v++) {
+    const r = c.regions[v];
+    if (r !== REGION.torso && r !== REGION.neck && r !== REGION.head) continue;
+    const x = c.coords[v * 3], y = c.coords[v * 3 + 1], z = c.coords[v * 3 + 2];
+    if (r === REGION.head) { if (Math.abs(x) < 0.1 && z > 0.6) chinY = Math.min(chinY, y); continue; }
+    const k = `${Math.round(x / cell)},${Math.round(y / cell)}`;
+    front.set(k, Math.max(front.get(k) ?? -Infinity, z));
+    if (r === REGION.torso) chestTop = Math.max(chestTop, y);
+  }
+  const frontAt = (x: number, y: number) => {
+    let z = -Infinity;
+    for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) z = Math.max(z, front.get(`${Math.round(x / cell) + dx},${Math.round(y / cell) + dy}`) ?? -Infinity);
+    return z;
+  };
+  // Where the hair ends: a broad, rounded bottom about 20 cm below the chin, a little higher at the sides.
+  const endY = (x: number) => chinY - 2.0 + 1.1 * (Math.min(1, Math.abs(x) / 0.75)) ** 2;
+  /** Kept in front of the chest (and a coat over it) below the chin, `stand` further out. */
+  const clear = (p: V, stand: number): V => {
+    if (p[1] >= chinY || p[1] > chestTop + 0.3) return p;
+    const need = frontAt(p[0], p[1]) + ((Math.abs(p[0]) < 0.6 ? 0.5 : 0.32) + stand) * smoothstep(chinY, chinY - 0.6, p[1]);
+    return p[2] < need ? [p[0], p[1], need] : p;
+  };
+  const isMus = (bp: V) => bp[1] > 6.66 && Math.abs(bp[0]) < 0.3 && bp[2] > 1.0;
+  const beard = scatterCards(c, {
+    seed: c.seed * 37 + 5,
+    regions: [REGION.head, REGION.neck],
+    // Fewer, broader locks rather than many fine hairs: the beard is long, and fine hairs at this length would run to
+    // hundreds of thousands of vertices.
+    density: 16 * (c.low ? 0.5 : 1) * 100,
+    mask: (p, region) => (isMus(p) ? 0 : beardMask(p, 'full_beard', region)),
+    keep: (m) => smoothstep(0.1, 0.4, m),
+    strand({ root, N, bp, r }) {
+      const sx = Math.sign(root[0] || 1);
+      let D = sub(down, mul(N, dot(down, N)));
+      if (Math.hypot(...D) < 0.25) D = sub([0, -0.3, 1], mul(N, dot([0, -0.3, 1], N)));
+      D = norm(add(norm(D), mul(cross(N, norm(D)), (r() - 0.5) * 0.7)));
+      // Hairs at the back of the jaw stop short, in behind the rest.
+      const back = smoothstep(0.55, 0.95, bp[2]);
+      const L = Math.max(0.25, (root[1] - endY(root[0])) * (0.55 + 0.45 * back)) * (0.85 + 0.25 * r());
+      const lift = 0.45 + 0.5 * r();
+      const S = norm(add(mul(D, Math.cos(lift)), mul(N, Math.sin(lift))));
+      // Each hair turned a little about its own length, so the cards don't all face the same way.
+      const twist = (r() - 0.5) * 1.2, side = norm(cross(N, S)), W = mul(norm(add(mul(side, Math.cos(twist)), mul(N, Math.sin(twist)))), (0.1 * (0.7 + 0.6 * r())) / 2);
+      // Hairs grow in locks: neighbours (within about 1.5 cm) share a lock's curl, each a little off it.
+      const lk = (k: number) => hash3(Math.floor(root[0] / 0.15) + k * 17, Math.floor(root[1] / 0.15), Math.floor(root[2] / 0.15));
+      const phase = lk(1) * Math.PI * 2 + (r() - 0.5) * 0.8, phase2 = lk(2) * Math.PI * 2 + (r() - 0.5) * 0.8;
+      const turns = 3 + 3 * lk(3), wave = (0.035 + 0.045 * lk(4)) * L * (0.85 + 0.3 * r());
+      const spread = (0.12 + 0.14 * r()) * L, stand = 0.45 * (0.6 * lk(5) + 0.4 * r()) * (0.4 + 0.6 * back);
+      const base0 = add(root, mul(N, -0.004));
+      const point = (s: number): V => {
+        // Out along the lift at first (the beard's volume), then falling.
+        let p = add(add(base0, mul(S, L * Math.min(s, 0.35) * (1 - Math.min(s, 0.35)))), mul(down, L * Math.max(0, s - 0.15) * 0.95));
+        // The lock's curl: round and round as it falls, side to side and in and out.
+        const k = s * Math.PI * turns;
+        p = add(p, [Math.sin(k + phase) * wave * Math.min(1, s * 3) + sx * spread * s * s, 0, Math.cos(k + phase2) * wave * 0.8 * Math.min(1, s * 3)]);
+        return clear(p, stand);
+      };
+      return { segs: 8, W, point, taper: (s) => 1 - 0.5 * s };
+    },
+  });
+  // The mustache: thick, rooted over the upper lip, sweeping out and down over the corners of the mouth into the beard.
+  const mustache = scatterCards(c, {
+    seed: c.seed * 41 + 3,
+    regions: [REGION.head],
+    density: 55 * (c.low ? 0.5 : 1) * 100,
+    mask: (p, region) => (isMus(p) ? beardMask(p, 'full_beard', region) : 0),
+    strand({ root, N, bp, r }) {
+      const ax = Math.abs(bp[0]), sx = Math.sign(root[0] || 1);
+      let D = sub(down, mul(N, dot(down, N)));
+      D = norm(add(norm(D), [sx * (0.25 + 1.1 * Math.min(1, ax / 0.24)), 0, 0]));
+      D = norm(add(D, mul(cross(N, D), (r() - 0.5) * 0.5)));
+      const L = (0.3 + 0.2 * Math.min(1, ax / 0.24)) * (0.8 + 0.4 * r());
+      const lift = 0.45 + 0.35 * r();
+      const S = norm(add(mul(D, Math.cos(lift)), mul(N, Math.sin(lift))));
+      const W = mul(norm(cross(N, S)), (0.045 * (0.7 + 0.6 * r())) / 2);
+      // Each side of the mustache sweeps in a few soft locks, curling up a little at the ends.
+      const lk = hash3(Math.floor(root[0] / 0.08), Math.floor(root[1] / 0.08), 7), base0 = add(root, mul(N, -0.004));
+      const out: V = [sx, 0, 0], curl = (0.15 + 0.2 * lk) * L;
+      return {
+        segs: 6, W,
+        point: (s) => add(add(add(base0, mul(S, L * s * (1 - 0.3 * s))), mul(down, L * 0.6 * s * s)), add(mul(out, curl * s * s), mul(N, L * 0.12 * Math.sin(Math.PI * s)))),
+        taper: (s) => 1 - 0.55 * s,
+      };
+    },
+  });
+  return mergeAll([beard, mustache].filter((m): m is PolyMesh => !!m));
+}
+
+/**
+ * Brows grown as hair (with a grey or white beard, whose colour they take): bushy, the hairs at the inner end standing
+ * up and the rest lying out along the brow, toward the temple.
+ */
+export function browCards(c: HeadCtx): PolyMesh | undefined {
+  const eye = c.base.joint('eye.L____head'), lidTop = c.base.joint('orbicularis03.L____tail')[1], ex = Math.abs(eye[0]);
+  const along = (p: V) => (Math.abs(p[0]) - (ex - 0.2)) / 0.42;
+  const mid = (t: number) => lidTop + 0.005 + 0.04 * Math.sin(Math.min(1, t / 0.68) * Math.PI / 2) - (t > 0.68 ? 0.06 * (t - 0.68) / 0.32 : 0);
+  return scatterCards(c, {
+    seed: c.seed * 43 + 9,
+    regions: [REGION.head],
+    density: 90 * (c.low ? 0.5 : 1) * 100,
+    mask: (p) => {
+      const t = along(p);
+      if (t < -0.02 || t > 1 || p[2] < 1.15) return 0;
+      const half = 0.042 * (1 - 0.45 * t);
+      return (1 - smoothstep(half * 0.6, half, Math.abs(p[1] - mid(t)))) * (1 - smoothstep(0.88, 1, t)) * smoothstep(-0.02, 0.06, t);
+    },
+    strand({ root, N, bp, r }) {
+      const t = along(bp), sx = Math.sign(root[0] || 1);
+      // Up at the inner end, out along the brow elsewhere.
+      const want: V = norm([sx * (0.3 + 0.9 * smoothstep(0.05, 0.3, t)), 1 - 0.75 * smoothstep(0.05, 0.3, t), 0]);
+      const D = norm(add(sub(want, mul(N, dot(want, N))), mul(cross(N, want), (r() - 0.5) * 0.5)));
+      const L = (0.06 + 0.07 * r()) * (1 - 0.3 * t), lift = 0.45 + 0.45 * r();
+      const S = norm(add(mul(D, Math.cos(lift)), mul(N, Math.sin(lift))));
+      const W = mul(norm(cross(N, S)), (0.018 * (0.7 + 0.6 * r())) / 2);
+      const base0 = add(root, mul(N, -0.003));
+      return { segs: 2, W, point: (s) => add(add(base0, mul(S, L * s)), mul(N, -L * 0.3 * s * s)), taper: (s) => 1 - 0.5 * s };
     },
   });
 }

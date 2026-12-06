@@ -52,3 +52,14 @@ export function browStubbleLayer(base: Body, colour: string): Layer {
     },
   };
 }
+
+/**
+ * Whether the brows grow as hair in the beard's colour: with a grey or white beard (light, with little colour), brows
+ * go grey too, which the eyebrow pictures (dark hairs) can't show.
+ */
+export function greyBrows(p: { eyebrows: string; browShave?: string; beardColor?: string }): boolean {
+  if (p.eyebrows === 'none' || p.browShave === 'shaved' || !p.beardColor) return false;
+  const n = parseInt(p.beardColor.slice(1), 16), c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => v / 255);
+  const lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  return lum > 0.55 && Math.max(...c) - Math.min(...c) < 0.15;
+}
