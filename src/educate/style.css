@@ -42,6 +42,7 @@ h3 { margin: 0 0 8px; font-size: 11.5px; letter-spacing: 0.06em; text-transform:
 @keyframes pulse { 50% { opacity: 0.35; } }
 .file-tools { margin-left: auto; display: flex; gap: 4px; align-items: center; white-space: nowrap; }
 .file-tools .primary { margin-left: 8px; }
+.file-tools .account { margin-left: 10px; color: var(--muted); font-size: 13px; }
 
 /* Layout */
 .workspace { height: calc(100% - 58px); display: grid; grid-template-columns: 360px minmax(0, 1fr); }

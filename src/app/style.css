@@ -305,6 +305,7 @@ button.xp-cat:hover { color: var(--text); }
 .share-note.on { opacity: 1; }
 #panel header h1 .hdr-docs { float: right; margin-top: 3px; font-size: 13px; font-weight: 500; color: var(--muted); text-decoration: none; }
 #panel header h1 .hdr-docs:hover { color: var(--text); }
+#view-hud .hud-account { pointer-events: auto; margin-top: -4px; font-size: 13px; color: var(--muted); }
 
 /* --- Quick build (the sidebar's guided mode) and the mode switch --- */
 .mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; margin-top: 2px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; }

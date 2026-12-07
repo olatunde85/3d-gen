@@ -5,6 +5,7 @@
  * loaded here: no Studio editor, set browser or staging maps.
  */
 import { POSTER_THEMES, WALL_COLOURS, type PosterTheme, type WallColours } from '../studio/set-decor';
+import '../account/load';
 import { AssetLibrary, fetchSource } from '../core/assets';
 import { Engine } from '../app/engine';
 import { decodeCharacter, encodeCharacter } from '../app/share';

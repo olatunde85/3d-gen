@@ -501,3 +501,6 @@ dialog.publish h2{margin:0;font-family:-apple-system,BlinkMacSystemFont,'SF Pro 
 @media(max-width:420px){#fullscreen{display:none}}
 /* The smallest phones (320 px): the top bar's buttons sit closer so they fit beside the name. */
 @media(max-width:340px){.topbar{padding:0 12px}.topbar nav{gap:5px}}
+
+/* Ara accounts: the Sign in link, or the person's picture. */
+.topbar nav .account { color: inherit; font-size: 13px; }

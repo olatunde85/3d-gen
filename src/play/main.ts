@@ -1,3 +1,4 @@
+import '../account/load';
 import {AirView} from './air-view';
 import {saveSetup,openSetup} from './project-bundle';
 import {clearLinkedFile,hasLinkedFile,linkedFile} from '../app/links';

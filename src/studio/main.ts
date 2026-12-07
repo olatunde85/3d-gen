@@ -1,3 +1,4 @@
+import '../account/load';
 import {isAerialClip,aerialStartHeight} from './aerial-motion';
 import {isFlightClip} from './helicopter-flight';
 import {animationGroup} from '../core/anim/groups';

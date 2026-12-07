@@ -21,6 +21,12 @@ function folderSlash(): Plugin {
   };
 }
 
+/** Ara accounts are in a build only with ARA_ACCOUNTS=on; otherwise the pages lose their Sign in placeholders. */
+const accounts = process.env.ARA_ACCOUNTS === 'on';
+function accountTags(): Plugin {
+  return { name: 'account-tags', apply: 'build', transformIndexHtml: (html) => (accounts ? html : html.replace(/\s*<ara-account\b[^>]*><\/ara-account>/g, '')) };
+}
+
 export default defineConfig({
   // Set BASE_PATH (e.g. /3d-gen/) when hosting under a sub-path, such as GitHub Pages.
   base: process.env.BASE_PATH ?? '/',
@@ -29,7 +35,12 @@ export default defineConfig({
   // server never re-bundles mid-session, which would leave open pages with outdated copies ("Importing a module
   // script failed").
   optimizeDeps: { include: ['three/examples/jsm/loaders/FBXLoader.js', 'three/examples/jsm/loaders/GLTFLoader.js'] },
-  plugins: [folderSlash(),studioLicenses(),playRuntime(),catalog()],
+  plugins: [folderSlash(),studioLicenses(),playRuntime(),catalog(),accountTags()],
+  define: { 'import.meta.env.VITE_ARA_ACCOUNTS': JSON.stringify(accounts ? 'on' : '') },
+  // Ara accounts: /api/ goes to the account service when it runs on this computer (npm run dev:accounts). Without
+  // it, the apps hide their Sign in link.
+  server: { proxy: { '/api/': { target: 'http://127.0.0.1:8787', changeOrigin: false } } },
+  preview: { proxy: { '/api/': { target: 'http://127.0.0.1:8787', changeOrigin: false } } },
   build: {
     target: 'es2022',
     rollupOptions: {

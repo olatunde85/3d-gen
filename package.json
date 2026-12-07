@@ -44,6 +44,8 @@
     "test:embed": "tsx scripts/embed-check.ts",
     "test:mcp": "tsx scripts/mcp-check.ts",
     "test:educate": "tsx scripts/educate-check.ts",
+    "test:accounts": "tsx scripts/account-check.ts",
+    "dev:accounts": "npx wrangler@4 d1 migrations apply ACCOUNTS --local -c wrangler.accounts.jsonc && npx wrangler@4 dev -c wrangler.accounts.jsonc --port 8787",
     "test:sets": "tsx scripts/set-files-check.ts",
     "test:props": "tsx scripts/props-check.ts",
     "test:landing": "tsx scripts/landing-check.ts",

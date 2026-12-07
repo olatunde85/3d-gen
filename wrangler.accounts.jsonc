@@ -1,0 +1,20 @@
+// The website with Ara accounts: the site's files, plus the account service on /api/ (src/account-service), with its
+// database (migrations/accounts). Used on this computer for now:
+//   npm run dev:accounts                         the service on :8787 (Vite's dev server sends /api/ to it)
+//   npx wrangler d1 migrations apply ACCOUNTS --local -c wrangler.accounts.jsonc
+// Secrets for this computer go in .dev.vars (not committed): SESSION_SECRET, and GOOGLE_CLIENT_ID / _SECRET and
+// GITHUB_CLIENT_ID / _SECRET for the providers to offer.
+{
+  "name": "ara3dgen",
+  "main": "src/account-service/index.ts",
+  "compatibility_date": "2026-05-01",
+  "assets": { "directory": "./dist", "binding": "ASSETS", "html_handling": "auto-trailing-slash", "not_found_handling": "none", "run_worker_first": ["/api/*"] },
+  "vars": {
+    "ORIGINS": "http://localhost:5199,http://localhost:8787",
+    "RP_ID": "localhost"
+  },
+  "d1_databases": [
+    { "binding": "ACCOUNTS", "database_name": "ara-accounts", "database_id": "00000000-0000-4000-8000-000000000000", "migrations_dir": "migrations/accounts" }
+  ],
+  "ratelimits": [{ "name": "AUTH_LIMIT", "namespace_id": "1802", "simple": { "limit": 30, "period": 60 } }]
+}

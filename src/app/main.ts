@@ -1,3 +1,4 @@
+import '../account/load';
 import {mobileBuilder} from './ui/mobile-builder';
 /**
  * The web app: creates the services and mounts each part of the UI (see ./ui/). Parts talk

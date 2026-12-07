@@ -56,6 +56,14 @@ p { margin: 0; text-wrap: pretty; }
 .nav nav a:hover, .nav-link:hover { color: var(--text); }
 .nav-end { display: flex; align-items: center; gap: 20px; margin-left: auto; }
 .nav-menu, .nav-extra { display: none; }
+.nav-account { color: var(--muted); font-size: 14px; }
+.nav-account:hover { color: var(--text); }
+/* On phones the header has no room for it: it moves into the menu. */
+.menu-account { display: none; }
+@media (max-width: 560px) {
+  .nav-end .nav-account { display: none; }
+  .nav.open nav .menu-account:not([hidden]) { display: flex; padding: 14px 0; color: var(--text); font-size: 17px; }
+}
 @media (max-width: 1080px) { .nav-extra { display: block; } }
 .nav > nav + .btn { margin-left: auto; }
 

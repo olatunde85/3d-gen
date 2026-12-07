@@ -24,6 +24,10 @@ publish/vercel/api/
 publish/vercel/.vercel/
 publish/.wrangler/
 
+# The account service on this computer: its secrets and local database
+.dev.vars
+.wrangler/
+
 # Copied from public/assets by npm run release-cli
 packages/data/assets/
 

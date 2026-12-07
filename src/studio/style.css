@@ -1890,3 +1890,6 @@ textarea:disabled { opacity: .55; }
   background-size: cover;
   background-position: center;
 }
+
+/* Ara accounts: the Sign in link, or the person's picture. */
+.file-tools .account { align-self: center; color: #bebec1; font-size: 13px; }

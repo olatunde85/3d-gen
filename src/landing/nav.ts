@@ -1,3 +1,5 @@
+import '../account/load';
+
 /** The site menu on small screens: the button opens the links under the bar; a link, Escape or a tap outside closes it. */
 export function siteMenu() {
   const bar = document.querySelector<HTMLElement>('.nav'), button = bar?.querySelector<HTMLButtonElement>('.nav-menu');
