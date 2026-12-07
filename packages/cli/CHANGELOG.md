@@ -2,6 +2,11 @@
 
 Releases of the `ara3d` package (command-line tool, browser library, `<ara-character>` embed and MCP server) and of `ara3d-data`, the character data the library loads. Versions follow [semantic versioning](https://semver.org/). While the version starts with 0, a minor release (0.6 → 0.7) can change how something behaves; patch releases only fix things.
 
+## 0.25.0 — 2026-12-08
+
+- **Sets:** 75 in `film_guide` and the film schema. New: `mansion` (a walled estate with a grand hall, pools, balconies and lawns), `bank` (a columned banking hall, vault, offices, roof helipad and secure yard), and Ara Play's mission locations `military-base`, `desert-outpost`, `freight-depot`, `market-street` and `city-block`, with the gate open and land past the walls. `harbour` is a working waterfront: a promenade, container yard, fish market, warehouse, harbour office, crane, trawler, pontoon and the boarding pier, with its staging map. `yacht-deck` is gone; use `harbour`.
+- **Games:** `create_game` and the game schema offer the `mansion`, `bank` and `harbour` locations, and `extraction: "boat"` at the harbour: both characters board a motorboat at the pier and it speeds out to sea.
+
 ## 0.24.0
 
 - **Presets:** Santa Claus, 78 in all, in the Father Christmas suit with white gloves and a long white beard.
