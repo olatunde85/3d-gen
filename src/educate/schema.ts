@@ -10,6 +10,7 @@ import { LESSON_MUSIC_VOLUME, LESSON_SETS, MAX_STEPS, WRITING_BOARDS } from './l
 import { MUSIC_TRACKS } from '../studio/audio/tracks';
 import { VOICE_LANGUAGES } from '../studio/audio/voices';
 import { POSTER_THEMES, WALL_COLOURS } from '../studio/set-decor';
+import { MAX_SCENE_PROPS, SCENE_PROP_KINDS, SCENE_PROP_LABELS } from '../studio/scene-props';
 
 export function lessonSchema() {
   const text = (max: number, description?: string) => ({ type: 'string', maxLength: max, ...(description ? { description } : {}) });
@@ -46,6 +47,11 @@ export function lessonSchema() {
         walls: { enum: Object.keys(WALL_COLOURS), description: Object.entries(WALL_COLOURS).map(([k, v]) => `${k}: ${v.label.toLowerCase()}`).join('; ') },
         posters: { enum: Object.keys(POSTER_THEMES), default: 'general', description: 'Posters for a subject: general (learning), maths, science, coding, languages or art.' },
       } },
+      props: { type: 'array', maxItems: MAX_SCENE_PROPS, description: 'Props standing in the room for the whole lesson. x and z are metres on the floor (the board is on the far wall, at z about -5.5; x runs across the room, 0 in the middle); keep them clear of the desks and of where the teacher walks along the board.', items: { type: 'object', required: ['kind', 'x', 'z'], additionalProperties: false, properties: {
+        id: { type: 'string', pattern: '^[a-zA-Z0-9_-]{1,50}$' },
+        kind: { enum: [...SCENE_PROP_KINDS], description: SCENE_PROP_KINDS.map((k) => `${k}: ${SCENE_PROP_LABELS[k].toLowerCase()}`).join('; ') },
+        x: { type: 'number' }, z: { type: 'number' }, yaw: { type: 'number', minimum: -180, maximum: 180, default: 0, description: 'Turn, in degrees.' },
+      } } },
       language: { enum: VOICE_LANGUAGES.map(([c]) => c), default: 'en', description: `The language the lesson is in (its steps written in it): Ara\'s free voices speak it. ${VOICE_LANGUAGES.map(([c, n]) => `${c}: ${n}`).join(', ')}.` },
       music: { type: 'object', additionalProperties: false, required: ['track'], description: 'Music from Ara\'s library under the whole lesson: quiet, and quieter still while anyone speaks.', properties: {
         track: { enum: MUSIC_TRACKS.filter((t) => t.id !== 'none').map((t) => t.id), description: MUSIC_TRACKS.filter((t) => t.id !== 'none').map((t) => `${t.id}: ${t.description.toLowerCase()}`).join('; ') },

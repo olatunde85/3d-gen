@@ -1,5 +1,6 @@
 import {isAerialClip} from './aerial-motion';
 import { parseDecor, type Decor } from './set-decor';
+import { parseSceneProps, type SceneProp } from './scene-props';
 import { isVoiceLanguage, type VoiceLanguage } from './audio/voices';
 import {isFlightClip} from './helicopter-flight';
 import {manoeuvre} from '../core/props/vehicle-motion';
@@ -54,6 +55,8 @@ export interface StudioProject {
   boards?: Board[];
   /** The set's wall colours and posters, for a set that offers them (see set-decor.ts). */
   decor?: Decor;
+  /** Props standing in the set for the whole scene, such as a Christmas tree (see scene-props.ts). */
+  props?: SceneProp[];
   /** The language its lines are spoken in by Ara's own voices (English when absent; see voices.ts). */
   language?: VoiceLanguage;
 }
@@ -170,6 +173,7 @@ export function parseProject(text: string): StudioProject {
   if (p.lesson === true) result.lesson = true;
   if (boards.length) result.boards = boards;
   const decor = parseDecor(p.decor);if (decor) result.decor = decor;
+  const props = parseSceneProps(p.props, STAGE_LIMIT);if (props.length) result.props = props;
   if (p.language !== undefined && p.language !== 'en') { if (!isVoiceLanguage(p.language)) throw Error('Choose a language the voices speak, such as fr or es.');result.language = p.language; }
   if(p.sceneName!==undefined){if(typeof p.sceneName!=='string')throw Error('Invalid scene name.');const name=p.sceneName.trim().slice(0,60);if(name)result.sceneName=name;}
   if(p.transition!==undefined){if(!member(p.transition,['cut','fade']))throw Error('Choose a cut or a fade between scenes.');if(p.transition==='fade')result.transition='fade';}

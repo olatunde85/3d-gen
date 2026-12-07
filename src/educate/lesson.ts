@@ -5,6 +5,8 @@
  * so the preview, Studio and the video all play it the same way.
  */
 import { parseDecor, type Decor } from '../studio/set-decor';
+import { parseSceneProps, type SceneProp } from '../studio/scene-props';
+import { STAGE_LIMIT } from '../studio/motion';
 import { BOARD_FONTS, BOARD_H, BOARD_W, DEFAULT_INK, ERASER, ROLL_TIME, SHAPES, boardSurface, type Board, type BoardFont, type BoardItem, type Region, type Shape, type Wipe } from '../studio/board';
 import { CODE_LANGUAGES, diffTime, type CodeLanguage } from '../studio/code';
 import { layoutWrite } from '../studio/maths';
@@ -69,6 +71,8 @@ export interface Lesson {
   view?: { azimuth: number; elevation: number; zoom: number };
   /** The room's wall colours and posters, in a set that offers them (see set-decor.ts). */
   room?: Decor;
+  /** Props standing in the room for the whole lesson, such as a Christmas tree (see scene-props.ts). */
+  props?: SceneProp[];
   /** Music from Ara's library under the whole lesson, quiet, and quieter still while anyone speaks (volume 0 to 1). */
   music?: { track: LessonMusic; volume: number };
   /** The language the lesson is in, which Ara's free voices speak (English when absent). */
@@ -129,7 +133,7 @@ export function parseLesson(text: string): Lesson {
   if (text.length > 1_000_000) throw Error('Choose a lesson smaller than 1 MB.');
   const v = record(JSON.parse(text), 'A lesson');
   if (v.kind !== 'ara-lesson' || v.version !== 1) throw Error('Choose an Ara Educate lesson (kind "ara-lesson", version 1).');
-  for (const k of Object.keys(v)) if (!['$schema', 'kind', 'version', 'title', 'set', 'board', 'teacher', 'student', 'voice', 'captions', 'aspect', 'view', 'room', 'music', 'language', 'steps', 'images'].includes(k)) throw Error(`Unsupported field ${k}.`);
+  for (const k of Object.keys(v)) if (!['$schema', 'kind', 'version', 'title', 'set', 'board', 'teacher', 'student', 'voice', 'captions', 'aspect', 'view', 'room', 'props', 'music', 'language', 'steps', 'images'].includes(k)) throw Error(`Unsupported field ${k}.`);
   // Lessons made before the projector screen could choose a screen as their board: they write on a whiteboard now.
   const board = record(v.board ?? {}, 'board'), kind = (board.kind === 'screen' ? 'whiteboard' : board.kind ?? 'whiteboard') as WritingBoard;
   if (!WRITING_BOARDS.includes(kind)) throw Error(`board.kind is ${WRITING_BOARDS.join(' or ')}.`);
@@ -176,6 +180,7 @@ export function parseLesson(text: string): Lesson {
     voice: typeof v.voice === 'string' ? v.voice : 'F2', captions: v.captions !== false, aspect: v.aspect === 'portrait' ? 'portrait' : 'landscape', steps,
     ...(viewOf(v.view) ? { view: viewOf(v.view) } : {}),
     ...(roomOf(v.room, set) ? { room: roomOf(v.room, set) } : {}),
+    ...(v.props !== undefined && parseSceneProps(v.props, STAGE_LIMIT).length ? { props: parseSceneProps(v.props, STAGE_LIMIT) } : {}),
     ...(musicOf(v.music) ? { music: musicOf(v.music) } : {}),
     ...(v.language === undefined || v.language === 'en' ? {} : isVoiceLanguage(v.language) ? { language: v.language } : (() => { throw Error(`language is one of ${VOICE_LANGUAGES.map(([c]) => c).join(', ')}.`); })()),
   };
@@ -618,6 +623,7 @@ export function compileLesson(lesson: Lesson, voices: Record<string, Voiced> = {
       : { track: 'none' } },
     // A room with posters to choose shows learning posters unless the lesson chooses others.
     ...(LESSON_SETS[lesson.set]?.decor ? { decor: { posters: 'general', ...lesson.room } } : {}),
+    ...(lesson.props?.length ? { props: lesson.props } : {}),
     ...(lesson.language ? { language: lesson.language } : {}),
   };
   // Studio measures a character's travel from a placement in the middle of it, in their own facing: ask it where each

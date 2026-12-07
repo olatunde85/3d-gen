@@ -37,6 +37,14 @@ In **Assist**, choose **Location for this film** before copying the guide. Locat
 
 Changing the set of a scene keeps its cast, performances, camera shots and the film's title. Studio's own sets are original, built in the browser, with no downloads. **Import a set…** under the search adds sets made in Blender: see [Your own sets](studio-sets.md).
 
+### Props in the set
+
+**Props in the set**, under the set picker, stands a prop in the set for the whole scene. Choose one from **+ Add a prop…**: Studio places it somewhere clear of the cast and the set's furniture, towards the back of the room. Its **X** and **Z** (metres, as characters are placed) move it and **Turn°** turns it; **Remove** takes it out. Each scene of a film has its own props, up to eight.
+
+- **Christmas tree:** a decorated fir 2.1 m tall and about 1.3 m across, with glass baubles, a satin ribbon, a gold star, warm string lights and wrapped presents on a skirt beneath it. In night sets its lights glow.
+
+Props show in the preview, in stills and in the exported film, and **Check staging** treats them as obstacles. In film JSON they're a scene's `props`: `[{ "id": "tree", "kind": "christmas-tree", "x": 3.5, "z": -3.5, "yaw": 0 }]`.
+
 ## Direct the cast
 
 - **Add characters:** bring your exact character from the builder, or pick an Ara preset. **Add character** grows the cast to **five**. New characters start in a free spot and the others stay where they are.

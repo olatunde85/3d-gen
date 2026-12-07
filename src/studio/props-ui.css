@@ -1,0 +1,12 @@
+/* The set's props, under the set picker: add one, then move, turn or remove it. */
+.set-props { margin-top: 10px; display: grid; gap: 6px; }
+.set-props-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10px; color: #a6a6a9; }
+.set-props-head select { width: auto; max-width: 60%; padding: 4px 8px; font-size: 10px; }
+.set-props-list { display: grid; gap: 6px; }
+.set-prop { border: 1px solid rgba(255, 255, 255, .08); border-radius: 6px; padding: 6px 8px; display: grid; gap: 4px; }
+.set-prop-top { display: flex; align-items: baseline; justify-content: space-between; }
+.set-prop-top strong { font-size: 11px; font-weight: 600; color: #dcdcde; }
+.set-prop-remove { color: #c29d95; padding: 0; }
+.set-prop-coords { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.set-prop-coords label { display: block; font-size: 9px; color: #868689; margin-bottom: 2px; }
+.set-prop-coords input { width: 100%; padding: 3px 5px; font-size: 11px; }

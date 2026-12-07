@@ -1,5 +1,6 @@
 /** Fixed-time scene rendering: no animation, camera or face state depends on wall-clock time. */
 import { applyDecor } from './set-decor';
+import { ScenePropsView } from './scene-props';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { StudioActor } from './actor';
@@ -24,6 +25,8 @@ export class StudioScene {
   readonly output = document.createElement('canvas');
   readonly camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.03, 1000);
   private decorKey = '';
+  /** The scene's props standing in the set (see scene-props.ts). */
+  private props?: ScenePropsView;
   readonly scene = new THREE.Scene();
   readonly actors = new Map<string, StudioActor>();
   selectionId?: string;
@@ -171,6 +174,8 @@ export class StudioScene {
     const decorKey = `${this.set?.group.uuid}|${JSON.stringify(project.decor ?? {})}`;
     if (this.set && decorKey !== this.decorKey) { applyDecor(this.set.group, project.decor);this.decorKey = decorKey; }
     this.updateBoards(project, time);
+    this.props ??= new ScenePropsView(this.scene);
+    this.props.update(project.props, sceneById.get(project.template)?.mood === 'night' || this.set?.baked?.manifest.mood === 'night');
     const at = shotAt(project, time), beat = at.shot;
     const vehicles=new VehicleStage(project,time,new Map([...this.actors].map(([id,actor])=>[id,actor.vehicleBody])));
     for (const track of project.actors) this.actors.get(track.id)?.pose(project, time, track, this.set?.seats,vehicles);

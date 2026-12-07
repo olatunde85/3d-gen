@@ -3,7 +3,7 @@ import {Vehicle} from '../core/props/vehicle';
 import {VEHICLE_CLIP,type VehicleId} from '../core/props/vehicles';
 import {clipById} from '../core/anim/clips';
 import {boneFor} from '../core/rig/poses';
-import {locationMap,locationMapFile} from './spatial-maps';
+import {sceneMap,locationMapFile} from './spatial-maps';
 import {stagingReport,type SpatialBody,type StagingReport} from './spatial-report';
 import type {StudioActor} from './actor';
 import type {StudioProject} from './project';
@@ -30,7 +30,7 @@ export function setupSpatialReview(editor:{project():StudioProject;actors():Read
  let report:StagingReport|undefined,project:StudioProject,full=false;
  const save=(data:unknown,name:string)=>editor.download(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),name);
  const draw=()=>{
-  const map=locationMap(project.template),bounds:Rect=full?map.bounds:map.bounds[2]-map.bounds[0]>60?[-24,-30,24,25]:map.bounds,[x0,z0,x1,z1]=bounds,w=x1-x0,h=z1-z0;
+  const map=sceneMap(project),bounds:Rect=full?map.bounds:map.bounds[2]-map.bounds[0]>60?[-24,-30,24,25]:map.bounds,[x0,z0,x1,z1]=bounds,w=x1-x0,h=z1-z0;
   const rect=(r:Rect,color:string,opacity=1)=>`<rect x="${r[0]}" y="${r[1]}" width="${r[2]-r[0]}" height="${r[3]-r[1]}" fill="${color}" opacity="${opacity}"/>`;
   const size=Math.min(w,h)/100;
   dialog.querySelector('#staging-map')!.innerHTML=`<svg viewBox="${x0} ${z0} ${w} ${h}" role="img" aria-label="Top-down location map, positive X to the right, negative Z at the top"><title>${escape(sceneById.get(project.template)!.name)}: land, water, obstacles, seats and actor paths</title><defs><marker id="staging-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#edbd7e"/></marker></defs>${rect(map.bounds,'#8b917c')}${map.water.map(r=>rect(r,'#426d80')).join('')}${map.regions.map(r=>rect(r.bounds,r.kind==='dock'?'#ba9874':r.kind==='road'?'#525e63':'#aea68f')).join('')}${map.obstacles.filter(o=>o.bottom<3).map(o=>rect(o.bounds,'#28333a',.85)).join('')}${map.seats.map(s=>`<circle cx="${s.x}" cy="${s.z}" r="${size*.55}" fill="#d6c9f6"/>`).join('')}${report!.transitions.map(s=>`<g><title>${escape(s.entity)} · ${s.start}–${s.end}s · ${escape(s.clip??'')}</title><line x1="${s.from.x}" y1="${s.from.z}" x2="${s.to.x}" y2="${s.to.z}" stroke="#edbd7e" stroke-width="${size*.45}" marker-end="url(#staging-arrow)"/><circle cx="${s.from.x}" cy="${s.from.z}" r="${size*.6}" fill="#f6d6a2"/></g>`).join('')}<line x1="0" y1="${z0}" x2="0" y2="${z1}" stroke="#ffffff" stroke-width="${size*.12}" opacity=".25"/><line x1="${x0}" y1="0" x2="${x1}" y2="0" stroke="#ffffff" stroke-width="${size*.12}" opacity=".25"/></svg>`;

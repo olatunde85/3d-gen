@@ -56,6 +56,7 @@ import {studioTravel,forcedTravel,VEHICLE_SPEED,STAGE_LIMIT} from './motion';
 import {vehicleCatalog,vehicleKey,assignVehicle,availableVehicleSeats,seatsForVehicle,SEAT_LABELS,type VehicleSeat} from './vehicle-seats';
 import {readCharacterSettings} from '../app/character-file';
 import {setupSpatialReview,fittedSpatialBodies} from './spatial-ui';
+import {setupPropsUI} from './props-ui';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const input = (id: string) => $<HTMLInputElement>(id), select = (id: string) => $<HTMLSelectElement>(id), button = (id: string) => $<HTMLButtonElement>(id);
@@ -79,6 +80,7 @@ let movieUrl = '', renderedRecipe = '', movieInfo = '', noticeTimer = 0, capabil
 let controller: AbortController | undefined;
 let clickToPlace=false,importing=false,placementBefore:string|undefined,timelineDragBefore:string|undefined;
 const history: string[] = [], builtRecipes = new Map<string, string>();
+const propsUI=setupPropsUI({project:()=>project,edit:change=>edit(change),canEdit:()=>!loading&&!exporting&&!importing&&!placementBefore&&!timelineDragBefore});
 const pendingSpeech=()=>project.audio.muted?[]:project.audio.speech.filter(c=>c.volume>0&&!c.asset);
 const actorTrack = () => project.actors.find(a => a.id === selectedActor) ?? project.actors[0];
 const actorName = (a: ActorTrack) => decodeCharacter(a.character, a.detail)?.name || 'Your character';
@@ -285,7 +287,7 @@ function renderUI() {
   if(!characterSelected){cameraSelection=true;clickToPlace=false;button('place-actor').setAttribute('aria-pressed','false');button('place-actor').textContent='Click to place';$('film').classList.remove('click-placement');}
   const a=actorTrack(), ai=project.actors.indexOf(a), items=cameraSelection?project.shots:a.beats;
   selected=Math.max(0,Math.min(selected,items.length-1));
-  scene.selectionId=characterSelected?selectedActor:undefined;$('scene-name').textContent=(scenes.length>1?`Scene ${sceneIndex+1} · `:'')+sceneById.get(project.template)!.name;renderScenes();renderSetFiles();
+  scene.selectionId=characterSelected?selectedActor:undefined;$('scene-name').textContent=(scenes.length>1?`Scene ${sceneIndex+1} · `:'')+sceneById.get(project.template)!.name;renderScenes();renderSetFiles();propsUI.render();
   $('cast-roster').replaceChildren();for(const [i,actor]of project.actors.entries()){
     const b=document.createElement('button');b.className='cast-member';b.setAttribute('aria-pressed',String(characterSelected&&actor.id===selectedActor));b.textContent=`${i+1} · ${actorName(actor)}`;
     b.addEventListener('click',()=>{characterSelected=true;selectedActor=actor.id;cameraSelection=false;selected=0;renderUI();$('film').focus({preventScroll:true});});$('cast-roster').append(b);

@@ -7,7 +7,7 @@ import {VEHICLE_FOR_CLIP} from '../core/props/vehicles';
 import {boardingStand,ridingClip} from '../core/props/vehicle-actions';
 import {durationOf,timelineAt,type StudioProject,type ActorTrack} from './project';
 import {VehicleStage,type VehicleBody,type StagedActor} from './vehicle-stage';
-import {locationMap,VEHICLE_ENVELOPES} from './spatial-maps';
+import {sceneMap,VEHICLE_ENVELOPES} from './spatial-maps';
 import {footprint,hull,spatialConflict,BOAT_EDGE_TOLERANCE,type Polygon} from './spatial-geometry';
 import {isSeated} from './seating';
 import type {LocationMap,SpatialPose,VehicleEnvelope,Rect} from './spatial-types';
@@ -35,7 +35,7 @@ export function placeStart(project:StudioProject,actorId:string,target:{x:number
  const stand=transition?.direction==='board'?(point.stand??boardingStand(ridingClip(a.beats[0].clip))):[0,0],scale=bodies.get(a.id)?.boardingScale??1,r=point.yaw*Math.PI/180;
  a.x+=target.x-point.x-scale*(stand[0]*Math.cos(r)+stand[1]*Math.sin(r));a.z+=target.z-point.z-scale*(-stand[0]*Math.sin(r)+stand[1]*Math.cos(r));
 }
-export function stagingReport(project:StudioProject,bodies:ReadonlyMap<string,SpatialBody>=new Map(),map:LocationMap=locationMap(project.template)):StagingReport {
+export function stagingReport(project:StudioProject,bodies:ReadonlyMap<string,SpatialBody>=new Map(),map:LocationMap=sceneMap(project)):StagingReport {
  const fitted=project.actors.every(a=>bodies.has(a.id)),measurements:StagingReport['measurements']={};
  for(const actor of project.actors){const body=bodies.get(actor.id),scale=body?.scale??1,vehicleEnvelopes:Record<string,VehicleEnvelope>={};
   for(const beat of actor.beats){const model=VEHICLE_FOR_CLIP[beat.clip];if(!model||(beat.vehicleSeat??'operator')!=='operator'||vehicleEnvelopes[model])continue;const reference=VEHICLE_ENVELOPES[model];vehicleEnvelopes[model]=body?.envelope?.(model)??{bounds:reference.bounds.map(v=>v*scale)as Rect,bottom:reference.bottom*scale,top:reference.top*scale};}
