@@ -77,7 +77,7 @@ HOW IT WORKS
 - Animations from content packs (made with ara3d pack): clip "<pack>/<clip>", and the film lists the pack: "packs": [{ "id": "<pack>", "url": "https://…/<pack>.ara-pack.json" }]. list_animations with packs shows their clips.
 
 SETS (template ids)
-${SETS.map((s) => `${s.id} (${s.name})`).join(', ')}
+${SETS.map((s) => s.name.toLowerCase().replace(/\s+/g, '-') === s.id ? s.id : `${s.id} (${s.name})`).join(', ')}
 
 PRESET CHARACTERS
 ${Object.keys(PRESETS).join(', ')}

@@ -12,6 +12,9 @@ export const MODEL_REVISION='supertonic-3-3cadd1ee-f16';
 export const MODEL_PATH='media/voices/supertonic-3';
 export const MODEL_PARTS:Record<string,number>={'onnx/vector_estimator.onnx':6,'onnx/vocoder.onnx':3};
 let worker:Worker|undefined,busy=false;
+/** Why Ara's voices couldn't run: these stop a batch of lines, since the next line would fail the same way. */
+export const ENGINE_UNLOADED='Ara’s voices couldn’t load. Reload the page (your film is kept) and voice the lines again.';
+export const ENGINE_STOPPED='Ara’s voices stopped, most likely short of memory. Close other tabs, reload the page (your film is kept) and voice the lines again.';
 export function cancelSpeechGeneration(){worker?.terminate();worker=undefined;busy=false;}
 export function releaseSpeechEngine(){if(!busy)cancelSpeechGeneration();}
 
@@ -23,7 +26,10 @@ export async function speakLocally(text:string,voice:string,progress:(message:st
     return await new Promise<{samples:Float32Array;sampleRate:number}>((resolve,reject)=>{
       const abort=()=>{cancelSpeechGeneration();reject(new DOMException('Speech generation cancelled','AbortError'));};signal?.addEventListener('abort',abort,{once:true});
       worker!.onmessage=(event:MessageEvent)=>{const data=event.data;if(data.type==='progress')progress(data.message);else{signal?.removeEventListener('abort',abort);if(data.type==='result')resolve(data);else reject(Error(data.message));}};
-      worker!.onerror=()=>{signal?.removeEventListener('abort',abort);cancelSpeechGeneration();reject(Error('Ara’s voices couldn’t start in this browser. Try a shorter line, or record or upload it instead.'));};
+      // A worker that can't load (the site was updated since this page opened, or the connection dropped) reports no
+      // message; one that stopped while speaking (usually short of memory) does.
+      worker!.onerror=(event:Event)=>{signal?.removeEventListener('abort',abort);cancelSpeechGeneration();
+        reject(Error((event as ErrorEvent).message?ENGINE_STOPPED:ENGINE_UNLOADED));};
       // A test's own copy of the model comes whole; the site's own is in parts.
       const own=import.meta.env.VITE_STUDIO_TTS_MODEL_URL,base=own||new URL(import.meta.env.BASE_URL+MODEL_PATH,location.href).href;
       worker!.postMessage({text,voice,base,parts:own?{}:MODEL_PARTS,lang});

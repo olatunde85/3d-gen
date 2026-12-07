@@ -51,6 +51,10 @@ nav>a{font-size:12px;color:var(--muted)}
 .map-wrap{position:absolute;right:24px;bottom:24px;padding:8px;background:#183038e8;border:1px solid #63766c;border-radius:9px;box-shadow:0 10px 30px #20333224;pointer-events:none}
 #map{display:block;width:145px;height:auto}
 .map-wrap>span{display:block;text-align:center;font:8px ui-monospace,monospace;letter-spacing:1px;color:#aec4b7;margin-top:6px}
+#terminal-screen{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);width:min(620px,78vw);padding:14px 14px 18px;border-radius:14px;background:linear-gradient(#2b3236,#161b1e);box-shadow:0 0 0 1px #0007,0 24px 70px #0009,inset 0 1px 0 #ffffff1f;pointer-events:none;animation:terminal-on .18s ease-out}
+#terminal-screen canvas{display:block;width:100%;height:auto;border-radius:6px;box-shadow:0 0 0 1px #000,0 0 26px #5cc8ff33}
+#terminal-screen::after{content:'';position:absolute;left:50%;bottom:7px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:#62e3a6;box-shadow:0 0 6px #62e3a6}
+@keyframes terminal-on{from{opacity:0;transform:translate(-50%,-50%) scale(.96)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
 #interaction{position:absolute;left:50%;bottom:45px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;max-width:90%;padding:10px 15px;background:color-mix(in srgb,var(--paper) 96%,transparent);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 30px #243c3824;font-size:13px;pointer-events:none}
 .keycap,kbd{display:inline-block;border:1px solid var(--line);border-radius:4px;padding:1px 5px;background:var(--paper);color:var(--muted);font:10px ui-monospace,monospace}
 .keycap{font-size:13px;padding:2px 7px}

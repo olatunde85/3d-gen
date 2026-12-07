@@ -187,10 +187,12 @@ export function assistPanel<T>(cfg: AssistConfig<T>) {
   };
 
   // ---- Checking ----
+  /** The headline last shown for a reply, so the loading view opens without describing it again. */
+  let described: { value: T; headline: string } | undefined;
   function showResult() {
     result.className = 'ai-result';
     if (parsed) {
-      const { headline, facts, warnings=[] } = cfg.describe(parsed);
+      const { headline, facts, warnings=[] } = cfg.describe(parsed);described = { value: parsed, headline };
       result.classList.add('ok');
       result.innerHTML = `<p class="ai-result-title"><span aria-hidden="true">${preparing?'…':'✓'}</span> ${preparing?'Preparing dialogue voices':'Ready to build'}</p><p class="ai-headline">${html(headline)}</p>
         <ul class="ai-facts">${facts.map(f => `<li>${html(f)}</li>`).join('')}</ul>${warnings.length?`<div class="ai-staging-notes"><b>${html(cfg.notes?.heading??'Staging needs review')}</b><ul>${warnings.map(w=>`<li>${html(w)}</li>`).join('')}</ul><button class="ai-btn" data-r="fix-staging">${html(cfg.notes?.fixLabel??'Copy staging fix request')}</button></div>`:''}${cleaned ? '<p class="ai-note">Found the JSON in the reply and ignored the text around it.</p>' : ''}`;
@@ -420,18 +422,22 @@ export function assistPanel<T>(cfg: AssistConfig<T>) {
   }
   function showBuilding(value: T) {
     dialog.scrollTop = 0; dialog.classList.add('is-building'); view.hidden = false;
-    $('building-headline').textContent = cfg.describe(value).headline;
+    $('building-headline').textContent = described?.value === value ? described.headline : cfg.describe(value).headline;
     const picture = $<HTMLImageElement>('building-picture'), src = cfg.picture?.(value);
-    picture.hidden = !src; if (src) picture.src = src;
+    // A picture that can't load (a set without one yet) is left out rather than shown broken.
+    picture.hidden = !src; picture.onerror = () => { picture.hidden = true; }; if (src) picture.src = src;
     items.innerHTML = ''; bar.style.width = '0%';
     progress({ stage: `Checking your ${noun}…` });
   }
   build.addEventListener('click', async () => {
-    if(building||preparing)return;
-    check();
-    if (!parsed) return;
+    if(building||preparing||!parsed)return;
+    // The loading view shows on the click and is drawn before the reply is checked again and the build starts, since
+    // both can hold the page for a moment (a long reply, a large set).
     building = true; lock(); showBuilding(parsed);
+    await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
     try {
+      check();
+      if (!parsed) return;
       await cfg.build(parsed, progress);
       progress({ stage: `Ready. Opening your ${noun}…`, fraction: 1 });
       await new Promise(r => setTimeout(r, 300));

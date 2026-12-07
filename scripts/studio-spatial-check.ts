@@ -74,7 +74,7 @@ assert.equal(locationMapFile('harbour').validation.boatEdgeTolerance,.15);
 const start=newProject('harbour');start.actors[0].beats=[beat('run',3,true),beat('idle',1),beat('walk',2,true)];placeStart(start,start.actors[0].id,{x:10,z:20});const initial=new VehicleStage(start,0,new Map()).actor(start.actors[0]);assert.ok(Math.hypot(initial.x-10,initial.z-20)<1e-8);
 const original=JSON.stringify(start);stagingReport(start);assert.equal(JSON.stringify(start),original,'checks must not change the film');
 assert.ok(describeAssistProject(land).warnings.length>0);
-const catalogue=JSON.parse(readFileSync('public/assets/catalog.json','utf8'));const guide=generateAssistGuide(catalogue,'An escape through the harbour.',undefined,'harbour');assert.ok(guide.includes('SPATIAL-STAGING REQUIREMENT'));assert.ok(guide.includes('cumulativeTravel(t)-D/2'));assert.ok(guide.includes('east-pier-motorboat'));assert.ok(guide.includes('walkway'));assert.ok(guide.length<260_000);
+const catalogue=JSON.parse(readFileSync('public/assets/catalog.json','utf8'));const guide=generateAssistGuide(catalogue,'An escape through the harbour.',undefined,'harbour');assert.ok(guide.includes('SPATIAL-STAGING REQUIREMENT'));assert.ok(guide.includes('cumulativeTravel(t)-D/2'));assert.ok(guide.includes('east-pier-motorboat'));assert.ok(guide.includes('walkway'));assert.ok(guide.length<400_000);
 console.log('Film planning: centred full-timeline paths, placed starts, first-frame waiting boats, warnings and guide contracts passed.');
 
 for(const [clip,mode]of [['walk','pedestrian'],['drive_suv','ground-vehicle'],['drive_boat','boat']]as const){

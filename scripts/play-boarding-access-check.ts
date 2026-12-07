@@ -2,12 +2,12 @@
 import assert from 'node:assert/strict';
 import {EscapeGame,type Input} from '../src/play/runtime';
 import {defaultMission,missionObstacles} from '../src/play/mission';
-import {LOCATIONS} from '../src/play/locations';
+import {LOCATIONS,type LocationId} from '../src/play/locations';
 import {airStand,airHull,airOffset} from '../src/play/air';
 import {blocked,distance} from '../src/play/world';
 const idle:Input={x:0,z:0,sprint:false,interact:false};let checks=0;
 function check(name:string,fn:()=>void){fn();checks++;console.log('OK',name);}
-function party(location:'depot'|'military-base'|'desert-compound'|'market-street'|'urban-block'='depot',yaw=0,radius=.34){const g=new EscapeGame({...defaultMission(),location,story:'rescue',extraction:'helicopter'});g.start();g.enemies.forEach(e=>e.combat.health=0);g.air!.yaw=yaw;g.player.radius=radius;g.companion!.radius=radius;g.companion!.rescued=true;Object.assign(g.player,airStand(g.air!));Object.assign(g.companion!,airOffset(g.air!,{x:-1.6,z:-1}));return g;}
+function party(location:LocationId='depot',yaw=0,radius=.34){const g=new EscapeGame({...defaultMission(),location,story:'rescue',extraction:'helicopter'});g.start();g.enemies.forEach(e=>e.combat.health=0);g.air!.yaw=yaw;g.player.radius=radius;g.companion!.radius=radius;g.companion!.rescued=true;Object.assign(g.player,airStand(g.air!));Object.assign(g.companion!,airOffset(g.air!,{x:-1.6,z:-1}));return g;}
 function board(g:EscapeGame){g.update(1/60,{...idle,interact:true});let frames=0;const hull=airHull(g.air!);while(g.air!.phase==='approach'&&frames++<30*60){const before=[{x:g.player.x,z:g.player.z},{x:g.companion!.x,z:g.companion!.z}];g.update(1/60,idle);if(g.air!.phase==='approach'){for(const [i,body]of [g.player,g.companion!].entries()){assert.ok(distance(body,before[i])<=1.6/60+1e-6,'no doorway teleport');assert.equal(blocked(body,body.radius,[hull]),false,'walk around the hull');assert.equal(blocked(body,body.radius,missionObstacles(g.world,1)),false);assert.equal(body.y,0);}assert.ok(distance(g.player,g.companion!)>=Math.min(distance(before[0],before[1]),g.player.radius+g.companion!.radius)-1e-6,'occupants separate instead of passing through each other');}}
  assert.equal(g.air!.phase,'boarding',JSON.stringify({frames,air:g.air,player:g.player,friend:g.companion,events:g.events}));assert.equal(g.events.some(e=>e.type==='air-blocked'),false);}
 check('same-side rescue parties reach opposite helicopter doors in every map, heading and capsule size',()=>{for(const location of LOCATIONS)for(const yaw of [0,Math.PI/2,Math.PI,-Math.PI/2])for(const radius of [.28,.48]){const g=party(location.id,yaw,radius);board(g);}});

@@ -2,6 +2,7 @@
 import { applyDecor } from './set-decor';
 import { ScenePropsView } from './scene-props';
 import * as THREE from 'three';
+import { applyCutaway } from './cutaway';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { StudioActor } from './actor';
 import { createSet, disposeSet, type StudioSet } from './sets';
@@ -230,6 +231,7 @@ export class StudioScene {
     const shadowExtent=Math.max(5,...subjects.map(a=>a.group.position.distanceTo(center)+2));
     if(Math.abs(this.key.shadow.camera.right-shadowExtent)>0.01){Object.assign(this.key.shadow.camera,{left:-shadowExtent,right:shadowExtent,top:shadowExtent,bottom:-shadowExtent});this.key.shadow.camera.updateProjectionMatrix();}
     this.key.target.position.set(center.x,center.y+.8,center.z);this.rim.position.set(center.x-3,center.y+4,center.z-4);
+    if (this.set?.group.userData.venue) applyCutaway(this.set.group, this.camera.position, (subjects.length ? subjects : onStage).flatMap((a) => { const p = position(a);return [new THREE.Vector3(p.x, p.y + a.height * .55, p.z), new THREE.Vector3(p.x, p.y + a.height * .95, p.z)]; }));
     this.atmosphere.update(time, this.camera);
     if (this.set?.baked) { if (this.glow) this.glow.render(); else this.renderBaked(); } else this.renderer.render(this.scene, this.camera);
     // Compositing in one output canvas makes preview, PNG and MP4 use exactly the same picture.
