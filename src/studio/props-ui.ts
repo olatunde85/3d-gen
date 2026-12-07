@@ -3,31 +3,14 @@
  * move it with X, Z and Turn, or remove it. Each edit is an ordinary film edit (undo brings it back).
  */
 import './props-ui.css';
-import { MAX_SCENE_PROPS, SCENE_PROP_KINDS, SCENE_PROP_LABELS, SCENE_PROP_RADIUS, scenePropId, type SceneProp, type ScenePropKind } from './scene-props';
-import { sceneMap } from './spatial-maps';
+import { MAX_SCENE_PROPS, SCENE_PROP_KINDS, SCENE_PROP_LABELS, scenePropId, type SceneProp, type ScenePropKind } from './scene-props';
+import { freeSpot } from './prop-spots';
 import type { StudioProject } from './project';
 
 interface PropsUIHost {
   project(): StudioProject;
   edit(change: (p: StudioProject) => void): unknown;
   canEdit(): boolean;
-}
-
-/** A clear spot for a new prop: towards the back of the set, away from the cast, other props and the set's obstacles. */
-export function freeSpot(project: StudioProject, kind: ScenePropKind): { x: number; z: number } {
-  const map = sceneMap(project), r = SCENE_PROP_RADIUS[kind];
-  const [bx0, bz0, bx1, bz1] = map.bounds;
-  const clear = (x: number, z: number) =>
-    x - r > bx0 + 0.2 && x + r < bx1 - 0.2 && z - r > bz0 + 0.2 && z + r < bz1 - 0.2 &&
-    project.actors.every((a) => Math.hypot(a.x - x, a.z - z) > r + 0.9) &&
-    map.obstacles.every((o) => o.bottom > 1.8 || x + r < o.bounds[0] || x - r > o.bounds[2] || z + r < o.bounds[1] || z - r > o.bounds[3]);
-  // Back corners first (a tree belongs by a wall), then the sides, then anywhere on a grid, nearest the middle first.
-  const w = Math.min(6, (bx1 - bx0) / 2 - r - 0.4), d = Math.min(5, (bz1 - bz0) / 2 - r - 0.4);
-  const cx = (bx0 + bx1) / 2, cz = (bz0 + bz1) / 2;
-  const tries: [number, number][] = [[cx + w * 0.75, cz - d * 0.8], [cx - w * 0.75, cz - d * 0.8], [cx + w * 0.85, cz - d * 0.3], [cx - w * 0.85, cz - d * 0.3], [cx + w * 0.5, cz - d * 0.9], [cx - w * 0.5, cz - d * 0.9]];
-  for (let ring = 1; ring <= 12; ring++) for (let i = -ring; i <= ring; i++) for (const [dx, dz] of [[i, -ring], [i, ring], [-ring, i], [ring, i]]) tries.push([cx + dx * 0.5, cz + dz * 0.5]);
-  for (const [x, z] of tries) if (clear(x, z)) return { x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10 };
-  return { x: 2, z: -2 };
 }
 
 export function setupPropsUI(host: PropsUIHost) {

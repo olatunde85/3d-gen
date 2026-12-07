@@ -76,8 +76,8 @@ The camera follows the lesson: the room while the teacher moves, the teacher and
 
 - **Where:** Classroom, Laboratory, Studio (plain), Office or Home library. The board hangs on the room's back wall, with the room arranged to face it and the floor in front of it clear for the teacher and a student.
 - **The room** (all but the plain studio): the wall colours (slate blue, sky blue, sage green, sand and terracotta, mustard and teal, lilac or stone grey) and the posters on the walls (learning, maths, science, coding, languages or art).
+- **Props:** add a prop, such as a Christmas tree, from **Add a prop**, and choose where it stands from the spots that are clear of the desks, the board and the people. Beside the board, it's in the lesson's shots (on the left unless the student stands there); the room's corners and sides show when you turn the camera. In a lesson file, `props` lists them as in a Studio film: `[{ "kind": "christmas-tree", "x": -2, "z": -4.1 }]`, where x runs across the room (0 in the middle) and z towards the back wall, where the board hangs at about -5.5.
 - **Writing board:** a whiteboard or a chalkboard.
-- **Props:** a lesson file can stand props in the room (`props`, as in a Studio film), such as a Christmas tree: `[{ "kind": "christmas-tree", "x": 4.6, "z": -4.4 }]`. x runs across the room (0 in the middle) and z towards the back wall, where the board hangs at about -5.5; keep props clear of the desks and of the floor in front of the board.
 - **Handwriting:** Kalam, Caveat or Patrick Hand (fonts under the SIL Open Font Licence).
 - **Teacher:** any Ara preset, or your own character: save it in the character builder with **Save character**, then choose **Open a character file…** in the list. Lessons leave off weapons, carried items and sunglasses.
 - **Voice:** a free voice, or a voice from your own AI account (below). A free voice follows the teacher you choose.

@@ -103,6 +103,22 @@ export const WRITING_BOARDS = ['whiteboard', 'chalkboard'] as const;
 export type WritingBoard = typeof WRITING_BOARDS[number];
 const BOARD_WIDTH: Record<WritingBoard, number> = { whiteboard: 1.9, chalkboard: 2.2 };
 
+/**
+ * Where a prop shows in the lesson's shots: against the wall just beside the board, clear of where the teacher walks
+ * (and, on the left, of the student). Each side lists a few places, nearest the board first, for rooms with furniture
+ * there; the first clear one is used. A prop's radius sets how far out from the wall it stands.
+ */
+export function boardSideSpots(lesson: Lesson, radius: number): { id: string; label: string; x: number; z: number }[] {
+  const spot = LESSON_SETS[lesson.set]?.board;
+  if (!spot) return [];
+  const yaw = (spot.yaw * Math.PI) / 180, base = BOARD_WIDTH[lesson.board.kind] / 2 + 0.45 + radius;
+  const at = (a: number, out: number) => ({ x: spot.x + a * Math.cos(yaw) + out * Math.sin(yaw), z: spot.z - a * Math.sin(yaw) + out * Math.cos(yaw) });
+  const tries: [number, number][] = [];
+  for (let da = 0; da <= 1.51; da += 0.3) for (let out = radius + 0.25; out <= radius + 1.31; out += 0.15) tries.push([da, out]);
+  tries.sort((p, q) => p[0] + p[1] - (q[0] + q[1]));
+  return (['left', 'right'] as const).flatMap((side) => tries.map(([da, out]) => ({ id: `board-${side}`, label: `Beside the board, ${side}`, ...at((side === 'right' ? 1 : -1) * (base + da), out) })));
+}
+
 export function newLesson(kind: WritingBoard = 'whiteboard'): Lesson {
   return {
     kind: 'ara-lesson', version: 1, title: 'A new lesson', set: 'classroom', board: { kind, font: 'kalam' },

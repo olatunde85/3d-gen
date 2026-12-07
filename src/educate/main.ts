@@ -31,6 +31,7 @@ import { MUSIC_TRACKS } from '../studio/audio/tracks';
 import { VOICE_LANGUAGES, type VoiceLanguage } from '../studio/audio/voices';
 import { LESSON_MUSIC_VOLUME, type LessonMusic, LESSON_SETS, MAX_STEPS, WRITING_BOARDS, compileLesson, lessonLength, newLesson, parseLesson, stepTimes, type Lesson, type Step, type StepType, type Voiced } from './lesson';
 import type { Region } from '../studio/board';
+import { setupLessonProps } from './props';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const BASE = import.meta.env.BASE_URL, STORAGE = 'ara.educate.lesson.v1', VOICES = 'ara.educate.voices.v1';
@@ -505,8 +506,10 @@ function pressed(container: string, items: [string, string | HTMLElement][], val
     b.addEventListener('click', () => { apply(v);renderSettings(); });return b;
   }));
 }
+const lessonProps = setupLessonProps({ lesson: () => lesson, project: () => project, changed: () => changed({ voice: false }) });
 function renderSettings() {
-  pressed('sets', Object.entries(LESSON_SETS).map(([id, s]) => [id, s!.label]), lesson.set, (v) => { lesson.set = v as Lesson['set'];changed({ voice: false }); });
+  pressed('sets', Object.entries(LESSON_SETS).map(([id, s]) => [id, s!.label]), lesson.set, (v) => { lesson.set = v as Lesson['set'];lessonProps.fit();changed({ voice: false }); });
+  lessonProps.render();
   // The room's walls and posters, in a set that has them.
   const room = !!LESSON_SETS[lesson.set]?.decor;
   $('room-group').hidden = !room;
@@ -521,7 +524,7 @@ function renderSettings() {
   }
   // The board the teacher writes on; slides, code and terminals come on a projector screen that rolls down for them.
   pressed('boards', WRITING_BOARDS.map((k) => { const s = document.createElement('span');s.style.display = 'contents';s.innerHTML = `<i class="${k}"></i>`;s.append(BOARD_KIND_LABELS[k]);return [k, s]; }), lesson.board.kind, (v) => {
-    lesson.board.kind = v as Lesson['board']['kind'];changed({ voice: false });
+    lesson.board.kind = v as Lesson['board']['kind'];lessonProps.fit();changed({ voice: false });
   });
   pressed('fonts', Object.entries(BOARD_FONTS).filter(([k]) => k !== 'sans').map(([k, f]) => {
     const s = document.createElement('span');s.style.display = 'contents';

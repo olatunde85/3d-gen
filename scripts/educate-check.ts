@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { LESSON_SETS, STEP_FIELDS, compileLesson, lessonLength, parseLesson, reviewLesson } from '../src/educate/lesson';
+import { LESSON_SETS, STEP_FIELDS, newLesson, compileLesson, lessonLength, parseLesson, reviewLesson } from '../src/educate/lesson';
 import { lessonSchema } from '../src/educate/schema';
 import { TEMPLATES } from '../src/educate/templates';
 import { describeLesson, lessonGuide, parseAssistLesson } from '../src/educate/guide';
@@ -263,5 +263,30 @@ console.log('OK wiping: the teacher wipes what is written, row by row, and point
   assert.equal(inkOn(undefined, 'chalkboard'), DEFAULT_INK.chalkboard);
   assert.deepEqual(graphemes('Việt नमस्ते'), ['V', 'i', 'ệ', 't', ' ', 'न', 'म', 'स्ते'], 'whole letters, accents and joined syllables kept together');
   console.log('OK inks show on their board; letters are written whole');
+}
+// Props: in every room and with either board, a prop gets a clear spot, beside the board where there's room (on the
+// left unless the student stands there), and the lesson carries it into the scene.
+{
+  const { propSpots } = await import('../src/studio/prop-spots');
+  const { boardSideSpots } = await import('../src/educate/lesson');
+  const newLessonFor = (kind: 'whiteboard' | 'chalkboard', set: string, student: boolean) => {
+    const lesson = newLesson(kind);lesson.set = set as typeof lesson.set;
+    if (student) lesson.student = { preset: 'The Schoolboy', voice: lesson.voice };
+    return lesson;
+  };
+  let besideBoard = 0;
+  for (const kind of ['whiteboard', 'chalkboard'] as const) for (const student of [false, true]) for (const set of Object.keys(LESSON_SETS)) {
+    const lesson = newLessonFor(kind, set, student), project = compileLesson(lesson);
+    const spots = propSpots({ template: project.template, actors: project.actors }, 'christmas-tree', undefined, boardSideSpots(lesson, 0.62));
+    assert.ok(spots.length, `${set} ${kind}: somewhere clear for a tree`);
+    assert.equal(new Set(spots.map((s) => s.id)).size, spots.length, 'each spot once');
+    if (spots[0].id.startsWith('board-')) besideBoard++;
+    if (!student && spots.some((s) => s.id === 'board-left')) assert.equal(spots[0].id, 'board-left', 'left of the board first');
+    lesson.props = [{ id: 'prop-1', kind: 'christmas-tree', x: spots[0].x, z: spots[0].z, yaw: 0 }];
+    assert.deepEqual(compileLesson(lesson).props, lesson.props, 'the scene has the prop');
+    assert.deepEqual(parseLesson(JSON.stringify(lesson)).props, lesson.props, 'a saved lesson keeps its props');
+  }
+  assert.ok(besideBoard >= 16, `beside the board in most rooms (${besideBoard} of 20)`);
+  console.log(`OK props: a clear spot in every room, beside the board in ${besideBoard} of 20`);
 }
 console.log('Educate checks passed.');
