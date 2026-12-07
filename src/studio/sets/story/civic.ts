@@ -55,16 +55,6 @@ export function prisonYard(b:SetBuilder){
  for(const x of [-30,30]){block(b,[.18,6,.18],[x,3,-24],METAL);glow(b,[1.2,.3,.18],[x,6,-24],'#d8e1d4',.8);}
  for(const z of [-110,-70,70,110])for(const side of [-1,1])block(b,[18,5.5,16],[side*25,2.75,z],'#a2aaa0');exteriorBounds(b);
 }
-export function military(b:SetBuilder){
- b.floor('#9da08b');surfaceBlock(b,'base-access-road','road',[10,.016,360],[0,-.003,0],'#7c8178');surfaceBlock(b,'base-cross-road','road',[70,.012,8],[0,-.003,-36],'#7c8178');
- for(const x of [-18,18]){fence(b,x,-15,26,3);tower(b,x<0?-31:31,-16);}
- block(b,[3.2,2.8,3],[7.5,1.4,-14],'#738275');windowPanel(b,7.5,-12.46,2,.8,1.8);b.label('CHECKPOINT  /  STOP',[0,4,-16],4.3,'#e4e6cf','#495e52');for(const x of [-5,5])block(b,[.18,4,.18],[x,2,-16],METAL);block(b,[10,.18,.18],[0,4.1,-16],METAL);
- for(const side of [-1,1])for(const z of [-55,45,100]){const x=side*23;block(b,[12,3.2,10],[x,1.6,z],'#7d8975');const roof=block(b,[13,.2,11],[x,3.3,z],'#5a685d');roof.rotation.z=side*.05;door(b,x,z+5.02,'BARRACKS','#485d54',1.3);for(const dx of [-4,4])windowPanel(b,x+dx,z+5.03,1.4,.8,1.9);}
- const roof=b.mesh(b.geometry('story-hangar',()=>new THREE.CylinderGeometry(1,1,1,24,1,true,Math.PI/2,Math.PI).rotateX(Math.PI/2)),b.material('#879185'),[-22,3,-7],[8,3,16]);roof.material.side=THREE.DoubleSide;
- block(b,[16,3,16],[-22,1.5,-7],'#82907e');block(b,[12,3.4,.04],[-22,1.7,1.03],'#36464a');for(let y=.3;y<3.4;y+=.35)block(b,[12,.018,.045],[-22,y,1.06],'#697a73');
- const pad=b.cylinder(8,.018,[23,.003,2],'#697d74');pad.castShadow=false;const rim=ring(b,7,.07,[23,.02,2],'#d5d9c5');rim.rotation.x=Math.PI/2;for(const x of [21.7,24.3])block(b,[.16,.018,4],[x,.022,2],'#e2e3cc');block(b,[2.7,.018,.16],[23,.022,2],'#e2e3cc');
- for(const x of [-8,8])for(const z of [-100,-60,30,80,130]){block(b,[.08,5,.08],[x,2.5,z],METAL);glow(b,[.5,.06,.25],[x,5,z],'#d5dcc8',.7);}exteriorBounds(b);
-}
 function stainedGlass(b:SetBuilder,x:number,z:number,seed:number){
  const c=document.createElement('canvas');c.width=256;c.height=512;const g=c.getContext('2d')!;g.beginPath();g.moveTo(8,504);g.lineTo(8,170);g.quadraticCurveTo(8,60,128,8);g.quadraticCurveTo(248,60,248,170);g.lineTo(248,504);g.closePath();g.clip();g.fillStyle='#354a70';g.fillRect(0,0,256,512);
  const colors=['#d8ad58','#63969c','#885f89','#c27861','#54799c'];for(let row=0;row<9;row++)for(let col=0;col<4;col++){g.fillStyle=colors[(row*3+col+seed)%colors.length];g.fillRect(col*64+3,row*60+3,58,54);}g.strokeStyle='#222e39';g.lineWidth=9;g.beginPath();g.moveTo(128,0);g.lineTo(128,512);g.moveTo(0,220);g.lineTo(256,220);g.stroke();

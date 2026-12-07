@@ -43,7 +43,7 @@ Shape a body, dress it, give it hair, tattoos and a weapon, pick from **261 anim
 
 ### Ara 3D Studio
 
-Direct films of up to five scenes with up to five characters on **71 sets**, or on sets you build in Blender. Add dialogue with natural voices, subtitles, caption bands and title cards, sound effects and music, then export an MP4.
+Direct films of up to five scenes with up to five characters on **75 sets**, or on sets you build in Blender. Add dialogue with natural voices, subtitles, caption bands and title cards, sound effects and music, then export an MP4.
 
 <p align="center"><a href="https://ara3dgen.com/studio/"><img src="docs/media/ara-studio-reel.gif" alt="The Ara 3D Studio reel: a tank and a helicopter, a jet takeoff, a parachute jump, a shootout, a highway race, a street café, a rooftop chase and a beach scene, ending in the Studio editor" width="640"></a><br><sub>Every shot made and exported in Studio · <a href="https://ara3dgen.com/media/ara-studio-reel.mp4">Watch with sound</a></sub></p>
 
@@ -151,7 +151,7 @@ Motion-captured walks, a catwalk, runs and turns; jumps; unarmed and sword fight
 <details>
 <summary><strong>Ara Play</strong></summary>
 
-- **Missions:** escape, rescue and clear across five locations: reach, download, defend, eliminate, survive, escort, chase and convoy.
+- **Missions:** escape, rescue and clear across eight locations: reach, download, defend, eliminate, survive, escort, chase and convoy.
 - **Companions and vehicles:** free a companion who follows you and rides along; 14 drivable vehicles.
 - **Combat:** pistols, rifles and grenades, cover, stealth takedowns, snipers, heavies and squad leaders.
 - **A city between chapters:** free roam with traffic, pedestrians, police and a wanted level, side jobs and a car radio.

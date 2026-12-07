@@ -6,7 +6,12 @@ import {carPoint,pickupExtractionRadius} from './driving';
 import * as T from 'three';
 import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {SetBuilder} from '../studio/sets/builder';
-import {KEY,EXIT,DOOR,blocked} from './world';
+import {KEY,EXIT,DOOR,blocked,type Block} from './world';
+import {isVenueLocation,isVenueBlock,venueArt} from '../venues/play-location';
+import {dressLocation} from '../venues/locations';
+import {locationDefinition} from './locations';
+import {liveTerminal} from '../venues/screens';
+import {terminalState} from './terminal-screen';
 import type {MissionWorld} from './mission';
 import type {EscapeGame} from './runtime';
 import {GrenadeView} from './grenade-view';
@@ -29,6 +34,7 @@ export class GameScene {
  readonly supplies=new PickupView();air?:AirView;overwatch?:AirView;pickup?:DrivingView;pursuitView?:DrivingView;pursuitActor?:GameActor;raceView?:DrivingView;raceActor?:GameActor;private hubFleetViews=new Map<string,DrivingView>();private traffic?:TrafficView;private trafficGame?:EscapeGame;private beacons?:T.MeshStandardMaterial[];private hubFleetVersion=-1;private hubPeople:GameActor[]=[];
  private door=new T.Group();private key=new T.Group();private exit:T.Mesh;private marker:T.Mesh;private defendZone:T.Mesh;private questMarker:T.Mesh;private repairMarker:T.Mesh;private gunShopMarker:T.Mesh;
  private companionRing:T.Mesh;private cargo=new T.Group();private parcel=new T.Group();private roadMarker:T.Mesh;private smoke=new T.Group();private sun:T.DirectionalLight;
+ private terminals:{index:number;update:ReturnType<typeof liveTerminal>['update']}[]=[];
  private worldGroup=new T.Group();private worldId='';private hubPedSolids?:ReturnType<typeof missionObstacles>;private occluders:T.Group[]=[];private interiorDoors:{left:T.Mesh;right:T.Mesh;x:number;z:number;width:number;open:number}[]=[];private shopDoors:{left:T.Mesh;right:T.Mesh;x:number;z:number;open:number}[]=[];private ray=new T.Raycaster();
  private size={w:0,h:0};
  constructor(readonly canvas:HTMLCanvasElement){
@@ -39,7 +45,9 @@ export class GameScene {
   this.parcel.add(new T.Mesh(new T.BoxGeometry(.42,.32,.36),new T.MeshStandardMaterial({color:'#bd9361',roughness:.9})));this.parcel.add(new T.Mesh(new T.BoxGeometry(.06,.34,.38),new T.MeshStandardMaterial({color:'#e2c8a0',roughness:.85})));this.scene.add(this.parcel);
   this.scene.add(this.combat.group,this.grenades.group);
   this.scene.add(this.supplies.group);
-  const gate=new SetBuilder();gate.box([2.9,2.3,.24],[1.45,1.15,0],'#aa7745',.5,.4);for(const x of [.2,2.7])gate.box([.08,2,.06],[x,1.15,.15],'#d4b787');gate.label('STAFF ONLY',[1.45,1.65,.135],1.4,'#eee4c9','#705035');this.door.add(gate.group);this.door.position.set(-1.45,0,DOOR.z);this.scene.add(this.door);
+  const gate=new SetBuilder();gate.box([2.9,2.3,.24],[1.45,1.15,0],'#aa7745',.5,.4);for(const x of [.2,2.7])gate.box([.08,2,.06],[x,1.15,.15],'#d4b787');gate.label('STAFF ONLY',[1.45,1.65,.135],1.4,'#eee4c9','#705035');gate.group.name='plain';this.door.add(gate.group);
+  // The venues' gate: a wrought-iron leaf with a brass ring.
+  const iron=new SetBuilder();iron.group.name='iron';iron.group.visible=false;for(const y of [.25,1.2,2.45])iron.box([2.9,.07,.06],[1.45,y,0],'#1d1f21',.5,.6);for(let x=.06;x<2.9;x+=.16){iron.box([.026,2.5,.026],[x,1.3,0],'#1d1f21',.5,.6);iron.box([.05,.1,.05],[x,2.6,0],'#c9a45c',.3,.9);}for(const x of [.04,2.86])iron.box([.08,2.6,.08],[x,1.3,0],'#1d1f21',.5,.6);const ringMesh=new T.Mesh(new T.TorusGeometry(.42,.03,8,32),new T.MeshStandardMaterial({color:'#c9a45c',metalness:.9,roughness:.28}));ringMesh.position.set(1.45,1.7,0);iron.group.add(ringMesh);this.door.add(iron.group);this.door.position.set(-1.45,0,DOOR.z);this.scene.add(this.door);
   const brass=new T.MeshStandardMaterial({color:'#e9bf62',metalness:.65,roughness:.28});const ring=new T.Mesh(new T.TorusGeometry(.14,.04,8,24),brass);this.key.add(ring);const shaft=new T.Mesh(new T.BoxGeometry(.09,.4,.07),brass);shaft.position.y=-.28;this.key.add(shaft);for(const y of [-.43,-.34]){const tooth=new T.Mesh(new T.BoxGeometry(.18,.055,.07),brass);tooth.position.set(.06,y,0);this.key.add(tooth);}this.key.position.set(KEY.x,1.2,KEY.z);this.scene.add(this.key);
   this.marker=new T.Mesh(new T.RingGeometry(.55,.62,48).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:'#e9bf62',transparent:true,opacity:.8,side:T.DoubleSide}));this.marker.position.set(KEY.x,.018,KEY.z);this.scene.add(this.marker);
   this.defendZone=new T.Mesh(new T.RingGeometry(7.85,8,96).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:'#e9bf62',transparent:true,opacity:.45,side:T.DoubleSide,depthWrite:false}));this.scene.add(this.defendZone);
@@ -52,10 +60,25 @@ export class GameScene {
   new ResizeObserver(()=>this.resize()).observe(canvas);this.resize();
  }
  private setWorld(world:MissionWorld){
-  if(world.id===this.worldId)return;this.worldGroup.removeFromParent();const geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>(),textures=new Set<T.Texture>();this.worldGroup.traverse(o=>{if(o instanceof T.Mesh){geometries.add(o.geometry);for(const material of Array.isArray(o.material)?o.material:[o.material]){materials.add(material);for(const value of Object.values(material))if(value instanceof T.Texture)textures.add(value);}}});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());this.worldGroup=new T.Group();this.occluders=[];this.interiorDoors=[];this.shopDoors=[];this.worldId=world.id;this.hubPedSolids=world.hub?missionObstacles(world,1):undefined;
-  const military=world.location!=='depot',setMinZ=world.getaway?.course?.startZ??world.bounds.minZ,b=new SetBuilder('day','stone');b.floor(world.location==='desert-compound'?'#bdab83':world.location==='market-street'?'#a99a83':world.location==='urban-block'?'#777e82':military?'#9da08b':'#8b9290',Math.max(140,Math.abs(world.bounds.minZ)*2+30));
+  if(world.id===this.worldId)return;this.worldGroup.removeFromParent();const geometries=new Set<T.BufferGeometry>(),materials=new Set<T.Material>(),textures=new Set<T.Texture>();this.worldGroup.traverse(o=>{if(o instanceof T.Mesh){geometries.add(o.geometry);for(const material of Array.isArray(o.material)?o.material:[o.material]){materials.add(material);for(const value of Object.values(material))if(value instanceof T.Texture)textures.add(value);}}});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());this.worldGroup=new T.Group();this.occluders=[];this.terminals=[];this.interiorDoors=[];this.shopDoors=[];this.worldId=world.id;this.hubPedSolids=world.hub?missionObstacles(world,1):undefined;
+  // A venue (the mansion, the bank) brings its own art: its solids, walls and gate partition are drawn by it, not as boxes.
+  const venueId=isVenueLocation(world.location)?world.location:undefined,venue=venueId?venueArt(venueId):undefined,original=venueId?locationDefinition(venueId).blocks:[];
+  // The other locations are drawn block by block by their own art (src/venues/locations.ts).
+  const dressing=venue?undefined:dressLocation(world);
+  for(const child of this.door.children)child.visible=(child.name==='iron')===!!(venue||dressing);
+  const military=world.location!=='depot',setMinZ=world.getaway?.course?.startZ??world.bounds.minZ,b=new SetBuilder('day','stone');if(!venue&&!dressing)b.floor(world.location==='desert-compound'?'#bdab83':world.location==='market-street'?'#a99a83':world.location==='urban-block'?'#777e82':military?'#9da08b':'#8b9290',Math.max(140,Math.abs(world.bounds.minZ)*2+30));
   // All solid world props use the very same dimensions as the gameplay colliders.
-  for(const block of world.blocks){const c=new SetBuilder();
+  for(let block of world.blocks){const c=new SetBuilder();
+   if(block.id.startsWith('objective-terminal-')){this.addTerminal(block);continue;}
+   if(dressing?.drawn.has(block.id))continue;
+   if(venue){
+    if(isVenueBlock(world.location,block.id)||block.id.startsWith('partition-'))continue;
+    const was=original.find(o=>o.id===block.id);
+    // A helicopter landing zone moves the south wall out (the venue's south side moves with it) and lengthens the side walls: only the added length is drawn.
+    // (At the harbour a boat's pier takes the north wall out over the water, where nothing is drawn.)
+    if(was&&block.id!=='south'&&(block.id==='west'||block.id==='east')&&block.d>was.d+.01){const from=was.z+was.d/2,to=block.z+block.d/2;if(to-from<.01)continue;block={...block,z:(from+to)/2,d:to-from};}
+    else if(was)continue;
+   }
    // The roof occupies the top 18 cm of a building, rather than sharing its
    // top face with a second full-height box (which flickers as the view moves).
    const bodyHeight=block.kind==='building'?block.h-.18:block.h-(block.baseY??0);
@@ -87,8 +110,8 @@ export class GameScene {
   for(const [id,shop,label,color] of [['repair',CITY_SHOPS.repair,'ARA / VEHICLE REPAIR','#d9935d'],['gun',CITY_SHOPS.gun,'ARA / GUN PAWN','#b98ac9']] as const){if(!world.blocks.some(block=>block.id===`shop-${id}-roof`))continue;const facade=new SetBuilder(),side=shop.side;facade.box([9.6,.06,10],[side*24.7,.035,32],id==='repair'?'#726e66':'#555d61');facade.box([.1,.16,4],[shop.front,2.51,32],color);const sign=facade.label(label,[shop.front-side*.09,2.84,32],4.3,'#fff8eb','#243a3d');sign.rotation.y=side<0?Math.PI/2:-Math.PI/2;facade.box([.85,.85,1.1],[side*28.3,.45,35],id==='repair'?'#af7f59':'#4c5966');this.worldGroup.add(facade.group);const material=new T.MeshStandardMaterial({color:id==='repair'?'#9b6e4b':'#5b5064',metalness:.2,roughness:.55}),panel=(z:number)=>{const mesh=new T.Mesh(new T.BoxGeometry(.09,2.35,1.75),material);mesh.position.set(shop.front,1.175,z);mesh.castShadow=true;this.worldGroup.add(mesh);return mesh;};this.shopDoors.push({left:panel(31.1),right:panel(32.9),x:shop.front,z:32,open:0});}
   for(const doorway of world.doors){const material=new T.MeshStandardMaterial({color:world.location==='urban-block'?'#51656d':'#806f58',metalness:.35,roughness:.48});const panel=(side:number)=>{const mesh=new T.Mesh(new T.BoxGeometry(doorway.width/2,2.25,.075),material);mesh.position.set(doorway.x+side*doorway.width/4,1.125,doorway.z+.06);mesh.castShadow=true;mesh.receiveShadow=true;this.worldGroup.add(mesh);return mesh;};this.interiorDoors.push({...doorway,left:panel(-1),right:panel(1),open:0});}
   for(const p of world.blocks.filter(b=>b.id.startsWith('floodlight-')))b.box([.65,.25,.35],[p.x,4,p.z],'#d4d1bc');
-  if(world.location==='market-street'){for(const block of world.blocks.filter(b=>b.kind==='building')){b.box([block.w+.2,.12,1.5],[block.x,2.5,block.z+block.d/2+.75],'#a45848');}}
-  if(military){
+  if(world.location==='market-street'&&!dressing){for(const block of world.blocks.filter(b=>b.kind==='building')){b.box([block.w+.2,.12,1.5],[block.x,2.5,block.z+block.d/2+.75],'#a45848');}}
+  if(military&&!venue&&!dressing){
    // Studio military-set palette and architecture, adapted to this collision-verified play area.
    b.box([6,.012,world.bounds.maxZ-setMinZ-.5],[0,.002,(setMinZ+world.bounds.maxZ)/2],'#7c8178');
    b.box([world.bounds.maxX-world.bounds.minX-.5,.012,4],[0,.003,-12],'#7c8178');
@@ -103,7 +126,7 @@ export class GameScene {
    }
    for(const x of [-34,34])for(const [i,z]of [-22,3,28].entries()){const h=world.location==='urban-block'?10+i*4:world.location==='market-street'?4.5:3.6,color=world.location==='urban-block'?'#7e8b91':world.location==='desert-compound'?'#b69a72':'#a29478';b.box([9,h,10],[x,h/2,z],color);b.box([9.5,.2,10.5],[x,h+.1,z],world.location==='military-base'?'#5a685d':'#8c8b7b');if(world.location==='urban-block')for(let y=2;y<h-1;y+=2)for(const dx of [-2,0,2])b.box([1.1,1.1,.04],[x+dx,y,z+5.03],'#516b78');if(world.location==='desert-compound')b.palm(x+(x>0?-6:6),z+5,5+i);if(world.location==='market-street')b.tree(x+(x>0?-6:6),z+5,4+i);}
    b.label(world.location==='market-street'?'MARKET / CHECKPOINT':world.location==='urban-block'?'CITY / CHECKPOINT':world.location==='desert-compound'?'COMPOUND / EXIT':'CHECKPOINT  /  STOP',[world.gate.x,world.gateClearance+.5,world.gate.z],3.7,'#e4e6cf','#495e52');
-  }else{
+  }else if(!venue&&!dressing){
    for(let z=-3;z<14;z+=3)b.box([.12,.012,1.5],[0,.005,z],'#d9c691');
    for(const x of [-12,12]){b.box([.12,.015,11],[x,.008,8],'#c2c6b9');b.box([2.4,.015,.12],[x,.008,13.4],'#c2c6b9');}
    for(let i=0;i<11;i++){const x=-35+i*7,h=5+(i%4)*2;b.box([5,h,5],[x,h/2,Math.min(-28,world.bounds.minZ-10)],'#75878c');}
@@ -117,13 +140,44 @@ export class GameScene {
   }
   if(world.story==='rescue')b.label('HOLDING AREA',[world.rescue.captive.x,1.9,setMinZ+.24],3.3,'#dbf7ff','#304e57');
   else if(world.story==='escape')b.label('KEY CONTROL',[world.key.x,1.9,world.gate.z+.24],4,'#e8e4cb','#455658');
-  b.box([world.gateWidth+.6,.3,.5],[world.gate.x,world.gateClearance+.15,world.gate.z],'#344c4f');if(world.getaway)for(const side of [-1,1])b.box([.2,world.gateClearance+.3,.3],[world.gate.x+side*(world.gateWidth/2+.17),(world.gateClearance+.3)/2,world.gate.z],'#344c4f');
+  if(!venue)b.box([world.gateWidth+.6,.3,.5],[world.gate.x,world.gateClearance+.15,world.gate.z],'#344c4f');if(world.getaway&&!venue)for(const side of [-1,1])b.box([.2,world.gateClearance+.3,.3],[world.gate.x+side*(world.gateWidth/2+.17),(world.gateClearance+.3)/2,world.gate.z],'#344c4f');
   b.compact();this.worldGroup.add(b.group);
+  if(venue)this.placeVenue(venue.group,world,original);
+  if(dressing)this.placeVenue(dressing.group,world,world.blocks);
   if(world.helipad){const pad=world.helipad;b.box([9,.018,11],[pad.x,.012,pad.z],'#6e7e76');b.label('H',[pad.x,.03,pad.z],3,'#d6e5c4','#6e7e76');}
   const sign=new SetBuilder();sign.label(world.hub?'NEXT MISSION':'EXTRACTION',[world.exit.x,2.1,world.exit.z-1.8],3,'#c7ffe8','#276354');this.worldGroup.add(sign.group);this.scene.add(this.worldGroup);this.worldGroup.updateMatrixWorld(true);
  }
+ /** A venue's sections join the world; walls, floors and roofs fade (each with its own materials) when they hide the player. */
+ private placeVenue(group:T.Group,world:MissionWorld,original:readonly Block[]){
+  const south=world.blocks.find(b=>b.id==='south'),was=original.find(b=>b.id==='south');
+  for(const section of [...group.children]){
+   if(section.name==='gate-wings'&&world.gateWidth>2.95)continue;
+   // The chain across the harbour's pier comes down when a boat waits there.
+   if(section.name==='pier-chain'&&world.boat)continue;
+   if(section.name==='perimeter-south'&&south&&was)section.position.z+=south.z-was.z;
+   this.worldGroup.add(section);
+   const kind=section.userData.section as string|undefined,box=section.userData.box as T.Box3|undefined;
+   if(!kind||kind==='static'||!box)continue;
+   const own=new Map<T.Material,T.Material>();
+   section.traverse(o=>{const m=o as T.Mesh;if(!m.isMesh)return;const material=m.material as T.Material;let copy=own.get(material);if(!copy){copy=material.clone();own.set(material,copy);}m.material=copy;});
+   const centre=box.getCenter(new T.Vector3()),size=box.getSize(new T.Vector3());
+   section.userData.fade=1;section.userData.bounds={x:centre.x,z:centre.z,r:Math.hypot(size.x,size.z)/2};this.occluders.push(section as T.Group);
+  }
+ }
+ /** A download terminal: a console with a monitor whose screen shows the download (see terminal-screen.ts). */
+ private addTerminal(block:Block){
+  const index=Number(block.id.slice('objective-terminal-'.length)),g=new T.Group(),screen=liveTerminal('Secure terminal');
+  const metal=new T.MeshStandardMaterial({color:'#39434a',metalness:.55,roughness:.38}),dark=new T.MeshStandardMaterial({color:'#15191c',metalness:.35,roughness:.45}),glow=new T.MeshStandardMaterial({color:'#5cc8ff',emissive:'#5cc8ff',emissiveIntensity:1.6});
+  const add=(geometry:T.BufferGeometry,material:T.Material,x:number,y:number,z:number,rx=0,parent:T.Object3D=g)=>{const m=new T.Mesh(geometry,material);m.position.set(x,y,z);m.rotation.x=rx;m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;};
+  add(new T.BoxGeometry(.58,.86,.38),metal,0,.43,0);add(new T.BoxGeometry(.66,.05,.46),dark,0,.885,.02);
+  add(new T.BoxGeometry(.46,.018,.15),dark,0,.92,.13,-.08);for(let i=0;i<4;i++)add(new T.BoxGeometry(.42,.004,.02),metal,0,.931,.08+i*.033,-.08);
+  add(new T.BoxGeometry(.6,.018,.012),glow,0,.62,.196);add(new T.BoxGeometry(.05,.22,.05),metal,0,1.02,-.12);
+  const head=new T.Group();head.position.set(0,1.3,-.1);head.rotation.x=-.12;g.add(head);
+  add(new T.BoxGeometry(.66,.42,.045),dark,0,0,0,0,head);const face=new T.Mesh(new T.PlaneGeometry(.62,.3625),screen.material);face.position.z=.024;head.add(face);
+  g.position.set(block.x,0,block.z);this.worldGroup.add(g);this.terminals.push({index,update:screen.update});
+ }
  configurePickup(actor:GameActor,game:EscapeGame,companion?:GameActor){
-  if(game.air){if(!this.air||this.air.hero!==actor||this.air.companion!==companion){this.air?.dispose();this.air=new AirView(actor,companion);this.scene.add(this.air.group);}game.configureAir(this.air.fit);}else{this.air?.dispose();this.air=undefined;}
+  if(game.air){const kind=game.air.kind??'helicopter';if(!this.air||this.air.hero!==actor||this.air.companion!==companion||this.air.kind!==kind){this.air?.dispose();this.air=new AirView(actor,companion,false,kind);this.scene.add(this.air.group);}game.configureAir(this.air.fit);}else{this.air?.dispose();this.air=undefined;}
   if(game.mission.overwatch){if(!this.overwatch||this.overwatch.hero!==actor){this.overwatch?.dispose();this.overwatch=new AirView(actor,undefined,true);this.scene.add(this.overwatch.group);}}else{this.overwatch?.dispose();this.overwatch=undefined;}
 
   if(!game.assaultCarEnabled){this.pursuitView?.dispose();this.pursuitView=undefined;}
@@ -174,7 +228,7 @@ export class GameScene {
   return candidates.length?{...chest(candidates[0].body),id:candidates[0].id}:this.forwardAim(game);
  }
  render(game:EscapeGame,dt:number,paused=false){
-  this.setWorld(game.world);if(game.hub&&this.hubFleetVersion!==game.hubFleetVersion&&this.pickup){this.configurePickup(this.pickup.actor,game);this.configureHubFleet(this.pickup.actor,game);}for(const door of this.interiorDoors){const near=Math.hypot(game.player.x-door.x,game.player.z-door.z)<3.3;door.open+=(Number(near)-door.open)*Math.min(1,dt*5);const slide=door.open*door.width*.52;door.left.position.x=door.x-door.width/4-slide;door.right.position.x=door.x+door.width/4+slide;}for(const door of this.shopDoors){const near=Math.hypot(game.player.x-door.x,game.player.z-door.z)<5.2||!!game.car&&Math.hypot(game.car.x-door.x,game.car.z-door.z)<6;door.open+=(Number(near)-door.open)*Math.min(1,dt*5);door.left.position.z=31.1-door.open*1.8;door.right.position.z=32.9+door.open*1.8;}this.key.position.x=game.world.key.x;this.key.position.z=game.world.key.z;this.marker.position.set(game.world.key.x,.018,game.world.key.z);this.exit.position.set(game.world.helipad?.x??game.world.exit.x,.025,game.world.helipad?.z??game.world.exit.z);
+  this.setWorld(game.world);for(const terminal of this.terminals)terminal.update(terminalState(game,terminal.index));if(game.hub&&this.hubFleetVersion!==game.hubFleetVersion&&this.pickup){this.configurePickup(this.pickup.actor,game);this.configureHubFleet(this.pickup.actor,game);}for(const door of this.interiorDoors){const near=Math.hypot(game.player.x-door.x,game.player.z-door.z)<3.3;door.open+=(Number(near)-door.open)*Math.min(1,dt*5);const slide=door.open*door.width*.52;door.left.position.x=door.x-door.width/4-slide;door.right.position.x=door.x+door.width/4+slide;}for(const door of this.shopDoors){const near=Math.hypot(game.player.x-door.x,game.player.z-door.z)<5.2||!!game.car&&Math.hypot(game.car.x-door.x,game.car.z-door.z)<6;door.open+=(Number(near)-door.open)*Math.min(1,dt*5);door.left.position.z=31.1-door.open*1.8;door.right.position.z=32.9+door.open*1.8;}this.key.position.x=game.world.key.x;this.key.position.z=game.world.key.z;this.marker.position.set(game.world.key.x,.018,game.world.key.z);this.exit.position.set(game.world.helipad?.x??game.world.exit.x,.025,game.world.helipad?.z??game.world.exit.z);
   this.door.scale.x=game.world.gateWidth/2.9;this.door.position.set(game.world.gate.x-game.world.gateWidth/2,0,game.world.gate.z);this.door.rotation.y=game.door*Math.PI/2;this.key.visible=(game.mission.story==='escape'||game.mission.story==='getaway')&&!game.hasKey;this.marker.visible=this.key.visible||!!game.currentStep;if(game.currentStep)this.marker.position.set(game.currentStep.position.x,.025,game.currentStep.position.z);
   this.defendZone.visible=game.currentStep?.step.type==='defend';if(this.defendZone.visible)this.defendZone.position.set(game.currentStep!.position.x,.019,game.currentStep!.position.z);
   const side=game.sideQuestMarker;this.questMarker.visible=!!side;if(side)this.questMarker.position.set(side.point.x,.03,side.point.z);
@@ -192,9 +246,10 @@ export class GameScene {
  }
  private fadeObstructions(game:EscapeGame,dt:number){
   const target=new T.Vector3(game.player.x,game.player.y+.25,game.player.z),direction=target.clone().sub(this.camera.position),distance=direction.length();this.ray.set(this.camera.position,direction.normalize());this.ray.far=distance-.15;const hit=new Set<T.Object3D>();
-  const dx=target.x-this.camera.position.x,dz=target.z-this.camera.position.z,span=dx*dx+dz*dz;const nearby=this.occluders.filter(group=>{const b=group.userData.bounds as {x:number;z:number;r:number}|undefined;if(!b)return true;const t=span?Math.max(0,Math.min(1,((b.x-this.camera.position.x)*dx+(b.z-this.camera.position.z)*dz)/span)):0;return Math.hypot(b.x-this.camera.position.x-dx*t,b.z-this.camera.position.z-dz*t)<b.r+1;});
+  const dx=target.x-this.camera.position.x,dz=target.z-this.camera.position.z,span=dx*dx+dz*dz;const boxed=this.occluders.filter(group=>group.userData.box);for(const group of boxed){const box=group.userData.box as T.Box3;if(box.containsPoint(target))continue;const at=this.ray.ray.intersectBox(box,new T.Vector3());if(at&&at.distanceTo(this.camera.position)<distance-.15)hit.add(group);}
+  const nearby=this.occluders.filter(group=>!group.userData.box).filter(group=>{const b=group.userData.bounds as {x:number;z:number;r:number}|undefined;if(!b)return true;const t=span?Math.max(0,Math.min(1,((b.x-this.camera.position.x)*dx+(b.z-this.camera.position.z)*dz)/span)):0;return Math.hypot(b.x-this.camera.position.x-dx*t,b.z-this.camera.position.z-dz*t)<b.r+1;});
   for(const intersection of this.ray.intersectObjects(nearby,true)){let object=intersection.object;while(object.parent&&object.parent!==this.worldGroup)object=object.parent;hit.add(object);}
-  for(const group of this.occluders){const goal=hit.has(group)?.18:1,old=Number(group.userData.fade);if(Math.abs(goal-old)<.006)continue;const opacity=old+(goal-old)*(1-Math.exp(-dt*12));group.userData.fade=opacity;group.traverse(o=>{if(o instanceof T.Mesh)for(const material of Array.isArray(o.material)?o.material:[o.material]){const transparent=opacity<.99;if(material.transparent!==transparent){material.transparent=transparent;material.needsUpdate=true;}material.opacity=opacity;material.depthWrite=!transparent;}});}
+  for(const group of this.occluders){const goal=hit.has(group)?.18:1,old=Number(group.userData.fade);if(Math.abs(goal-old)<.006)continue;const opacity=old+(goal-old)*(1-Math.exp(-dt*12));group.userData.fade=opacity;group.traverse(o=>{if(o instanceof T.Mesh)for(const material of Array.isArray(o.material)?o.material:[o.material]){const base=material.userData.baseOpacity??=material.opacity,clear=material.userData.baseTransparent??=material.transparent,transparent=opacity<.99||clear;if(material.transparent!==transparent){material.transparent=transparent;material.needsUpdate=true;}material.opacity=base*opacity;material.depthWrite=!transparent;}});}
  }
  map(canvas:HTMLCanvasElement,game:EscapeGame){
   const original=game.world.bounds,WORLD=game.hub?{minX:game.player.x-48,maxX:game.player.x+48,minZ:game.player.z-48,maxZ:game.player.z+48}:game.world.getaway?.course?{...original,minZ:Math.max(original.minZ,game.player.z-35),maxZ:Math.min(original.maxZ,game.player.z+35)}:original,g=canvas.getContext('2d')!,w=canvas.width,h=canvas.height,sx=w/(WORLD.maxX-WORLD.minX),sz=h/(WORLD.maxZ-WORLD.minZ),x=(n:number)=>(n-WORLD.minX)*sx,z=(n:number)=>(n-WORLD.minZ)*sz;
@@ -209,7 +264,7 @@ export class GameScene {
   function dotCargo(){g.fillStyle='#d3a8e2';g.fillRect(x(game.world.cargo!.position.x)-3,z(game.world.cargo!.position.z)-3,6,6);}
   if(game.routeTarget){g.strokeStyle='#e3c66e';g.lineWidth=2;g.beginPath();g.arc(x(game.routeTarget.x),Math.max(7,Math.min(h-7,z(game.routeTarget.z))),5,0,Math.PI*2);g.stroke();}
   if(game.checkpoint){g.strokeStyle='#91d5f0';g.lineWidth=2;g.beginPath();g.arc(x(game.checkpoint.spawn.x),z(game.checkpoint.spawn.z),6,0,Math.PI*2);g.stroke();}
-  if((game.mission.story==='escape'||game.mission.story==='getaway')&&!game.hasKey)dot(game.world.key,'#e9bf62',3);dot(game.world.helipad??game.world.exit,game.extractionReady?'#74dfba':'#738086',4);for(const enemy of game.enemies)dot(enemy,enemy.combat.health<=0?'#738086':enemy.mode==='chase'?'#ff8770':'#e2a76a',enemy.combat.health<=0?2:4);
+  if((game.mission.story==='escape'||game.mission.story==='getaway')&&!game.hasKey)dot(game.world.key,'#e9bf62',3);dot(game.world.helipad??game.world.boat??game.world.exit,game.extractionReady?'#74dfba':'#738086',4);for(const enemy of game.enemies)dot(enemy,enemy.combat.health<=0?'#738086':enemy.mode==='chase'?'#ff8770':'#e2a76a',enemy.combat.health<=0?2:4);
   for(const p of game.pickups)if(!game.collected.has(p.id))dot(p,p.kind==='health'?'#e0f2c8':p.kind==='ammo'?'#c9ae67':'#edf4f1',2.5);
   if(game.companion){const c=game.companion;dot(c,c.combat.health>0?'#87d8ed':'#738086',5);g.fillStyle='#173842';g.font='bold 7px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('C',x(c.x),z(c.z));}
   if(game.car)dot(game.car,'#87d8ed',5);

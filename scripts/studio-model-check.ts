@@ -23,7 +23,7 @@ import { seatCast, seatedAt, hipsAt, type Sitter } from '../src/studio/seating';
 import {VEHICLE_CHOICES,VEHICLE_FOR_CLIP,RIDING_VEHICLES} from '../src/core/props/vehicles';
 const catalog=JSON.parse(readFileSync(new URL('../public/assets/catalog.json',import.meta.url),'utf8'))as Catalog;
 const parseStudioInput=(text:string)=>parseInput(text,catalog);
-assert.equal(SETS.length,71);assert.equal(new Set(SETS.map(s=>s.id)).size,SETS.length);assert.equal(SCENE_CATEGORIES.length,7);
+assert.equal(SETS.length,75);assert.equal(new Set(SETS.map(s=>s.id)).size,SETS.length);assert.equal(SCENE_CATEGORIES.length,7);
 for(const set of SETS){const p=newProject(set.id);const copy=parseProject(JSON.stringify(p));assert.equal(copy.template,set.id);assert.equal(copy.actors[0].character,p.actors[0].character);assert.equal(durationOf(p),durationOf(copy));}
 assert.deepEqual(searchScenes('resort pool').map(s=>s.id),['resort-pool']);assert.ok(searchScenes('bedroom','Homes').length===2);assert.equal(searchScenes('pool','Workplaces').length,0);
 assert.ok(searchScenes('cafe').some(s=>s.id==='street-cafe'));assert.ok(searchAnimations('pickup').some(c=>c.id==='pick_up'));
@@ -63,7 +63,7 @@ const guide=generateAssistGuide(catalog,'Keep two actors talking.',generated),sc
 // The catalogues are tables: one row per set and per clip, starting with its ID.
 for(const scene of SETS)assert.ok(guide.includes('\n'+scene.id+' | '),scene.id);for(const clip of CLIPS)assert.ok(guide.includes('\n'+clip.id+' | '),clip.id);
 for(const preset of Object.keys(PRESETS))assert.ok(guide.includes(preset));assert.ok(guide.includes(JSON.stringify(projectForAssist(generated),null,2)));assert.ok(guide.includes('Keep two actors talking.'));
-assert.equal(schema.properties.actors.maxItems,5);assert.deepEqual(schema.properties.template.enum,SETS.map(s=>s.id));assert.ok(guide.length<250_000);
+assert.equal(schema.properties.actors.maxItems,5);assert.deepEqual(schema.properties.template.enum,SETS.map(s=>s.id));assert.ok(guide.length<300_000);
 assert.ok(!generateAssistGuide(catalog).includes('CURRENT FILM —'));
 const hostParams=decodeCharacter(generated.actors[0].character,'medium')!,guestParams=decodeCharacter(generated.actors[1].character,'medium')!;
 assert.equal(hostParams.name,'Amara, the host');assert.equal(hostParams.outfit,'set_pantsuit');assert.equal(hostParams.hair,'cornrows');assert.ok(Math.abs(ageToYears(hostParams.age)-36)<1e-8);
@@ -129,7 +129,7 @@ assert.deepEqual(schema.properties.audio.properties.music.properties.track.enum,
  for(const bad of [{effects:[{sound:'generated'}]},{effects:[{sound:'door',prompt:'x'}]},{effects:[{sound:'generated',prompt:'x',asset:'bad'}]},{music:{track:'generated'}},{music:{track:'horror',prompt:'x'}}])assert.throws(()=>parseAudio(bad,actors),JSON.stringify(bad));}assert.deepEqual(schema.properties.audio.properties.speech.items.properties.effect.enum,VOICE_EFFECTS);
 assert.ok(guide.includes('voiced automatically'));assert.ok(guide.includes('VOICES'));
 for(const voice of ['gemini/Kore','elevenlabs/21m00Tcm4TlvDq8ikWAM','F2'])assert.equal(parseAudio({speech:[{text:'Hi',voice,delivery:'whispered'}]},actors).speech[0].voice,voice);
-for(const voice of ['openai/coral','gemini/','elevenlabs/x','F3','gemini/Kore; drop'])assert.throws(()=>parseAudio({speech:[{text:'Hi',voice}]},actors),voice);
+for(const voice of ['openai/coral','gemini/','elevenlabs/x','F9','gemini/Kore; drop'])assert.throws(()=>parseAudio({speech:[{text:'Hi',voice}]},actors),voice);
 assert.equal(parseAudio({speech:[{text:'Hi',voice:'gemini/Kore',delivery:'  warm  '}]},actors).speech[0].delivery,'warm');assert.throws(()=>parseAudio({speech:[{text:'Hi',delivery:'x'.repeat(201)}]},actors));assert.ok(guide.includes('Never invent asset hashes'));assert.ok(guide.includes('MUSIC LIBRARY'));
 const audioRecovery=readEditorSession(JSON.stringify({version:1,project:audioFilm,editor:{sound:{open:true,selected:'take',tab:'music',rate:1.3,pitch:.7,deviceVoice:'test',fit:false}}}));
 assert.equal(audioRecovery?.editor.sound.selected,'take');assert.equal(audioRecovery?.editor.sound.tab,'music');
@@ -182,7 +182,7 @@ for(let count=1;count<=MAX_ACTORS;count++)for(const kind of ARRANGEMENTS){
 const removed=ensemble.actors.splice(2,1)[0];assert.equal(addCastActor(ensemble)?.id,removed.id);assert.equal(new Set(ensemble.actors.map(a=>a.id)).size,5);
 assert.throws(()=>parseProject(JSON.stringify({...ensemble,actors:[...ensemble.actors,{...ensemble.actors[0],id:'sixth'}]})),/one to 5/);
 for(const track of MUSIC_TRACKS){assert.ok(guide.includes(track.id));if(track.file)assert.ok(readFileSync(new URL('../public/media/music/'+track.file,import.meta.url)).length>1000);}
-assert.equal(MUSIC_TRACKS.filter(t=>t.file).length,9);assert.equal(parseAudio({music:{track:'cinematic'}},new Set()).music.track,'adventure-trailer');assert.equal(parseAudio({music:{track:'ambient'}},new Set()).music.track,'tropical-pop');
+assert.equal(MUSIC_TRACKS.filter(t=>t.file).length,11);assert.equal(parseAudio({music:{track:'cinematic'}},new Set()).music.track,'adventure-trailer');assert.equal(parseAudio({music:{track:'ambient'}},new Set()).music.track,'tropical-pop');
 console.log('Five-character cast: cap, IDs, safe addition, two-character arrangements, readable LLM JSON and recorded music migration passed.');
 
 // Independent sound effects use the same validated, portable audio contract as speech/music.

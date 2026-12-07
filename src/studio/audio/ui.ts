@@ -6,7 +6,7 @@ import { durationOf, parseProject, beatId, type StudioProject } from '../project
 import { MAX_SPEECH, MUSIC_TRACKS, VOICE_EFFECTS, EFFECT_LABELS, speechActor, resolveSpeechActor, type SpeechCue } from './schema';
 import { getAsset, importAudio, wavBlob, type AudioAsset } from './assets';
 import { AudioPlayback, renderSoundtrack } from './mix';
-import { generateSpeech, releaseSpeechEngine } from './tts';
+import { generateSpeech, releaseSpeechEngine, ENGINE_UNLOADED, ENGINE_STOPPED } from './tts';
 import { setupEffectsEditor } from './effects-ui';
 import { audioProjectBundle } from './bundle';
 import { composeMusic, canGenerate } from './generate';
@@ -336,7 +336,7 @@ export function setupSoundEditor(editor:SoundEditor){
           if(signal.aborted)throw error;
           const text=(error as Error).message;failed.set(c.id,text);problem=text;
           // A problem with the key or the allowance stops the rest; one bad line doesn't.
-          if(/key|allowance|credit|quota|limit|connect/i.test(text))break;
+          if(/key|allowance|credit|quota|limit|connect/i.test(text)||text===ENGINE_UNLOADED||text===ENGINE_STOPPED)break;
         }finally{working.delete(c.id);render();}
       }
       status(problem?(done?`Voiced ${done} of ${cues.length}. ${problem}`:problem):cues.length>1?`Voiced ${done} lines. They’re kept in this browser.`:'Line voiced.');

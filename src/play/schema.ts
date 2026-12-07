@@ -83,7 +83,7 @@ export function playSchema(catalog:Catalog){
   },{description:'The hero\'s starting equipment. Defaults: unarmed, 100 health, 48 rounds, no grenades.'}),
   mission:object({
    story:choice(['escape','rescue','clear','getaway'],'The goal: escape, rescue the companion and escape, or clear every enemy and extract. "getaway" is escape with pickup extraction and cannot use foot extraction.'),
-   extraction:choice(['foot','pickup','helicopter'],'How the hero leaves. Rescue with pickup extraction needs vehicle.model "pickup" (or no model) for the passenger seat.'),
+   extraction:choice(['foot','pickup','helicopter','boat'],'How the hero leaves. Rescue with pickup extraction needs vehicle.model "pickup" (or no model) for the passenger seat. "boat" is only at the harbour: a motorboat waits at the pier.'),
    location:choice(LOCATIONS.map(l=>l.id),'The map. Default depot.'),
    plan:choice(Object.keys(PLANS),'"breakout" (standard), "timed" (against the clock) or "quiet" (leave no trace). "quiet" is not available with story "clear" or pickup extraction.'),
    layout:choice(['balanced','open','dense'],'Cover layout.'),
@@ -133,6 +133,7 @@ export function playSchema(catalog:Catalog){
    color:hex('Paint colour.'),pace:choice(['relaxed','standard','fast'],'Top speed.'),
   },{description:'The mission\'s drivable vehicle.'}),
   city:object({
+   freeRoam:flag('Between chapters the player drives through the city to the next mission marker. Off: each chapter leads straight to the next. Default on.'),
    size:choice(['local','district','vast'],'Vast is 300 m wide by 600 m long.'),
    pedestrians:choice([0,2,4]),traffic:choice([0,4,8],'Parked vehicles.'),movingTraffic:choice([0,4,8],'Moving cars on the side streets.'),
    police:flag(),repairShop:flag(),gunShop:flag(),pedestrianFights:flag(),

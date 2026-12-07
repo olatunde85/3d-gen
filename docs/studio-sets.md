@@ -1,6 +1,6 @@
 # Your own sets
 
-Ara Studio films in its own 71 sets, and in sets you import: places modelled, textured and lit in Blender, with their light baked in, so a set looks like a rendered film still and still plays smoothly in the browser.
+Ara Studio films in its own 75 sets, and in sets you import: places modelled, textured and lit in Blender, with their light baked in, so a set looks like a rendered film still and still plays smoothly in the browser.
 
 A set is one `.glb` file. It holds data only, never code, and Studio checks it before using it.
 

@@ -7,9 +7,12 @@ export async function buildLocationThumbnails(h:Harness){
  if(!h.enabled)return;
  await h.step('Location thumbnails render all live sets without changing their geometry',async()=>{
   await h.ready();mkdirSync('public/studio-location-thumbs',{recursive:true});mkdirSync('public/studio-location-previews',{recursive:true});mkdirSync('out/studio-location-thumbnails',{recursive:true});
-  await h.evaluate("(async()=>{const p=structuredClone(studio.project);p.actors=p.actors.slice(0,1);Object.assign(p.actors[0],{x:0,y:0,z:0,yaw:0,beats:[{id:'still',clip:'idle',duration:3,move:false}]});p.shots=[{id:'wide',shot:'wide',duration:3,target:'all'}];p.caption=false;p.texts=[];p.audio.muted=true;await studio.setProject(p);window.__thumbnailProject=structuredClone(studio.project);studio.scene.resize(960,600);studio.scene.freezeCamera=true;studio.scene.selectionId=undefined;for(const actor of studio.scene.actors.values())actor.group.visible=false;})()");
+  await h.evaluate("(async()=>{const p=structuredClone(studio.project);p.actors=p.actors.slice(0,1);Object.assign(p.actors[0],{x:0,y:0,z:0,yaw:0,beats:[{id:'still',clip:'idle',duration:3,move:false,hidden:true}]});p.shots=[{id:'wide',shot:'wide',duration:3,target:'all'}];p.caption=false;p.texts=[];p.audio.muted=true;await studio.setProject(p);window.__thumbnailProject=structuredClone(studio.project);studio.scene.resize(960,600);studio.scene.freezeCamera=true;studio.scene.selectionId=undefined;for(const actor of studio.scene.actors.values())actor.group.visible=false;})()");
   const tiles:{input:Buffer;left:number;top:number}[]=[];
+  // --only=mansion,bank photographs just those sets (the contact sheet is left as it was).
+  const only=process.argv.find(a=>a.startsWith('--only='))?.slice(7).split(',');
   for(const [index,set]of SETS.entries()){
+   if(only&&!only.includes(set.id))continue;
    let eye=[8.5,6,11.5],target=[0,1,-1.7];
    if(isOutdoorScene(set.id)){eye=[16,11,20];target=[0,.5,-4];}
    if(set.family==='street'){eye=[1.2,7,20];target=[0,1,-10];}
@@ -18,9 +21,9 @@ export async function buildLocationThumbnails(h:Harness){
     campsite:{eye:[15,12,9],target:[0,0,-9]},'mountain-lake':{eye:[20,23,12],target:[0,0,-9]},
     runway:{eye:[4,3.8,9],target:[0,1,-4]},church:{eye:[13,9,17],target:[0,1,-2]},
     elevator:{eye:[5.3,4.1,7],target:[0,1,0]},'sports-court':{eye:[20,16,24],target:[7,0,0]},
-    harbour:{eye:[15,13,17],target:[0,0,-6]},'football-stadium':{eye:[108,82,136],target:[0,0,0]},
-    highway:{eye:[35,22,45],target:[-8,0,-25]},'military-base':{eye:[55,32,60],target:[0,0,-10]},
-    'prison-yard':{eye:[52,32,62],target:[0,0,-5]},'neon-street':{eye:[2,7,24],target:[0,1,-15]},
+    harbour:{eye:[38,36,62],target:[0,0,4]},'football-stadium':{eye:[108,82,136],target:[0,0,0]},
+    highway:{eye:[35,22,45],target:[-8,0,-25]},'military-base':{eye:[34,38,62],target:[0,0,2]},'desert-outpost':{eye:[38,34,48],target:[0,0,-3]},'freight-depot':{eye:[28,26,36],target:[0,0,-1]},'market-street':{eye:[38,34,48],target:[0,0,-3]},'city-block':{eye:[-30,40,46],target:[0,0,-2]},
+    'prison-yard':{eye:[52,32,62],target:[0,0,-5]},mansion:{eye:[48,42,52],target:[-2,0,-8]},bank:{eye:[-14,58,46],target:[-6,0,-12]},'neon-street':{eye:[2,7,24],target:[0,1,-15]},
     // Vehicle interiors are photographed from inside, at the front, looking back down the aisle.
     'train-carriage':{eye:[.75,1.75,4.6],target:[-.1,1.05,-6]},'city-bus':{eye:[.55,1.75,4.4],target:[-.05,1,-4]},
     'private-jet':{eye:[.45,1.5,4],target:[0,.85,-3]},'airliner-cabin':{eye:[.6,1.75,6.2],target:[0,1,-6]},
@@ -33,8 +36,8 @@ export async function buildLocationThumbnails(h:Harness){
    const tile=await sharp(webp).resize(240,150).extend({bottom:23,background:'#1b2027'}).composite([{input:Buffer.from('<svg width="240" height="173"><text x="8" y="166" font-size="11" fill="#e0c5a3">'+set.name.replaceAll('&','&amp;')+'</text></svg>')}]).png().toBuffer();
    tiles.push({input:tile,left:index%6*240,top:Math.floor(index/6)*173});
   }
-  await sharp({create:{width:1440,height:Math.ceil(SETS.length/6)*173,channels:3,background:'#1b2027'}}).composite(tiles).png().toFile('out/studio-location-thumbnails/contact-sheet.png');
+  if(!only)await sharp({create:{width:1440,height:Math.ceil(SETS.length/6)*173,channels:3,background:'#1b2027'}}).composite(tiles).png().toFile('out/studio-location-thumbnails/contact-sheet.png');
   await h.evaluate("studio.scene.freezeCamera=false;studio.scene.resize(1280,720);for(const actor of studio.scene.actors.values())actor.group.visible=true;studio.scene.render(studio.project,1)");
-  console.log('Saved '+SETS.length+' set thumbnails to public/studio-location-thumbs.');
+  console.log('Saved '+(only?.length??SETS.length)+' set thumbnails to public/studio-location-thumbs.');
  });
 }

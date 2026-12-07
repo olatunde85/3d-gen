@@ -1,6 +1,6 @@
 # Location staging maps
 
-Studio's maps come from the geometry recipes that render all 71 sets. In **Assist**, choose **Location for this film**, then copy the guide or save the map as JSON. The guide contains an index of every set and the selected set’s full contract. **All location maps** downloads the collection. These are reference documents; do not add their fields to a film project.
+Studio's maps come from the geometry recipes that render all 75 sets. In **Assist**, choose **Location for this film**, then copy the guide or save the map as JSON. The guide contains an index of every set and the selected set’s full contract. **All location maps** downloads the collection. These are reference documents; do not add their fields to a film project.
 
 ## Reading a map
 
@@ -30,7 +30,7 @@ Vehicle doorways and shared occupants modify the nominal path. An exit carries i
 
 ## Harbour boarding contract
 
-The shoreline runs east–west at **z = −7.5**, with land toward +Z and water toward −Z. Water spans x = −300..300, z = −327.5..−7.5; mapped travel stays within ±180. The walkable pier spans **x = −1.2..1.2, z = −14..−4**, through an opening in the rail. Decorative moored hulls sit near x = ±9, z = −11.
+The shoreline runs east–west at **z = −7.5**, with land toward +Z and water toward −Z. Water spans x = −400..400, z = −427.5..−7.5; mapped travel stays within ±180. The walkable pier spans **x = −1.2..1.2, z = −14..−4**, through an opening in the rail. A pontoon with moored boats runs west of the pier (x = −24..−8, z ≈ −11), and a trawler lies alongside the quay to the east (x ≈ 10..23).
 
 The reference motorboat anchor uses yaw 180 throughout:
 

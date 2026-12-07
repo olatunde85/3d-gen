@@ -133,7 +133,7 @@ export function finaleScene() {
 export function baseScene() {
   // Both run past the 6 s the reel uses, so the helicopter is still climbing when the scene is cut. Its lane clears the lamp posts.
   const tank = { id: 'tank', character: cast('The Bodyguard', paint('#4d5a32', '#363f24', 'matte')), detail: 'high', x: 2, y: 0, z: 43, yaw: 0, beats: [B('gun_tank', 9, true, { travelSpeed: 4 })] };
-  const chopper = { id: 'chopper', character: cast('The Covert Spy', paint('#2f3a44', '#9aa4ad')), detail: 'high', x: -14, y: 0, z: 51, yaw: 0, beats: [B('fly_helicopter', 9, true, { flightHeight: 10, travelSpeed: 8 })] };
+  const chopper = { id: 'chopper', character: cast('The Covert Spy', paint('#2f3a44', '#9aa4ad')), detail: 'high', x: -14, y: 0, z: 66, yaw: 0, beats: [B('fly_helicopter', 9, true, { flightHeight: 10, travelSpeed: 8 })] };
   return film('Base', 'military-base', [tank, chopper],
     [shot(2, 'wide', 'tank', view(25, 8, 1.8)), shot(2, 'wide', 'chopper', view(60, 2, 1.3)), shot(5, 'wide', 'tank', view(40, 18, 1.2))],
     [caption('Tanks, helicopters and jets', 5)],
@@ -142,7 +142,7 @@ export function baseScene() {
 
 /** A jet rolls down the base road and takes off. */
 export function jetScene() {
-  const pilot = { id: 'pilot', character: cast('The Corporate High-Flier', paint('#8a929c', '#4e555e')), detail: 'high', x: 0, y: 0, z: 50, yaw: 0, beats: [B('takeoff_jet', 6, true, { flightHeight: 12 })] };
+  const pilot = { id: 'pilot', character: cast('The Corporate High-Flier', paint('#8a929c', '#4e555e')), detail: 'high', x: 0, y: 0, z: 90, yaw: 0, beats: [B('takeoff_jet', 6, true, { flightHeight: 12 })] };
   return film('Jet', 'military-base', [pilot],
     [shot(3, 'wide', 'pilot', view(70, 4, 1.4)), shot(3, 'wide', 'pilot', view(-160, 8, 1.6))],
     [],

@@ -2,6 +2,7 @@ import {animationGroup} from '../core/anim/groups';
 /** A portable LLM contract, derived from the same registries as the editor. No API calls. */
 import { WAREHOUSE_EXAMPLE } from './examples/warehouse';
 import { REEL } from './examples/reel';
+import { mansionTour, bankTour } from './examples/venues';
 import type { Catalog } from '../core/assets';
 import { parseCharacterInput, characterSchema, characterReference, compactSchema, table } from '../app/character-assist';
 import { PRESETS } from '../core/params';
@@ -185,9 +186,11 @@ function route(raw: Record<string, unknown>, path: string) {
   if (typeof raw.yaw !== 'number') raw.yaw = typeof beats[0]?.face === 'number' ? beats[0].face : 0;
 }
 
-/** The examples Assist offers: the reel's films (with the reel's music), then the warehouse comedy, which is also the example in the guide. */
-export const ASSIST_EXAMPLES = [...REEL.map((r, i) => ({ id: `reel-${i + 1}`, label: r.label })), { id: 'warehouse', label: 'The Warehouse: a spy comedy with dialogue' }];
+/** The examples Assist offers: the reel's films (with the reel's music), tours of the mansion and the bank, then the warehouse comedy, which is also the example in the guide. */
+const TOURS: Record<string, () => ReturnType<typeof mansionTour>> = { 'mansion-tour': mansionTour, 'bank-tour': bankTour };
+export const ASSIST_EXAMPLES = [...REEL.map((r, i) => ({ id: `reel-${i + 1}`, label: r.label })), { id: 'mansion-tour', label: 'Mansion tour: every area of the estate' }, { id: 'bank-tour', label: 'Bank tour: from the plaza to the vault' }, { id: 'warehouse', label: 'The Warehouse: a spy comedy with dialogue' }];
 export function assistExample(id = 'warehouse') {
+  if (TOURS[id]) { const film = TOURS[id]();return { ...film, audio: { ...film.audio, music: { track: 'adventure-trailer', volume: 0.2, ducking: true, fadeIn: 0.6, fadeOut: 1.2 } } }; }
   const reel = /^reel-(\d+)$/.exec(id), scene = reel ? REEL[Number(reel[1]) - 1] : undefined;
   if (!scene) return structuredClone(WAREHOUSE_EXAMPLE);
   const film = scene.film();
@@ -222,7 +225,7 @@ export function assistSchema(catalog:Catalog) {
     properties: {
       id, preset: enumeration(Object.keys(PRESETS)), params:{$ref:'#/$defs/characterParams',description:'Custom character parameters; override the preset or existing encoded character, or build from defaults.'},
       character:{oneOf:[{type:'string',description:'An existing encoded character recipe copied verbatim.'},{$ref:'#/$defs/characterSpecification'},{$ref:'#/$defs/characterParams'}]},
-      detail, weapon: enumeration(WEAPONS), carry: enumeration(CARRIED), vehicle: enumeration(['auto','none']), x: num(-STAGE_LIMIT, STAGE_LIMIT), y: num(0, 3), z: num(-STAGE_LIMIT, STAGE_LIMIT), yaw: num(-180, 180),
+      detail, weapon: enumeration(WEAPONS), carry: enumeration(CARRIED), vehicle: enumeration(['auto','none']), x: num(-STAGE_LIMIT, STAGE_LIMIT), y: num(0, 9), z: num(-STAGE_LIMIT, STAGE_LIMIT), yaw: num(-180, 180),
       start:{...point,description:'Where the first action begins, instead of x and z (the middle of all the travel). yaw is then optional: the facing before any action sets face.'},
       beats: { type: 'array', minItems: 1, maxItems: MAX_ACTIONS, items: action },
     } };

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {nodeLibrary} from './node-assets';
-import {campaignExample,parsePlayInput,generatePlayGuide} from '../src/play/assist';
+import {campaignExample,locationsExample,parsePlayInput,checkPlayPlacements,generatePlayGuide} from '../src/play/assist';
+import {LOCATIONS} from '../src/play/locations';
 import {parseProject,gameProjects,chapterProject,chapterSettings,heroWeapon,MAX_CHAPTERS} from '../src/play/project';
 import {defaultHowToPlay,gameNameOf} from '../src/play/customize';
 import {campaignRecipe,campaignKey,readCampaign,type CampaignProgress} from '../src/play/campaign';
@@ -31,4 +32,5 @@ check('the game name, How to play and colours are game-wide, with defaults made 
  const copied=parseProject(JSON.stringify({...named,chapters:[{...edited,gameName:'Other',howToPlay:'x',theme:{accent:'#000000'}}]}),lib.catalog);assert.equal('gameName' in copied.chapters![0],false);assert.equal(gameNameOf(chapterProject(copied,1)),'Night City');
  assert.throws(()=>parsePlayInput(JSON.stringify({...campaignExample(),gameName:'x'.repeat(61)}),lib.catalog),/gameName/);assert.throws(()=>parsePlayInput(JSON.stringify({...campaignExample(),howToPlay:' '}),lib.catalog),/howToPlay/);
 });
+check('the every-location example plays a chapter at each mission location, and every chapter stages',()=>{const json=JSON.stringify(locationsExample()),p=parsePlayInput(json,lib.catalog),games=gameProjects(p);assert.deepEqual(games.map(g=>g.mission.location).sort(),LOCATIONS.map(l=>l.id).sort());const report=checkPlayPlacements(json,lib.catalog) as {valid:boolean};assert.ok(report.valid,JSON.stringify(report).slice(0,800));});
 console.log(`${checks} campaign contracts passed.`);

@@ -6,6 +6,7 @@ import {extendOutdoor} from './sets/outdoor-extension';
 import {STORY_SETS} from './sets/story';
 import { SetBuilder, type Seat } from './sets/builder';
 import { createOriginalSet } from './sets/original';
+import { createVenueSet, isVenueSet } from './sets/venues';
 import type { Baked } from './set-files';
 import { loadedSet } from './set-store';
 export interface StudioSet { group: THREE.Group; background: string; floor: string; key: string; fill: string; exposure: number; seats: Seat[]; /** An imported set's baked lighting (see set-files.ts). */ baked?: Baked }
@@ -191,13 +192,10 @@ function urban(b: SetBuilder, s: SceneDefinition) {
   }
 }
 function landscape(b: SetBuilder, s: SceneDefinition) {
-  b.floor(s.id === 'desert-outpost' ? '#c1a77e' : '#a4a28a');
+  b.floor('#a4a28a');
   if(s.id==='campsite')b.water(-174,600,320,s.mood==='sunset'?'#8eaaa6':'#6e9fa3');
   if(s.id==='mountain-lake')b.water(-169,600,320,'#7faaa9');
-  if (s.id === 'desert-outpost') {
-    for (let i = 0; i < 8; i++) b.ball([10, 2.5 + i % 3, 7], [(i - 4) * 8, -0.8, -17 - i % 2 * 7], i % 2 ? '#baa27e' : '#cfb78b');
-    for (const x of [-3.6, 3.6]) b.box([0.16, 2.6, 0.16], [x, 1.3, -4], '#9b8462'); b.box([8, 0.08, 3], [0, 2.6, -4.2], '#b7a482'); b.box([1.1, 0.8, 0.8], [3.8, 0.4, -2], '#9a855f');
-  } else {
+  {
     for (let i = 0; i < 14; i++) {const lake=s.id==='campsite'||s.id==='mountain-lake',shore=s.id==='campsite'?-14:-9;b.tree((i%2?1:-1)*(lake?5+i%4*4:4+i%4*2),lake?shore+4+Math.floor(i/2)%3*4:-5-Math.floor(i/2)*3,4+i%3);}
     if (s.id === 'campsite') {
       for (const [x, z, yaw] of [[3, -1.5, 0], [4.2, -2.5, Math.PI / 2], [1.8, -2.6, Math.PI / 2]] as const) { const log = b.cylinder(0.16, 1.3, [x, 0.16, z], '#6e5a42'); log.rotation.set(0, yaw, Math.PI / 2); }
@@ -209,15 +207,6 @@ function landscape(b: SetBuilder, s: SceneDefinition) {
     else b.surfaceBox('forest-path','walkway',[2.7, 0.015, 36], [0, -0.005, -10], '#b7ad92');
   }
 }
-function yacht(b: SetBuilder, s: SceneDefinition) {
-  b.floor('#ad9875'); b.water(-167.5, 600, 320, '#659da8');
-  for (let i = -5; i <= 5; i++) { if(s.id==='harbour'&&Math.abs(i)<=1)continue;const z=s.id==='harbour'?-7.35:-5;b.box([0.06, 1, 0.06], [i * 1.5, 0.5, z], '#b6bdb6', 0.3, 0.7); b.box([1.5, 0.045, 0.045], [i * 1.5, 1, z], '#c6cbc3', 0.3, 0.7); }
-  if(s.id==='harbour')b.surfaceBox('boarding-pier','dock',[2.4,.10,10],[0,-.015,-9],'#ac9675');
-  for (const x of [-3.7, 3.7]) {
-    if (s.id === 'harbour') { b.cylinder(0.18, 0.65, [x, 0.33, -2], '#7a7666'); const mooredX=x<0?-9:9,hull = b.box([1.8, 0.5, 4.5], [mooredX, 0.1, -11], '#d7d6c9'); hull.rotation.y = x * 0.05; b.box([0.8, 0.7, 1.7], [mooredX, 0.7, -11], '#c4cbbb'); }
-    else { b.box([1.2, 0.4, 2.5], [x, 0.2, -1.8], '#d1cbb6'); b.box([1.1, 0.1, 2.4], [x, 0.46, -1.8], '#dbe1d1'); for (const dz of [-0.6, 0.6]) b.seat(x, 0.51, -1.8 + dz, x < 0 ? Math.PI / 2 : -Math.PI / 2); }
-  }
-}
 function studio(b: SetBuilder, s: SceneDefinition) {
   const white = s.id === 'cyclorama'; if(white||s.id==='black-box'){b.floor(white?'#d9dbd1':'#33373c');b.wall(20,8,[0,4,-6],white?'#e6e5dc':'#252a32');}else b.room('#b3b0a4','#8d8e87');
   if (s.id === 'art-gallery') { for (const x of [-3.5, 3.5]) { b.box([1.2, 1, 1.2], [x, 0.5, -2.5], '#c9c6b8'); b.ball([0.42, 0.65, 0.42], [x, 1.65, -2.5], '#978874'); } b.label('FORM / SPACE', [0, 2.6, -5.3], 2.7); }
@@ -227,13 +216,14 @@ function studio(b: SetBuilder, s: SceneDefinition) {
 export function createSet(id: SetId, options:{compact?:boolean;lesson?:boolean}={}): StudioSet {
   // Imported sets are files, loaded first (see set-store's loadSet); Studio's own are built in code.
   if (isImportedSet(id)) { const set = loadedSet(id); if (!set) throw Error(`The ${id} set hasn't loaded yet.`); return set; }
+  if (isVenueSet(id)) return createVenueSet(id, options);
   if (id === 'portrait' || id === 'runway' || id === 'courtyard') {
     const set=createOriginalSet(id);if(id==='courtyard'){const b=new SetBuilder('sunset');extendOutdoor(b,sceneById.get(id)!);if(options.compact!==false)b.compact();set.group.add(b.group);set.group.userData.performanceBounds=b.group.userData.performanceBounds;set.group.userData.spatialRegions=b.group.userData.spatialRegions;}return set;
   }
   const s = sceneById.get(id); if (!s) throw new Error('Unknown scene.');
-  const surface = s.family==='bedroom'||s.family==='lounge'||s.family==='yacht'?'wood':s.family==='beach'||s.id==='desert-outpost'?'sand':s.family==='landscape'||s.family==='garden'?'grass':'stone';
+  const surface = s.family==='bedroom'||s.family==='lounge'||s.family==='yacht'?'wood':s.family==='beach'?'sand':s.family==='landscape'||s.family==='garden'?'grass':'stone';
   const b = new SetBuilder(s.mood,surface);b.lesson=!!options.lesson;
-  const builders = { studio, office, bedroom, lounge, kitchen, beach: coast, pool: coast, garden, street: urban, transit: urban, warehouse: urban, restaurant, landscape, yacht };
+  const builders = { studio, office, bedroom, lounge, kitchen, beach: coast, pool: coast, garden, street: urban, transit: urban, warehouse: urban, restaurant, landscape };
   // Lessons have their own layout of the rooms they use (see lesson-rooms.ts).
   const story=STORY_SETS[id];if(b.lesson&&hasLessonRoom(id))lessonRoom(b,id);else if(story)story(b);else{const build=builders[s.family as keyof typeof builders];if(!build)throw Error('Missing scene recipe.');build(b,s);}b.group.name=id;
   if(isOutdoorScene(id)&&!b.group.userData.performanceBounds)extendOutdoor(b,s);
@@ -243,11 +233,12 @@ export function createSet(id: SetId, options:{compact?:boolean;lesson?:boolean}=
   return { group: b.group, seats: b.seats, background: night ? '#27313e' : sunset ? '#c8b49c' : '#afc5cb', floor: '#b2aa96',
     key: night ? '#e8d2b4' : sunset ? '#ffdfad' : '#fff3de', fill: night ? '#9db7d4' : '#d4e7ef', exposure: night ? 0.95 : 1.06 };
 }
+/** Frees a set on the GPU (its geometry, materials and textures) and takes it out of the scene. */
 export function disposeSet(group: THREE.Group) {
   const geometries = new Set<THREE.BufferGeometry>(), materials = new Set<THREE.Material>(), textures = new Set<THREE.Texture>();
   group.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh) return; geometries.add(m.geometry);
     for (const mat of Array.isArray(m.material) ? m.material : [m.material]) { materials.add(mat); for (const value of Object.values(mat)) if (value instanceof THREE.Texture) textures.add(value); } });
-  // Freed on the GPU. An imported set keeps its model and lightmaps in memory (three uploads them again if it comes
-  // back), so returning to it doesn't read its file again.
+  // Freed on the GPU. An imported set keeps its model and lightmaps in memory, and the venues' painted surfaces and
+  // screens stay cached for the page: three uploads them again if they come back, so nothing is read or painted twice.
   geometries.forEach(g => g.dispose()); materials.forEach(m => m.dispose()); textures.forEach(t => t.dispose()); group.removeFromParent();
 }

@@ -1,8 +1,9 @@
-/** A grounded waiting aircraft and one deterministic boarding / departure sequence. */
+/** A waiting aircraft (or boat) and one deterministic boarding / departure sequence. */
 import {clearPath,distance,move,route,type Point,type Rect} from './world';
 import type {MotorBody} from './motor';
 export interface AirFit {stand:Point;guest:Point;hull:Rect;scale:number}
-export interface AirState extends Point {y:number;yaw:number;phase:'waiting'|'approach'|'boarding'|'seated'|'alighting'|'departing';time:number;fit?:AirFit;approach?:AirApproach}
+/** The craft waiting at extraction: a helicopter on its pad or (at the harbour) a boat at the pier. A boat leaves across the water from where it set off (from). */
+export interface AirState extends Point {y:number;yaw:number;phase:'waiting'|'approach'|'boarding'|'seated'|'alighting'|'departing';time:number;kind?:'helicopter'|'boat';from?:Point;fit?:AirFit;approach?:AirApproach}
 export const AIR_DURATION=1.1;
 export function airOffset(a:AirState,p:Point){const c=Math.cos(a.yaw),s=Math.sin(a.yaw);return{x:a.x+c*p.x+s*p.z,z:a.z-s*p.x+c*p.z};}
 export function airStand(a:AirState,guest=false){return airOffset(a,guest?a.fit?.guest??{x:2.3,z:0}:a.fit?.stand??{x:-1.6,z:0});}
