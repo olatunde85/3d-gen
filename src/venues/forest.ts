@@ -88,11 +88,11 @@ function brook(b: VenueBuilder) {
 function bridge(b: VenueBuilder) {
   b.section('bridge', 'static', () => {
     const z = BROOK_Z + Math.sin(0) * 1.6, len = 5.4;
-    for (let i = 0; i < 18; i++) b.box([1.9, .05, .28], [0, .16, z - len / 2 + .15 + i * .3], TIMBER, { cast: false });
-    for (const x of [-.75, .75]) b.box([.16, .14, len], [x, .07, z], { surface: 'deck', color: '#6e5a43', rough: .95 });
+    for (let i = 0; i < 18; i++) b.box([1.9, .05, .28], [0, .005, z - len / 2 + .15 + i * .3], TIMBER, { cast: false });
+    for (const x of [-.75, .75]) b.box([.16, .14, len], [x, -.1, z], { surface: 'deck', color: '#6e5a43', rough: .95 });
     for (const x of [-1, 1]) {
-      for (const dz of [-2.5, -.8, .8, 2.5]) b.box([.1, 1, .1], [x, .6, z + dz], TIMBER);
-      b.box([.08, .08, len], [x, 1.08, z], TIMBER);b.box([.05, .05, len], [x, .62, z], TIMBER, { cast: false });
+      for (const dz of [-2.5, -.8, .8, 2.5]) b.box([.1, 1, .1], [x, .5, z + dz], TIMBER);
+      b.box([.08, .08, len], [x, .98, z], TIMBER);b.box([.05, .05, len], [x, .52, z], TIMBER, { cast: false });
     }
   });
 }

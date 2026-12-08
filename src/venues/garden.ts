@@ -199,7 +199,7 @@ function house(b: VenueBuilder) {
     const gable = new THREE.Shape([new THREE.Vector2(-4.6, 0), new THREE.Vector2(4.6, 0), new THREE.Vector2(0, ridge)]);
     for (const s of [-1, 1]) { const g = new THREE.ShapeGeometry(gable);g.rotateY(Math.PI / 2);g.translate(s * w / 2, h, z - 4.5);b.mesh(g, { ...SIDING, side: 'double' }); }
     // The front door with a fanlight, windows with shutters either side.
-    b.box([1.1, 2.3, .08], [0, 1.15 + .11, z + .02], { color: '#5d7a73', rough: .5 });b.box([1.3, .12, .1], [0, 2.5, z + .04], TRIM);b.box([.06, .06, .04], [.4, 1.2, z + .08], { color: '#c9a45c', metal: .8, rough: .3 });
+    b.box([1.1, 2.3, .08], [0, 1.15 + .03, z + .02], { color: '#5d7a73', rough: .5 });b.box([1.3, .12, .1], [0, 2.5, z + .04], TRIM);b.box([.06, .06, .04], [.4, 1.2, z + .08], { color: '#c9a45c', metal: .8, rough: .3 });
     for (const x of [-6, -3.2, 3.2, 6]) {
       b.box([1.1, 1.5, .06], [x, 1.75, z + .02], GLASS, { cast: false });b.box([1.25, .1, .1], [x, 2.55, z + .04], TRIM);b.box([1.3, .08, .14], [x, .96, z + .06], TRIM);
       b.box([.04, 1.5, .03], [x, 1.75, z + .055], TRIM, { cast: false });b.box([1.1, .04, .03], [x, 1.75, z + .055], TRIM, { cast: false });
@@ -213,9 +213,8 @@ function house(b: VenueBuilder) {
 /** The veranda: a deck along the front, posts and a railing, a roof with a boarded ceiling, a fan and lanterns. */
 function veranda(b: VenueBuilder) {
   b.section('veranda', 'static', () => {
-    b.box([18, .1, 4.5], [0, .06, -1.75], BOARDS, { cast: false });
-    b.box([18.1, .1, .1], [0, .06, .5], TIMBER, { cast: false });
-    for (let i = 0; i < 2; i++) b.box([2, .055, .35], [0, .028, .7 + i * .3], TIMBER, { cast: false });
+    b.box([18, .1, 4.5], [0, -.02, -1.75], BOARDS, { cast: false });
+    b.box([18.1, .1, .1], [0, -.02, .5], TIMBER, { cast: false });
     // Posts and the railing (open at the steps), vines climbing the posts.
     for (const x of [-8.85, -5.9, -2.95, -1.1, 1.1, 2.95, 5.9, 8.85]) {
       b.box([.16, 2.75, .16], [x, 1.43, .3], TRIM);b.solid(x, .3, .25, .25, 2.75, { id: 'post', kind: 'wall' });
@@ -243,7 +242,7 @@ function veranda(b: VenueBuilder) {
 /** A wicker armchair with a cushion; the seat faces yaw. */
 function wickerChair(b: VenueBuilder, x: number, z: number, yaw: number) {
   const cane: Look = { surface: 'linen', color: '#c09a68', rough: .9 };
-  b.at(x, .11, z, yaw, () => {
+  b.at(x, .03, z, yaw, () => {
     b.box([.78, .36, .72], [0, .2, 0], cane, { round: .08 });b.box([.78, .5, .14], [0, .62, -.3], cane, { round: .07, rx: -.15 });
     for (const s of [-1, 1]) b.box([.12, .26, .7], [s * .35, .45, 0], cane, { round: .05 });
     b.box([.56, .1, .56], [0, .42, .05], { surface: 'linen', color: '#e9e0cf', rough: .95 }, { round: .04 });
@@ -256,7 +255,7 @@ function porchFurniture(b: VenueBuilder) {
   b.section('porch', 'static', () => {
     // The swing hangs from the roof on chains, facing the garden.
     const sx = -5.6, sz = -2.9;
-    b.at(sx, .11, sz, 0, () => {
+    b.at(sx, .03, sz, 0, () => {
       b.box([1.7, .06, .55], [0, .45, 0], BOARDS);b.box([1.7, .5, .05], [0, .72, -.26], BOARDS, { rx: -.12 });
       for (const s of [-1, 1]) { b.box([.05, .3, .55], [s * .85, .6, 0], BOARDS);b.cylinder(.008, .008, 2.25, [s * .85, 1.6, .02], IRON, { seg: 4, cast: false }); }
       b.box([1.5, .08, .48], [0, .5, .02], { surface: 'linen', color: '#d6dccf', rough: .95 }, { round: .03 });
@@ -264,13 +263,13 @@ function porchFurniture(b: VenueBuilder) {
       b.seat(-.4, .53, .05, 0);b.seat(.4, .53, .05, 0);b.solid(0, 0, 1.8, .6, .9, { id: 'porch-swing' });
     });
     // Two wicker chairs and a low table on a rug, east of the door.
-    b.box([3, .01, 2.2], [4.3, .115, -2], { surface: 'carpet-sand', color: '#d9cdb6', rough: 1 }, { cast: false });
+    b.box([3, .01, 2.2], [4.3, .035, -2], { surface: 'carpet-sand', color: '#d9cdb6', rough: 1 }, { cast: false });
     wickerChair(b, 3.4, -2.4, .45);wickerChair(b, 5.2, -2.4, -.45);
-    b.box([.8, .04, .5], [4.3, .53, -1.5], TIMBER);for (const sx of [-.35, .35]) for (const sz of [-.2, .2]) b.box([.04, .4, .04], [4.3 + sx, .31, -1.5 + sz], TIMBER);
-    b.cylinder(.06, .05, .12, [4.1, .61, -1.5], { color: '#e9e4d8', rough: .4 }, { seg: 12, cast: false });b.cylinder(.04, .04, .14, [4.45, .62, -1.45], { color: '#d8e4e6', rough: .1, opacity: .6, clear: true }, { seg: 10, cast: false });
+    b.box([.8, .04, .5], [4.3, .45, -1.5], TIMBER);for (const sx of [-.35, .35]) for (const sz of [-.2, .2]) b.box([.04, .4, .04], [4.3 + sx, .23, -1.5 + sz], TIMBER);
+    b.cylinder(.06, .05, .12, [4.1, .53, -1.5], { color: '#e9e4d8', rough: .4 }, { seg: 12, cast: false });b.cylinder(.04, .04, .14, [4.45, .54, -1.45], { color: '#d8e4e6', rough: .1, opacity: .6, clear: true }, { seg: 10, cast: false });
     b.solid(4.3, -1.5, .85, .55, .55, { id: 'porch-table' });
     // A rocking chair at the east end, turned towards the steps.
-    b.at(7.6, .11, -2.2, -1.1, () => {
+    b.at(7.6, .03, -2.2, -1.1, () => {
       for (const s of [-1, 1]) { const r = new THREE.TorusGeometry(1.3, .025, 6, 20, .9);r.rotateY(Math.PI / 2);r.rotateX(Math.PI / 2 - .45);r.translate(s * .24, 1.33, -.06);b.mesh(r, TIMBER, { cast: false }); }
       b.box([.52, .05, .48], [0, .44, 0], TIMBER);b.box([.5, .75, .04], [0, .85, -.25], TIMBER, { rx: -.2 });
       for (const sx of [-.24, .24]) { b.box([.04, .45, .04], [sx, .24, .2], TIMBER);b.box([.04, .45, .04], [sx, .24, -.2], TIMBER);b.box([.05, .04, .5], [sx, .66, 0], TIMBER); }
@@ -278,8 +277,8 @@ function porchFurniture(b: VenueBuilder) {
       b.seat(0, .53, .05, 0);b.solid(0, 0, .6, .8, 1.1, { id: 'rocking-chair' });
     });
     // Plants in pots by the door and along the rail.
-    for (const [x, z] of [[-1.1, -3.5], [1.1, -3.5], [-8.3, -.3], [8.3, -.3]] as const) plant(b, x, z, 1.1, { color: '#b9876a', rough: .8 }, .11);
-    b.box([1.2, .01, .7], [0, .115, -3.4], { surface: 'carpet-sand', color: '#b7a58a', rough: 1 }, { cast: false });
+    for (const [x, z] of [[-1.1, -3.5], [1.1, -3.5], [-8.3, -.3], [8.3, -.3]] as const) plant(b, x, z, 1.1, { color: '#b9876a', rough: .8 }, .03);
+    b.box([1.2, .01, .7], [0, .035, -3.4], { surface: 'carpet-sand', color: '#b7a58a', rough: 1 }, { cast: false });
   });
 }
 

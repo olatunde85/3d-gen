@@ -120,7 +120,7 @@ function resort(b: VenueBuilder) {
   });
   b.section('cabanas', 'static', () => {
     for (const z of [-11, -6.2]) b.at(-15.5, 0, z, Math.PI / 2, () => {
-      b.box([3.6, .12, 3.2], [0, .06, 0], DECK);
+      b.box([3.6, .03, 3.2], [0, .015, 0], DECK);
       for (const sx of [-1.7, 1.7]) for (const sz of [-1.5, 1.5]) b.box([.12, 2.7, .12], [sx, 1.35, sz], WHITE);
       b.box([3.8, .14, 3.4], [0, 2.75, 0], WHITE);b.box([3.9, .04, 3.5], [0, 2.85, 0], { surface: 'linen', color: '#e9e2d3', rough: .95 });
       // Curtains tied back at the front corners, drawn at the back.

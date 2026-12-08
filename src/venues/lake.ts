@@ -174,8 +174,8 @@ function boat(b: VenueBuilder, x: number, y: number, z: number, yaw: number, len
 function jetty(b: VenueBuilder, x: number, shore: number, len: number, w: number) {
   b.section('jetty', 'static', () => {
     const z0 = shore + 1.2, z1 = shore - len, n = Math.round((z0 - z1) / .3);
-    for (let i = 0; i < n; i++) b.box([w, .05, .26], [x, .085, z0 - .15 - i * .3], TIMBER_LIGHT, { cast: false });
-    for (const sx of [-w / 2 + .08, w / 2 - .08]) b.box([.12, .12, z0 - z1], [x + sx, .0, (z0 + z1) / 2], TIMBER, { cast: false });
+    for (let i = 0; i < n; i++) b.box([w, .05, .26], [x, .005, z0 - .15 - i * .3], TIMBER_LIGHT, { cast: false });
+    for (const sx of [-w / 2 + .08, w / 2 - .08]) b.box([.12, .12, z0 - z1], [x + sx, -.09, (z0 + z1) / 2], TIMBER, { cast: false });
     for (let z = z0 - .4; z > z1; z -= 2.4) for (const sx of [-w / 2, w / 2]) b.cylinder(.09, .09, .74, [x + sx, -.26, z], TIMBER, { seg: 8 });
     // Mooring posts at the end.
     for (const sx of [-w / 2, w / 2]) b.cylinder(.1, .1, .9, [x + sx, .2, z1 + .2], TIMBER, { seg: 8 });
@@ -253,7 +253,7 @@ function campsite(b: VenueBuilder, shore: number) {
 /** The lookout: a deck with benches facing the water, a lakeshore trail, picnic tables, a trail board, a cairn. */
 function lookout(b: VenueBuilder, shore: number) {
   b.section('lookout', 'static', () => {
-    const x0 = -7, x1 = -1, z0 = shore + .4, z1 = shore + 4.4, y = .11;
+    const x0 = -7, x1 = -1, z0 = shore + .4, z1 = shore + 4.4, y = .03;
     b.box([x1 - x0, .08, z1 - z0], [(x0 + x1) / 2, y - .04, (z0 + z1) / 2], TIMBER_LIGHT, { cast: false });
         // Rails on the water side and the ends; steps up on the land side.
     b.box([x1 - x0, .08, .08], [(x0 + x1) / 2, 1.3, z0 + .05], TIMBER);b.box([x1 - x0, .05, .05], [(x0 + x1) / 2, .8, z0 + .05], TIMBER, { cast: false });
