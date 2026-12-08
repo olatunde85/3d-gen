@@ -1,24 +1,5 @@
 import type {SetBuilder} from '../builder';
-import {surfaceBlock,basin,bench,block,door,exteriorBounds,fence,glow,METAL,ring,shell,toilet,tower,WHITE,windowPanel} from './details';
-const DARK='#283237';
-export function interrogation(b:SetBuilder){
- shell(b,'#7a888b','#8f9793');b.table(0,-2.7,'#7e8d90',2.35,1,.78);b.chair(0,-3.6,'#52616a');b.chair(0,-1.7,'#52616a',Math.PI);
- block(b,[.34,.025,.24],[-.45,.835,-2.65],'#c4bda7');block(b,[.2,.06,.12],[.55,.85,-2.7],DARK);glow(b,[.018,.018,.015],[.59,.887,-2.63],'#d7655b');
- b.wall(3.8,1.65,[-1.8,2.1,-5.43],'#3a525c');for(const y of [1.25,2.95])block(b,[3.9,.05,.05],[-1.8,y,-5.39],METAL);
- door(b,3.7,-5.43,'INTERVIEW 02');glow(b,[2.2,.06,.3],[0,3.3,-2.7],'#c7e4e3',1.1);block(b,[2.3,.08,.38],[0,3.37,-2.7],DARK);
- for(const dx of [-.8,.8])b.cylinder(.008,.9,[dx,3.8,-2.7],METAL);
- block(b,[.22,.12,.32],[4.8,3.3,-5.15],DARK);const lens=b.cylinder(.045,.04,[4.8,3.27,-4.97],'#7296a2');lens.rotation.x=Math.PI/2;glow(b,[.025,.025,.025],[4.88,3.33,-4.97],'#d95d57');b.clock(-4.4,3.1,-5.43);
-}
-export function prisonCell(b:SetBuilder){
- shell(b,'#9daba7','#9aa49c');
- for(const y of [.5,1.85]){block(b,[1.45,.1,2.4],[-3.8,y,-2.8],METAL);b.box([1.35,.16,2.25],[-3.8,y+.12,-2.8],'#87958e');b.box([1.18,.05,1.1],[-3.8,y+.22,-2.25],'#6b7c79');b.box([.9,.1,.4],[-3.8,y+.26,-3.6],WHITE);}
- for(const x of [-4.55,-3.05])for(const z of [-4.05,-1.55])block(b,[.06,2.65,.06],[x,1.325,z],METAL);
- for(let y=.3;y<2.5;y+=.3)block(b,[.48,.035,.035],[-2.8,y,-1.55],METAL);for(const x of [-3.05,-2.55])block(b,[.035,2.65,.035],[x,1.325,-1.55],METAL);
- // Gate is in the back wall, keeping actors legible when filmed from the front.
- b.wall(1.6,2.7,[2.5,1.35,-5.43],'#34434a');for(let x=1.75;x<=3.25;x+=.18)b.cylinder(.022,2.65,[x,1.34,-5.35],METAL);for(const y of [.12,1.1,2.65])block(b,[1.65,.045,.05],[2.5,y,-5.32],METAL);
- b.table(3.8,-2.5,'#79877c',1.5,.7);b.stool(3.8,-1.65,.46,'#718077',Math.PI);b.box([.28,.02,.21],[3.75,.82,-2.45],'#c8bfa4');toilet(b,4.7,-4.3,0,true);basin(b,3.4,-4.8);windowPanel(b,-3.5,-5.43,1.3,.65,3.2);
- for(let x=-4.1;x<=-2.9;x+=.2)block(b,[.025,.7,.04],[x,3.2,-5.34],METAL);glow(b,[1.6,.05,.22],[0,3.6,-2],'#d7e2d0',.8);
-}
+import {surfaceBlock,bench,block,exteriorBounds,fence,glow,METAL,ring,shell,tower} from './details';
 export function prisonYard(b:SetBuilder){
  b.floor('#939e94');surfaceBlock(b,'yard-access-path','walkway',[12,.012,360],[0,-.003,0],'#a4aba1');
  for(const side of [-1,1]){b.wall(72,5.5,[0,2.75,side*38],'#9aa39b',side<0?0:Math.PI);fence(b,side*36,0,76,5,Math.PI/2);tower(b,side*16,-29);}
