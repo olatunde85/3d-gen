@@ -38,6 +38,7 @@ import { AudioPlayback, SpeechAudioRequired } from './audio/mix';
 import { hasAudio, resolveSpeechActor } from './audio/schema';
 import { audioProjectBundle, openAudioBundle } from './audio/bundle';
 import { setupAssist } from './assist-ui';
+import { settleCast } from './cast-placement';
 import { useCapableModels } from '../app/keys/providers';
 import type { BuildProgress } from '../app/assist/panel';
 import { setupStudioTour } from './tour';
@@ -220,7 +221,7 @@ function renderScenes() {
   $('set-chips').replaceChildren(...['',...SCENE_CATEGORIES].map(c=>{const chip=document.createElement('button');chip.type='button';chip.className='set-chip';chip.textContent=c||'All';chip.setAttribute('aria-pressed',String(c===category));chip.addEventListener('click',()=>{select('scene-category').value=c;select('scene-category').dispatchEvent(new Event('change'));});return chip;}));
   const query=input('scene-search').value,results = searchScenes(query, category);
   $('scene-empty').hidden = !!results.length; $('set-list').replaceChildren();
-  const pick=(id:SetId)=>{const picker=$<HTMLDialogElement>('set-picker'),forScene=pickerMode==='scene'&&picker.open;if(picker.open)picker.close();rememberSet(id);if(forScene)void addScene(false,id);else void edit(p=>{p.template=id;});};
+  const pick=(id:SetId)=>{const picker=$<HTMLDialogElement>('set-picker'),forScene=pickerMode==='scene'&&picker.open;if(picker.open)picker.close();rememberSet(id);if(forScene)void addScene(false,id);else void edit(p=>{p.template=id;settleCast(p);});};
   const tile=(s:typeof SETS[number],variants?:typeof SETS)=>{
     const card = document.createElement('button'); card.type='button'; card.className = 'set-tile'; card.dataset.set = s.id; card.style.setProperty('--scene-accent',s.accent);
     const on=(variants??[s]).some(v=>v.id===project.template);card.setAttribute('aria-pressed',String(on));card.classList.toggle('active',on);
@@ -472,10 +473,11 @@ function editFilm(change:(list:StudioProject[])=>number|void){
 }
 function selectSceneStart(){time=0;selectedActor=project.actors[0].id;characterSelected=false;cameraSelection=true;selected=0;setPlaying(false);renderUI();}
 /** A new scene in the same set with the same cast, standing where they were, and one wide shot. */
-function addScene(duplicate:boolean,template?:SetId){return editFilm(list=>{if(list.length>=MAX_SCENES)return;const copy=duplicate?structuredClone(list[sceneIndex]):nextScene(list[sceneIndex]);if(template)copy.template=template;if(duplicate&&copy.sceneName)copy.sceneName=`${copy.sceneName} (copy)`.slice(0,60);list.splice(sceneIndex+1,0,copy);return sceneIndex+1;});}
+function addScene(duplicate:boolean,template?:SetId){return editFilm(list=>{if(list.length>=MAX_SCENES)return;const copy=duplicate?structuredClone(list[sceneIndex]):nextScene(list[sceneIndex]);if(template){copy.template=template;settleCast(copy);}if(duplicate&&copy.sceneName)copy.sceneName=`${copy.sceneName} (copy)`.slice(0,60);list.splice(sceneIndex+1,0,copy);return sceneIndex+1;});}
 function nextScene(base:StudioProject):StudioProject{
   const fresh=structuredClone(base);
-  fresh.actors=fresh.actors.map(a=>({...a,beats:[beat('idle',3)]}));
+  // Each character carries on as the last scene left them: seated characters stay seated, the rest stand.
+  fresh.actors=fresh.actors.map(a=>{const last=a.beats[a.beats.length-1]?.clip??'idle';return {...a,beats:[beat(['sit_down','sit_idle'].includes(last)?'sit_idle':'idle',3)]};});
   fresh.shots=[{id:beatId(),duration:3,shot:'wide',target:'all'}];
   fresh.texts=[];fresh.audio=defaultAudio();delete fresh.sceneName;delete fresh.transition;
   return fresh;
@@ -525,7 +527,7 @@ async function importSets(files:readonly File[]){
     for(const file of sets){
       notify(`Importing ${file.name}…`);
       const set=await importSetFile(file);scene.invalidateSet(set.id);
-      await edit(p=>{p.template=set.id;});
+      await edit(p=>{p.template=set.id;settleCast(p);});
       $('set-list').querySelector(`[data-set="${set.id}"]`)?.scrollIntoView({block:'nearest'});
       notify(set.replaced?`Updated “${set.name}” to ${set.release}.`:`Imported “${set.name}” ${set.release} by ${set.author}. It's kept in this browser.`);
     }

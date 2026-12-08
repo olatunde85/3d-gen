@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {SETS} from '../src/studio/catalog';
+import {settleCast,standingRoom} from '../src/studio/cast-placement';
 import {LOCATION_MAPS,locationMap,locationMapFile,VEHICLE_ENVELOPES} from '../src/studio/spatial-maps';
 import {footprint,hull,spatialConflict} from '../src/studio/spatial-geometry';
 import {stagingReport,placeStart,type SpatialBody} from '../src/studio/spatial-report';
@@ -98,4 +99,13 @@ for(const rig of ['game','game_lite','full']as const){
  assert.ok(report.issues.every(i=>i.code==='ground-in-water'&&i.entity===a.id),'tight approach/deck contacts should be identified');console.log(`${rig} fitted transfer: ${report.issues.length} conservative findings; gate (${board.from.x},${board.from.z}), parked boat (${waiting.x.toFixed(3)},${waiting.z.toFixed(3)}).`);
 }
 assert.equal(VEHICLE_TRANSITIONS.length,Object.keys(RIDING_VEHICLES).length);
+// Changing set: a character left inside the new set's furniture, or crowding another, moves to open floor;
+// one already standing somewhere sensible, a seated one and a raised one with no stage under them are handled too.
+{const p=newProject('diner'),a=p.actors[0];Object.assign(a,{x:-.3,z:-3.8,y:0,beats:[beat('idle',3)]});
+ p.actors.push({...structuredClone(a),id:'b',x:0,z:0},{...structuredClone(a),id:'c',x:.1,z:.1},{...structuredClone(a),id:'d',x:-6.9,z:-1.2,beats:[beat('sit_idle',3)]},{...structuredClone(a),id:'e',x:3,z:0,y:.6});
+ const moved=settleCast(p),map=locationMap('diner'),[x,b,c,d,e]=p.actors;
+ assert.deepEqual(moved.sort(),['actor-a','c','e']);assert.ok(standingRoom(map,x.x,x.z)&&standingRoom(map,c.x,c.z));
+ assert.ok(Math.hypot(b.x-c.x,b.z-c.z)>=1);assert.deepEqual([b.x,b.z,d.x,d.z,e.y],[0,0,-6.9,-1.2,0]);
+ const church=newProject('church');Object.assign(church.actors[0],{x:0,z:-7.6,beats:[beat('idle',3)]});settleCast(church);
+ assert.ok(church.actors[0].z>-5.3&&church.actors[0].z<-4,'church altar to the crossing');}
 console.log('Spatial staging checks passed.');
