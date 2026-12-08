@@ -11,7 +11,7 @@ const rect=(b:{minX:number;minZ:number;maxX:number;maxZ:number}):Rect=>[b.minX,b
 const area=(r:Rect)=>(r[2]-r[0])*(r[3]-r[1]);
 const overlaps=(a:Rect,b:Rect,gap=.025)=>a[0]<=b[2]+gap&&a[2]>=b[0]-gap&&a[1]<=b[3]+gap&&a[3]>=b[1]-gap;
 export function measureLocation(id:SetId,set:StudioSet):LocationMap {
- const data=set.group.userData,bounds:Rect=data.roomBounds?rect(data.roomBounds):isOutdoorScene(id)?[-180,-180,180,180]:id==='runway'?[-2.7,-35,2.7,35]:[-6,-5.5,6,5.5];
+ const data=set.group.userData,bounds:Rect=data.roomBounds?rect(data.roomBounds):isOutdoorScene(id)?[-180,-180,180,180]:[-6,-5.5,6,5.5];
  const water:Rect[]=(data.waterAreas??[]).map(rect),obstacles:SpatialObstacle[]=[];
  set.group.updateMatrixWorld(true);
  set.group.traverse(o=>{
