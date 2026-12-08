@@ -19,19 +19,6 @@ export function neonStreet(b:SetBuilder){
  for(const side of [-1,1])for(const z of [-30,0,30]){const color=side<0?'#ba6da6':'#66b5cc';for(const y of [.45,2.8])glow(b,[.035,.045,17.5],[side*10.94,y,z],color,2);for(const dz of [-8,0,8])glow(b,[.035,2.35,.04],[side*10.94,1.62,z+dz],color,1.8);}
  practical(b,'#cc79b9',[-4,3,-8],25,18);practical(b,'#63b1ce',[4,3,-8],25,18);exteriorBounds(b);
 }
-export function alley(b:SetBuilder){
- b.floor('#96938a');surfaceBlock(b,'alley-path','walkway',[5.4,.016,360],[0,-.003,0],'#858b85');
- for(const side of [-1,1]){for(let z=-150;z<=150;z+=30){block(b,[7,7,29],[side*7.6,3.5,z],side<0?'#9b8271':'#8a8e86');for(let y=.45;y<3;y+=.38)block(b,[.012,.018,28],[side*4.09,y,z],'#b1a08c');}
-  block(b,[.09,5.6,.09],[side*3.99,2.8,-4],METAL);block(b,[.09,.09,14],[side*3.99,2.8,-4],METAL);
- }
- // Delivery shutters, stacked crates, bins and a fire escape never obstruct the central route.
- block(b,[.04,2.6,2.1],[-4.02,1.3,-5],'#5d6a6c');for(let y=.2;y<2.6;y+=.2)block(b,[.05,.025,2.05],[-3.99,y,-5],'#8c9691');
- for(const z of [-2,-3.1]){b.box([.7,.95,.72],[-3.35,.48,z],'#4c6559');b.box([.77,.08,.78],[-3.35,.98,z],'#334b43');}
- for(let i=0;i<3;i++)block(b,[.75,.6,.6],[3.25,.3+i*.61,-6],'#9d8867');
- block(b,[1.3,.08,3.8],[3.35,3.3,-3],'#64706b');for(const x of [2.7,3.95]){beam(b,[x,3.35,-4.8],[x,4.1,-4.8],.025);beam(b,[x,3.35,-1.2],[x,4.1,-1.2],.025);beam(b,[x,4.1,-4.8],[x,4.1,-1.2],.025);}
- for(let y=.3;y<3.5;y+=.28)block(b,[.65,.035,.05],[3.45,y,-.8],METAL);for(const x of [3.1,3.8])block(b,[.04,3.7,.05],[x,1.85,-.8],METAL);
- b.label('DELIVERIES',[0,4.5,-19],2.8,'#dad9c2','#66746e');for(const x of [-3.9,3.9])glow(b,[.08,.22,.35],[x,2.5,-5],'#d3d8c0',.6);exteriorBounds(b);
-}
 function stand(b:SetBuilder,x:number,z:number,yaw:number){
  b.at(x,z,yaw,()=>{
   for(let row=0;row<12;row++){block(b,[80,.48,1.1],[x,.55+row*.66,z-row*1.12],'#9aa49e');
