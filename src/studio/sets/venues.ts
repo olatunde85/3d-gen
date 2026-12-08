@@ -24,10 +24,11 @@ import { buildVeranda, buildWedding } from '../../venues/garden';
 import { buildTerrace } from '../../venues/terrace';
 import { buildSpa } from '../../venues/spa';
 import { buildStation } from '../../venues/station';
+import { buildNeon } from '../../venues/neon';
 import { buildLocationSet, LOCATION_SETS, isLocationSet } from '../../venues/location-sets';
 import type { StudioSet } from '../sets';
 
-export const VENUE_SETS = ['mansion', 'bank', 'harbour', 'city-rooftop', 'highway', 'warehouse', 'street-cafe', 'sunset-beach', 'back-alley', 'gym', 'diner', 'parking-garage', 'living-room', 'kitchen', 'urban-park', 'forest-trail', 'campsite', 'mountain-lake', 'resort-pool', 'infinity-pool', 'wedding-garden', 'veranda', 'restaurant-terrace', 'rooftop-bar', 'spa', 'train-platform', ...Object.keys(LOCATION_SETS) as (keyof typeof LOCATION_SETS)[]] as const;
+export const VENUE_SETS = ['mansion', 'bank', 'harbour', 'city-rooftop', 'highway', 'warehouse', 'street-cafe', 'sunset-beach', 'back-alley', 'gym', 'diner', 'parking-garage', 'living-room', 'kitchen', 'urban-park', 'forest-trail', 'campsite', 'mountain-lake', 'resort-pool', 'infinity-pool', 'wedding-garden', 'veranda', 'restaurant-terrace', 'rooftop-bar', 'spa', 'train-platform', 'neon-street', 'alley', ...Object.keys(LOCATION_SETS) as (keyof typeof LOCATION_SETS)[]] as const;
 export const isVenueSet = (id: string): id is typeof VENUE_SETS[number] => (VENUE_SETS as readonly string[]).includes(id);
 
 /** Light for each location: Play's own times of day (the desert at golden hour, the city block in hazy afternoon). */
@@ -80,6 +81,8 @@ export function createVenueSet(id: typeof VENUE_SETS[number], options: { compact
   // The garden spa on a soft, clear day; the railway station in late-morning sun.
   if (id === 'spa') { const b = buildSpa(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#cfdde2', floor: '#d8d3c6', key: '#fff4e4', fill: '#d8e4e8', exposure: 1.05 }; }
   if (id === 'train-platform') { const b = buildStation(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#c6d6e0', floor: '#c9c6bd', key: '#fff2dc', fill: '#d4e0ea', exposure: 1.04 }; }
+  // The night district: the neon street and the neon alley behind it.
+  if (id === 'neon-street' || id === 'alley') { const b = buildNeon(id, options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#121722', floor: '#33383e', key: '#b8c4ff', fill: '#8a70b8', exposure: 1.12 }; }
   if (id === 'diner') { const b = buildDiner(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#1c2230', floor: '#d9d6cc', key: '#ffe6c8', fill: '#9fb0c8', exposure: 1.04 }; }
   if (id === 'parking-garage') { const b = buildParking(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#161b24', floor: '#b9b7b0', key: '#eef4ff', fill: '#b9c6d6', exposure: 1.15 }; }
   if (id === 'highway') { const b = buildHighway(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#c4d3dc', floor: '#8fa26a', key: '#fff3dc', fill: '#d4e2ea', exposure: 1.03 }; }
