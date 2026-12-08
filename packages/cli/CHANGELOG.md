@@ -2,6 +2,22 @@
 
 Releases of the `ara3d` package (command-line tool, browser library, `<ara-character>` embed and MCP server) and of `ara3d-data`, the character data the library loads. Versions follow [semantic versioning](https://semver.org/). While the version starts with 0, a minor release (0.6 → 0.7) can change how something behaves; patch releases only fix things.
 
+## 0.26.0 — 2026-12-08
+
+- **Sets:** eleven sets rebuilt in full detail, under the same names:
+  - `city-rooftop`: the roof of an office tower high over the city at sunset, with the stair and lift core, plant, a water tank, a staff terrace and a duct to vault.
+  - `highway`: a divided motorway through open country, with three-lane carriageways, a median barrier, an overpass, sign gantries and a noise wall.
+  - `warehouse`: a steel-framed distribution warehouse with pallet racking, loading docks and a lorry, a forklift and a two-storey office.
+  - `street-cafe`: a café under a striped awning, with bistro tables on the terrace, the counter through the glass, and a bakery and a bookshop next door.
+  - `sunset-beach`: a beach at sunset with a driftwood bar, a fire pit, a lifeguard tower, loungers, a volleyball net and a boardwalk along the dunes.
+  - `back-alley`: a cobbled service alley between old brick buildings, with back doors, dumpsters, fire escapes and washing lines overhead.
+  - `gym`: a fitness club's training hall with a mirror wall, power racks, a lifting platform, treadmills, bikes and rowers, and an open floor with mats.
+  - `diner`: a roadside diner at night, with booths, a counter and stools, a jukebox and the car park outside.
+  - `parking-garage`: one level of a car park at night, with a drive aisle, parked cars, a walkway, a lift lobby and a ramp.
+  - `living-room`: sofas around a coffee table, the TV, a bookcase and windows onto the garden.
+  - `kitchen`: cupboards and a range along the back, an island with bar stools and a breakfast table by the window.
+- **Staging:** `film_guide` gives each of these sets' layout in metres: where the seats, tables and paths are. Films placed for the old layouts may need their characters moved.
+
 ## 0.25.0 — 2026-12-08
 
 - **Sets:** 75 in `film_guide` and the film schema. New: `mansion` (a walled estate with a grand hall, pools, balconies and lawns), `bank` (a columned banking hall, vault, offices, roof helipad and secure yard), and Ara Play's mission locations `military-base`, `desert-outpost`, `freight-depot`, `market-street` and `city-block`, with the gate open and land past the walls. `harbour` is a working waterfront: a promenade, container yard, fish market, warehouse, harbour office, crane, trawler, pontoon and the boarding pier, with its staging map. `yacht-deck` is gone; use `harbour`.
