@@ -130,9 +130,7 @@ function garden(b: SetBuilder, s: SceneDefinition) {
   for (const [x, z] of [[-6, -6], [6, -5], [-9, -12], [9, -10], [0, -16]]) b.tree(x, z, 4.5 + Math.abs(x) * 0.15);
 }
 function restaurant(b: SetBuilder, s: SceneDefinition) {
-  const outdoor = ['restaurant-terrace', 'rooftop-bar'].includes(s.id);
-  if (outdoor) { b.floor('#b8ad98'); b.wall(16, 4, [0, 2, -6], '#8f9389'); b.skyline(-25); }
-  else b.room('#b8a78e', '#a49b89');
+  b.room('#b8a78e', '#a49b89');
   if (s.id === 'dining-room') {
     // One set table for a family: places, a runner and pendant lights.
     b.table(0, -3, '#6f5640', 3.4, 1.15); b.box([2.6, 0.01, 0.35], [0, 0.8, -3], '#b89a6e'); b.rug(0, -3, 5, 3, '#8f6f5a', '#6c5244');
@@ -141,8 +139,7 @@ function restaurant(b: SetBuilder, s: SceneDefinition) {
     b.box([2.6, 0.85, 0.5], [0, 0.43, -5.15], '#5f4a38'); b.art(0, 2.75, -5.44, 1.6, 0.9, 17); for (const x of [-0.8, 0.8]) b.cylinder(0.08, 0.3, [x, 1.0, -5.15], '#c9bfa8');
     b.plant(-5, -4.4, 1.7); b.plant(5, -4.4, 1.7); return;
   }
-  for (const x of [-3.4, 3.4]) { b.table(x, -2.3, '#9e8663', 1.4, 0.9); b.chair(x, -3.05, '#6c7e70'); b.chair(x, -1.45, '#6c7e70', Math.PI); b.plate(x - 0.2, 0.78, -2.6); b.plate(x + 0.1, 0.78, -2.0); if (!outdoor) b.pendant(x, -2.3, 2.3); }
-  if (s.id === 'rooftop-bar') { b.box([5, 1.1, 0.7], [0, 0.55, -4.7], '#765e49'); b.box([5.2, 0.08, 0.85], [0, 1.14, -4.65], '#b9b7a2'); for (let i = -4; i <= 4; i++) b.cylinder(0.055, 0.25, [i * 0.43, 1.3, -4.7], i % 2 ? '#728d72' : '#b29b72'); }
+  for (const x of [-3.4, 3.4]) { b.table(x, -2.3, '#9e8663', 1.4, 0.9); b.chair(x, -3.05, '#6c7e70'); b.chair(x, -1.45, '#6c7e70', Math.PI); b.plate(x - 0.2, 0.78, -2.6); b.plate(x + 0.1, 0.78, -2.0); b.pendant(x, -2.3, 2.3); }
   for (const x of [-5, 5]) b.plant(x, -4.4, 1.7);
 }
 function urban(b: SetBuilder, s: SceneDefinition) {

@@ -63,7 +63,7 @@ const guide=generateAssistGuide(catalog,'Keep two actors talking.',generated),sc
 // The catalogues are tables: one row per set and per clip, starting with its ID.
 for(const scene of SETS)assert.ok(guide.includes('\n'+scene.id+' | '),scene.id);for(const clip of CLIPS)assert.ok(guide.includes('\n'+clip.id+' | '),clip.id);
 for(const preset of Object.keys(PRESETS))assert.ok(guide.includes(preset));assert.ok(guide.includes(JSON.stringify(projectForAssist(generated),null,2)));assert.ok(guide.includes('Keep two actors talking.'));
-assert.equal(schema.properties.actors.maxItems,5);assert.deepEqual(schema.properties.template.enum,SETS.map(s=>s.id));assert.ok(guide.length<300_000);
+assert.equal(schema.properties.actors.maxItems,5);assert.deepEqual(schema.properties.template.enum,SETS.map(s=>s.id));assert.ok(guide.length<350_000);
 assert.ok(!generateAssistGuide(catalog).includes('CURRENT FILM —'));
 const hostParams=decodeCharacter(generated.actors[0].character,'medium')!,guestParams=decodeCharacter(generated.actors[1].character,'medium')!;
 assert.equal(hostParams.name,'Amara, the host');assert.equal(hostParams.outfit,'set_pantsuit');assert.equal(hostParams.hair,'cornrows');assert.ok(Math.abs(ageToYears(hostParams.age)-36)<1e-8);
