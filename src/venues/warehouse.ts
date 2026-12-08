@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { VenueBuilder, type Look, type Rect } from './kit';
 import { GLASS } from './architecture';
-import { desk, monitor, officeChair } from './furniture';
+import { desk, monitor } from './furniture';
 import { sign } from './harbour';
 
 export const WAREHOUSE: Rect = { minX: -15, maxX: 15, minZ: -18, maxZ: 12 };
@@ -199,7 +199,7 @@ function office(b: VenueBuilder) {
     for (let x = x0 + 2; x <= x1; x += 1.8) b.box([.06, 2.6, .1], [x, top + 1.55, z0 + .2], STEEL_DARK, { cast: false });
     b.box([x1 - x0, .2, z1 - z0], [(x0 + x1) / 2, top + 2.95, (z0 + z1) / 2], OFFICE);
     // A desk with a screen behind the glass, the shift board, a chair.
-    desk(b, 10.5, 8.2, Math.PI, { w: 1.6 });officeChair(b, 10.5, 7.2, Math.PI);
+    desk(b, 10.5, 8.2, Math.PI, { w: 1.6 });
     void monitor;
     // The stair up: a steel straight flight with handrails, against the office's west wall.
     const steps = 16, rise = top / steps, tread = .28;

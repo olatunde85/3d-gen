@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { VenueBuilder, type Look, type Rect } from './kit';
 import { wall, floorSlab, balustrade, GLASS, IRON, BRASS, CHROME, type Opening } from './architecture';
-import { lampPost, bench, car, parasol, outdoorTable, palm, plant, desk, monitor, officeChair, pendant, WATER_LOOK } from './furniture';
+import { lampPost, bench, car, parasol, outdoorTable, palm, plant, desk, monitor, pendant, WATER_LOOK } from './furniture';
 import type { VenueOptions } from './mansion';
 
 export const HARBOUR_BOUNDS: Rect = { minX: -30, maxX: 30, minZ: -40, maxZ: 26 };
@@ -502,7 +502,6 @@ function office(b: VenueBuilder) {
     b.box([3, 1.05, .6], [cx + .4, .52, z1 - 2.6], { surface: 'walnut', rough: .4 });b.solid(cx + .4, z1 - 2.6, 3, .6, 1.05, { id: 'counter' });
     desk(b, x1 - 1.1, z0 + 1.6, -Math.PI / 2, { w: 1.6, papers: true });
     monitor(b, x1 - 1, .78, z0 + 1.1, new THREE.MeshBasicMaterial({ color: '#1f5a4f' }), .5);
-    officeChair(b, x1 - 2, z0 + 1.6, Math.PI / 2);
     b.box([.5, .35, .35], [x1 - .9, .95, z0 + 2.3], { color: '#3a3d40', rough: .5, metal: .4 });
     for (let i = 0; i < 3; i++) b.box([1, .7, .02], [x0 + 1.2 + i * 1.6, 1.9, z0 + .15], { color: ['#e7dfc8', '#d8e4e0', '#eadcc4'][i], rough: .9 });
     plant(b, x0 + .6, z0 + .6, 1.2);
