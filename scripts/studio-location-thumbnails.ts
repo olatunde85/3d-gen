@@ -21,7 +21,7 @@ export async function buildLocationThumbnails(h:Harness){
     campsite:{eye:[15,12,9],target:[0,0,-9]},'mountain-lake':{eye:[20,23,12],target:[0,0,-9]},
     runway:{eye:[4,3.8,9],target:[0,1,-4]},church:{eye:[13,9,17],target:[0,1,-2]},
     elevator:{eye:[5.3,4.1,7],target:[0,1,0]},'sports-court':{eye:[20,16,24],target:[7,0,0]},
-    harbour:{eye:[38,36,62],target:[0,0,4]},'football-stadium':{eye:[108,82,136],target:[0,0,0]},
+    harbour:{eye:[38,36,62],target:[0,0,4]},'city-rooftop':{eye:[30,20,60],target:[-2,0,12]},'football-stadium':{eye:[108,82,136],target:[0,0,0]},
     highway:{eye:[35,22,45],target:[-8,0,-25]},'military-base':{eye:[34,38,62],target:[0,0,2]},'desert-outpost':{eye:[38,34,48],target:[0,0,-3]},'freight-depot':{eye:[28,26,36],target:[0,0,-1]},'market-street':{eye:[38,34,48],target:[0,0,-3]},'city-block':{eye:[-30,40,46],target:[0,0,-2]},
     'prison-yard':{eye:[52,32,62],target:[0,0,-5]},mansion:{eye:[48,42,52],target:[-2,0,-8]},bank:{eye:[-14,58,46],target:[-6,0,-12]},'neon-street':{eye:[2,7,24],target:[0,1,-15]},
     // Vehicle interiors are photographed from inside, at the front, looking back down the aisle.

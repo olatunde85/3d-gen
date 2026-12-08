@@ -1,14 +1,16 @@
 /**
- * The venue sets, built by src/venues and shared with Ara Play: the mansion, the bank and the harbour, and Play's
- * mission locations (the military base, the desert compound, the freight depot, the market street and the city block).
+ * The venue sets, built by src/venues: the mansion, the bank and the harbour (shared with Ara Play), the city rooftop and
+ * the highway, and Play's mission locations (the military base, the desert compound, the freight depot, the market street and the city block).
  */
 import { buildMansion } from '../../venues/mansion';
 import { buildBank } from '../../venues/bank';
 import { buildHarbour } from '../../venues/harbour';
+import { buildRooftop } from '../../venues/rooftop';
+import { buildHighway } from '../../venues/highway';
 import { buildLocationSet, LOCATION_SETS, isLocationSet } from '../../venues/location-sets';
 import type { StudioSet } from '../sets';
 
-export const VENUE_SETS = ['mansion', 'bank', 'harbour', ...Object.keys(LOCATION_SETS) as (keyof typeof LOCATION_SETS)[]] as const;
+export const VENUE_SETS = ['mansion', 'bank', 'harbour', 'city-rooftop', 'highway', ...Object.keys(LOCATION_SETS) as (keyof typeof LOCATION_SETS)[]] as const;
 export const isVenueSet = (id: string): id is typeof VENUE_SETS[number] => (VENUE_SETS as readonly string[]).includes(id);
 
 /** Light for each location: Play's own times of day (the desert at golden hour, the city block in hazy afternoon). */
@@ -31,6 +33,9 @@ export function createVenueSet(id: typeof VENUE_SETS[number], options: { compact
     const b = buildHarbour({ compact: options.compact, studio: true });b.group.userData.venue = true;
     return { group: b.group, seats: b.seats, background: '#d6c6b2', floor: '#bdb6a8', key: '#ffe2b8', fill: '#d3e0e8', exposure: 1.04 };
   }
+  // The rooftop at sunset, 70 m above the streets; the highway in clear midday light.
+  if (id === 'city-rooftop') { const b = buildRooftop(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#d9c3ad', floor: '#a9a8a2', key: '#ffd9a8', fill: '#c9d4e2', exposure: 1.05 }; }
+  if (id === 'highway') { const b = buildHighway(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#c4d3dc', floor: '#8fa26a', key: '#fff3dc', fill: '#d4e2ea', exposure: 1.03 }; }
   const b = (id === 'bank' ? buildBank : buildMansion)({ compact: options.compact });
   b.group.userData.venue = true;
   return id === 'bank'
