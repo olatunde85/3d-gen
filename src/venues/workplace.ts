@@ -1,5 +1,6 @@
 /**
- * Workplaces built in code for Studio: the executive `office`, the `open-office` and the `boardroom`.
+ * Workplaces built in code for Studio: the executive `office`, the `open-office`, the `boardroom`, the `newsroom` and the
+ * `recording-studio`.
  *
  * Plan (metres, Studio's frame; the floor is at y 0, high above the street; the +Z side is open to the camera):
  * - The executive office, inside walls x -7…7, z -6…6, 3.4 m high. A glass wall along z -6 onto the city by day;
@@ -15,6 +16,14 @@
  *   long table at (0, -3) with chairs on both sides and at the ends; the presentation screen on the west wall, a
  *   credenza with water and glasses, walnut panelling, a linear pendant over the table. The open floor x -3…3,
  *   z -0.5…4 is kept clear for the cast; people walk along z 4…5.
+ * - The newsroom at night, inside walls x -9…9, z -7…7, 4.8 m high: a video wall and the channel's name on the back
+ *   wall (z -7); the anchor desk at (0, -4.2) with two chairs behind it; studio cameras at (±3.4, 0.6) turned to the
+ *   desk; the weather screen on the west wall; the team's desks along the east wall; a lighting grid overhead.
+ *   The open floor x -2.5…2.5, z -2.5…3.5 is kept clear for the cast; people walk along z 4.4…5.4.
+ * - The recording studio at night: the control room, inside walls x -7…7, z -5…6, 3.4 m high, looks through a window
+ *   (z -5) into the live room behind (drums, microphones, amplifiers). The mixing console at (0, -3.6) with the
+ *   producer's chair, speakers on stands, a keyboard, a guitar, a gear rack, a sofa against the back (z 5);
+ *   acoustic panels on the walls. The open floor x -2.5…2.5, z -1.5…3.5 is kept clear for the cast.
  * Walls and ceilings are cut away when they stand between the camera and the cast.
  */
 import * as THREE from 'three';
@@ -23,16 +32,17 @@ import { GLASS } from './architecture';
 import { armchair, BRASS, bookshelf, chair, coffeeTable, desk, floorLamp, officeChair, painting, plant, rug, sofa, vase } from './furniture';
 import { sign } from './harbour';
 
-type WorkplaceId = 'office' | 'open-office' | 'boardroom';
+type WorkplaceId = 'office' | 'open-office' | 'boardroom' | 'newsroom' | 'recording-studio';
 
 const BOUNDS: Record<WorkplaceId, { minX: number; maxX: number; minZ: number; maxZ: number }> = {
   office: { minX: -6.7, maxX: 6.7, minZ: -5.7, maxZ: 6 }, 'open-office': { minX: -9.7, maxX: 9.7, minZ: -6.7, maxZ: 7 },
-  boardroom: { minX: -6.7, maxX: 6.7, minZ: -5.7, maxZ: 6 },
+  boardroom: { minX: -6.7, maxX: 6.7, minZ: -5.7, maxZ: 6 }, newsroom: { minX: -8.7, maxX: 8.7, minZ: -6.7, maxZ: 7 },
+  'recording-studio': { minX: -6.7, maxX: 6.7, minZ: -4.7, maxZ: 6 },
 };
 
 export function buildWorkplace(id: WorkplaceId, opts: { compact?: boolean } = {}) {
   const b = new VenueBuilder(id);
-  ({ office, 'open-office': openOffice, boardroom })[id](b);
+  ({ office, 'open-office': openOffice, boardroom, newsroom, 'recording-studio': recording })[id](b);
   b.finish(opts.compact !== false);
   const g = b.group;
   g.userData.roomBounds = BOUNDS[id];
@@ -253,4 +263,191 @@ function slide() {
   const bars = [.3, .42, .38, .55, .68, .8];
   bars.forEach((v, i) => { g.fillStyle = i === bars.length - 1 ? '#e8c46a' : '#5f8fb0';g.fillRect(40 + i * 72, 250 - v * 130, 46, v * 130); });
   const t = new THREE.CanvasTexture(c);t.colorSpace = THREE.SRGBColorSpace;t.anisotropy = 4;return new THREE.MeshBasicMaterial({ map: t, toneMapped: false });
+}
+
+// ——— The newsroom ———
+
+const SCREEN_DARK: Look = { color: '#0d0f12', rough: .3 };
+
+function newsroom(b: VenueBuilder) {
+  const H = 4.8;
+  b.section('floor', 'static', () => {
+    b.box([18.4, .05, 14.4], [0, -.025, 0], { surface: 'concrete', color: '#34373d', rough: .35 }, { cast: false });
+    b.box([18, .012, .06], [0, .006, -6.4], { color: '#9cc8ff', emissive: '#6fb0ff', glow: 1 }, { cast: false });
+  });
+  wallRun(b, 'wall-back', [18.4, H, .2], [0, H / 2, -7.1], { color: '#1c2129', rough: .6 }, () => {
+    // The video wall: live feeds under the channel's name.
+    const feeds = [['MARKETS  ▲ 2.4%', '#2d5f7f'], ['TONIGHT', '#3c4f6e'], ['WEATHER  ·  31°', '#2f6b55'], ['LIVE  ·  CITY HALL', '#5e5379'], ['SPORT  ·  2–1', '#7a6234'], ['TRAFFIC  ·  CLEAR', '#2d5f7f']] as const;
+    feeds.forEach(([t, c], i) => {
+      const x = -2.4 + (i % 3) * 2.4, y = 1.55 + Math.floor(i / 3) * 1.38;
+      b.box([2.3, 1.32, .06], [x, y, -6.97], SCREEN_DARK);b.panel(2.2, 1.22, [x, y, -6.93], feed(t, c));
+    });
+    b.panel(4, .62, [0, 3.85, -6.95], sign('ARA NEWS', '#284c66'));
+    for (const x of [-6.2, 6.2]) for (let k = 0; k < 4; k++) b.box([.06, 3.2, .04], [x + (k - 1.5) * .45, 1.9, -6.97], { color: '#9cc8ff', emissive: '#6fb0ff', glow: .6 }, { cast: false });
+  });
+  wallRun(b, 'wall-west', [.2, H, 14.4], [-9.1, H / 2, 0], { color: '#262b33', rough: .6 }, () => {
+    b.box([.06, 1.6, 2.8], [-8.97, 1.6, -1.5], SCREEN_DARK);b.panel(2.7, 1.5, [-8.93, 1.6, -1.5], weatherMap(), Math.PI / 2);
+  });
+  wallRun(b, 'wall-east', [.2, H, 14.4], [9.1, H / 2, 0], { color: '#262b33', rough: .6 }, () => {
+    b.panel(3, .45, [8.96, 2.7, -1.2], sign('NEWSDESK', '#3c4f6e'), -Math.PI / 2);
+  });
+  b.section('ceiling', 'ceiling', () => {
+    air(b.box([18.4, .2, 14.4], [0, H + .1, 0], { color: '#15171b', rough: .9 }, { cast: false }));
+    for (let x = -8; x <= 8; x += 2) air(b.box([.06, .06, 12], [x, H - .5, -.5], FRAME, { cast: false }));
+    for (const z of [-5, -2, 1, 4]) air(b.box([16, .06, .06], [0, H - .5, z], FRAME, { cast: false }));
+    for (const [x, z] of [[-2, -2], [0, -2], [2, -2], [-3, 1], [3, 1], [-1, 1], [1, 1]] as const) {
+      air(b.cylinder(.14, .11, .35, [x, H - .78, z], { color: '#1a1b1e', rough: .5, metal: .4 }, { rx: -.5, seg: 12, cast: false }));
+      air(b.cylinder(.11, .11, .02, [x, H - .93, z - .09], { color: '#fff6e6', emissive: '#fff2dc', glow: 1.3 }, { rx: -.5, seg: 12, cast: false }));
+    }
+  });
+  b.section('studio', 'static', () => {
+    // The anchor desk, lit along its front, two chairs behind it.
+    b.box([3.8, .05, .9], [0, .76, -4.2], { color: '#f2f3f4', rough: .25 }, { round: .02 });
+    b.box([3.6, .72, .7], [0, .37, -4.15], { color: '#2a3340', rough: .4, metal: .3 });
+    b.box([3.6, .04, .02], [0, .5, -3.79], { color: '#9cc8ff', emissive: '#6fb0ff', glow: 1.2 }, { cast: false });
+    b.panel(1.8, .26, [0, .32, -3.79], sign('ARA NEWS', '#2a3340'));
+    for (const x of [-.8, .8]) { b.box([.36, .01, .26], [x, .79, -4.4], { color: '#f2ede2' }, { cast: false });officeChair(b, x, -4.95, 0, '#2a2b2f'); }
+    b.solid(0, -4.2, 3.8, .9, .8, { id: 'anchor-desk' });
+    // Studio cameras on pedestals, turned to the desk.
+    for (const x of [-3.4, 3.4]) {
+      const z = .6;
+      b.cylinder(.45, .5, .12, [x, .06, z], { color: '#2b2e33', rough: .5 }, { seg: 18 });b.cylinder(.09, .09, 1.2, [x, .7, z], CHROME_STEEL, { seg: 12 });
+      b.at(x, 1.42, z, Math.atan2(-x, -4.2 - z), () => {
+        b.box([.34, .32, .55], [0, 0, 0], { color: '#24272c', rough: .5 });b.cylinder(.11, .12, .3, [0, 0, .42], { color: '#111', rough: .4 }, { rx: Math.PI / 2, seg: 14 });
+        b.box([.4, .34, .05], [0, 0, .6], { color: '#0d0f12', rough: .2 });b.box([.36, .3, .01], [0, 0, .63], { color: '#20262c', emissive: '#7aa0b8', glow: .3 }, { cast: false });
+        for (const s of [-1, 1]) b.box([.03, .03, .6], [s * .3, -.12, -.45], CHROME_STEEL);
+      });
+      b.solid(x, z, 1, 1, 1.7, { id: 'camera' });
+    }
+    // The team's desks along the east wall.
+    const screens = [new THREE.MeshBasicMaterial({ color: '#3c6a86' }), new THREE.MeshBasicMaterial({ color: '#4a5d7a' })];
+    for (const [z, k] of [[-4.2, 0], [-2.2, 1], [.6, 0], [2.6, 1]] as const) desk(b, 8.2, z, -Math.PI / 2, { w: 1.5, top: { color: '#d9dcde', rough: .4 }, screen: screens[k], chairColor: '#2a2b2f', papers: k === 0 });
+  });
+  b.regions.push(
+    { id: 'newsroom-floor', kind: 'court', bounds: [-2.5, -2.5, 2.5, 3.5], y: 0 },
+    { id: 'newsroom-walk', kind: 'walkway', bounds: [-7, 4.4, 7, 5.4], y: 0 },
+  );
+}
+const CHROME_STEEL: Look = { color: '#b8bcc0', rough: .25, metal: .9 };
+
+/** A live feed on the video wall: a coloured field and its caption. */
+function feed(text: string, ground: string) {
+  if (typeof document === 'undefined') return new THREE.MeshBasicMaterial({ color: ground });
+  const c = document.createElement('canvas');c.width = 384;c.height = 216;const g = c.getContext('2d')!;
+  const grad = g.createLinearGradient?.(0, 0, 384, 216);if (grad) { grad.addColorStop(0, ground);grad.addColorStop(1, '#10151c'); }g.fillStyle = grad ?? ground;g.fillRect(0, 0, 384, 216);
+  g.fillStyle = 'rgba(255,255,255,.12)';for (let i = 0; i < 5; i++) g.fillRect(24 + i * 70, 70 + (i % 2) * 20, 50, 60 - (i % 3) * 12);
+  g.fillStyle = '#0d1116';g.fillRect(0, 164, 384, 52);g.fillStyle = '#e6eef2';g.font = '600 24px system-ui, sans-serif';g.fillText(text, 16, 198);
+  const t = new THREE.CanvasTexture(c);t.colorSpace = THREE.SRGBColorSpace;return new THREE.MeshBasicMaterial({ map: t, toneMapped: false });
+}
+/** The weather map: an original coastline, fronts and temperatures. */
+function weatherMap() {
+  if (typeof document === 'undefined') return new THREE.MeshBasicMaterial({ color: '#2f6b55' });
+  const c = document.createElement('canvas');c.width = 480;c.height = 270;const g = c.getContext('2d')!;
+  g.fillStyle = '#1f4a6b';g.fillRect(0, 0, 480, 270);
+  g.fillStyle = '#5f8a5a';g.beginPath();g.moveTo(60, 270);g.bezierCurveTo(90, 160, 180, 120, 230, 60);g.bezierCurveTo(300, 20, 400, 60, 480, 30);g.lineTo(480, 270);g.closePath();g.fill();
+  g.strokeStyle = '#e8c46a';g.lineWidth = 4;g.beginPath();g.moveTo(120, 40);g.bezierCurveTo(200, 120, 260, 140, 340, 250);g.stroke();
+  g.fillStyle = '#f6f2e8';g.font = '700 30px system-ui, sans-serif';for (const [x, y, t] of [[300, 150, '31°'], [390, 110, '28°'], [200, 210, '33°']] as const) g.fillText(t, x, y);
+  g.font = '600 22px system-ui, sans-serif';g.fillText('WEATHER', 20, 34);
+  const t = new THREE.CanvasTexture(c);t.colorSpace = THREE.SRGBColorSpace;return new THREE.MeshBasicMaterial({ map: t, toneMapped: false });
+}
+
+// ——— The recording studio ———
+
+const PANEL_A: Look = { surface: 'linen', color: '#4f4a47', rough: 1 };
+const PANEL_B: Look = { surface: 'linen', color: '#6b5d52', rough: 1 };
+
+function recording(b: VenueBuilder) {
+  const H = 3.4, WZ = -5;
+  b.section('floor', 'static', () => {
+    b.box([14.4, .05, 11.4], [0, -.025, .5], { surface: 'oak', color: '#8f7a64', rough: .5 }, { cast: false });
+    rug(b, 0, -2.6, 4.2, 3, 'carpet-sand');
+  });
+  // The window wall into the live room: panels below and above a wide double pane.
+  wallRun(b, 'wall-back', [14.4, 1, .3], [0, .5, WZ - .15], { color: '#2b2826', rough: .8 }, () => {
+    b.box([14.4, .9, .3], [0, H - .45, WZ - .15], { color: '#2b2826', rough: .8 });
+    for (const x of [-5.6, 5.6]) b.box([3.2, H - 1.9, .3], [x, 1 + (H - 1.9) / 2, WZ - .15], { color: '#2b2826', rough: .8 });
+    b.box([8, H - 1.9, .03], [0, 1 + (H - 1.9) / 2, WZ - .05], { ...GLASS, opacity: .07 }, { cast: false });
+    for (const y of [1, H - .9]) b.box([8.1, .06, .34], [0, y, WZ - .15], FRAME);
+    for (let k = -3; k <= 3; k++) if (k) b.box([.5, .8, .06], [k * 1.9, H - .45, WZ + .03], k % 2 ? PANEL_A : PANEL_B);
+  });
+  for (const s of [-1, 1]) wallRun(b, s < 0 ? 'wall-west' : 'wall-east', [.2, H, 11.4], [s * 7.1, H / 2, .5], { color: '#2b2826', rough: .8 }, () => {
+    for (let z = -4; z <= 4.5; z += 1.3) b.box([.08, 1.8, 1.1], [s * 6.96, 1.7, z], Math.round(z * 10) % 2 ? PANEL_A : PANEL_B);
+  });
+  b.section('ceiling', 'ceiling', () => {
+    air(b.box([14.4, .2, 11.4], [0, H + .1, .5], { color: '#1e1c1b', rough: .9 }, { cast: false }));
+    for (const x of [-3, 0, 3]) for (const z of [-3, 1]) air(b.box([2.2, .1, 1.6], [x, H - .25, z], PANEL_A, { cast: false }));
+    for (const [x, z] of [[-1.5, -1], [1.5, -1], [0, 3]] as const) air(b.cylinder(.08, .08, .02, [x, H - .01, z], { color: '#fff2dc', emissive: '#ffd9a8', glow: 1 }, { seg: 12, cast: false }));
+    air(b.box([7.6, .02, .04], [0, H - .03, WZ + .4], { color: '#ffd9a8', emissive: '#ffb86e', glow: .9 }, { cast: false }));
+  });
+  b.section('control', 'static', () => {
+    // The mixing console, sloped towards the producer, faders in rows.
+    b.box([3.6, .78, .9], [0, .39, -3.65], { color: '#1e1f22', rough: .5 });
+    b.box([3.4, .06, .9], [0, .82, -3.6], { color: '#2b2e33', rough: .4, metal: .3 }, { rx: -.18 });
+    for (let i = 0; i < 24; i++) { const x = -1.55 + i * .135;b.box([.02, .015, .3], [x, .86, -3.42], { color: '#0c0d0e' }, { rx: -.18, cast: false });b.box([.05, .025, .03], [x, .88, -3.4 + ((i * 7) % 5) * .05], { color: '#d9dcde', rough: .3 }, { rx: -.18, cast: false });for (let r = 0; r < 4; r++) b.cylinder(.015, .015, .02, [x, .9 + r * .028, -3.72 - r * .06], { color: r === 0 ? '#e8c46a' : '#9aa0a4', rough: .4 }, { seg: 6, cast: false }); }
+    b.solid(0, -3.65, 3.6, .9, .9, { id: 'console' });
+    b.box([1.4, .8, .04], [0, 1.45, -4.05], { color: '#0d0f12', rough: .3 });b.panel(1.34, .74, [0, 1.45, -4.02], tracks());
+    b.box([.05, .45, .05], [0, 1.05, -4.08], FRAME);
+    // Speakers on stands either side of the console.
+    for (const x of [-2.4, 2.4]) {
+      b.cylinder(.03, .03, 1.1, [x, .55, -3.9], FRAME, { seg: 8 });b.box([.4, .03, .4], [x, .015, -3.9], FRAME);
+      b.at(x, 1.35, -3.9, Math.atan2(-x, 1.3), () => { b.box([.32, .5, .3], [0, 0, 0], { color: '#1a1b1e', rough: .5 });b.cylinder(.11, .11, .02, [0, -.08, .155], { color: '#3a3c40', rough: .6 }, { rx: Math.PI / 2, seg: 16, cast: false });b.cylinder(.035, .035, .02, [0, .14, .155], { color: '#3a3c40' }, { rx: Math.PI / 2, seg: 10, cast: false }); });
+      b.solid(x, -3.9, .4, .4, 1.6, { id: 'speaker' });
+    }
+    officeChair(b, 0, -2.7, Math.PI, '#2a2b2f');
+    // The keyboard on its stand with a stool, the guitar, the gear rack.
+    b.box([1.3, .1, .35], [-5.2, .85, -1.6], { color: '#1a1b1e', rough: .4 });b.box([1.2, .02, .14], [-5.2, .91, -1.52], { color: '#f2f0ea', rough: .3 });
+    for (const dx of [-.5, .5]) b.box([.04, .8, .3], [-5.2 + dx, .4, -1.6], FRAME, { rz: dx > 0 ? .25 : -.25 });
+    b.solid(-5.2, -1.6, 1.3, .4, .95, { id: 'keyboard' });
+    b.cylinder(.18, .18, .05, [-5.2, .62, -.95], { color: '#2b2e33' }, { seg: 14 });b.cylinder(.025, .025, .6, [-5.2, .3, -.95], FRAME, { seg: 8 });b.seat(-5.2, .65, -.95, Math.PI);b.solid(-5.2, -.95, .4, .4, .65, { id: 'stool' });
+    b.at(5.6, 0, -1.2, -.4, () => {
+      b.lathe([[0, 0], [.18, 0], [.2, .1], [.12, .22], [.17, .36], [.12, .46], [0, .48]], [0, .2, 0], { color: '#a8794e', rough: .35 }, 20);
+      b.box([.05, .55, .03], [0, .95, 0], { color: '#2a2420' });b.box([.07, .14, .03], [0, 1.28, 0], { color: '#2a2420' });
+      b.box([.3, .02, .2], [0, .02, .05], FRAME);b.box([.03, .5, .03], [0, .25, -.1], FRAME, { rx: .2 });
+    });
+    b.solid(5.6, -1.2, .5, .4, 1.3, { id: 'guitar' });
+    b.box([.6, 1.5, .6], [6.3, .75, -3.8], { color: '#1a1b1e', rough: .5 });for (let k = 0; k < 6; k++) b.box([.5, .16, .02], [6.3, .3 + k * .2, -3.49], { color: k % 2 ? '#2b2e33' : '#3a3c40', rough: .4, metal: .4 });
+    for (let k = 0; k < 6; k++) b.sphere(.012, [6.1 + (k % 3) * .06, .3 + k * .2, -3.47], { color: '#9fd3b4', emissive: '#6fd39a', glow: 1 }, { seg: 6, cast: false });
+    b.solid(6.3, -3.8, .6, .6, 1.5, { id: 'rack' });
+    // The sofa against the back wall.
+    sofa(b, 0, 5, Math.PI, { seats: 3, color: '#3f3a37', surface: 'leather', legs: FRAME });
+    plant(b, -6.2, 5.2, 1.6);plant(b, 6.2, 5.2, 1.4);
+  });
+  // The live room beyond the glass.
+  b.section('live-room', 'static', () => {
+    b.box([14, .05, 6], [0, -.025, WZ - 3.3], { surface: 'oak', color: '#a08a70', rough: .5 }, { cast: false });
+    b.box([14, H, .2], [0, H / 2, WZ - 6.3], { color: '#3a3532', rough: .8 });for (let x = -6; x <= 6; x += 1.2) b.box([1, 2, .1], [x, 1.6, WZ - 6.15], Math.round(x * 10) % 2 ? PANEL_A : PANEL_B);
+    b.box([14, .2, 6.4], [0, H + .1, WZ - 3.3], { color: '#1e1c1b', rough: .9 }, { cast: false });
+    for (const x of [-2, 2]) { const l = b.cylinder(.12, .12, .02, [x, H - .01, WZ - 3], { color: '#fff2dc', emissive: '#ffd9a8', glow: 1.2 }, { seg: 12, cast: false });l.userData.ceiling = true; }
+    rug(b, 1.8, WZ - 3.6, 3, 2.6, 'carpet-sand');
+    // The drum kit.
+    const shell: Look = { color: '#2f3a4a', rough: .3, metal: .2 }, head: Look = { color: '#f0ede6', rough: .6 }, cymbal: Look = { color: '#c9a45c', rough: .25, metal: .9 };
+    const dx = 1.8, dz = WZ - 3.8;
+    b.cylinder(.28, .28, .4, [dx, .3, dz - .2], shell, { rx: Math.PI / 2, seg: 20 });b.cylinder(.27, .27, .01, [dx, .3, dz], head, { rx: Math.PI / 2, seg: 20, cast: false });
+    b.cylinder(.18, .18, .15, [dx - .55, .62, dz + .1], shell, { seg: 18 });b.cylinder(.17, .17, .01, [dx - .55, .7, dz + .1], head, { seg: 18, cast: false });
+    for (const ox of [-.18, .18]) { b.cylinder(.13, .13, .14, [dx + ox, .8, dz - .1], shell, { seg: 16 });b.cylinder(.12, .12, .01, [dx + ox, .875, dz - .1], head, { seg: 16, cast: false }); }
+    b.cylinder(.2, .2, .3, [dx + .6, .45, dz + .1], shell, { seg: 18 });
+    for (const [ox, oz, y, r] of [[-.75, -.1, 1.05, .2], [.7, -.35, 1.25, .25], [-.3, -.45, 1.3, .22]] as const) { b.cylinder(r, r * .9, .01, [dx + ox, y, dz + oz], cymbal, { seg: 20 });b.cylinder(.01, .01, y, [dx + ox, y / 2, dz + oz], FRAME, { seg: 6 }); }
+    b.cylinder(.16, .16, .05, [dx, .5, dz + .75], { color: '#2b2e33' }, { seg: 14 });b.cylinder(.025, .025, .48, [dx, .24, dz + .75], FRAME, { seg: 8 });
+    // Microphones, an amplifier, a vocal screen.
+    for (const [x, z] of [[-1.6, WZ - 2.6], [-3.2, WZ - 4]] as const) { b.box([.3, .02, .3], [x, .01, z], FRAME);b.cylinder(.012, .012, 1.5, [x, .75, z], FRAME, { seg: 6 });b.cylinder(.03, .025, .18, [x, 1.55, z + .05], { color: '#8a8f94', metal: .8, rough: .3 }, { rx: .4, seg: 10 });b.cylinder(.09, .09, .01, [x, 1.56, z + .16], { color: '#111', opacity: .5 }, { rx: Math.PI / 2, seg: 14, cast: false }); }
+    b.box([.8, .6, .4], [-4.6, .3, WZ - 5.5], { color: '#1a1b1e', rough: .6 });b.box([.7, .4, .01], [-4.6, .32, WZ - 5.29], { color: '#3a3532', rough: 1 });
+    b.box([1.4, 1.6, .08], [-1.6, .8, WZ - 3.4], PANEL_A);
+  });
+  b.regions.push(
+    { id: 'control-floor', kind: 'court', bounds: [-2.5, -1.5, 2.5, 3.5], y: 0 },
+  );
+}
+
+/** The recording software on the console screen: coloured tracks of waveforms on a timeline. */
+function tracks() {
+  if (typeof document === 'undefined') return new THREE.MeshBasicMaterial({ color: '#14202a' });
+  const c = document.createElement('canvas');c.width = 512;c.height = 282;const g = c.getContext('2d')!;
+  g.fillStyle = '#15181c';g.fillRect(0, 0, 512, 282);g.fillStyle = '#22262c';g.fillRect(0, 0, 70, 282);
+  const colours = ['#5f8fb0', '#8fb07a', '#e8c46a', '#b08fc0', '#6fb0a8', '#c0a080'];
+  colours.forEach((col, i) => {
+    const y = 14 + i * 44;g.fillStyle = '#2b3036';g.fillRect(4, y, 60, 36);
+    for (let x = 80; x < 500; x += 3) { const a = Math.abs(Math.sin(x * .07 + i * 2) * Math.sin(x * .013 + i)) * 16 + 2;g.fillStyle = col;g.fillRect(x, y + 18 - a, 2, a * 2); }
+  });
+  g.fillStyle = '#f2f0ea';g.fillRect(300, 0, 2, 282);
+  const t = new THREE.CanvasTexture(c);t.colorSpace = THREE.SRGBColorSpace;return new THREE.MeshBasicMaterial({ map: t, toneMapped: false });
 }

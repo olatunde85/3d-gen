@@ -13,7 +13,7 @@ export type { Seat };
 const HALF_TURN = Math.PI, LEFT = Math.PI / 2, RIGHT = -Math.PI / 2;
 function office(b: SetBuilder, s: SceneDefinition) {
   const { id } = s, night = s.mood === 'night';
-  b.room(night ? '#404850' : id === 'classroom' ? '#d3cdbd' : '#c5c1b6', '#aaa596', id === 'classroom' || id === 'newsroom' ? [-4.2, 4.2] : [-4, 3]);
+  b.room(night ? '#404850' : id === 'classroom' ? '#d3cdbd' : '#c5c1b6', '#aaa596', id === 'classroom' ? [-4.2, 4.2] : [-4, 3]);
   if (id === 'classroom') {
     // Pupils face the board; the teacher's desk faces the class.
     b.whiteboard(0, -5.42, 3.8, ['Today: Forces & Motion', 'F = m × a', 'push · pull · gravity · friction', 'Homework: page 42, questions 1–5']);
@@ -27,25 +27,11 @@ function office(b: SetBuilder, s: SceneDefinition) {
       b.box([0.3, 0.015, 0.22], [x - 0.15, 0.77, z + 0.08], '#ece6d6'); b.box([0.012, 0.012, 0.15], [x + 0.08, 0.775, z + 0.08], '#2b4fa3');
     }
     b.bookshelf(-5.75, -1, 2.4, 1.4, LEFT); b.art(5.95, 1.9, -2.5, 1.3, 0.9, 3, RIGHT); b.art(5.95, 1.9, 0.5, 1.0, 1.3, 5, RIGHT);
-  } else if (id === 'recording-studio') {
-    for (let i = -4; i <= 4; i++) b.box([0.6, 2.4, 0.15], [i * 0.8, 2, -5.25], i % 2 ? '#4a4545' : '#6b5950');
-    b.table(0, -3.6, '#30383e', 4, 1.1); for (const x of [-2.7, 2.7]) { b.box([0.7, 1.1, 0.55], [x, 1.2, -4.5], '#252c30'); b.ball([0.23, 0.23, 0.08], [x, 1.2, -4.2], '#7e8d89'); }
-    for (let i = -6; i <= 6; i++) b.box([0.06, 0.025, 0.35], [i * 0.22, 0.81, -3.6], '#aab2b1');
-    b.screen(-1.2, 1.15, -3.95, 0.7, '#4b6b5a'); b.screen(1.2, 1.15, -3.95, 0.7, '#4b6b5a');
-    b.chair(0, -2.8, '#2f3438', HALF_TURN); b.rug(0, -2.6, 5, 3, '#5a4c47', '#433834');
-    b.cylinder(0.12, 0.02, [3.6, 0.01, -1.2], '#2f3438'); b.cylinder(0.015, 1.55, [3.6, 0.78, -1.2], '#3c4246'); b.cylinder(0.05, 0.16, [3.6, 1.62, -1.15], '#59605f');
   } else if (id === 'laboratory') {
     for (const x of [-3.3, 3.3]) { b.table(x, -2, '#d4dedd', 2.1, 1, 0.9); for (let i = 0; i < 4; i++) b.cylinder(0.08, 0.25 + i * 0.06, [x - 0.6 + i * 0.35, 1.06, -2.1], i % 2 ? '#85b7c3' : '#adbdc2');
       b.stool(x - 0.5, -1.2, 0.68, '#3f4a50', Math.PI); b.stool(x + 0.5, -1.2, 0.68, '#3f4a50', Math.PI); b.screen(x + 0.7, 1.25, -2.35, 0.5, '#4f8d9b'); }
     b.box([2.6, 2.2, 0.8], [0, 1.1, -5.05], '#c9d2d2'); b.box([2.2, 1.0, 0.05], [0, 1.45, -4.64], '#9fc3c9', 0.15); b.label('RESEARCH LAB', [0, 2.9, -5.3], 2.5);
     b.whiteboard(-3.8, -5.42, 2, ['H₂O → H₂ + ½O₂', 'trial 3: pH 7.2']);
-  } else if (id === 'newsroom') {
-    // A wall of broadcast screens, an anchor desk and the team's workstations.
-    const feeds = [['#2d5f7f', 'MARKETS ▲ 2.4%'], ['#8a3a36', 'BREAKING NEWS'], ['#2f6b55', 'WEATHER · 31°'], ['#5e5379', 'LIVE · CITY HALL'], ['#7a6234', 'SPORT · 2–1'], ['#2d5f7f', 'TRAFFIC · CLEAR']];
-    feeds.forEach(([p, caption], i) => b.screen(-1.25 + (i % 3) * 1.25, 1.55 + Math.floor(i / 3) * 0.76, -5.42, 1.15, p, 0, 0.75, caption));
-    b.label('ARA NEWS', [0, 3.25, -5.35], 2.6, '#e5f3f3', '#284c66');
-    b.table(2.6, -3.4, '#577783', 2.6, 1.1, 1); for (const x of [2, 3.2]) b.chair(x, -4.1, '#2f3c45');
-    b.workstation(-3.6, -3, 0, '#637e8b'); b.workstation(-3.6, 0.6, 0, '#637e8b');
   } else {
     if (id === 'coworking') {
       for (const [x, z] of [[-3.6, -3.6], [3.6, -3.6], [-3.6, 0.4], [3.6, 0.4]]) { b.workstation(x, z, 0, '#b39a77', '#7a8c74'); b.pendant(x, z, 2.4); }
