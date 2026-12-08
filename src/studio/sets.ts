@@ -173,21 +173,6 @@ function urban(b: SetBuilder, s: SceneDefinition) {
       b.box([2.2, 2.4, 1.6], [0, 1.2, -5.6], '#8a8a80'); b.box([0.9, 1.9, 0.04], [0, 0.95, -4.79], '#5c5f5c'); }
   }
 }
-function landscape(b: SetBuilder, s: SceneDefinition) {
-  b.floor('#a4a28a');
-  if(s.id==='campsite')b.water(-174,600,320,s.mood==='sunset'?'#8eaaa6':'#6e9fa3');
-  if(s.id==='mountain-lake')b.water(-169,600,320,'#7faaa9');
-  {
-    for (let i = 0; i < 14; i++) {const lake=s.id==='campsite'||s.id==='mountain-lake',shore=s.id==='campsite'?-14:-9;b.tree((i%2?1:-1)*(lake?5+i%4*4:4+i%4*2),lake?shore+4+Math.floor(i/2)%3*4:-5-Math.floor(i/2)*3,4+i%3);}
-    if (s.id === 'campsite') {
-      for (const [x, z, yaw] of [[3, -1.5, 0], [4.2, -2.5, Math.PI / 2], [1.8, -2.6, Math.PI / 2]] as const) { const log = b.cylinder(0.16, 1.3, [x, 0.16, z], '#6e5a42'); log.rotation.set(0, yaw, Math.PI / 2); }
-      b.seat(3, 0.32, -1.5, Math.PI); b.seat(4.2, 0.32, -2.5, -Math.PI / 2); b.seat(1.8, 0.32, -2.6, Math.PI / 2);
-      const tent = b.mesh(b.geometry('tent', () => new THREE.ConeGeometry(1.6, 2, 3)), b.material('#ac8a5e'), [-3.6, 1, -2.4]); tent.rotation.y = Math.PI / 6;
-      for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; b.ball([0.18, 0.1, 0.15], [3 + Math.cos(a) * 0.5, 0.1, -2.5 + Math.sin(a) * 0.5], '#79796c'); }
-      const fire = b.mesh(b.geometry('fire', () => new THREE.ConeGeometry(0.2, 0.55, 7)), b.material('#ce9257', 0.8, 0, 1.2), [3, 0.3, -2.5]); fire.castShadow = false;
-    } else if (s.id === 'mountain-lake') {const mountains=[];for(let i=0;i<7;i++){const radius=28+i%3*8,height=44+i%3*15,x=(i-3)*60,z=-390;mountains.push({minX:x-radius,maxX:x+radius,minZ:z-radius,maxZ:z+radius});b.mesh(b.geometry('mountain',()=>new THREE.ConeGeometry(1,1,7)),b.material(i%2?'#8e9b94':'#abb0a2'),[x,height/2-.02,z],[radius,height,radius]);}b.group.userData.mountainBounds=mountains;}
-  }
-}
 function studio(b: SetBuilder, s: SceneDefinition) {
   const white = s.id === 'cyclorama'; if(white||s.id==='black-box'){b.floor(white?'#d9dbd1':'#33373c');b.wall(20,8,[0,4,-6],white?'#e6e5dc':'#252a32');}else b.room('#b3b0a4','#8d8e87');
   if (s.id === 'art-gallery') { for (const x of [-3.5, 3.5]) { b.box([1.2, 1, 1.2], [x, 0.5, -2.5], '#c9c6b8'); b.ball([0.42, 0.65, 0.42], [x, 1.65, -2.5], '#978874'); } b.label('FORM / SPACE', [0, 2.6, -5.3], 2.7); }
@@ -204,7 +189,7 @@ export function createSet(id: SetId, options:{compact?:boolean;lesson?:boolean}=
   const s = sceneById.get(id); if (!s) throw new Error('Unknown scene.');
   const surface = s.family==='bedroom'||s.family==='lounge'||s.family==='yacht'?'wood':s.family==='beach'?'sand':s.family==='landscape'||s.family==='garden'?'grass':'stone';
   const b = new SetBuilder(s.mood,surface);b.lesson=!!options.lesson;
-  const builders = { studio, office, bedroom, lounge, beach: coast, pool: coast, garden, street: urban, transit: urban, warehouse: urban, restaurant, landscape };
+  const builders = { studio, office, bedroom, lounge, beach: coast, pool: coast, garden, street: urban, transit: urban, warehouse: urban, restaurant };
   // Lessons have their own layout of the rooms they use (see lesson-rooms.ts).
   const story=STORY_SETS[id];if(b.lesson&&hasLessonRoom(id))lessonRoom(b,id);else if(story)story(b);else{const build=builders[s.family as keyof typeof builders];if(!build)throw Error('Missing scene recipe.');build(b,s);}b.group.name=id;
   if(isOutdoorScene(id)&&!b.group.userData.performanceBounds)extendOutdoor(b,s);

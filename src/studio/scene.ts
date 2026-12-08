@@ -114,7 +114,8 @@ export class StudioScene {
     this.set = createSet(project.template, { lesson: !!project.lesson }); this.set.group.name = built; this.scene.add(this.set.group);
     this.shadowCatcher.removeFromParent();
     this.scene.background = new THREE.Color(this.set.background);
-    this.scene.fog = new THREE.Fog(this.set.background, isOutdoorScene(project.template)?100:project.template === 'runway' ? 10 : 14, isOutdoorScene(project.template)?450:project.template === 'runway' ? 35 : 60);
+    const view = this.set.group.userData.viewDistance as [number, number] | undefined;
+    this.scene.fog = view ? new THREE.Fog(this.set.background, view[0], view[1]) : new THREE.Fog(this.set.background, isOutdoorScene(project.template)?100:project.template === 'runway' ? 10 : 14, isOutdoorScene(project.template)?450:project.template === 'runway' ? 35 : 60);
     this.renderer.toneMappingExposure = this.set.exposure;
     this.key.color.set(this.set.key); this.rim.color.set(this.set.fill);
     this.key.intensity = project.template === 'runway' ? 3.4 : 3;

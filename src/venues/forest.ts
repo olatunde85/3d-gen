@@ -9,6 +9,7 @@
  * - Pines and broadleaf trees all round, ferns, rocks, a fallen trunk and mushrooms; hills beyond.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { VenueBuilder, type Look } from './kit';
 import { bench, tree } from './furniture';
 import { sign } from './harbour';
@@ -146,10 +147,12 @@ export function log(b: VenueBuilder, r: number, len: number, x: number, y: numbe
 export function pine(b: VenueBuilder, x: number, z: number, h: number, seed: number) {
   b.cylinder(.12 * h / 10, .2 * h / 10, h * .45, [x, h * .225, z], BARK, { seg: 7 });
   const look = seed % 3 ? PINE : PINE_DARK;
-  for (let i = 0; i < 3; i++) {
+  // The three tiers of needles are one piece, so Studio's maps see one canopy rather than three.
+  const tiers = [0, 1, 2].map((i) => {
     const r = h * (.25 - i * .06), ch = h * (.34 - i * .05), y = h * (.24 + i * .2);
-    const c = new THREE.ConeGeometry(r, ch, 8);c.rotateY(seed);c.translate(x, y + ch / 2, z);b.mesh(c, look, { cast: i === 0 });
-  }
+    const c = new THREE.ConeGeometry(r, ch, 8);c.rotateY(seed);c.translate(x, y + ch / 2, z);return c;
+  });
+  b.mesh(mergeGeometries(tiers, false)!, look);tiers.forEach((t) => t.dispose());
   b.solid(x, z, .4, .4, h * .45, { id: 'tree', kind: 'wall' });
 }
 
@@ -164,7 +167,7 @@ function woodland(b: VenueBuilder) {
       if (broad) tree(b, x, z, 8 + rand(k) * 3, k);else pine(b, x, z, 11 + rand(k + 1) * 7, k);
     };
     for (let gx = -60; gx <= 60; gx += 6.5) for (let gz = -90; gz <= 90; gz += 6.5) place(gx + (rand(gx * 3 + gz) - .5) * 4, gz + (rand(gx + gz * 7) - .5) * 4, true);
-    for (let gx = -170; gx <= 170; gx += 13) for (let gz = -170; gz <= 170; gz += 13) {
+    for (let gx = -170; gx <= 170; gx += 15) for (let gz = -170; gz <= 170; gz += 15) {
       if (Math.abs(gx) <= 62 && Math.abs(gz) <= 92) continue;
       place(gx + (rand(gx * 5 + gz) - .5) * 7, gz + (rand(gx + gz * 11) - .5) * 7, false);
     }
