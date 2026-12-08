@@ -29,7 +29,7 @@ for(const map of LOCATION_MAPS){
  for(let i=0;i<map.starts.length;i++)for(let j=i+1;j<map.starts.length;j++)assert.ok(Math.hypot(map.starts[i].pose.x-map.starts[j].pose.x,map.starts[i].pose.z-map.starts[j].pose.z)>=3,`${map.id} separated starts`);
 }
 for(const [id,shore]of [['harbour',-7.5],['beach',-3.5],['sunset-beach',-3.5],['mountain-lake',-9],['campsite',-14]]as const)assert.equal(locationMap(id).water[0][3],shore);
-assert.equal(locationMap('office').seats.length,5);assert.ok(locationMap('church').seats.length>=24);assert.ok(locationMap('office').routes.length>0);
+assert.equal(locationMap('office').seats.length,8);assert.ok(locationMap('church').seats.length>=24);assert.ok(locationMap('office').routes.length>0);
 assert.ok(locationMap('sports-court').regions.some(r=>r.id==='basketball-court'&&r.bounds[0]>3));
 const harbour=locationMap('harbour'),anchor=harbour.boarding[0];assert.ok(anchor);assert.equal(anchor.stand.yaw,180);assert.ok(harbour.regions.some(r=>r.id==='boarding-pier'));
 assert.equal(spatialConflict(harbour,hull([...footprint(anchor.approach,[-.25,-.25,.25,.25],.08),...footprint(anchor.stand,[-.25,-.25,.25,.25],.08)]),'pedestrian'),undefined);

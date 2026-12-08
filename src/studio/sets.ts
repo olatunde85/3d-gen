@@ -60,7 +60,7 @@ function office(b: SetBuilder, s: SceneDefinition) {
       if (coworking) { b.sofa(0, -4.6, '#8c7a62'); b.table(0, -3.4, '#a48e6d', 1.2, 0.6, 0.42); b.rug(0, -3.8, 3.6, 2.4, '#b8a58a'); }
       else { b.box([0.6, 1.0, 0.5], [0, 0.5, -5.1], '#d6d6cf'); b.box([0.32, 1.3, 0.32], [1.2, 0.65, -5.2], '#c7d3d8'); b.whiteboard(-0.8, -5.42, 1.6, ['Sprint 14', '✓ launch  · review']); }
     } else {
-      // Executive office: the desk faces the room; visitors face the desk.
+      // A private office (the family's default for custom sets): the desk faces the room; visitors face the desk.
       b.workstation(-2.6, -3.6, 0, '#6b4b33', '#2f2a28', '#4f7286'); b.chair(-3.2, -2.3, '#7a6a58', HALF_TURN); b.chair(-2.0, -2.3, '#7a6a58', HALF_TURN);
       b.rug(-2.6, -3, 3.6, 2.8, '#7b6a5a', '#5d4f42'); b.bookshelf(5.75, -2.5, 2.4, 2.2, RIGHT);
       b.sofa(3.0, -4.6, '#63736f'); b.table(3.0, -3.4, '#a48e6d', 1.2, 0.6, 0.42); b.art(-5.95, 2, -2.5, 1.4, 1, 7, LEFT); b.lamp(4.6, -4.7);
@@ -146,8 +146,7 @@ function urban(b: SetBuilder, s: SceneDefinition) {
 }
 function studio(b: SetBuilder, s: SceneDefinition) {
   if(s.id==='black-box'){b.floor('#33373c');b.wall(20,8,[0,4,-6],'#252a32');}else b.room('#b3b0a4','#8d8e87');
-  if (s.id === 'photo-loft') { for (const x of [-3.5, 3.5]) { b.cylinder(0.025, 2.4, [x, 1.2, -0.5], '#424b4d'); b.box([1, 0.85, 0.12], [x, 2.4, -0.5], '#e5e3d4'); } b.wall(6, 3.7, [0, 1.85, -4.4], '#bdad94'); }
-  else if (s.id === 'black-box') { for (const x of [-4, 4]) for (const z of [-4, 0, 4]) { const light = b.box([0.05, 2.8, 0.05], [x, 1.4, z], '#d0b68c'); light.material = b.material('#d0b68c', 0.7, 0, 1); } }
+  if (s.id === 'black-box') { for (const x of [-4, 4]) for (const z of [-4, 0, 4]) { const light = b.box([0.05, 2.8, 0.05], [x, 1.4, z], '#d0b68c'); light.material = b.material('#d0b68c', 0.7, 0, 1); } }
 }
 export function createSet(id: SetId, options:{compact?:boolean;lesson?:boolean}={}): StudioSet {
   // Imported sets are files, loaded first (see set-store's loadSet); Studio's own are built in code.
