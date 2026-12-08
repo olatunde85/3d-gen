@@ -9,8 +9,8 @@ interface TourStep {
 export const TOUR_STEPS:readonly TourStep[] = [
   {title:'Your set. Your cast. Your film.',demo:'welcome',targets:['#stage'],
     body:'Choose a location, direct your characters, then make a film. This quick tour points out the tools and demonstrates the gestures. Your film stays untouched.'},
-  {title:'Find the right location',demo:'sets',targets:['#scene-search','#scene-category'],
-    body:`Search ${SETS.length} sets or choose a category, then pick a scene below. Changing location keeps your characters, actions and dialogue.`},
+  {title:'Find the right location',demo:'sets',targets:['#set-current'],
+    body:`Open the set to browse ${SETS.length} locations by picture, search them or filter by category. Changing location keeps your characters, actions and dialogue.`},
   {title:'Meet your cast',demo:'cast',targets:['#cast-roster','.cast-actions','#character'],
     body:'Add up to five characters. Choose a preset, or use + Custom to import character settings saved from the builder. Click a name to select them; Character builder edits their appearance. Equipment below gives the selected character a weapon or bag.'},
   {title:'Select, drag, place',demo:'drag',targets:['#film'],

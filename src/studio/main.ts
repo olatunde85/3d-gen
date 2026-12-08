@@ -20,7 +20,7 @@ import { defaultAudio } from './audio/schema';
 import { CAST, MAX_ACTORS, MAX_ACTIONS, MAX_SHOTS, MAX_DURATION, beat, beatId, blankProject, propSpan, durationOf, newProject, parseProject, presetCode, shotAt, timelineAt, trackDuration, type ActorTrack, type Expression, type StudioProject } from './project';
 import { EXPRESSIONS } from '../core/face';
 import { carryNeeded } from '../core/props/clip-carry';
-import { SETS, SCENE_CATEGORIES, isMissingSet, onSetsChange, sceneById, searchScenes, type SetId } from './catalog';
+import { SETS, SCENE_CATEGORIES, isImportedSet, isMissingSet, onSetsChange, sceneById, searchScenes, type SetId } from './catalog';
 import { animationCategories, searchAnimations, actionNote } from './animations';
 import { orbitControls } from './orbit';
 import {timelineHandles} from './timeline-handles';
@@ -205,17 +205,27 @@ function renderPosition() {
     el.classList.toggle('active', index === at);
   }
 }
+/** A set's picture: an imported set's own preview, or the photograph of the built-in set. */
+const setPicture=(id:SetId)=>setPreview(id)??(isImportedSet(id)?'':`${import.meta.env.BASE_URL}studio-location-thumbs/${id}.webp`);
 function renderScenes() {
   const focused=(document.activeElement as HTMLElement)?.dataset.set;
-  const results = searchScenes(input('scene-search').value, select('scene-category').value);
-  $('scene-count').textContent = `${results.length} / ${SETS.length}`; $('scene-empty').hidden = !!results.length; $('set-list').replaceChildren();
+  const current=sceneById.get(project.template)!,picture=setPicture(current.id);
+  $('scene-count').textContent=`${SETS.length} sets`;$('set-current-name').textContent=current.name;$('set-current-meta').textContent=`${current.category} · ${current.mood}`;
+  const img=$<HTMLImageElement>('set-current-picture');img.hidden=!picture;if(picture&&img.getAttribute('src')!==picture)img.src=picture;
+  const category=select('scene-category').value;
+  $('set-chips').replaceChildren(...['',...SCENE_CATEGORIES].map(c=>{const chip=document.createElement('button');chip.type='button';chip.className='set-chip';chip.textContent=c||'All';chip.setAttribute('aria-pressed',String(c===category));chip.addEventListener('click',()=>{select('scene-category').value=c;select('scene-category').dispatchEvent(new Event('change'));});return chip;}));
+  const results = searchScenes(input('scene-search').value, category);
+  $('scene-empty').hidden = !!results.length; $('set-list').replaceChildren();
   for (const s of results) {
-    const card = document.createElement('button'); card.className = `set-card scene-card family-${s.family}`; card.dataset.set = s.id; card.style.setProperty('--scene-accent',s.accent);
+    const card = document.createElement('button'); card.type='button'; card.className = 'set-tile'; card.dataset.set = s.id; card.style.setProperty('--scene-accent',s.accent);
     card.setAttribute('aria-pressed',String(project.template===s.id));card.classList.toggle('active',project.template===s.id);card.tabIndex=(s.id===project.template||!results.some(r=>r.id===project.template)&&s===results[0])?0:-1;
-    const tag=document.createElement('small'),name=document.createElement('strong'),description=document.createElement('span');
-    const preview=setPreview(s.id);if(preview){card.classList.add('has-preview');card.style.backgroundImage=`url("${preview}")`;}
-    const details=setDetails(s.id);tag.textContent=`${details?`${details.author} · `:''}${s.category} · ${s.mood}`;if(details)card.title=`${s.name} ${details.release}, by ${details.author} · ${details.license}`;name.textContent=s.name;description.textContent=s.subtitle;card.append(tag,name,description);
-    card.addEventListener('click',()=>void edit(p=>{p.template=s.id;}));$('set-list').append(card);
+    const src=setPicture(s.id),frame=document.createElement('span');frame.className='set-tile-picture';
+    if(src){const img=document.createElement('img');img.src=src;img.alt='';img.loading='lazy';img.decoding='async';frame.append(img);}
+    const tag=document.createElement('small'),name=document.createElement('strong');
+    const details=setDetails(s.id);tag.textContent=`${details?`${details.author} · `:''}${s.category} · ${s.mood}`;name.textContent=s.name;
+    card.title=details?`${s.name} ${details.release}, by ${details.author} · ${details.license}`:s.subtitle;
+    card.append(frame,name,tag);
+    card.addEventListener('click',()=>{const picker=$<HTMLDialogElement>('set-picker'),forScene=pickerMode==='scene'&&picker.open;if(picker.open)picker.close();if(forScene)void addScene(false,s.id);else void edit(p=>{p.template=s.id;});});$('set-list').append(card);
   }
   if(focused)$('set-list').querySelector<HTMLButtonElement>(`[data-set="${focused}"]`)?.focus({preventScroll:true});
 }
@@ -427,6 +437,7 @@ function editFilm(change:(list:StudioProject[])=>number|void){
 }
 function selectSceneStart(){time=0;selectedActor=project.actors[0].id;characterSelected=false;cameraSelection=true;selected=0;setPlaying(false);renderUI();}
 /** A new scene in the same set with the same cast, standing where they were, and one wide shot. */
+function addScene(duplicate:boolean,template?:SetId){return editFilm(list=>{if(list.length>=MAX_SCENES)return;const copy=duplicate?structuredClone(list[sceneIndex]):nextScene(list[sceneIndex]);if(template)copy.template=template;if(duplicate&&copy.sceneName)copy.sceneName=`${copy.sceneName} (copy)`.slice(0,60);list.splice(sceneIndex+1,0,copy);return sceneIndex+1;});}
 function nextScene(base:StudioProject):StudioProject{
   const fresh=structuredClone(base);
   fresh.actors=fresh.actors.map(a=>({...a,beats:[beat('idle',3)]}));
@@ -438,7 +449,7 @@ let scenesUI:ReturnType<typeof setupScenes>|undefined;
 scenesUI=setupScenes({film:()=>film(),index:()=>sceneIndex,
   canEdit:()=>!loading&&!exporting&&!importing&&!placementBefore&&!timelineDragBefore,
   open:index=>void showScene(index),
-  add:duplicate=>editFilm(list=>{if(list.length>=MAX_SCENES)return;const copy=duplicate?structuredClone(list[sceneIndex]):nextScene(list[sceneIndex]);if(duplicate&&copy.sceneName)copy.sceneName=`${copy.sceneName} (copy)`.slice(0,60);list.splice(sceneIndex+1,0,copy);return sceneIndex+1;}),
+  add:duplicate=>{if(!duplicate){openSetPicker('scene');return;}addScene(true);},
   remove:()=>editFilm(list=>{if(list.length<2)return;list.splice(sceneIndex,1);notify('Scene deleted. Undo brings it back.');return Math.min(sceneIndex,list.length-1);}),
   move:offset=>editFilm(list=>{const to=sceneIndex+offset;if(to<0||to>=list.length)return;[list[sceneIndex],list[to]]=[list[to],list[sceneIndex]];return to;}),
   rename:name=>void edit(p=>{const n=name.trim().slice(0,60);if(n)p.sceneName=n;else delete p.sceneName;}),
@@ -462,10 +473,10 @@ const timeline=timelineHandles(document.querySelector<HTMLElement>('.timeline-sc
     time=Math.min(time,durationOf(project));renderUI();save();
   },error:notify,
 });
-input('scene-search').placeholder=`Search ${SETS.length} scenes…`;input('animation-search').placeholder='Search…';
+input('scene-search').placeholder=`Search ${SETS.length} sets…`;input('animation-search').placeholder='Search…';
 for(const c of SCENE_CATEGORIES)select('scene-category').append(new Option(c,c));
 input('scene-search').addEventListener('input',renderScenes);
-onSetsChange(()=>{input('scene-search').placeholder=`Search ${SETS.length} scenes…`;renderScenes();renderSetFiles();});
+onSetsChange(()=>{input('scene-search').placeholder=`Search ${SETS.length} sets…`;renderScenes();renderSetFiles();});
 /** Shows the set import row: and, when the film's set is imported, a way to remove it. */
 function renderSetFiles(){const id=project.template,ours=hasSet(id);button('remove-set').hidden=!ours;if(ours)button('remove-set').textContent=`Remove “${sceneById.get(id)!.name}”`;}
 /** Says when the film's set isn't in this browser (it was imported elsewhere, or removed). */
@@ -497,7 +508,16 @@ const library=document.querySelector<HTMLElement>('.library')!;
 library.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files')){e.preventDefault();library.classList.add('dropping');}});
 library.addEventListener('dragleave',e=>{if(!library.contains(e.relatedTarget as Node))library.classList.remove('dropping');});
 library.addEventListener('drop',e=>{library.classList.remove('dropping');if(!e.dataTransfer?.files.length)return;e.preventDefault();void importSets([...e.dataTransfer.files]);});select('scene-category').addEventListener('change',renderScenes);
-$('set-list').addEventListener('keydown',e=>{if(!['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const cards=[...$('set-list').querySelectorAll<HTMLButtonElement>('button')];const at=cards.indexOf(document.activeElement as HTMLButtonElement),to=e.key==='Home'?0:e.key==='End'?cards.length-1:Math.max(0,Math.min(cards.length-1,at+(['ArrowUp','ArrowLeft'].includes(e.key)?-1:1)));cards.forEach((b,i)=>b.tabIndex=i===to?0:-1);cards[to]?.focus();});
+$('set-list').addEventListener('keydown',e=>{if(!['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const cards=[...$('set-list').querySelectorAll<HTMLButtonElement>('button')],columns=Math.max(1,getComputedStyle($('set-list')).gridTemplateColumns.split(' ').length),step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns}[e.key as 'ArrowLeft']??0;const at=cards.indexOf(document.activeElement as HTMLButtonElement),to=e.key==='Home'?0:e.key==='End'?cards.length-1:Math.max(0,Math.min(cards.length-1,at+step));cards.forEach((b,i)=>b.tabIndex=i===to?0:-1);cards[to]?.focus();});
+// The set picker: the current set opens it; it shows the chosen set and puts the search in reach.
+button('set-current').addEventListener('click',()=>openSetPicker('set'));
+/** Opens the set picker: to change this scene's set, or to choose the set of a new scene after it. */
+function openSetPicker(mode:'set'|'scene'){const picker=$<HTMLDialogElement>('set-picker');if(picker.open)return;pickerMode=mode;
+  $('set-picker-title').textContent=mode==='scene'?'Choose the next scene’s set':'Choose a set';$('set-picker-hint').textContent=mode==='scene'?'The new scene follows this one, with the same cast.':'Changing the set keeps your characters, actions and dialogue.';
+  picker.showModal();const active=$('set-list').querySelector<HTMLButtonElement>('.set-tile.active');active?.scrollIntoView({block:'center'});(matchMedia('(pointer:fine)').matches?input('scene-search'):active??input('scene-search')).focus({preventScroll:true});}
+let pickerMode:'set'|'scene'='set';
+button('close-set-picker').addEventListener('click',()=>$<HTMLDialogElement>('set-picker').close());
+$('set-picker').addEventListener('click',e=>{if(e.target===e.currentTarget)$<HTMLDialogElement>('set-picker').close();});
 select('timeline-selection').addEventListener('change',()=>{const [id,index]=select('timeline-selection').value.split(':');cameraSelection=id==='camera';if(!cameraSelection)selectedActor=id;characterSelected=!cameraSelection;selected=Number(index);const items=cameraSelection?project.shots:actorTrack().beats;time=items.slice(0,selected).reduce((sum,b)=>sum+b.duration,0);setPlaying(false);renderUI();});
 /** The category menu: Ara's groups, then one per content pack (kept when the chosen one is still there). */
 function fillAnimationCategories(){const menu=select('animation-category'),chosen=menu.value;menu.replaceChildren(new Option('All categories',''),...animationCategories().map(c=>new Option(c,c)));menu.value=animationCategories().includes(chosen)?chosen:'';}
