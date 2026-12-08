@@ -73,7 +73,7 @@ const air = (m: THREE.Mesh) => { m.userData.ceiling = true;return m; };
  */
 function building(b: VenueBuilder, face: number, cz: number, w: number, h: number, i: number, shop?: { name: string; color: string; blade?: string }, shutter = true) {
   const out = face < 0 ? 1 : -1, depth = 10, x = face - out * depth / 2, yaw = out > 0 ? Math.PI / 2 : -Math.PI / 2;
-  b.section(`building-${face < 0 ? 'w' : 'e'}-${i}`, 'wall', () => {
+  {
     // A shop's ground floor is set back under the floor above, so its window shows a lit room.
     const r = shop ? 1.3 : 0;
     if (r) {
@@ -108,7 +108,7 @@ function building(b: VenueBuilder, face: number, cz: number, w: number, h: numbe
       b.box([.9, hh, .14], [bx, 6.1, bz], { color: '#101216', rough: .5 });
       for (const s of [-1, 1]) b.panel(.8, hh - .2, [bx, 6.1, bz + s * .075], neonSign(shop.blade, NEON[(i + 2) % NEON.length], true), s < 0 ? Math.PI : 0);
     }
-  });
+  }
 }
 
 /** The street at night. */
@@ -130,14 +130,15 @@ function street(b: VenueBuilder) {
     ['RECORDS', '#ffb347'], ['LAUNDRY 24H', '#4fd8ff'], ['CINEMA', '#ff7a7a', 'FILMS'], ['BAR NOVA', '#b98bff', 'BAR'], ['BOOKS', '#6dffb0'], ['DUMPLINGS', '#ff5fb4', 'OPEN'], ['MARKET', '#ffb347'],
   ];
   let n = 0;
-  for (const s of [-1, 1]) {
+  // Each side's buildings form one section: a side is cut away only when it stands between the camera and the cast.
+  for (const s of [-1, 1]) b.section(s < 0 ? 'buildings-west' : 'buildings-east', 'wall', () => {
     let z = -L / 2, i = s > 0 ? 1 : 0;
     while (z < L / 2) {
       const w = 9 + (i * 7 % 3) * 2, h = 11 + (i * 5 % 5) * 3, cz = z + w / 2, near = Math.abs(cz) < 50;
       building(b, s * 11, cz, w, h, i, near && i % 4 !== 3 ? (() => { const [name, color, blade] = shops[n++ % shops.length];return { name, color, blade }; })() : undefined);
       z += w;i++;
     }
-  }
+  });
   furniture(b);
   // Lantern strings across the street, cables, and the towers far down the avenue.
   b.section('overhead', 'static', () => {
@@ -224,10 +225,10 @@ function alley(b: VenueBuilder) {
     b.box([400, .04, 400], [0, -.06, 0], { surface: 'asphalt', color: '#2c3034', rough: .9 }, { cast: false });
   });
   // The rear walls: plain backs with lit windows (no shopfronts), one run per side.
-  for (const s of [-1, 1]) {
+  for (const s of [-1, 1]) b.section(s < 0 ? 'walls-west' : 'walls-east', 'wall', () => {
     let z = -L / 2, i = s > 0 ? 1 : 0;
     while (z < L / 2 - .5) { const w = Math.min(8 + (i * 7 % 3) * 2, L / 2 - z);building(b, s * HALF, z + w / 2, w, 10 + (i * 5 % 4) * 3, i + 3, undefined, false);z += w;i++; }
-  }
+  });
   b.section('back-doors', 'static', () => {
     for (const [side, z, lamp, label] of [[-1, -20, '#ff5fb4', 'KITCHEN'], [1, -10, '#4fd8ff', 'DELIVERIES'], [-1, 2, '#ffb347', ''], [1, 18, '#b98bff', 'STAGE DOOR'], [-1, 22, '#6dffb0', '']] as const) {
       const face = side * HALF, out = -side, yaw = out > 0 ? Math.PI / 2 : -Math.PI / 2;
