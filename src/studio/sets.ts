@@ -145,9 +145,8 @@ function urban(b: SetBuilder, s: SceneDefinition) {
   }
 }
 function studio(b: SetBuilder, s: SceneDefinition) {
-  const white = s.id === 'cyclorama'; if(white||s.id==='black-box'){b.floor(white?'#d9dbd1':'#33373c');b.wall(20,8,[0,4,-6],white?'#e6e5dc':'#252a32');}else b.room('#b3b0a4','#8d8e87');
-  if (s.id === 'art-gallery') { for (const x of [-3.5, 3.5]) { b.box([1.2, 1, 1.2], [x, 0.5, -2.5], '#c9c6b8'); b.ball([0.42, 0.65, 0.42], [x, 1.65, -2.5], '#978874'); } b.label('FORM / SPACE', [0, 2.6, -5.3], 2.7); }
-  else if (s.id === 'photo-loft') { for (const x of [-3.5, 3.5]) { b.cylinder(0.025, 2.4, [x, 1.2, -0.5], '#424b4d'); b.box([1, 0.85, 0.12], [x, 2.4, -0.5], '#e5e3d4'); } b.wall(6, 3.7, [0, 1.85, -4.4], '#bdad94'); }
+  if(s.id==='black-box'){b.floor('#33373c');b.wall(20,8,[0,4,-6],'#252a32');}else b.room('#b3b0a4','#8d8e87');
+  if (s.id === 'photo-loft') { for (const x of [-3.5, 3.5]) { b.cylinder(0.025, 2.4, [x, 1.2, -0.5], '#424b4d'); b.box([1, 0.85, 0.12], [x, 2.4, -0.5], '#e5e3d4'); } b.wall(6, 3.7, [0, 1.85, -4.4], '#bdad94'); }
   else if (s.id === 'black-box') { for (const x of [-4, 4]) for (const z of [-4, 0, 4]) { const light = b.box([0.05, 2.8, 0.05], [x, 1.4, z], '#d0b68c'); light.material = b.material('#d0b68c', 0.7, 0, 1); } }
 }
 export function createSet(id: SetId, options:{compact?:boolean;lesson?:boolean}={}): StudioSet {
