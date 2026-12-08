@@ -16,7 +16,8 @@ export async function buildLocationThumbnails(h:Harness){
    let eye=[8.5,6,11.5],target=[0,1,-1.7];
    if(isOutdoorScene(set.id)){eye=[16,11,20];target=[0,.5,-4];}
    if(set.family==='street'){eye=[1.2,7,20];target=[0,1,-10];}
-   if(set.id==='forest-trail'){eye=[12,7,20];target=[0,1,-8];}
+   if(set.id==='forest-trail'){eye=[3,6,31];target=[-6,.8,3];}
+   if(set.id==='urban-park'){eye=[5,13,38];target=[-1,.5,1];}
    const views:Record<string,{eye:number[];target:number[]}>={
     campsite:{eye:[15,12,9],target:[0,0,-9]},'mountain-lake':{eye:[20,23,12],target:[0,0,-9]},
     runway:{eye:[4,3.8,9],target:[0,1,-4]},church:{eye:[13,9,17],target:[0,1,-2]},
