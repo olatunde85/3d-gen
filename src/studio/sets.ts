@@ -13,7 +13,7 @@ export type { Seat };
 const HALF_TURN = Math.PI, LEFT = Math.PI / 2, RIGHT = -Math.PI / 2;
 function office(b: SetBuilder, s: SceneDefinition) {
   const { id } = s, night = s.mood === 'night';
-  b.room(night ? '#404850' : id === 'classroom' ? '#d3cdbd' : '#c5c1b6', '#aaa596', id === 'classroom' || id === 'newsroom' || id === 'boardroom' ? [-4.2, 4.2] : [-4, 3]);
+  b.room(night ? '#404850' : id === 'classroom' ? '#d3cdbd' : '#c5c1b6', '#aaa596', id === 'classroom' || id === 'newsroom' ? [-4.2, 4.2] : [-4, 3]);
   if (id === 'classroom') {
     // Pupils face the board; the teacher's desk faces the class.
     b.whiteboard(0, -5.42, 3.8, ['Today: Forces & Motion', 'F = m × a', 'push · pull · gravity · friction', 'Homework: page 42, questions 1–5']);
@@ -27,13 +27,6 @@ function office(b: SetBuilder, s: SceneDefinition) {
       b.box([0.3, 0.015, 0.22], [x - 0.15, 0.77, z + 0.08], '#ece6d6'); b.box([0.012, 0.012, 0.15], [x + 0.08, 0.775, z + 0.08], '#2b4fa3');
     }
     b.bookshelf(-5.75, -1, 2.4, 1.4, LEFT); b.art(5.95, 1.9, -2.5, 1.3, 0.9, 3, RIGHT); b.art(5.95, 1.9, 0.5, 1.0, 1.3, 5, RIGHT);
-  } else if (id === 'boardroom') {
-    b.table(0, -3.4, '#765941', 5.4, 1.3); b.rug(0, -3.4, 7, 3.2, '#4b4e52', '#3a3c40');
-    for (const x of [-2, -0.7, 0.7, 2]) { b.chair(x, -4.3, '#555d65'); b.plate(x, 0.76, -3.75); }
-    for (const x of [-1.4, 1.4]) { b.chair(x, -2.5, '#555d65', HALF_TURN); b.plate(x, 0.76, -3.05); }
-    b.chair(-3.05, -3.4, '#555d65', LEFT); b.chair(3.05, -3.4, '#555d65', RIGHT);
-    b.screen(0, 2.15, -5.42, 2.3, '#294f68'); b.label('A NEW DIRECTION', [0, 2.2, -5.36], 1.9, '#e6eef2', '#294f68');
-    for (const x of [-1.6, 0, 1.6]) b.pendant(x, -3.4, 2.5);
   } else if (id === 'recording-studio') {
     for (let i = -4; i <= 4; i++) b.box([0.6, 2.4, 0.15], [i * 0.8, 2, -5.25], i % 2 ? '#4a4545' : '#6b5950');
     b.table(0, -3.6, '#30383e', 4, 1.1); for (const x of [-2.7, 2.7]) { b.box([0.7, 1.1, 0.55], [x, 1.2, -4.5], '#252c30'); b.ball([0.23, 0.23, 0.08], [x, 1.2, -4.2], '#7e8d89'); }
@@ -54,18 +47,16 @@ function office(b: SetBuilder, s: SceneDefinition) {
     b.table(2.6, -3.4, '#577783', 2.6, 1.1, 1); for (const x of [2, 3.2]) b.chair(x, -4.1, '#2f3c45');
     b.workstation(-3.6, -3, 0, '#637e8b'); b.workstation(-3.6, 0.6, 0, '#637e8b');
   } else {
-    const coworking = id === 'coworking', open = id === 'open-office' || coworking;
-    if (open) {
-      for (const [x, z] of [[-3.6, -3.6], [3.6, -3.6], [-3.6, 0.4], [3.6, 0.4]]) { b.workstation(x, z, 0, coworking ? '#b39a77' : '#86694d', coworking ? '#7a8c74' : '#4f5a60'); if (coworking) b.pendant(x, z, 2.4); }
-      if (coworking) { b.sofa(0, -4.6, '#8c7a62'); b.table(0, -3.4, '#a48e6d', 1.2, 0.6, 0.42); b.rug(0, -3.8, 3.6, 2.4, '#b8a58a'); }
-      else { b.box([0.6, 1.0, 0.5], [0, 0.5, -5.1], '#d6d6cf'); b.box([0.32, 1.3, 0.32], [1.2, 0.65, -5.2], '#c7d3d8'); b.whiteboard(-0.8, -5.42, 1.6, ['Sprint 14', '✓ launch  · review']); }
+    if (id === 'coworking') {
+      for (const [x, z] of [[-3.6, -3.6], [3.6, -3.6], [-3.6, 0.4], [3.6, 0.4]]) { b.workstation(x, z, 0, '#b39a77', '#7a8c74'); b.pendant(x, z, 2.4); }
+      b.sofa(0, -4.6, '#8c7a62'); b.table(0, -3.4, '#a48e6d', 1.2, 0.6, 0.42); b.rug(0, -3.8, 3.6, 2.4, '#b8a58a');
     } else {
       // A private office (the family's default for custom sets): the desk faces the room; visitors face the desk.
       b.workstation(-2.6, -3.6, 0, '#6b4b33', '#2f2a28', '#4f7286'); b.chair(-3.2, -2.3, '#7a6a58', HALF_TURN); b.chair(-2.0, -2.3, '#7a6a58', HALF_TURN);
       b.rug(-2.6, -3, 3.6, 2.8, '#7b6a5a', '#5d4f42'); b.bookshelf(5.75, -2.5, 2.4, 2.2, RIGHT);
       b.sofa(3.0, -4.6, '#63736f'); b.table(3.0, -3.4, '#a48e6d', 1.2, 0.6, 0.42); b.art(-5.95, 2, -2.5, 1.4, 1, 7, LEFT); b.lamp(4.6, -4.7);
     }
-    b.clock(id === 'open-office' ? 2.2 : 0.4, 2.9, -5.44);
+    b.clock(0.4, 2.9, -5.44);
   }
   b.plant(-4.7, -4.6, 1.7); b.plant(4.7, -4.6, 1.5);
 }
