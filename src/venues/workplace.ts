@@ -117,7 +117,7 @@ function office(b: VenueBuilder) {
 }
 
 /** The city by day beyond the glass: the office is high up, towers rise round it and the streets lie far below. */
-function city(b: VenueBuilder, night = false, sunset = false) {
+export function city(b: VenueBuilder, night = false, sunset = false) {
   const street = -120;
   b.section('city', 'static', () => {
     b.box([1600, .1, 1000], [0, street, -500], { color: night ? '#1c1e22' : '#7d8084', rough: .95 }, { cast: false });

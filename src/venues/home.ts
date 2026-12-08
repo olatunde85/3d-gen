@@ -1,5 +1,5 @@
 /**
- * Homes built in code for Studio: the `dining-room`, the `bedroom` by day and the `bedroom-night`.
+ * Homes built in code for Studio: the `dining-room`, the `bedroom` by day and the `bedroom-night`, the `apartment-loft`.
  *
  * Plan (metres, Studio's frame; the floor is at y 0; the +Z side is open to the camera):
  * - The dining room at sunset, inside walls x -6…6, z -5.5…6, 3 m high. The set table at (0, -3) along X with three
@@ -11,24 +11,32 @@
  *   and an upholstered bench at its foot; a wardrobe and a dressing table with a mirror on the west wall; a window with
  *   curtains on the east wall (sunlit sky and trees by day, a moonlit night), a reading chair and floor lamp beside it;
  *   a chest of drawers on the back wall. The open floor x -2.5…3, z -1…4 is kept clear.
+ * - The city loft at night, inside walls x -7…7, z -6…6, 4 m high: a converted warehouse floor with brick walls, steel
+ *   factory windows along the back wall (z -6) onto the lit city, cast-iron columns, timber beams and a duct overhead.
+ *   The lounge to the west (a sofa facing +X across a coffee table to an armchair, on a rug, a floor lamp, a bookcase);
+ *   the kitchen to the east (an island at (3.6, -2.6) with stools on its +Z side, counters and open shelves on the
+ *   east wall, pendants over the island). The open floor x -2.5…2.5, z -.5…4.5 is kept clear.
  * Walls and ceilings are cut away when they stand between the camera and the cast.
  */
 import * as THREE from 'three';
 import { VenueBuilder, type Look } from './kit';
 import { BRASS, GLASS } from './architecture';
-import { armchair, bed, chair, diningSet, floorLamp, painting, plant, rug, sconce, vase } from './furniture';
+import { armchair, bed, bookshelf, chair, coffeeTable, diningSet, floorLamp, painting, plant, rug, sconce, sofa, vase } from './furniture';
+import { city } from './workplace';
 
-type HomeId = 'dining-room' | 'bedroom' | 'bedroom-night';
+type HomeId = 'dining-room' | 'bedroom' | 'bedroom-night' | 'apartment-loft';
 
 const BOUNDS: Record<HomeId, { minX: number; maxX: number; minZ: number; maxZ: number }> = {
   'dining-room': { minX: -5.7, maxX: 5.7, minZ: -5.2, maxZ: 6 },
   'bedroom': { minX: -5.3, maxX: 5.3, minZ: -4.8, maxZ: 5.5 },
   'bedroom-night': { minX: -5.3, maxX: 5.3, minZ: -4.8, maxZ: 5.5 },
+  'apartment-loft': { minX: -6.8, maxX: 6.8, minZ: -5.7, maxZ: 6 },
 };
 
 export function buildHome(id: HomeId, opts: { compact?: boolean } = {}) {
   const b = new VenueBuilder(id);
-  ({ 'dining-room': dining, bedroom: (v: VenueBuilder) => bedroom(v, false), 'bedroom-night': (v: VenueBuilder) => bedroom(v, true) })[id](b);
+  ({ 'dining-room': dining, bedroom: (v: VenueBuilder) => bedroom(v, false), 'bedroom-night': (v: VenueBuilder) => bedroom(v, true), 'apartment-loft': loft })[id](b);
+  if (id === 'apartment-loft') b.group.userData.viewDistance = [120, 900];
   b.finish(opts.compact !== false);
   const g = b.group;
   g.userData.roomBounds = BOUNDS[id];
@@ -208,4 +216,84 @@ function bedroom(b: VenueBuilder, night: boolean) {
     for (const dx of [-.1, .1]) b.box([.1, .04, .26], [-1.95 + dx, .02, -2.95], linen('#e8e2d6'), { round: .02 });
   });
   b.regions.push({ id: 'bedroom-floor', kind: 'court', bounds: [-2.5, -1, 3, 4], y: 0 });
+}
+
+// ——— The city loft at night ———
+
+const IRON: Look = { color: '#2a2c2f', rough: .45, metal: .6 };
+
+function loft(b: VenueBuilder) {
+  const H = 4;
+  const brick: Look = { surface: 'brick', color: '#aaa69f', rough: .9 };
+  const timber: Look = { surface: 'oak', color: '#8c8a84', rough: .7 };
+  b.section('floor', 'static', () => {
+    b.box([14.4, .05, 12.4], [0, -.025, 0], { surface: 'concrete', color: '#a9a7a2', rough: .55 }, { cast: false });
+    rug(b, -3.6, -2.6, 4, 3, 'carpet-sand');
+  });
+  wallRun(b, 'wall-back', [14.4, .6, .3], [0, .3, -6.15], brick, () => {
+    // Steel factory windows in three bays between brick piers.
+    b.box([14.4, .5, .3], [0, H - .25, -6.15], brick);
+    for (const x of [-7, -2.35, 2.35, 7]) b.box([.7, H, .3], [x, H / 2, -6.15], brick);
+    for (const cx of [-4.7, 0, 4.7]) {
+      const w = 4, h = H - 1.1, y0 = .6;
+      b.box([w, h, .03], [cx, y0 + h / 2, -6.12], { ...GLASS, opacity: .08 }, { cast: false });
+      for (let k = 0; k <= 5; k++) b.box([.05, h, .06], [cx - w / 2 + k * w / 5, y0 + h / 2, -6.06], IRON);
+      for (let k = 0; k <= 4; k++) b.box([w, .05, .06], [cx, y0 + k * h / 4, -6.06], IRON);
+    }
+  });
+  wallRun(b, 'wall-west', [.3, H, 12.4], [-7.15, H / 2, 0], brick, () => {
+    painting(b, -6.98, 2.1, -2.6, Math.PI / 2, 2, 1.2, 61);
+    bookshelf(b, -6.78, 2.2, Math.PI / 2, 2.2, 2.4);
+    plant(b, -6.3, -5.3, 2);
+  });
+  wallRun(b, 'wall-east', [.3, H, 12.4], [7.15, H / 2, 0], brick, () => {
+    // The kitchen wall: base cabinets, a worktop, a range with a hood and open shelves.
+    const front: Look = { color: '#3c4a48', rough: .5 };
+    b.box([.65, .86, 4.4], [6.67, .43, -2.6], front);b.box([.68, .04, 4.44], [6.66, .88, -2.6], { surface: 'marble', rough: .2 });
+    for (let k = 0; k < 6; k++) b.box([.02, .7, .68], [6.335, .45, -4.43 + k * .73], { ...front, color: '#465654' });
+    for (let k = 0; k < 6; k++) b.box([.03, .02, .2], [6.32, .78, -4.43 + k * .73], BRASS);
+    b.box([.6, .02, .7], [6.66, .905, -2.6], { color: '#1d1f21', rough: .3, metal: .5 });
+    b.lathe([[.42, 0], [.42, .02], [.12, .5], [.12, 1.2], [0, 1.2]], [6.75, 1.65, -2.6], { color: '#c4c8ca', rough: .3, metal: .8 }, 4);
+    for (const z of [-4.3, -.9]) for (const y of [1.55, 2.05]) b.box([.3, .04, 1.2], [6.85, y, z], timber);
+    for (const [z, y, c] of [[-4.6, 1.6, '#e9e5dc'], [-4.3, 1.6, '#e9e5dc'], [-3.9, 1.6, '#6f8a8c'], [-1.2, 2.1, '#e9e5dc'], [-.8, 2.1, '#c9a45c'], [-.5, 1.6, '#e9e5dc']] as const) b.cylinder(.08, .07, .16, [6.85, y + .1, z], { color: c, rough: .3 }, { seg: 14 });
+    b.solid(6.67, -2.6, .65, 4.4, .9, { id: 'counter' });
+    b.box([.9, 2.1, 1.1], [6.6, 1.05, 2.6], { color: '#2a2c2f', rough: .4, metal: .5 });
+    b.solid(6.6, 2.6, .9, 1.1, 2.1, { id: 'fridge', kind: 'wall' });
+    plant(b, 6.4, 5.2, 1.6);
+  });
+  b.section('ceiling', 'ceiling', () => {
+    air(b.box([14.4, .2, 12.4], [0, H + .1, 0], { surface: 'concrete', color: '#8a8984', rough: .9 }, { cast: false }));
+    for (const z of [-4, -1, 2, 5]) air(b.box([14.4, .3, .25], [0, H - .15, z], timber, { cast: false }));
+    air(b.cylinder(.2, .2, 13.6, [0, H - .28, -5.4], { color: '#b9bcbe', rough: .35, metal: .8 }, { rz: Math.PI / 2, seg: 16, cast: false }));
+    for (const x of [2.8, 3.6, 4.4]) {
+      air(b.box([.01, 1.6, .01], [x, H - .8, -2.6], IRON, { cast: false }));
+      air(b.lathe([[0, 0], [.04, 0], [.16, -.16], [.17, -.18], [0, -.18]], [x, H - 1.6, -2.6], { ...IRON, side: 'double' }, 20, { cast: false }));
+      air(b.sphere(.05, [x, H - 1.75, -2.6], { color: '#fff4e0', emissive: '#ffd9a8', glow: 1.6 }, { seg: 10, cast: false }));
+    }
+    air(b.box([.05, .05, 8], [-3.6, H - .35, -1], IRON, { cast: false }));
+    for (const z of [-3.5, -1.5]) air(b.cylinder(.05, .06, .18, [-3.6, H - .45, z], IRON, { seg: 12, cast: false }));
+  });
+  b.section('furniture', 'static', () => {
+    // Cast-iron columns.
+    for (const x of [-2.35, 2.35]) { b.cylinder(.13, .13, H, [x, H / 2, -4.6], IRON, { seg: 16 });b.cylinder(.22, .22, .1, [x, .05, -4.6], IRON, { seg: 16 });b.solid(x, -4.6, .3, .3, H, { id: 'column', kind: 'wall' }); }
+    // The lounge.
+    sofa(b, -5.1, -2.6, Math.PI / 2, { color: '#6f6a63', surface: 'leather', legs: IRON });
+    armchair(b, -2.1, -2.6, -Math.PI / 2, { color: '#8a7b6a', surface: 'linen' });
+    coffeeTable(b, -3.6, -2.6, Math.PI / 2, 1.3, .7, { surface: 'walnut', rough: .35 });
+    floorLamp(b, -5.4, -4.4);
+    b.box([.5, .5, .5], [-5.2, .25, -.6], timber);b.solid(-5.2, -.6, .5, .5, .5, { id: 'side-table' });vase(b, -5.2, .5, -.6, '#3c4a48', .3);
+    // The kitchen island and its stools.
+    b.box([2.8, .9, .9], [3.6, .45, -2.6], { color: '#3c4a48', rough: .5 });b.box([2.9, .05, 1.1], [3.6, .925, -2.5], { surface: 'marble', rough: .2 });
+    b.solid(3.6, -2.55, 2.9, 1.1, .95, { id: 'island' });
+    b.lathe([[0, 0], [.16, 0], [.22, .08], [.22, .1], [0, .08]], [3, .95, -2.7], { color: '#e8e3d6', rough: .3 }, 20);
+    for (const dx of [-.12, 0, .12]) b.sphere(.05, [3 + dx, 1.02, -2.7 + (dx ? .04 : -.04)], { color: dx ? '#c9a45c' : '#8aa37a', rough: .6 }, { seg: 10 });
+    for (const x of [2.8, 3.6, 4.4]) {
+      b.cylinder(.19, .19, .06, [x, .74, -1.62], { color: '#5a4636', rough: .5 }, { seg: 20 });
+      for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4;b.cylinder(.015, .015, .74, [x + Math.cos(a) * .14, .37, -1.62 + Math.sin(a) * .14], IRON, { seg: 6 }); }
+      b.cylinder(.16, .16, .015, [x, .3, -1.62], IRON, { seg: 16, open: true });
+      b.seat(x, .78, -1.62, Math.PI);
+    }
+  });
+  city(b, true);
+  b.regions.push({ id: 'loft-floor', kind: 'court', bounds: [-2.5, -.5, 2.5, 4.5], y: 0 });
 }

@@ -53,25 +53,17 @@ function bedroom(b: SetBuilder, s: SceneDefinition) {
   b.armchair(4.2, -2.0, '#8c7f72', -0.7); b.plant(5.2, -4.5);
 }
 function lounge(b: SetBuilder, s: SceneDefinition) {
-  const loft = s.id === 'apartment-loft';
-  b.room(loft ? '#8c7060' : '#c8c2b4', '#aaa08d', loft ? [-3.6] : [-4, 3]);
-  if (s.id === 'boutique') {
-    for (const x of [-3.2, 3.2]) { b.box([2, 0.05, 0.05], [x, 1.85, -3], '#a89679'); for (const dx of [-0.9, 0.9]) b.box([0.045, 1.85, 0.045], [x + dx, 0.92, -3], '#a89679');
-      for (let i = 0; i < 5; i++) b.box([0.25, 0.9, 0.3], [x - 0.6 + i * 0.3, 1.25, -3], ['#a19580', '#77867c', '#b79477'][i % 3]); }
-    b.label('ATELIER', [0, 2.9, -5.3], 2.2); b.table(-3.4, 1.5, '#c3b79b', 1.7, 1, 0.9);
-    for (const x of [-1, 1]) { b.cylinder(0.35, 0.6, [x, 0.3, -4.4], '#e2ddd0'); b.box([0.32, 0.24, 0.12], [x, 0.74, -4.4], x < 0 ? '#8b5e45' : '#d0b07a'); }
-    b.box([0.9, 2, 0.04], [5.9, 1.1, -1], '#c4d2d6', 0.05, 0.6).rotation.y = RIGHT; b.rug(0, -1, 4, 3, '#d2c6b2');
-  } else if (s.id === 'home-library') {
+  b.room('#c8c2b4', '#aaa08d', [-4, 3]);
+  if (s.id === 'home-library') {
     for (const x of [-3.4, 3.4]) b.bookshelf(x, -5.25, 2.6, 3);
     b.armchair(-1.4, -3.4, '#84735d', 0.6); b.armchair(1.4, -3.4, '#84735d', -0.6); b.table(0, -3.9, '#6b5440', 0.6, 0.6, 0.55); b.lamp(0.2, -4.6, 1.5);
     b.rug(0, -3.4, 4.4, 2.8, '#8a4f42', '#5f3a32'); b.bookshelf(-5.75, -1.5, 2.4, 2.4, LEFT);
   } else {
-    // City loft: the sofa and armchair face the TV; the camera looks over the sofa.
-    b.tv(2.6, -5.0, 0, loft ? '#3d5a7a' : '#41708a'); b.art(-0.4, 1.9, -5.44, 1.2, 0.8, loft ? 13 : 2);
-    b.sofa(2.6, -2.3, loft ? '#6c5b52' : '#697b75', HALF_TURN); b.table(2.6, -3.55, '#a48e6d', 1.2, 0.6, 0.42); b.plate(2.4, 0.42, -3.5);
-    b.armchair(-0.9, -3.9, '#8e7e66', 1.9); b.rug(2, -3.3, 5, 3.4, loft ? '#7c6656' : '#b59f86');
+    // A living room: the sofa and armchair face the TV; the camera looks over the sofa.
+    b.tv(2.6, -5.0, 0, '#41708a'); b.art(-0.4, 1.9, -5.44, 1.2, 0.8, 2);
+    b.sofa(2.6, -2.3, '#697b75', HALF_TURN); b.table(2.6, -3.55, '#a48e6d', 1.2, 0.6, 0.42); b.plate(2.4, 0.42, -3.5);
+    b.armchair(-0.9, -3.9, '#8e7e66', 1.9); b.rug(2, -3.3, 5, 3.4, '#b59f86');
     b.bookshelf(-5.75, -2, 2.4, 2.2, LEFT); b.lamp(-4.4, -4.6); b.box([0.5, 0.5, 0.5], [4.1, 0.25, -2.3], '#6b5440'); b.lamp(4.1, -2.3, 0.95);
-    if (loft) { for (const x of [-2, 2]) b.pendant(x, -2.5, 2.6); b.skyline(); }
   }
   b.plant(5.2, -4.6, 1.8);
 }
