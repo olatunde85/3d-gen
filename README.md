@@ -39,7 +39,7 @@
 
 Shape a body, dress it, give it hair, tattoos and a weapon, pick from **261 animations** and export **GLB, FBX, OBJ or a ZIP bundle** for Unity, Unreal, Godot, Blender or the web. Start from 78 ready-made characters, or open your own.
 
-<p align="center"><img src="docs/media/demo.gif" alt="A motion-captured walk, a face with expressions that talks, and riding a bicycle in Ara 3D Gen" width="560"></p>
+<p align="center"><img src="docs/media/demo.gif" alt="Ara 3D Gen characters: a motion-captured walk and run, the Covert Spy smiling, looking surprised and talking, then the Clown on a motorcycle that turns into an SUV and then a jet" width="560"></p>
 
 ### Ara 3D Studio
 

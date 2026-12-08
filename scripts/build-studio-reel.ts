@@ -6,10 +6,8 @@
  * public/media/ara-studio-reel.mp4 and its poster, and the silent README preview docs/media/ara-studio-reel.gif.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import sharp from 'sharp';
 import { REEL } from '../src/studio/examples/reel';
 
 const root = resolve(import.meta.dirname, '..'), folder = resolve(process.argv[2] ?? join(root, 'out/studio-expansion'));
@@ -59,21 +57,18 @@ graph.push(`[${track}:a]atrim=0:${total.toFixed(3)},asetpts=PTS-STARTPTS,volume=
 graph.push(`[${audio}][music]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95[aout]`);
 args.push('-filter_complex', graph.join(';'), '-map', '[vout]', '-map', '[aout]', '-t', total.toFixed(3),
   // Level 4.1 and a keyframe every second keep phone and Safari decoders exact when pausing or seeking.
-  '-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-profile:v', 'high', '-level:v', '4.1', '-g', '30', '-keyint_min', '30', '-sc_threshold', '0', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', output);
+  '-c:v', 'libx264', '-preset', 'slow', '-crf', '25', '-profile:v', 'high', '-level:v', '4.1', '-g', '30', '-keyint_min', '30', '-sc_threshold', '0', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', output);
 execFileSync('ffmpeg', args, { stdio: 'inherit' });
 // The poster is the finale under the title, just before the zoom-out.
 execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-ss', (total - REVEAL - 0.2).toFixed(2), '-i', output, '-frames:v', '1', '-q:v', '4', poster], { stdio: 'inherit' });
 console.log(`Studio reel: ${total.toFixed(1)} s, ${(statSync(output).size / 1024 / 1024).toFixed(2)} MiB → ${output}`);
 console.log(`Poster: ${(statSync(poster).size / 1024).toFixed(0)} KiB → ${poster}`);
 
-// The README preview: full RGB until the final quantization (a single global palette bands skin and clothing), within GitHub's image budget.
-const scratch = mkdtempSync(join(tmpdir(), 'ara-reel-')), frames = join(scratch, 'reel.webp');
+// The README preview: one palette for the whole reel and only the changed parts of each frame, within GitHub's image budget.
 let fits = false;
-for (const { width, fps, colours } of [{ width: 640, fps: 10, colours: 256 }, { width: 640, fps: 8, colours: 192 }, { width: 560, fps: 8, colours: 160 }]) {
-  execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', output, '-vf', `fps=${fps},scale=${width}:-2:flags=lanczos`, '-an', '-c:v', 'libwebp_anim', '-lossless', '1', '-compression_level', '4', '-loop', '0', frames], { stdio: 'inherit' });
-  await sharp(frames, { animated: true }).gif({ reuse: false, effort: 10, dither: 0, colours, interFrameMaxError: 8, interPaletteMaxError: 8 }).toFile(gif);
+for (const { width, fps, colours } of [{ width: 640, fps: 8, colours: 160 }, { width: 560, fps: 6, colours: 128 }, { width: 560, fps: 6, colours: 96 }, { width: 480, fps: 6, colours: 96 }]) {
+  execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', output, '-vf', `fps=${fps},scale=${width}:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=${colours}:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle`, '-an', gif], { stdio: 'inherit' });
   console.log(`README GIF: ${width}px, ${fps} fps, ${colours} colours, ${(statSync(gif).size / 1024 / 1024).toFixed(2)} MiB → ${gif}`);
   if ((fits = statSync(gif).size <= 9 * 1024 * 1024)) break;
 }
-rmSync(scratch, { recursive: true, force: true });
 if (!fits) throw Error('The README GIF exceeds its 9 MiB budget. Adjust the encoding before publishing.');
