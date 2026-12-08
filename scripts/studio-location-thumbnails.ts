@@ -19,7 +19,7 @@ export async function buildLocationThumbnails(h:Harness){
    if(set.id==='forest-trail'){eye=[3,6,31];target=[-6,.8,3];}
    if(set.id==='urban-park'){eye=[5,13,38];target=[-1,.5,1];}
    const views:Record<string,{eye:number[];target:number[]}>={
-    campsite:{eye:[-.5,5,10.5],target:[2,.6,-7]},'mountain-lake':{eye:[6,7,9],target:[-3,2,-20]},
+    campsite:{eye:[-.5,5,10.5],target:[2,.6,-7]},'resort-pool':{eye:[10,7.5,12],target:[-1,.4,-7]},'infinity-pool':{eye:[5,3.3,6.5],target:[-2,-.5,-16]},'mountain-lake':{eye:[6,7,9],target:[-3,2,-20]},
     runway:{eye:[4,3.8,9],target:[0,1,-4]},church:{eye:[13,9,17],target:[0,1,-2]},
     elevator:{eye:[5.3,4.1,7],target:[0,1,0]},'sports-court':{eye:[20,16,24],target:[7,0,0]},
     harbour:{eye:[38,36,62],target:[0,0,4]},'city-rooftop':{eye:[30,20,60],target:[-2,0,12]},warehouse:{eye:[-5.5,4.2,11],target:[3,1.2,-8]},'street-cafe':{eye:[5.6,4.8,13.4],target:[-1.2,1.4,-4]},'sunset-beach':{eye:[2,4,24],target:[-8,1.3,-4]},'back-alley':{eye:[1.2,3.4,30],target:[0,1.6,0]},gym:{eye:[4.5,3.2,7.4],target:[-1.5,1,-2.5]},diner:{eye:[5.8,2.2,4.6],target:[-3,1,-2]},'parking-garage':{eye:[-18,1.8,2.2],target:[2,.9,-3.5]},'living-room':{eye:[3.6,2,3.8],target:[-.6,.8,-3.2]},kitchen:{eye:[3.4,2.1,3.8],target:[-1.2,1,-3]},'football-stadium':{eye:[108,82,136],target:[0,0,0]},
