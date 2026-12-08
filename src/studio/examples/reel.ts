@@ -76,7 +76,7 @@ export function cafeScene() {
   return film('Street café', 'street-cafe', actors,
     [shot(2.2, 'wide', 'all', view(20, 14, 1)), shot(1.3, 'medium', 'caller', view(10, 4, 1.1)), shot(1.5, 'medium', 'friend-a', view(60, 10, 1))],
     [{ id: 'say-a', text: 'Did you see that?', start: 3.5, duration: 1.5, style: 'speech', anchor: 'friend-a', size: 24 },
-      caption('66 locations, 5 characters per scene', 5)],
+      caption('75 locations, 5 characters per scene', 5)],
     []);
 }
 

@@ -21,7 +21,7 @@ To start afresh, click **New** in the top bar. Choose **Save & start new** to do
 
 ## Find a location
 
-Search **75 sets**, or filter by **Studios**, **Workplaces**, **Homes**, **Leisure**, **City**, **Outdoors** and **Travel**. They include executive and open-plan offices, a boardroom, a classroom, a newsroom, bedrooms, a living room, a kitchen, beaches, pools, a hotel lobby, a café, a forest trail, an office tower's rooftop high over the city with a clear run and a duct to vault, a working harbour with a pier, fish market and container yard, a walled mansion, a city bank, and the five locations of Ara Play's missions: a military base, a desert compound, a freight depot, a market street and a city block.
+Search **75 sets**, or filter by **Studios**, **Workplaces**, **Homes**, **Leisure**, **City**, **Outdoors** and **Travel**. They include executive and open-plan offices, a boardroom, a classroom, a newsroom, bedrooms, a living room, a kitchen, beaches, pools, a hotel lobby, a street café with a terrace under its awning, a distribution warehouse with racking and loading docks, a forest trail, an office tower's rooftop high over the city with a clear run and a duct to vault, a working harbour with a pier, fish market and container yard, a walled mansion, a city bank, and the five locations of Ara Play's missions: a military base, a desert compound, a freight depot, a market street and a city block.
 
 There are also hospital and police rooms, a military base, a prison cell and yard, public and private bathrooms, a motorway with an overpass and sign gantries, a neon-lit street, a neon alley, a daylight alley, a football stadium, a gym, fine dining, a nightclub, an elevator and a church.
 

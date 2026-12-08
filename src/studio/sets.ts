@@ -155,8 +155,8 @@ function garden(b: SetBuilder, s: SceneDefinition) {
   for (const [x, z] of [[-6, -6], [6, -5], [-9, -12], [9, -10], [0, -16]]) b.tree(x, z, 4.5 + Math.abs(x) * 0.15);
 }
 function restaurant(b: SetBuilder, s: SceneDefinition) {
-  const outdoor = ['street-cafe', 'restaurant-terrace', 'rooftop-bar'].includes(s.id);
-  if (outdoor) { b.floor('#b8ad98'); b.wall(16, 4, [0, 2, -6], s.id === 'street-cafe' ? '#b69a7b' : '#8f9389'); b.skyline(-25); }
+  const outdoor = ['restaurant-terrace', 'rooftop-bar'].includes(s.id);
+  if (outdoor) { b.floor('#b8ad98'); b.wall(16, 4, [0, 2, -6], '#8f9389'); b.skyline(-25); }
   else b.room(s.id === 'diner' ? '#bdc2b8' : '#b8a78e', '#a49b89');
   if (s.id === 'dining-room') {
     // One set table for a family: places, a runner and pendant lights.
@@ -168,8 +168,7 @@ function restaurant(b: SetBuilder, s: SceneDefinition) {
   }
   for (const x of [-3.4, 3.4]) { b.table(x, -2.3, s.id === 'diner' ? '#9caba9' : '#9e8663', 1.4, 0.9); b.chair(x, -3.05, s.id === 'diner' ? '#9a564a' : '#6c7e70'); b.chair(x, -1.45, s.id === 'diner' ? '#9a564a' : '#6c7e70', Math.PI); b.plate(x - 0.2, 0.78, -2.6); b.plate(x + 0.1, 0.78, -2.0); if (!outdoor) b.pendant(x, -2.3, 2.3); }
   if (s.id === 'rooftop-bar' || s.id === 'diner') { b.box([5, 1.1, 0.7], [0, 0.55, -4.7], '#765e49'); b.box([5.2, 0.08, 0.85], [0, 1.14, -4.65], '#b9b7a2'); for (let i = -4; i <= 4; i++) b.cylinder(0.055, 0.25, [i * 0.43, 1.3, -4.7], i % 2 ? '#728d72' : '#b29b72'); }
-  if (s.id === 'street-cafe') { b.box([7, 0.1, 1.6], [0, 3.2, -4.8], '#597d76'); b.label('CAFÉ', [0, 2.6, -5.9], 1.9); }
-  else if (s.id === 'diner') b.label('OPEN LATE', [0, 2.65, -5.35], 2.2, '#e9c298', '#8f574b');
+  if (s.id === 'diner') b.label('OPEN LATE', [0, 2.65, -5.35], 2.2, '#e9c298', '#8f574b');
   for (const x of [-5, 5]) b.plant(x, -4.4, 1.7);
 }
 function urban(b: SetBuilder, s: SceneDefinition) {
@@ -182,8 +181,7 @@ function urban(b: SetBuilder, s: SceneDefinition) {
     else { for (let i = -4; i <= 4; i++) b.box([0.03, 3.5, 0.03], [i * 2, 1.75, -5.9], '#d1d4c7'); }
   } else if (s.family === 'warehouse') {
     for (const x of [-5, 5]) for (const z of [-7, 1, 8]) { b.box([0.45, 4, 0.45], [x, 2, z], '#777f79'); b.box([10.5, 0.3, 0.4], [0, 4, z], '#747c76'); }
-    if (s.id === 'warehouse') for (const x of [-3.5, 3.5]) for (let i = 0; i < 4; i++) b.box([1.15, 0.85, 1], [x + i % 2 * 0.1, 0.45 + Math.floor(i / 2) * 0.9, -3.8 + i % 2 * 1.15], i % 2 ? '#a79878' : '#927c58');
-    else { for (const x of [-3.3, 3.3]) b.box([0.1, 0.015, 14], [x, 0, 0], '#c4b26e'); b.label('LEVEL 02  ·  EXIT →', [0, 2.6, -6.5], 3.8); }
+    { for (const x of [-3.3, 3.3]) b.box([0.1, 0.015, 14], [x, 0, 0], '#c4b26e'); b.label('LEVEL 02  ·  EXIT →', [0, 2.6, -6.5], 3.8); }
   } else {
     b.skyline();
     if (s.id === 'alley') { for (const x of [-5, 5]) { b.box([0.3, 6, 18], [x, 3, -5], '#655b58'); b.box([0.04, 0.09, 12], [x + (x < 0 ? 0.2 : -0.2), 2.8, -4], '#ab9096'); } b.wall(12, 5, [0, 2.5, -9], '#69625a'); b.label('NIGHT MARKET', [0, 2.8, -8.9], 3, '#d7b6d5', '#575c78'); }
