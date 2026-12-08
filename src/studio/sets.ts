@@ -136,10 +136,6 @@ function garden(b: SetBuilder, s: SceneDefinition) {
     b.box([1.0, 0.01, 6], [0, 0.005, -0.3], '#e8e2d4');
   } else if (s.id === 'veranda') {
     for (const x of [-5, 5]) b.box([0.18, 3.2, 0.18], [x, 1.6, -3], '#d6ccb4'); b.box([10.5, 0.18, 4], [0, 3.3, -3.5], '#b6a88b'); b.armchair(-3.3, -2, '#a09071', 0.4); b.armchair(-1.5, -2, '#a09071', -0.4); b.table(-2.4, -1.4, '#7d6a52', 0.8, 0.6, 0.45); b.plate(-2.4, 0.45, -1.4); for (const x of [-4.5, 4.5]) b.plant(x, -4.2, 1.4);
-  } else {
-    for (const x of [-3.8, 3.8]) { b.box([1.8, 0.13, 0.5], [x, 0.48, -2], '#8c7b5e'); b.box([1.8, 0.4, 0.08], [x, 0.75, -2.22], '#8c7b5e'); b.seat(x - 0.45, 0.545, -1.98); b.seat(x + 0.45, 0.545, -1.98); for (const dx of [-0.65, 0.65]) b.box([0.12, 0.5, 0.4], [x + dx, 0.25, -2], '#6d7168');
-      b.cylinder(0.05, 3.2, [x + 1.4, 1.6, -2.6], '#3c4442'); const glow = b.ball([0.16, 0.16, 0.16], [x + 1.4, 3.25, -2.6], '#f2dfb2'); glow.material = b.material('#f2dfb2', 0.6, 0, 0.8); b.cylinder(0.22, 0.7, [x - 1.3, 0.35, -2.4], '#4f5a52'); }
-    b.surfaceBox('garden-path','walkway',[2.8, 0.01, 25], [0, -0.005, -6], '#c9c4ad');
   }
   for (const [x, z] of [[-6, -6], [6, -5], [-9, -12], [9, -10], [0, -16]]) b.tree(x, z, 4.5 + Math.abs(x) * 0.15);
 }
@@ -190,7 +186,6 @@ function landscape(b: SetBuilder, s: SceneDefinition) {
       for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; b.ball([0.18, 0.1, 0.15], [3 + Math.cos(a) * 0.5, 0.1, -2.5 + Math.sin(a) * 0.5], '#79796c'); }
       const fire = b.mesh(b.geometry('fire', () => new THREE.ConeGeometry(0.2, 0.55, 7)), b.material('#ce9257', 0.8, 0, 1.2), [3, 0.3, -2.5]); fire.castShadow = false;
     } else if (s.id === 'mountain-lake') {const mountains=[];for(let i=0;i<7;i++){const radius=28+i%3*8,height=44+i%3*15,x=(i-3)*60,z=-390;mountains.push({minX:x-radius,maxX:x+radius,minZ:z-radius,maxZ:z+radius});b.mesh(b.geometry('mountain',()=>new THREE.ConeGeometry(1,1,7)),b.material(i%2?'#8e9b94':'#abb0a2'),[x,height/2-.02,z],[radius,height,radius]);}b.group.userData.mountainBounds=mountains;}
-    else b.surfaceBox('forest-path','walkway',[2.7, 0.015, 36], [0, -0.005, -10], '#b7ad92');
   }
 }
 function studio(b: SetBuilder, s: SceneDefinition) {

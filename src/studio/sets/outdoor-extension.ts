@@ -29,7 +29,7 @@ export function extendOutdoor(b:SetBuilder,s:SceneDefinition){
   if(s.family==='landscape'&&!desert){
    // Continue the woodland along the route; lakes retain an open, uninterrupted water surface.
    for(let z=-160,row=0;z<=160;z+=16,row++){
-    if(Math.abs(z-24)<8||s.id!=='forest-trail'&&z<0)continue;
+    if(Math.abs(z-24)<8||z<0)continue;
     for(const side of [-1,1])for(let band=0;band<5;band++)b.tree(side*(12+band*36+(row+band)%3*2),z+((row*7+band*3)%7)-3,4.5+(row+band)%4*.45);
    }
   }
