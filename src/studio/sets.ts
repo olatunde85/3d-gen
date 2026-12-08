@@ -162,9 +162,8 @@ export function createSet(id: SetId, options:{compact?:boolean;lesson?:boolean}=
   // Imported sets are files, loaded first (see set-store's loadSet); Studio's own are built in code.
   if (isImportedSet(id)) { const set = loadedSet(id); if (!set) throw Error(`The ${id} set hasn't loaded yet.`); return set; }
   if (isVenueSet(id)) return createVenueSet(id, options);
-  if (id === 'portrait' || id === 'runway' || id === 'courtyard') {
-    const set=createOriginalSet(id);if(id==='courtyard'){const b=new SetBuilder('sunset');extendOutdoor(b,sceneById.get(id)!);if(options.compact!==false)b.compact();set.group.add(b.group);set.group.userData.performanceBounds=b.group.userData.performanceBounds;set.group.userData.spatialRegions=b.group.userData.spatialRegions;}return set;
-  }
+  if (id === 'portrait' || id === 'runway') return createOriginalSet(id);
+
   const s = sceneById.get(id); if (!s) throw new Error('Unknown scene.');
   const surface = s.family==='bedroom'||s.family==='lounge'||s.family==='yacht'?'wood':s.family==='beach'?'sand':s.family==='landscape'||s.family==='garden'?'grass':'stone';
   const b = new SetBuilder(s.mood,surface);b.lesson=!!options.lesson;

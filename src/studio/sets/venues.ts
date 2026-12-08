@@ -27,10 +27,12 @@ import { buildStation } from '../../venues/station';
 import { buildNeon } from '../../venues/neon';
 import { buildPalmBeach } from '../../venues/palm-beach';
 import { buildCourt } from '../../venues/court';
+import { buildCourtyard } from '../../venues/courtyard';
+import { buildSubway } from '../../venues/subway';
 import { buildLocationSet, LOCATION_SETS, isLocationSet } from '../../venues/location-sets';
 import type { StudioSet } from '../sets';
 
-export const VENUE_SETS = ['mansion', 'bank', 'harbour', 'city-rooftop', 'highway', 'warehouse', 'street-cafe', 'sunset-beach', 'back-alley', 'gym', 'diner', 'parking-garage', 'living-room', 'kitchen', 'urban-park', 'forest-trail', 'campsite', 'mountain-lake', 'resort-pool', 'infinity-pool', 'wedding-garden', 'veranda', 'restaurant-terrace', 'rooftop-bar', 'spa', 'train-platform', 'neon-street', 'alley', 'beach', 'sports-court', ...Object.keys(LOCATION_SETS) as (keyof typeof LOCATION_SETS)[]] as const;
+export const VENUE_SETS = ['mansion', 'bank', 'harbour', 'city-rooftop', 'highway', 'warehouse', 'street-cafe', 'sunset-beach', 'back-alley', 'gym', 'diner', 'parking-garage', 'living-room', 'kitchen', 'urban-park', 'forest-trail', 'campsite', 'mountain-lake', 'resort-pool', 'infinity-pool', 'wedding-garden', 'veranda', 'restaurant-terrace', 'rooftop-bar', 'spa', 'train-platform', 'neon-street', 'alley', 'beach', 'sports-court', 'courtyard', 'subway', ...Object.keys(LOCATION_SETS) as (keyof typeof LOCATION_SETS)[]] as const;
 export const isVenueSet = (id: string): id is typeof VENUE_SETS[number] => (VENUE_SETS as readonly string[]).includes(id);
 
 /** Light for each location: Play's own times of day (the desert at golden hour, the city block in hazy afternoon). */
@@ -88,6 +90,10 @@ export function createVenueSet(id: typeof VENUE_SETS[number], options: { compact
   // The palm beach and the park's basketball court on a bright day.
   if (id === 'beach') { const b = buildPalmBeach(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#bfe0f0', floor: '#f1e2c4', key: '#fff6e6', fill: '#d4ecf4', exposure: 1.04 }; }
   if (id === 'sports-court') { const b = buildCourt(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#c6dbe8', floor: '#7a9c56', key: '#fff4e0', fill: '#d6e4ee', exposure: 1.05 }; }
+  // The stone courtyard at golden hour.
+  if (id === 'courtyard') { const b = buildCourtyard(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#e6c9a4', floor: '#d8c8aa', key: '#ffd9a0', fill: '#c9c4d8', exposure: 1.04 }; }
+  // The subway platform late at night.
+  if (id === 'subway') { const b = buildSubway(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#14181e', floor: '#8f8d88', key: '#eef4ff', fill: '#b9c6d6', exposure: 1.1 }; }
   if (id === 'diner') { const b = buildDiner(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#1c2230', floor: '#d9d6cc', key: '#ffe6c8', fill: '#9fb0c8', exposure: 1.04 }; }
   if (id === 'parking-garage') { const b = buildParking(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#161b24', floor: '#b9b7b0', key: '#eef4ff', fill: '#b9c6d6', exposure: 1.15 }; }
   if (id === 'highway') { const b = buildHighway(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#c4d3dc', floor: '#8fa26a', key: '#fff3dc', fill: '#d4e2ea', exposure: 1.03 }; }

@@ -19,7 +19,7 @@ export async function buildLocationThumbnails(h:Harness){
    if(set.id==='forest-trail'){eye=[3,6,31];target=[-6,.8,3];}
    if(set.id==='urban-park'){eye=[5,13,38];target=[-1,.5,1];}
    const views:Record<string,{eye:number[];target:number[]}>={
-    spa:{eye:[5,4.2,9],target:[-1,.6,-9]},'train-platform':{eye:[9,3.2,7],target:[-6,1.4,-9]},
+    courtyard:{eye:[5,3,9.5],target:[-2,2,-12]},subway:{eye:[7,2.3,4],target:[-6,1.5,-6]},spa:{eye:[5,4.2,9],target:[-1,.6,-9]},'train-platform':{eye:[9,3.2,7],target:[-6,1.4,-9]},
     campsite:{eye:[-.5,5,10.5],target:[2,.6,-7]},'restaurant-terrace':{eye:[-2,3.8,10],target:[4.5,.6,-5]},'rooftop-bar':{eye:[6,4.5,8],target:[-2,.8,-6]},'wedding-garden':{eye:[4,6,15],target:[0,1,-3]},veranda:{eye:[6,4.5,11],target:[0,1.2,-2.5]},'resort-pool':{eye:[10,7.5,12],target:[-1,.4,-7]},'infinity-pool':{eye:[5,3.3,6.5],target:[-2,-.5,-16]},'mountain-lake':{eye:[6,7,9],target:[-3,2,-20]},
     runway:{eye:[4,3.8,9],target:[0,1,-4]},church:{eye:[13,9,17],target:[0,1,-2]},
     elevator:{eye:[5.3,4.1,7],target:[0,1,0]},'sports-court':{eye:[-4,6,21],target:[10,1,-3]},beach:{eye:[4,2.6,10],target:[-12,1.6,-1]},
