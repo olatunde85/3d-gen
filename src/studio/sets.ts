@@ -83,7 +83,7 @@ function bedroom(b: SetBuilder, s: SceneDefinition) {
 }
 function lounge(b: SetBuilder, s: SceneDefinition) {
   const loft = s.id === 'apartment-loft';
-  b.room(loft ? '#8c7060' : '#c8c2b4', '#aaa08d', s.id === 'living-room' || loft ? [-3.6] : [-4, 3]);
+  b.room(loft ? '#8c7060' : '#c8c2b4', '#aaa08d', loft ? [-3.6] : [-4, 3]);
   if (s.id === 'boutique') {
     for (const x of [-3.2, 3.2]) { b.box([2, 0.05, 0.05], [x, 1.85, -3], '#a89679'); for (const dx of [-0.9, 0.9]) b.box([0.045, 1.85, 0.045], [x + dx, 0.92, -3], '#a89679');
       for (let i = 0; i < 5; i++) b.box([0.25, 0.9, 0.3], [x - 0.6 + i * 0.3, 1.25, -3], ['#a19580', '#77867c', '#b79477'][i % 3]); }
@@ -101,7 +101,7 @@ function lounge(b: SetBuilder, s: SceneDefinition) {
       b.armchair(x - 1.5, -1.9, '#8e7e66', LEFT); b.armchair(x + 1.5, -1.9, '#8e7e66', RIGHT); }
     for (const x of [-2.6, 2.6]) b.pendant(x, -4, 2.6, '#f0dcb0');
   } else {
-    // Living room: the sofa and armchair face the TV; the camera looks over the sofa.
+    // City loft: the sofa and armchair face the TV; the camera looks over the sofa.
     b.tv(2.6, -5.0, 0, loft ? '#3d5a7a' : '#41708a'); b.art(-0.4, 1.9, -5.44, 1.2, 0.8, loft ? 13 : 2);
     b.sofa(2.6, -2.3, loft ? '#6c5b52' : '#697b75', HALF_TURN); b.table(2.6, -3.55, '#a48e6d', 1.2, 0.6, 0.42); b.plate(2.4, 0.42, -3.5);
     b.armchair(-0.9, -3.9, '#8e7e66', 1.9); b.rug(2, -3.3, 5, 3.4, loft ? '#7c6656' : '#b59f86');
@@ -109,17 +109,6 @@ function lounge(b: SetBuilder, s: SceneDefinition) {
     if (loft) { for (const x of [-2, 2]) b.pendant(x, -2.5, 2.6); b.skyline(); }
   }
   b.plant(5.2, -4.6, 1.8);
-}
-function kitchen(b: SetBuilder) {
-  b.room('#d9d5c9', '#bab7a7', [0]);
-  b.box([9, 0.9, 0.6], [0, 0.45, -4.9], '#768b86'); b.box([9.2, 0.075, 0.8], [0, 0.94, -4.8], '#e0ddcf');
-  for (let i = -4; i <= 4; i++) if (Math.abs(i) > 1) { b.box([0.85, 0.75, 0.35], [i, 2.1, -5.2], '#c5c4b6'); b.box([0.24, 0.02, 0.03], [i, 1.96, -4.99], '#555e5c'); }
-  b.box([1.0, 2.1, 0.75], [5.2, 1.05, -4.95], '#cfd3d2', 0.3, 0.4); b.box([0.03, 0.8, 0.03], [4.75, 1.3, -4.55], '#7e8586');
-  b.box([2.3, 0.9, 1.2], [-3.2, 0.45, -0.9], '#889b91'); b.box([2.5, 0.08, 1.3], [-3.2, 0.94, -0.9], '#dcd8c7');
-  for (const x of [-3.9, -3.2, -2.5]) b.stool(x, 0.05, 0.68, '#6f5d4a', Math.PI);
-  for (const x of [-3.7, -2.7]) b.pendant(x, -0.9, 2.2);
-  b.cylinder(0.16, 0.1, [-3.2, 1.03, -0.9], '#b6875d'); for (let i = 0; i < 4; i++) b.ball([0.06, 0.06, 0.06], [-3.25 + (i % 2) * 0.09, 1.1 + Math.floor(i / 2) * 0.05, -0.92 + (i % 2) * 0.05], ['#c0412f', '#e0b23c', '#7aa040', '#d8692e'][i]);
-  b.cylinder(0.25, 0.16, [0.5, 1.04, -4.75], '#67777b'); b.cylinder(0.12, 0.2, [-1, 1.06, -4.7], '#b08766'); b.box([0.6, 0.3, 0.4], [2.4, 1.12, -4.8], '#3a3f42'); b.plant(4.5, -3);
 }
 function coast(b: SetBuilder, s: SceneDefinition) {
   b.floor(s.family === 'beach' ? '#c9bb9d' : '#c4bcaa');
@@ -220,7 +209,7 @@ export function createSet(id: SetId, options:{compact?:boolean;lesson?:boolean}=
   const s = sceneById.get(id); if (!s) throw new Error('Unknown scene.');
   const surface = s.family==='bedroom'||s.family==='lounge'||s.family==='yacht'?'wood':s.family==='beach'?'sand':s.family==='landscape'||s.family==='garden'?'grass':'stone';
   const b = new SetBuilder(s.mood,surface);b.lesson=!!options.lesson;
-  const builders = { studio, office, bedroom, lounge, kitchen, beach: coast, pool: coast, garden, street: urban, transit: urban, warehouse: urban, restaurant, landscape };
+  const builders = { studio, office, bedroom, lounge, beach: coast, pool: coast, garden, street: urban, transit: urban, warehouse: urban, restaurant, landscape };
   // Lessons have their own layout of the rooms they use (see lesson-rooms.ts).
   const story=STORY_SETS[id];if(b.lesson&&hasLessonRoom(id))lessonRoom(b,id);else if(story)story(b);else{const build=builders[s.family as keyof typeof builders];if(!build)throw Error('Missing scene recipe.');build(b,s);}b.group.name=id;
   if(isOutdoorScene(id)&&!b.group.userData.performanceBounds)extendOutdoor(b,s);
