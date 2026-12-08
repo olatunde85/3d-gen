@@ -165,7 +165,7 @@ try{
  if(!tourOnly)await send('Page.addScriptToEvaluateOnNewDocument',{source:`try{localStorage.setItem(${JSON.stringify(TOUR_STORAGE_KEY)},'1')}catch{}`});
  await send('Page.navigate',{url:'http://localhost:4422/studio/#demo'});
  await step(`Studio loads a textured character and ${SETS.length} searchable scenes`,async()=>{
-  await ready();if(!await evaluate(`window.studio.sets.length===${SETS.length} && document.querySelectorAll("[data-set]").length===${SETS.length}`))throw Error('Missing scene catalogue');
+  await ready();if(!await evaluate(`window.studio.sets.length===${SETS.length} && new Set([...document.querySelectorAll("[data-set]")].map(e=>e.dataset.set)).size===${SETS.length}`))throw Error('Missing scene catalogue');
   await search('scene-search','resort pool');if(!await evaluate('document.querySelectorAll("[data-set]").length===1 && !!document.querySelector("[data-set=resort-pool]")'))throw Error('Scene search');
   await change('scene-category','Homes');if(!await evaluate('!document.querySelector("#scene-empty").hidden'))throw Error('Category filter');await search('scene-search','');await change('scene-category','');
   await evaluate('window.studio.seek(1.5)');await pause();await shot('editor');
@@ -260,6 +260,9 @@ try{
   const sceneNavigation=await evaluate<string>('JSON.stringify({actors:window.studio.project.actors,view:window.studio.project.view})');
   await evaluate("document.querySelector('#set-current').click();document.querySelector('[data-set]').focus()");await key('ArrowRight');
   if(await evaluate<string>('JSON.stringify({actors:window.studio.project.actors,view:window.studio.project.view})')!==sceneNavigation||!await evaluate("document.activeElement===document.querySelectorAll('[data-set]')[1]"))throw Error('Scene list navigation also transformed the scene');
+  // A place at several times of day is one card with a toggle per version; recently chosen sets head the list.
+  if(!await evaluate(`(()=>{const list=document.getElementById('set-list'),item=list.querySelector('.set-item');return !!item&&item.querySelectorAll('.set-variant').length===2&&!!item.querySelector('.set-variant[data-set="bedroom-night"]')&&!list.querySelector(':scope > .set-tile[data-set="bedroom-night"]');})()`))throw Error('Bedroom day and night are not one card with toggles');
+  if(!await evaluate(`(()=>{localStorage.setItem('ara.studio.recentSets','["kitchen"]');const s=document.getElementById('scene-search');s.dispatchEvent(new Event('input',{bubbles:true}));const list=document.getElementById('set-list'),ok=list.firstElementChild?.textContent==='Recent'&&list.querySelector('.set-tile')?.dataset.set==='kitchen';localStorage.removeItem('ara.studio.recentSets');s.dispatchEvent(new Event('input',{bubbles:true}));return ok&&list.firstElementChild?.textContent!=='Recent';})()`))throw Error('Recent sets do not head the set list');
   await evaluate("document.querySelector('#set-picker').close()");
   await evaluate("document.querySelector('#film').focus()");
   const keyboardState=await evaluate<string>('JSON.stringify(window.studio.project.actors)');
@@ -472,7 +475,7 @@ try{
   const original=await evaluate<string>('JSON.stringify(window.studio.project)');const code=await evaluate<string>('window.studio.project.actors[0].character');
   await evaluate('window.__incomingLink=true');await send('Page.navigate',{url:'http://localhost:4422/studio/?review=character-link#'+new URLSearchParams({c:code,detail:'medium',demo:''})});
   await waitFor("!window.__incomingLink && window.studio?.ready && !new URLSearchParams(location.hash.slice(1)).has('c')",'consumed character link',120000);
-  await evaluate("document.querySelector('[data-set=office]').click();document.querySelector('#add-actor').click()");await ready();
+  await evaluate("document.querySelector('[data-set=office]').click()");await ready();await evaluate("document.querySelector('#add-actor').click()");await ready();
   await search('title','Keep edits after opening a character link');await change('actor-x','1.75');await change('actor-carry','briefcase');await ready();await change('camera','orbit');
   const edited=await evaluate<string>('JSON.stringify(window.studio.project)');await evaluate('window.__incomingLink=true');await send('Page.reload');
   await waitFor('!window.__incomingLink && window.studio?.ready','edited imported film',120000);

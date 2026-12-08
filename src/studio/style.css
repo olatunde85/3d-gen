@@ -1755,7 +1755,7 @@ textarea:disabled { opacity: .55; }
 .set-chip { padding: 5px 12px; font-size: 11px; border-radius: 999px; background: #1b1b1e; border: 1px solid #333336; color: #d4d4d8; }
 .set-chip:hover { border-color: #5a5a60; }
 .set-chip[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: #111114; }
-#set-list.set-list { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill,minmax(200px,1fr)); align-content: start; gap: 14px; padding: 2px 6px 8px 2px; margin: 0; scrollbar-width: thin; }
+#set-list.set-list { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill,minmax(200px,1fr)); align-content: start; align-items: start; gap: 14px; padding: 2px 6px 8px 2px; margin: 0; scrollbar-width: thin; }
 .set-tile { display: grid; gap: 3px; padding: 0 0 6px; text-align: left; background: none; border: 0; color: var(--text); border-radius: 9px; }
 .set-tile-picture { display: block; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 8px; border: 1px solid #333336; background: linear-gradient(110deg,#1c1c1e,var(--scene-accent)); }
 .set-tile-picture img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .25s ease; }
@@ -1774,3 +1774,10 @@ textarea:disabled { opacity: .55; }
   #set-list.set-list { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
   #set-picker-hint { display: none; }
 }
+.set-list-heading { grid-column: 1 / -1; margin: 4px 0 -4px; font-size: 9px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.set-list-heading ~ .set-list-heading { margin-top: 10px; padding-top: 14px; border-top: 1px solid #2a2a2e; }
+.set-item { display: grid; align-content: start; gap: 2px; }
+.set-variants { display: flex; gap: 5px; }
+.set-variant { padding: 3px 10px; font-size: 10px; border-radius: 999px; background: #1b1b1e; border: 1px solid #333336; color: #d4d4d8; }
+.set-variant:hover, .set-variant:focus-visible { border-color: #6a6a70; outline: none; }
+.set-variant[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: #111114; }
