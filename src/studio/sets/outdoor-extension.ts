@@ -3,7 +3,7 @@ import {SetBuilder} from './builder';
 import type {SceneDefinition} from '../catalog';
 export const OUTDOOR_EXTENT=180;
 export function extendOutdoor(b:SetBuilder,s:SceneDefinition){
- const coastal=['beach','yacht'].includes(s.family),desert=s.id==='desert-outpost',city=s.family==='street'||['street-cafe','restaurant-terrace','rooftop-bar','train-platform'].includes(s.id);
+ const coastal=['beach','yacht'].includes(s.family),desert=s.id==='desert-outpost',city=s.family==='street'||['street-cafe','restaurant-terrace','rooftop-bar'].includes(s.id);
  if(coastal){
   // A long shore/promenade parallel to X, with clear foreground routes in both directions.
   b.surfaceBox('promenade','walkway',[360,.012,7],[0,-.007,6],s.family==='beach'?'#c6b697':'#b4a58c');
