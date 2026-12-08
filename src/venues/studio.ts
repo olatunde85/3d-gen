@@ -1,5 +1,5 @@
 /**
- * The studio sets built in code for Studio's `portrait`, `runway`, `cyclorama` and `art-gallery`.
+ * The studio sets built in code for Studio's `portrait`, `runway`, `cyclorama`, `art-gallery` and `photo-loft`.
  *
  * Plan (metres, Studio's frame; the floor is at y 0; the camera side, +Z, is open):
  * - The portrait: a photographer's daylight studio, inside walls x -7…7, z -5…6, 4.8 m high. A paper backdrop on a
@@ -16,24 +16,29 @@
  * - The art gallery: a white room x -9…9, z -6…7, 4.5 m high on a pale oak floor. Paintings on the walls, the show's
  *   title on the back wall (z -6), sculptures on plinths, a bench facing the large painting, a reception desk by the
  *   east wall, a doorway to the next room, track lights. The open floor x -3…3, z -1…4 is kept clear for the cast.
+ * - The photo loft: a brick loft at sunset, inside walls x -8…8, z -6…7, 5.2 m high. Steel windows along the west wall
+ *   onto the low sun; a paper backdrop on a roll against the back wall (z -6) lit by two softboxes; a leather sofa
+ *   under the windows, a make-up table with a bulb mirror on the east wall, a tethering desk with a laptop, a clothes
+ *   rack, a ladder, steel beams and a duct overhead. The open floor x -3…3, z -3.5…3.5 is kept clear for the cast.
  * Walls and ceilings are cut away when they stand between the camera and the cast.
  */
 import * as THREE from 'three';
 import { VenueBuilder, type Look } from './kit';
 import { GLASS, IRON } from './architecture';
-import { painting, plant } from './furniture';
+import { coffeeTable, painting, plant, rug, sofa } from './furniture';
 import { neonSign } from './neon';
 
-type StudioId = 'portrait' | 'runway' | 'cyclorama' | 'art-gallery';
+type StudioId = 'portrait' | 'runway' | 'cyclorama' | 'art-gallery' | 'photo-loft';
 
 const BOUNDS: Record<StudioId, { minX: number; maxX: number; minZ: number; maxZ: number }> = {
   portrait: { minX: -6.7, maxX: 6.7, minZ: -4.7, maxZ: 6 }, runway: { minX: -7.7, maxX: 7.7, minZ: -11.7, maxZ: 15 },
   cyclorama: { minX: -19, maxX: 19, minZ: -12, maxZ: 16 }, 'art-gallery': { minX: -8.7, maxX: 8.7, minZ: -5.7, maxZ: 7 },
+  'photo-loft': { minX: -7.7, maxX: 7.7, minZ: -5.7, maxZ: 7 },
 };
 
 export function buildStudio(id: StudioId, opts: { compact?: boolean } = {}) {
   const b = new VenueBuilder(id);
-  ({ portrait, runway, cyclorama, 'art-gallery': gallery })[id](b);
+  ({ portrait, runway, cyclorama, 'art-gallery': gallery, 'photo-loft': loft })[id](b);
   b.finish(opts.compact !== false);
   const g = b.group;
   g.userData.roomBounds = BOUNDS[id];
@@ -327,3 +332,82 @@ function wallText(text: string) {
   return new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false });
 }
 const CHROME_DARK: Look = { color: '#6d7175', rough: .3, metal: .8 };
+
+// ——— The photo loft ———
+
+const LH2 = 5.2;
+const LOFT_BRICK: Look = { surface: 'brick', color: '#c9c2bc', rough: .95 };
+const LOFT_PAPER: Look = { color: '#b9a78c', rough: 1, side: 'double' };
+const SUN: Look = { color: '#ffd9a8', emissive: '#ffc98a', glow: 1.1 };
+
+function loft(b: VenueBuilder) {
+  b.section('floor', 'static', () => {
+    b.box([16.4, .05, 13.4], [0, -.025, .5], { surface: 'concrete', color: '#bdb8b0', rough: .5 }, { cast: false });
+  });
+  wallRun(b, 'wall-back', [16.4, LH2, .3], [0, LH2 / 2, -6.15], LOFT_BRICK, () => {
+    // The paper backdrop on wall brackets, swept onto the floor.
+    b.box([6, 3.3, .02], [0, 2.15, -5.98], LOFT_PAPER, { cast: false });
+    const sweep = new THREE.CylinderGeometry(.5, .5, 6, 10, 1, true, Math.PI, Math.PI / 2);sweep.rotateZ(Math.PI / 2);sweep.translate(0, .5, -5.47);
+    b.mesh(sweep, LOFT_PAPER, { cast: false });
+    b.box([6, .006, 1], [0, .003, -4.97], LOFT_PAPER, { cast: false });
+    b.cylinder(.11, .11, 6.3, [0, 3.9, -5.85], LOFT_PAPER, { rz: Math.PI / 2, seg: 14 });
+    for (const x of [-3.2, 3.2]) b.box([.06, .3, .4], [x, 3.9, -5.95], IRON);
+    // A ladder leaning on the brick.
+    b.at(6.4, 0, -5.6, 0, () => { for (const dx of [-.22, .22]) b.box([.05, 3.2, .05], [dx, 1.55, .25], OAK, { rx: -.16 }); for (let k = 0; k < 9; k++) b.box([.44, .03, .03], [0, .3 + k * .33, .3 - k * .053], OAK); });
+  });
+  wallRun(b, 'wall-west', [.3, .7, 13.4], [-8.15, .35, .5], LOFT_BRICK, () => {
+    // Tall steel windows onto the low sun, brick piers between them.
+    b.box([.3, 1.1, 13.4], [-8.15, LH2 - .55, .5], LOFT_BRICK);
+    for (const z of [-5.6, -1.2, 3.2, 6.8]) b.box([.3, 3.4, 1.2], [-8.15, 2.4, z], LOFT_BRICK);
+    for (const [z0, z1] of [[-5, -1.8], [-.6, 2.6]] as const) {
+      const w = z1 - z0, cz = (z0 + z1) / 2;
+      b.box([.04, 3.4, w], [-8.12, 2.4, cz], GLASS, { cast: false });
+      for (let k = 0; k <= 4; k++) b.box([.07, 3.4, .05], [-8.06, 2.4, z0 + k * w / 4], IRON);
+      for (const y of [.72, 1.85, 2.98, 4.08]) b.box([.07, .05, w], [-8.06, y, cz], IRON);
+    }
+    b.box([.3, 3.4, 2.4], [-8.15, 2.4, 5], LOFT_BRICK);
+    // The evening sky and the sun low over the roofs.
+    b.box([.05, 12, 30], [-14, 4, 0], { color: '#f3c99a', emissive: '#f0b98a', glow: .85 }, { cast: false });
+    b.sphere(1.4, [-13.8, 2.6, -2.4], SUN, { seg: 20, cast: false });
+    for (const [z, h] of [[-9, 1.6], [-5, 2.4], [-1, 1.2], [3, 2], [7, 1.5]] as const) b.box([.3, h, 3.6], [-13, h / 2 - .2, z], { color: '#6b5a52', rough: 1 }, { cast: false });
+  });
+  wallRun(b, 'wall-east', [.3, LH2, 13.4], [8.15, LH2 / 2, .5], LOFT_BRICK, () => {
+    // The make-up table and its bulb mirror.
+    b.box([.5, .05, 1.8], [7.7, .78, 2.6], OAK);for (const dz of [-.85, .85]) b.box([.45, .76, .05], [7.7, .38, 2.6 + dz], OAK);
+    b.box([.04, 1.08, 1.48], [7.99, 1.45, 2.6], OAK);
+    for (const [z, h, c] of [[2.05, .14, '#e9e2d3'], [2.15, .1, '#2f3a4a'], [3.1, .16, '#b98f6a']] as const) b.cylinder(.035, .035, h, [7.75, .8 + h / 2, z], { color: c, rough: .3 }, { seg: 10 });
+    b.cylinder(.05, .045, .12, [7.75, .86, 3.25], BLACK, { seg: 12 });for (const dz of [-.02, .02]) b.cylinder(.008, .008, .2, [7.75, .98, 3.25 + dz], OAK, { seg: 6 });b.box([.02, 1, 1.4], [7.96, 1.45, 2.6], { color: '#dfe6ea', emissive: '#c9d3da', glow: .25, rough: .08, metal: .2 });
+    for (let k = 0; k < 5; k++) { b.sphere(.045, [7.94, 1.95, 2.02 + k * .29], SUN, { seg: 8, cast: false });for (const y of [1.1, 1.52]) if (k === 0 || k === 4) b.sphere(.045, [7.94, y, 2.02 + k * .29], SUN, { seg: 8, cast: false }); }
+    b.cylinder(.2, .2, .04, [6.55, .5, 2.6], { color: '#2b2e33', rough: .5 }, { seg: 16 });b.cylinder(.03, .03, .5, [6.55, .25, 2.6], IRON, { seg: 8 });b.seat(6.55, .52, 2.6, Math.PI / 2);
+    b.solid(7.7, 2.6, .5, 1.8, .8, { id: 'make-up' });b.solid(6.55, 2.6, .4, .4, .52, { id: 'stool' });
+  });
+  b.section('ceiling', 'ceiling', () => {
+    air(b.box([16.4, .2, 13.4], [0, LH2 + .1, .5], { surface: 'oak', color: '#8e7358', rough: .8 }, { cast: false }));
+    for (const z of [-4, 0, 4]) { air(b.box([16.4, .4, .14], [0, LH2 - .2, z], IRON, { cast: false }));air(b.box([16.4, .03, .3], [0, LH2 - .4, z], IRON, { cast: false })); }
+    air(b.cylinder(.35, .35, 16, [0, LH2 - .75, 2], { surface: 'brushed', color: '#9aa0a4', rough: .4, metal: .7 }, { rz: Math.PI / 2, seg: 18, cast: false }));
+    for (const [x, z] of [[-5.5, -2], [-5.5, 2], [5, 5.6]] as const) { air(b.box([.01, 1.6, .01], [x, LH2 - .8, z], BLACK, { cast: false }));air(b.sphere(.07, [x, LH2 - 1.65, z], SUN, { seg: 10, cast: false })); }
+  });
+  b.section('studio', 'static', () => {
+    // Two softboxes on stands lighting the backdrop.
+    for (const x of [-3.5, 3.5]) stand(b, x, -.5, 2.4, () => {
+      b.box([1, 1, .4], [0, 0, -.1], { color: '#3a3c40', rough: .8 });b.box([.94, .94, .02], [0, 0, .11], { color: '#fbf8f2', emissive: '#fff6e6', glow: 1.1 }, { cast: false });
+    });
+    // The lounge under the windows.
+    rug(b, -5.6, 1.2, 3, 4, 'carpet-sand');
+    sofa(b, -7.1, 1.2, Math.PI / 2, { seats: 3, color: '#6b4a36', surface: 'leather', legs: IRON });
+    coffeeTable(b, -5.6, 1.2, Math.PI / 2, 1.3, .7, OAK);
+    plant(b, -7.2, -4.6, 2.2);plant(b, 7.3, 6.3, 1.6);
+    // The tethering desk with a laptop, a clothes rack.
+    b.box([1.6, .05, .7], [5.2, .9, -3.6], OAK);for (const dx of [-.75, .75]) for (const dz of [-.3, .3]) b.box([.04, .9, .04], [5.2 + dx, .45, -3.6 + dz], IRON);
+    b.box([.36, .02, .25], [5.1, .935, -3.55], { color: '#c4c8ca', metal: .7, rough: .3 });b.box([.36, .24, .02], [5.1, 1.06, -3.68], { color: '#c4c8ca', metal: .7, rough: .3 }, { rx: -.25 });
+    b.box([.33, .21, .005], [5.1, 1.06, -3.665], { color: '#20262c', emissive: '#7aa0b8', glow: .4 }, { rx: -.25, cast: false });
+    b.solid(5.2, -3.6, 1.6, .7, 1, { id: 'desk' });
+    b.cylinder(.02, .02, 1.9, [5.4, 1.65, -1.2], IRON, { rz: Math.PI / 2, seg: 8 });for (const dx of [-.95, .95]) { b.cylinder(.02, .02, 1.6, [5.4 + dx, .8, -1.2], IRON, { seg: 8 });b.box([.04, .03, .5], [5.4 + dx, .03, -1.2], IRON); }
+    for (const [dx, c, h] of [[-.7, LINEN, 1], [-.35, '#2f3a4a', 1.1], [0, '#b98f6a', .9], [.35, '#2f3a4a', 1.05], [.7, LINEN, .95]] as const) b.box([.09, h, .48], [5.4 + dx, 1.6 - h / 2, -1.2], { surface: 'linen', color: c, rough: 1 }, { round: .03 });
+    b.solid(5.4, -1.2, 2, .5, 1.7, { id: 'rack' });
+  });
+  b.regions.push(
+    { id: 'loft-floor', kind: 'court', bounds: [-3, -3.5, 3, 3.5], y: 0 },
+    { id: 'loft-walk', kind: 'walkway', bounds: [-4, 4.4, 6, 5.4], y: 0 },
+  );
+}
