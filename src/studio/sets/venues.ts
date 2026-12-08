@@ -18,10 +18,11 @@ import { buildLivingRoom } from '../../venues/living-room';
 import { buildKitchen } from '../../venues/kitchen';
 import { buildPark } from '../../venues/park';
 import { buildForest } from '../../venues/forest';
+import { buildLake } from '../../venues/lake';
 import { buildLocationSet, LOCATION_SETS, isLocationSet } from '../../venues/location-sets';
 import type { StudioSet } from '../sets';
 
-export const VENUE_SETS = ['mansion', 'bank', 'harbour', 'city-rooftop', 'highway', 'warehouse', 'street-cafe', 'sunset-beach', 'back-alley', 'gym', 'diner', 'parking-garage', 'living-room', 'kitchen', 'urban-park', 'forest-trail', ...Object.keys(LOCATION_SETS) as (keyof typeof LOCATION_SETS)[]] as const;
+export const VENUE_SETS = ['mansion', 'bank', 'harbour', 'city-rooftop', 'highway', 'warehouse', 'street-cafe', 'sunset-beach', 'back-alley', 'gym', 'diner', 'parking-garage', 'living-room', 'kitchen', 'urban-park', 'forest-trail', 'campsite', 'mountain-lake', ...Object.keys(LOCATION_SETS) as (keyof typeof LOCATION_SETS)[]] as const;
 export const isVenueSet = (id: string): id is typeof VENUE_SETS[number] => (VENUE_SETS as readonly string[]).includes(id);
 
 /** Light for each location: Play's own times of day (the desert at golden hour, the city block in hazy afternoon). */
@@ -59,6 +60,9 @@ export function createVenueSet(id: typeof VENUE_SETS[number], options: { compact
   // The city park and the forest trail on a clear day.
   if (id === 'urban-park') { const b = buildPark(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#c9dbe6', floor: '#7aa25a', key: '#fff2dc', fill: '#d6e4ec', exposure: 1.05 }; }
   if (id === 'forest-trail') { const b = buildForest(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#cddbd8', floor: '#5f7d46', key: '#fff0d4', fill: '#cfe0d8', exposure: 1.08 }; }
+  // The lakeside camp at golden hour; the mountain lake on a clear day.
+  if (id === 'campsite') { const b = buildLake('campsite', options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#e4bf9c', floor: '#6f8a4c', key: '#ffc98f', fill: '#b8b4cc', exposure: 1.02 }; }
+  if (id === 'mountain-lake') { const b = buildLake('mountain-lake', options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#c3d8e6', floor: '#6f8a4c', key: '#fff4e0', fill: '#d2e2ec', exposure: 1.06 }; }
   if (id === 'diner') { const b = buildDiner(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#1c2230', floor: '#d9d6cc', key: '#ffe6c8', fill: '#9fb0c8', exposure: 1.04 }; }
   if (id === 'parking-garage') { const b = buildParking(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#161b24', floor: '#b9b7b0', key: '#eef4ff', fill: '#b9c6d6', exposure: 1.15 }; }
   if (id === 'highway') { const b = buildHighway(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#c4d3dc', floor: '#8fa26a', key: '#fff3dc', fill: '#d4e2ea', exposure: 1.03 }; }
