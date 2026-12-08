@@ -97,6 +97,13 @@ export class StudioScene {
     if (this.set?.group.name === id) { disposeSet(this.set.group);this.set = undefined; }
   }
   async ready() { await Promise.all([...this.actors.values()].map(a => a.ready()));await this.setLoading;await this.boardFonts; }
+  /** Whether showing this project means building a set (it isn't the one showing). */
+  needsSet(project: StudioProject) { return this.set?.group.name !== (project.lesson ? `${project.template}|lesson` : project.template); }
+  /** Builds the project's set and compiles its materials ahead of its first frame, so that frame doesn't stall. */
+  async prepareSet(project: StudioProject) {
+    this.updateSet(project);
+    try { await this.renderer.compileAsync(this.scene, this.camera); } catch { /* The first frame compiles anything left. */ }
+  }
   /** The seats in the project's set, building the set if it isn't showing yet. */
   seatsFor(project: StudioProject) { this.updateSet(project); return this.set!.seats; }
   private updateSet(project: StudioProject) {

@@ -224,6 +224,11 @@ export function noteMissingSet(id: string): boolean {
 export const isMissingSet = (id: SetId) => missing.has(id) && !SETS.some((s) => s.id === id);
 export const isOutdoorScene=(id:SetId)=>{const s=sceneById.get(id)!;return s.category==='Outdoors'||['beach','pool','garden','landscape','yacht','street'].includes(s.family)||['street-cafe','restaurant-terrace','rooftop-bar','train-platform','football-stadium','highway','mansion','bank','freight-depot','market-street','city-block'].includes(id);};
 export const SCENE_CATEGORIES = [...new Set(SETS.map(s => s.category))];
+/** Places built at more than one time of day: the set picker shows each as one card with a toggle per version. */
+export const SET_VARIANTS: readonly { name: string; ids: readonly SetId[] }[] = [
+  { name: 'Bedroom', ids: ['bedroom', 'bedroom-night'] },
+];
+export const variantsOf = (id: SetId) => SET_VARIANTS.find(v => v.ids.includes(id));
 export function searchScenes(query: string, category = '') {
   const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   return SETS.filter(s => (!category || s.category === category) && words.every(w => s.tags.includes(w)));
