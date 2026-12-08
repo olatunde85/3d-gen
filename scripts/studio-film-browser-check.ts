@@ -9,6 +9,7 @@ interface Harness {
 }
 export async function checkStudioFilm(h:Harness){
  if(!h.enabled)return;const {step,evaluate:e,waitFor:w,ready,pause,shot,send}=h;
+ const addScene=async(set:string)=>{await click('#scene-add');await e(`(()=>{const s=document.getElementById('scene-search');s.value='';s.dispatchEvent(new Event('input',{bubbles:true}));const c=document.getElementById('scene-category');c.value='';c.dispatchEvent(new Event('change',{bubbles:true}));document.querySelector('[data-set="${set}"]').click();})()`);await settled();};
  const click=(selector:string)=>e(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});if(!el)throw Error('Missing ${selector}');el.click();})()`);
  const change=(id:string,value:string)=>e(`(()=>{const el=document.getElementById(${JSON.stringify(id)});el.value=${JSON.stringify(value)};el.dispatchEvent(new Event('change',{bubbles:true}));})()`);
  const settled=()=>w('studio.ready&&!document.getElementById("loading").offsetParent','scene to settle',120000);
@@ -18,7 +19,10 @@ export async function checkStudioFilm(h:Harness){
   await e(`(async()=>{const p=structuredClone(studio.project);p.title='Night journey';p.template='city-bus';p.actors=[{...p.actors[0],x:0,y:0,z:1.6,yaw:0,beats:[{id:'a',clip:'idle',duration:2,move:false}]},{...p.actors[0],id:'friend',x:.8,y:0,z:-1.3,yaw:0,beats:[{id:'b',clip:'sit_idle',duration:2,move:false}]}];p.shots=[{id:'s',duration:2,shot:'wide',target:'all'}];p.texts=[];p.audio={...p.audio,speech:[],effects:[],music:{...p.audio.music,track:'none'}};await studio.setFilm([p],0);})()`);
   await settled();assert.equal(await e('document.getElementById("scene-cards").children.length'),1);assert.ok(await e('document.getElementById("play-all").hidden'));
   await e('for(const a of studio.scene.actors.values())a.group.userData.marker="first"');
-  await click('#scene-add');await settled();
+  // + Scene opens the set picker: closing it adds nothing; picking a set adds the scene after this one.
+  await click('#scene-add');assert.ok(await e('document.getElementById("set-picker").open'));
+  await e('document.getElementById("set-picker").close()');await settled();assert.equal((await film()).length,1);
+  await addScene('city-bus');
   const scenes=await film();assert.equal(scenes.length,2);assert.equal(await e('studio.sceneIndex'),1);
   assert.equal(scenes[1].template,'city-bus');assert.deepEqual(scenes[1].actors.map(a=>a.id),['actor-a','friend']);
   assert.ok(await e('[...studio.scene.actors.values()].every(a=>a.group.userData.marker==="first")'),'the cast was rebuilt');
@@ -61,7 +65,7 @@ export async function checkStudioFilm(h:Harness){
  await step('Film scenes: the strip deletes, duplicates and reorders scenes, up to five',async()=>{
   await click('#scene-duplicate');await settled();assert.equal((await film()).length,3);
   await click('#scene-earlier');await settled();assert.equal(await e('studio.sceneIndex'),1);
-  for(let i=0;i<2;i++){await click('#scene-add');await settled();}
+  for(let i=0;i<2;i++)await addScene('city-bus');
   assert.equal((await film()).length,5);assert.ok(await e('document.getElementById("scene-add").disabled&&document.getElementById("scene-duplicate").disabled'));
   await shot('film-scene-strip-five');
   await click('#scene-remove');await settled();assert.equal((await film()).length,4);
