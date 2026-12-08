@@ -664,7 +664,7 @@ function surroundings(b: VenueBuilder) {
 }
 
 /** A sign's lettering, painted on a canvas: light letters on the given colour. */
-function sign(text: string, ground: string) {
+export function sign(text: string, ground: string) {
   if (typeof document === 'undefined') return new THREE.MeshBasicMaterial({ color: ground });
   const c = document.createElement('canvas');c.width = 512;c.height = 80;const g = c.getContext('2d')!;
   g.fillStyle = ground;g.fillRect(0, 0, 512, 80);g.fillStyle = '#f6f2e8';g.font = '700 44px system-ui, sans-serif';g.textAlign = 'center';g.textBaseline = 'middle';

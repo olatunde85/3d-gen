@@ -1,16 +1,6 @@
 import * as THREE from 'three';
 import type {SetBuilder} from '../builder';
 import {beam,bench,block,surfaceBlock,exteriorBounds,fence,glow,METAL,practical,ring,windowPanel} from './details';
-export function highway(b:SetBuilder){
- b.floor('#969f8c');for(const x of [0,-20]){surfaceBlock(b,`carriageway-${x}`,'road',[15,.016,600],[x,-.003,0],'#656f70');for(const dx of [-7,7])block(b,[.12,.018,600],[x+dx,.01,0],'#d9d8bb');for(let z=-288;z<300;z+=12)for(const dx of [-2,2])block(b,[.12,.02,5],[x+dx,.012,z],'#dadbc5');}
- block(b,[2,.08,600],[-10,.02,0],'#a7ac9c');for(const x of [-10,9,-29]){block(b,[.14,.3,570],[x,.6,0],METAL);for(let z=-276;z<290;z+=12)block(b,[.08,.75,.08],[x,.35,z],METAL);}
- // Overpass has real clearance over both carriageways, with supports outside traffic lanes.
- block(b,[62,.65,10],[-10,5.7,-55],'#a9b0a5');for(const x of [-38,18])block(b,[1.2,5.4,3],[x,2.7,-55],'#979f96');for(const z of [-59.8,-50.2])block(b,[62,.8,.18],[-10,6.35,z],'#969e95');
- for(const x of [-30,9])block(b,[.2,6.6,.2],[x,3.3,-28],METAL);block(b,[39,.18,.18],[-10.5,6.6,-28],METAL);
- b.label('CENTRAL CITY  ↑',[0,6.2,-27.88],5.8,'#ecede1','#346958');b.label('NORTH  ↑',[-20,6.2,-27.88],5.8,'#ecede1','#346958');
- for(let z=-150;z<=150;z+=45)for(const x of [11,-32]){block(b,[.1,7,.1],[x,3.5,z],METAL);beam(b,[x,7,z],[x+(x>0?-2:2),7.3,z],.055);glow(b,[.8,.06,.32],[x+(x>0?-2:2),7.3,z],'#d9dfcf',.8);}
- for(const side of [-1,1])for(const z of [-110,-30,60,140])b.tree(side<0?-46:28,z,5.5);exteriorBounds(b);
-}
 function cityFacade(b:SetBuilder,x:number,z:number,night:boolean,index:number){
  const side=x<0?1:-1,color=night?(index%2?'#4d535e':'#46505c'):(index%2?'#97887b':'#a39582');
  block(b,[8,8,18],[x,4,z],color);for(const y of [3.6,5.7,7.3])for(const dz of [-5,0,5]){block(b,[.025,1.3,1.9],[x+side*4.015,y,z+dz],night?'#697f89':'#647d82');}
