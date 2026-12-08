@@ -106,7 +106,8 @@ function studio(b: SetBuilder, s: SceneDefinition) {
 export function createSet(id: SetId, options:{compact?:boolean;lesson?:boolean}={}): StudioSet {
   // Imported sets are files, loaded first (see set-store's loadSet); Studio's own are built in code.
   if (isImportedSet(id)) { const set = loadedSet(id); if (!set) throw Error(`The ${id} set hasn't loaded yet.`); return set; }
-  if (isVenueSet(id)) return createVenueSet(id, options);
+  // A lesson keeps its own layout of the rooms lessons use (see lesson-rooms.ts), even where the set is a venue.
+  if (isVenueSet(id) && !(options.lesson && hasLessonRoom(id))) return createVenueSet(id, options);
 
   const s = sceneById.get(id); if (!s) throw new Error('Unknown scene.');
   const surface = s.family==='bedroom'||s.family==='lounge'||s.family==='yacht'?'wood':s.family==='beach'?'sand':s.family==='landscape'||s.family==='garden'?'grass':'stone';
