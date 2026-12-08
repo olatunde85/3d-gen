@@ -114,10 +114,9 @@ function coast(b: SetBuilder, s: SceneDefinition) {
   b.floor(s.family === 'beach' ? '#c9bb9d' : '#c4bcaa');
   if (s.family === 'beach') { b.water(-163.5, 600, 320, s.mood === 'sunset' ? '#8bafad' : '#4a9eaa'); for (const [x, z] of [[-5, -3], [5, -6], [-8, -10], [8, -13]]) b.palm(x, z); b.parasol(-3.5, -1.5, '#dbc7a0'); b.box([0.85, 0.08, 2.1], [-3.7, 0.12, 0.4], '#a5b9b1'); }
   else {
-    b.box([11.5, 0.14, 6.5], [0, -0.05, -6.6], '#d8d4c3'); b.water(-6.6, 10.8, 5.8, s.id === 'spa' ? '#88aaa2' : '#54b4bd');
+    b.box([11.5, 0.14, 6.5], [0, -0.05, -6.6], '#d8d4c3'); b.water(-6.6, 10.8, 5.8, '#54b4bd');
     for (const x of [-5.7, 5.7]) { b.box([0.18, 0.1, 6.5], [x, 0.025, -6.6], '#e5decc'); b.palm(x + (x < 0 ? -1 : 1), -6, 5); }
-    for (const x of [-4, 4]) { b.parasol(x, -0.8, s.id === 'spa' ? '#b3b7a3' : '#d6c6a6'); b.box([0.8, 0.15, 1.9], [x, 0.3, 1.2], '#9b8a70'); b.box([0.72, 0.08, 1.75], [x, 0.42, 1.2], '#e2dfd2'); b.seat(x, 0.46, 1.55); b.box([0.55, 0.06, 0.4], [x, 0.5, 0.6], '#c4dbd6'); }
-    if (s.id === 'spa') for (const x of [-7, 7]) for (let i = 0; i < 12; i++) b.box([0.08, 2.5, 0.08], [x, 1.25, -9 + i * 0.55], '#8e8064');
+    for (const x of [-4, 4]) { b.parasol(x, -0.8, '#d6c6a6'); b.box([0.8, 0.15, 1.9], [x, 0.3, 1.2], '#9b8a70'); b.box([0.72, 0.08, 1.75], [x, 0.42, 1.2], '#e2dfd2'); b.seat(x, 0.46, 1.55); b.box([0.55, 0.06, 0.4], [x, 0.5, 0.6], '#c4dbd6'); }
   }
 }
 function garden(b: SetBuilder, s: SceneDefinition) {
@@ -146,9 +145,8 @@ function urban(b: SetBuilder, s: SceneDefinition) {
   b.floor(s.family === 'warehouse' ? '#96988e' : '#a5a89e');
   if (s.family === 'transit') {
     b.wall(20, 4, [0, 2, -6], '#a3ada8'); for (const x of [-4.5, 4.5]) { b.box([2.5, 0.15, 0.6], [x, 0.5, -3], '#68777b'); b.box([2.5, 0.5, 0.09], [x, 0.8, -3.25], '#68777b'); for (const dx of [-0.75, 0, 0.75]) b.seat(x + dx, 0.575, -2.95); }
-    b.label(s.id === 'airport-lounge' ? 'DEPARTURES  →' : s.id === 'subway' ? 'CENTRAL  ·  PLATFORM 02' : 'NORTHBOUND  ·  PLATFORM 1', [0, 2.65, -5.88], 4);
-    if (s.id === 'train-platform') { for (const z of [-7, -8.5]) b.box([60, 0.08, 0.06], [0, 0, z], '#6c7778'); b.box([15, 0.12, 3], [0, 3.7, -3], '#b5b6a4'); b.cylinder(0.03, 0.6, [3.4, 3.35, -3], '#3a3f42'); b.clock(3.4, 2.9, -2.95); }
-    else if (s.id === 'airport-lounge') { b.screen(-3.7, 2.4, -5.9, 1.6, '#1f3346', 0, 0.8); b.screen(3.7, 2.4, -5.9, 1.6, '#1f3346', 0, 0.8); for (const x of [-4.5, 4.5]) b.plant(x + (x < 0 ? -1.2 : 1.2), -4.5, 1.6); for (let i = -4; i <= 4; i++) b.box([0.03, 3.5, 0.03], [i * 2, 1.75, -5.9], '#d1d4c7'); }
+    b.label(s.id === 'airport-lounge' ? 'DEPARTURES  →' : 'CENTRAL  ·  PLATFORM 02', [0, 2.65, -5.88], 4);
+    if (s.id === 'airport-lounge') { b.screen(-3.7, 2.4, -5.9, 1.6, '#1f3346', 0, 0.8); b.screen(3.7, 2.4, -5.9, 1.6, '#1f3346', 0, 0.8); for (const x of [-4.5, 4.5]) b.plant(x + (x < 0 ? -1.2 : 1.2), -4.5, 1.6); for (let i = -4; i <= 4; i++) b.box([0.03, 3.5, 0.03], [i * 2, 1.75, -5.9], '#d1d4c7'); }
     else { for (let i = -4; i <= 4; i++) b.box([0.03, 3.5, 0.03], [i * 2, 1.75, -5.9], '#d1d4c7'); }
   } else if (s.family === 'warehouse') {
     for (const x of [-5, 5]) for (const z of [-7, 1, 8]) { b.box([0.45, 4, 0.45], [x, 2, z], '#777f79'); b.box([10.5, 0.3, 0.4], [0, 4, z], '#747c76'); }
