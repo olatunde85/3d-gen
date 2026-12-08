@@ -36,7 +36,7 @@ import { buildLounge } from '../../venues/lounge';
 import { buildLocationSet, LOCATION_SETS, isLocationSet } from '../../venues/location-sets';
 import type { StudioSet } from '../sets';
 
-export const VENUE_SETS = ['portrait', 'runway', 'cyclorama', 'art-gallery', 'photo-loft', 'office', 'open-office', 'boardroom', 'newsroom', 'recording-studio', 'coworking', 'dining-room', 'mansion', 'bank', 'harbour', 'city-rooftop', 'highway', 'warehouse', 'street-cafe', 'sunset-beach', 'back-alley', 'gym', 'diner', 'parking-garage', 'living-room', 'kitchen', 'urban-park', 'forest-trail', 'campsite', 'mountain-lake', 'resort-pool', 'infinity-pool', 'wedding-garden', 'veranda', 'restaurant-terrace', 'rooftop-bar', 'spa', 'train-platform', 'neon-street', 'alley', 'beach', 'sports-court', 'courtyard', 'subway', 'airport-lounge', 'hotel-lobby', ...Object.keys(LOCATION_SETS) as (keyof typeof LOCATION_SETS)[]] as const;
+export const VENUE_SETS = ['portrait', 'runway', 'cyclorama', 'art-gallery', 'photo-loft', 'office', 'open-office', 'boardroom', 'newsroom', 'recording-studio', 'coworking', 'dining-room', 'bedroom', 'bedroom-night', 'mansion', 'bank', 'harbour', 'city-rooftop', 'highway', 'warehouse', 'street-cafe', 'sunset-beach', 'back-alley', 'gym', 'diner', 'parking-garage', 'living-room', 'kitchen', 'urban-park', 'forest-trail', 'campsite', 'mountain-lake', 'resort-pool', 'infinity-pool', 'wedding-garden', 'veranda', 'restaurant-terrace', 'rooftop-bar', 'spa', 'train-platform', 'neon-street', 'alley', 'beach', 'sports-court', 'courtyard', 'subway', 'airport-lounge', 'hotel-lobby', ...Object.keys(LOCATION_SETS) as (keyof typeof LOCATION_SETS)[]] as const;
 export const isVenueSet = (id: string): id is typeof VENUE_SETS[number] => (VENUE_SETS as readonly string[]).includes(id);
 
 /** Light for each location: Play's own times of day (the desert at golden hour, the city block in hazy afternoon). */
@@ -116,6 +116,9 @@ export function createVenueSet(id: typeof VENUE_SETS[number], options: { compact
   // The co-working lounge and the dining room at sunset.
   if (id === 'coworking') { const b = buildWorkplace(id, options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#e9c49a', floor: '#c4c2bc', key: '#ffd7a8', fill: '#c9c4d8', exposure: 1.04 }; }
   if (id === 'dining-room') { const b = buildHome(id, options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#e9c49a', floor: '#b9b8b2', key: '#ffd7a8', fill: '#c9c4d8', exposure: 1.04 }; }
+  // The bedroom in the morning and by lamplight at night.
+  if (id === 'bedroom') { const b = buildHome(id, options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#dbe7ee', floor: '#c4c2bc', key: '#fff2de', fill: '#dfe8ee', exposure: 1.05 }; }
+  if (id === 'bedroom-night') { const b = buildHome(id, options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#131a26', floor: '#8f8b84', key: '#ffd9a8', fill: '#8fa0bc', exposure: 1.02 }; }
   // The airport lounge and the hotel lobby on a bright day.
   if (id === 'airport-lounge') { const b = buildLounge(id, options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#cfe0ea', floor: '#d6d8d6', key: '#fff6ea', fill: '#dfe8ee', exposure: 1.06 }; }
   if (id === 'hotel-lobby') { const b = buildLounge(id, options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#e6ddd0', floor: '#efebe3', key: '#fff2de', fill: '#e6e2dc', exposure: 1.06 }; }

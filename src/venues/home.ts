@@ -1,27 +1,34 @@
 /**
- * Homes built in code for Studio: the `dining-room`.
+ * Homes built in code for Studio: the `dining-room`, the `bedroom` by day and the `bedroom-night`.
  *
  * Plan (metres, Studio's frame; the floor is at y 0; the +Z side is open to the camera):
  * - The dining room at sunset, inside walls x -6…6, z -5.5…6, 3 m high. The set table at (0, -3) along X with three
  *   chairs a side and one at each end, pendant lamps over it; a sideboard with a painting and candles on the back wall
  *   (z -5.5); tall windows with sheer curtains on the west wall onto the low sun; a glass-fronted cabinet on the east
  *   wall; a rug, plants, a wall of panelling below a dado rail. The open floor x -2.5…2.5, z -0.8…4 is kept clear.
+ * - The bedroom (one room by morning light or by lamplight at night), inside walls x -5.5…5.5, z -5…5.5, 2.9 m high. The
+ *   double bed at (-.8, -3.85) with its head to the back wall (z -5), nightstands with lamps either side, a painting above
+ *   and an upholstered bench at its foot; a wardrobe and a dressing table with a mirror on the west wall; a window with
+ *   curtains on the east wall (sunlit sky and trees by day, a moonlit night), a reading chair and floor lamp beside it;
+ *   a chest of drawers on the back wall. The open floor x -2.5…3, z -1…4 is kept clear.
  * Walls and ceilings are cut away when they stand between the camera and the cast.
  */
 import * as THREE from 'three';
 import { VenueBuilder, type Look } from './kit';
 import { BRASS, GLASS } from './architecture';
-import { chair, diningSet, painting, plant, rug, vase } from './furniture';
+import { armchair, bed, chair, diningSet, floorLamp, painting, plant, rug, sconce, vase } from './furniture';
 
-type HomeId = 'dining-room';
+type HomeId = 'dining-room' | 'bedroom' | 'bedroom-night';
 
 const BOUNDS: Record<HomeId, { minX: number; maxX: number; minZ: number; maxZ: number }> = {
   'dining-room': { minX: -5.7, maxX: 5.7, minZ: -5.2, maxZ: 6 },
+  'bedroom': { minX: -5.3, maxX: 5.3, minZ: -4.8, maxZ: 5.5 },
+  'bedroom-night': { minX: -5.3, maxX: 5.3, minZ: -4.8, maxZ: 5.5 },
 };
 
 export function buildHome(id: HomeId, opts: { compact?: boolean } = {}) {
   const b = new VenueBuilder(id);
-  ({ 'dining-room': dining })[id](b);
+  ({ 'dining-room': dining, bedroom: (v: VenueBuilder) => bedroom(v, false), 'bedroom-night': (v: VenueBuilder) => bedroom(v, true) })[id](b);
   b.finish(opts.compact !== false);
   const g = b.group;
   g.userData.roomBounds = BOUNDS[id];
@@ -112,4 +119,93 @@ function dining(b: VenueBuilder) {
   b.regions.push(
     { id: 'dining-floor', kind: 'court', bounds: [-2.5, -.8, 2.5, 4], y: 0 },
   );
+}
+
+// ——— The bedroom, by day and by night ———
+
+function bedroom(b: VenueBuilder, night: boolean) {
+  const H = 2.9;
+  const wall: Look = { surface: 'plaster', color: night ? '#d8cbbb' : '#e6ddd0', rough: .9 };
+  const linen = (color: string): Look => ({ surface: 'linen', color, rough: 1 });
+  const oak: Look = { color: night ? '#cfd2cc' : '#dfe2dc', rough: .45 };
+  b.section('floor', 'static', () => {
+    b.box([11.4, .05, 10.9], [0, -.025, .25], { surface: 'oak', color: '#cfd3d3', rough: .5 }, { cast: false });
+    for (const [w, d, x, z] of [[11, .03, 0, -4.98], [.03, 10.5, -5.48, .25], [.03, 10.5, 5.48, .25]] as const) b.box([w, .1, d], [x, .05, z], TRIM, { cast: false });
+    rug(b, -.8, -2.9, 3.6, 3.4, 'carpet-sand');
+  });
+  wallRun(b, 'wall-back', [11.4, H, .2], [0, H / 2, -5.1], wall, () => {
+    painting(b, -.8, 1.95, -4.98, 0, 1.3, .62, night ? 52 : 51);
+    for (const x of [-2.2, .6]) sconce(b, x, 1.6, -5, 0);
+    // The chest of drawers with a mirror, a vase and a framed photo.
+    b.box([1.5, .85, .5], [3.4, .425, -4.72], oak, { round: .01 });
+    for (const y of [.2, .46, .72]) { b.box([1.42, .22, .01], [3.4, y, -4.465], oak, { round: .005 });b.box([.16, .02, .03], [3.4, y + .02, -4.45], BRASS); }
+    b.solid(3.4, -4.72, 1.5, .5, .9, { id: 'chest' });
+    b.box([.9, 1.1, .04], [3.4, 1.55, -4.98], { color: '#b8b2a6', rough: .3, metal: .5 });
+    b.box([.8, 1, .01], [3.4, 1.55, -4.955], { color: '#eef2f2', emissive: '#c9d3d6', glow: .35, rough: .05, metal: .6, env: 1.5 });
+    vase(b, 3.9, .86, -4.72, '#8aa39b', .32);
+    b.box([.2, .25, .03], [2.95, .98, -4.7], { color: '#2a2622' }, { rx: -.2 });
+  });
+  wallRun(b, 'wall-west', [.2, H, 10.9], [-5.6, H / 2, .25], wall, () => {
+    // A painted wardrobe: three panelled doors, brass handles and a cornice.
+    b.box([.6, 2.3, 2.4], [-5.2, 1.15, -2.4], oak);b.box([.66, .06, 2.48], [-5.2, 2.33, -2.4], oak);
+    for (const k of [-1, 0, 1]) {
+      const z = -2.4 + k * .8;
+      for (const [y, h] of [[.62, .95], [1.68, 1]] as const) b.box([.02, h, .62], [-4.9, y, z], { ...oak, color: night ? '#c3c6c0' : '#d4d7d1' }, { round: .01 });
+      b.box([.03, .3, .02], [-4.88, 1.15, z + (k < 1 ? .32 : -.32)], BRASS);
+    }
+    b.solid(-5.2, -2.4, .6, 2.4, 2.3, { id: 'wardrobe', kind: 'wall' });
+    // The dressing table, its round mirror and stool.
+    b.box([.5, .05, 1.3], [-5.2, .76, 1.4], { surface: 'walnut', rough: .35 });
+    for (const dz of [-.6, .6]) b.box([.46, .74, .05], [-5.2, .37, 1.4 + dz], oak);
+    b.box([.44, .16, 1.15], [-5.2, .66, 1.4], oak);b.box([.02, .02, .2], [-4.97, .66, 1.4], BRASS);
+    b.solid(-5.2, 1.4, .5, 1.3, .8, { id: 'dresser' });
+    b.cylinder(.5, .5, .03, [-5.47, 1.48, 1.4], BRASS, { rz: Math.PI / 2, seg: 32 });
+    b.cylinder(.46, .46, .01, [-5.45, 1.48, 1.4], { color: '#dfe3e3', rough: .05, metal: .9, env: 1.5 }, { rz: Math.PI / 2, seg: 32 });
+    for (const [dz, c, h] of [[-.35, '#e8c9b8', .14], [-.25, '#a9c1c8', .1], [.3, '#f2ede2', .08]] as const) b.cylinder(.035, .035, h, [-5.15, .785 + h / 2, 1.4 + dz], { color: c, rough: .1, clear: true }, { seg: 10 });
+    plant(b, -5, 4.6, 1.3);
+  });
+  wallRun(b, 'wall-east', [.2, .85, 10.9], [5.6, .425, .25], wall, () => {
+    // The window onto the morning garden or the moonlit night.
+    const z0 = -3.2, z1 = -.2, w = z1 - z0, cz = (z0 + z1) / 2, top = H - .35;
+    b.box([.2, H - top, 10.9], [5.6, (H + top) / 2, .25], wall);
+    b.box([.2, top - .85, 5.6 - z1], [5.6, (top + .85) / 2, (z1 + 5.6) / 2], wall);
+    b.box([.2, top - .85, z0 + 5.1], [5.6, (top + .85) / 2, (z0 - 5.1) / 2], wall);
+    b.box([.04, top - .85, w], [5.6, (top + .85) / 2, cz], { ...GLASS, opacity: .1 }, { cast: false });
+    for (const dz of [-w / 2, 0, w / 2]) b.box([.08, top - .85, .05], [5.53, (top + .85) / 2, cz + dz], TRIM);
+    for (const y of [.85, top]) b.box([.08, .05, w], [5.53, y, cz], TRIM);
+    b.box([.24, .04, w + .2], [5.44, .85, cz], TRIM);
+    for (const sd of [-1, 1]) b.box([.05, H - .25, .55], [5.35, (H - .25) / 2 + .05, cz + sd * (w / 2 + .15)], linen(night ? '#d6cfc4' : '#efe6d6'), { cast: false });
+    b.cylinder(.015, .015, w + 1.4, [5.32, H - .2, cz], BRASS, { rx: Math.PI / 2, seg: 8 });
+    if (night) {
+      b.box([.05, 30, 80], [40, 10, -1.5], { color: '#1b2433', emissive: '#1d2a40', glow: .6 }, { cast: false });
+      b.sphere(1.4, [39, 9, -6], { color: '#f4f1e6', emissive: '#f1eedd', glow: 1.6 }, { seg: 16, cast: false });
+      for (const [x, z, r] of [[30, -16, 3.4], [34, -9, 4], [31, -3, 3], [36, 2, 4.4], [32, 7, 3.6], [38, -6, 4.2], [33, 13, 3.8]] as const) b.sphere(r, [x, r * .5 - 1.2, z], { surface: 'hedge', color: '#2a3438', rough: 1 }, { seg: 20, cast: false });
+      b.box([34, .05, 80], [23, -1.2, -1.5], { color: '#0f1518', rough: 1 }, { cast: false });
+    } else {
+      b.box([.05, 30, 80], [40, 10, -1.5], { color: '#cfe2ee', emissive: '#d8e9f2', glow: .9 }, { cast: false });
+      for (const [x, z, r] of [[30, -16, 3.4], [34, -9, 4], [31, -3, 3], [36, 2, 4.4], [32, 7, 3.6], [38, -6, 4.2], [33, 13, 3.8]] as const) b.sphere(r, [x, r * .5 - 1.2, z], { surface: 'hedge', color: '#a9c49a', rough: 1 }, { seg: 20, cast: false });
+      b.box([34, .05, 80], [23, -1.2, -1.5], { color: '#88a36a', rough: 1 }, { cast: false });
+    }
+    // The reading corner.
+    armchair(b, 4.4, 1.5, -Math.PI * .8, { color: '#8c9a8f', surface: 'linen' });
+    floorLamp(b, 5.1, 2.4);
+    b.cylinder(.25, .25, .03, [4.85, .55, .55], oak, { seg: 24 });b.cylinder(.03, .03, .54, [4.85, .27, .55], BRASS, { seg: 8 });
+    b.box([.22, .04, .16], [4.85, .585, .55], { color: '#5f6b62' });
+    b.solid(4.85, .55, .5, .5, .58, { id: 'side-table' });
+    plant(b, 5, -4.4, 1.6);
+  });
+  b.section('ceiling', 'ceiling', () => {
+    air(b.box([11.4, .2, 10.9], [0, H + .1, .25], { surface: 'plaster', color: '#f6f2ea', rough: .9 }, { cast: false }));
+    air(b.cylinder(.3, .26, .08, [0, H - .04, -1], { color: '#f6f1e6', emissive: '#ffe7c2', glow: night ? .2 : .5 }, { seg: 24, cast: false }));
+  });
+  b.section('bed', 'static', () => {
+    bed(b, -.8, -3.85, 0, { color: night ? '#c9cdd6' : '#ece6da', throw: night ? '#4a5568' : '#8c9a8f' });
+    // The upholstered bench at the foot of the bed.
+    b.box([1.5, .1, .45], [-.8, .44, -2.45], { surface: 'velvet', color: night ? '#8b8f9c' : '#c9bca6', rough: .85 }, { round: .04 });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.cylinder(.02, .02, .4, [-.8 + sx * .68, .2, -2.45 + sz * .18], BRASS, { seg: 8 });
+    b.seat(-.8, .48, -2.4, 0);b.solid(-.8, -2.45, 1.5, .45, .5, { id: 'bench' });
+    // Slippers by the bed.
+    for (const dx of [-.1, .1]) b.box([.1, .04, .26], [-1.95 + dx, .02, -2.95], linen('#e8e2d6'), { round: .02 });
+  });
+  b.regions.push({ id: 'bedroom-floor', kind: 'court', bounds: [-2.5, -1, 3, 4], y: 0 });
 }
