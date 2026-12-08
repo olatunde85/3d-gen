@@ -94,12 +94,6 @@ function lounge(b: SetBuilder, s: SceneDefinition) {
     for (const x of [-3.4, 3.4]) b.bookshelf(x, -5.25, 2.6, 3);
     b.armchair(-1.4, -3.4, '#84735d', 0.6); b.armchair(1.4, -3.4, '#84735d', -0.6); b.table(0, -3.9, '#6b5440', 0.6, 0.6, 0.55); b.lamp(0.2, -4.6, 1.5);
     b.rug(0, -3.4, 4.4, 2.8, '#8a4f42', '#5f3a32'); b.bookshelf(-5.75, -1.5, 2.4, 2.4, LEFT);
-  } else if (s.id === 'hotel-lobby') {
-    b.box([4.5, 1.1, 0.7], [0, 0.55, -4.9], '#aa997c'); b.box([4.7, 0.06, 0.85], [0, 1.13, -4.85], '#e5e0d5', 0.2); b.label('WELCOME', [0, 2.5, -5.3], 2.2);
-    for (const side of [-1, 1]) { const x = side * 3.6;
-      b.rug(x, -2.4, 3.4, 3, '#b8a98d'); b.table(x, -2.2, '#6b5440', 1.1, 0.6, 0.42); b.sofa(x, -3.4, side < 0 ? '#a3947a' : '#7d8a86');
-      b.armchair(x - 1.5, -1.9, '#8e7e66', LEFT); b.armchair(x + 1.5, -1.9, '#8e7e66', RIGHT); }
-    for (const x of [-2.6, 2.6]) b.pendant(x, -4, 2.6, '#f0dcb0');
   } else {
     // City loft: the sofa and armchair face the TV; the camera looks over the sofa.
     b.tv(2.6, -5.0, 0, loft ? '#3d5a7a' : '#41708a'); b.art(-0.4, 1.9, -5.44, 1.2, 0.8, loft ? 13 : 2);
@@ -140,9 +134,8 @@ function urban(b: SetBuilder, s: SceneDefinition) {
   b.floor(s.family === 'warehouse' ? '#96988e' : '#a5a89e');
   if (s.family === 'transit') {
     b.wall(20, 4, [0, 2, -6], '#a3ada8'); for (const x of [-4.5, 4.5]) { b.box([2.5, 0.15, 0.6], [x, 0.5, -3], '#68777b'); b.box([2.5, 0.5, 0.09], [x, 0.8, -3.25], '#68777b'); for (const dx of [-0.75, 0, 0.75]) b.seat(x + dx, 0.575, -2.95); }
-    b.label(s.id === 'airport-lounge' ? 'DEPARTURES  →' : 'CENTRAL  ·  PLATFORM 02', [0, 2.65, -5.88], 4);
-    if (s.id === 'airport-lounge') { b.screen(-3.7, 2.4, -5.9, 1.6, '#1f3346', 0, 0.8); b.screen(3.7, 2.4, -5.9, 1.6, '#1f3346', 0, 0.8); for (const x of [-4.5, 4.5]) b.plant(x + (x < 0 ? -1.2 : 1.2), -4.5, 1.6); for (let i = -4; i <= 4; i++) b.box([0.03, 3.5, 0.03], [i * 2, 1.75, -5.9], '#d1d4c7'); }
-    else { for (let i = -4; i <= 4; i++) b.box([0.03, 3.5, 0.03], [i * 2, 1.75, -5.9], '#d1d4c7'); }
+    b.label('CENTRAL  ·  PLATFORM 02', [0, 2.65, -5.88], 4);
+    for (let i = -4; i <= 4; i++) b.box([0.03, 3.5, 0.03], [i * 2, 1.75, -5.9], '#d1d4c7');
   } else if (s.family === 'warehouse') {
     for (const x of [-5, 5]) for (const z of [-7, 1, 8]) { b.box([0.45, 4, 0.45], [x, 2, z], '#777f79'); b.box([10.5, 0.3, 0.4], [0, 4, z], '#747c76'); }
     { for (const x of [-3.3, 3.3]) b.box([0.1, 0.015, 14], [x, 0, 0], '#c4b26e'); b.label('LEVEL 02  ·  EXIT →', [0, 2.6, -6.5], 3.8); }
