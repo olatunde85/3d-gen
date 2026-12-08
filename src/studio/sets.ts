@@ -117,7 +117,6 @@ function coast(b: SetBuilder, s: SceneDefinition) {
     b.box([11.5, 0.14, 6.5], [0, -0.05, -6.6], '#d8d4c3'); b.water(-6.6, 10.8, 5.8, s.id === 'spa' ? '#88aaa2' : '#54b4bd');
     for (const x of [-5.7, 5.7]) { b.box([0.18, 0.1, 6.5], [x, 0.025, -6.6], '#e5decc'); b.palm(x + (x < 0 ? -1 : 1), -6, 5); }
     for (const x of [-4, 4]) { b.parasol(x, -0.8, s.id === 'spa' ? '#b3b7a3' : '#d6c6a6'); b.box([0.8, 0.15, 1.9], [x, 0.3, 1.2], '#9b8a70'); b.box([0.72, 0.08, 1.75], [x, 0.42, 1.2], '#e2dfd2'); b.seat(x, 0.46, 1.55); b.box([0.55, 0.06, 0.4], [x, 0.5, 0.6], '#c4dbd6'); }
-    if (s.id === 'resort-pool') { for (const x of [-7.5, 7.5]) { b.box([2, 3, 8], [x, 1.5, -6.5], '#d8c9ad'); for (const z of [-9, -6, -3]) b.box([0.04, 1.4, 1.5], [x + (x < 0 ? 1.01 : -1.01), 1.9, z], '#688f91'); } }
     if (s.id === 'spa') for (const x of [-7, 7]) for (let i = 0; i < 12; i++) b.box([0.08, 2.5, 0.08], [x, 1.25, -9 + i * 0.55], '#8e8064');
   }
 }

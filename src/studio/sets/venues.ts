@@ -19,10 +19,11 @@ import { buildKitchen } from '../../venues/kitchen';
 import { buildPark } from '../../venues/park';
 import { buildForest } from '../../venues/forest';
 import { buildLake } from '../../venues/lake';
+import { buildPool } from '../../venues/pool';
 import { buildLocationSet, LOCATION_SETS, isLocationSet } from '../../venues/location-sets';
 import type { StudioSet } from '../sets';
 
-export const VENUE_SETS = ['mansion', 'bank', 'harbour', 'city-rooftop', 'highway', 'warehouse', 'street-cafe', 'sunset-beach', 'back-alley', 'gym', 'diner', 'parking-garage', 'living-room', 'kitchen', 'urban-park', 'forest-trail', 'campsite', 'mountain-lake', ...Object.keys(LOCATION_SETS) as (keyof typeof LOCATION_SETS)[]] as const;
+export const VENUE_SETS = ['mansion', 'bank', 'harbour', 'city-rooftop', 'highway', 'warehouse', 'street-cafe', 'sunset-beach', 'back-alley', 'gym', 'diner', 'parking-garage', 'living-room', 'kitchen', 'urban-park', 'forest-trail', 'campsite', 'mountain-lake', 'resort-pool', 'infinity-pool', ...Object.keys(LOCATION_SETS) as (keyof typeof LOCATION_SETS)[]] as const;
 export const isVenueSet = (id: string): id is typeof VENUE_SETS[number] => (VENUE_SETS as readonly string[]).includes(id);
 
 /** Light for each location: Play's own times of day (the desert at golden hour, the city block in hazy afternoon). */
@@ -63,6 +64,9 @@ export function createVenueSet(id: typeof VENUE_SETS[number], options: { compact
   // The lakeside camp at golden hour; the mountain lake on a clear day.
   if (id === 'campsite') { const b = buildLake('campsite', options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#e4bf9c', floor: '#6f8a4c', key: '#ffc98f', fill: '#b8b4cc', exposure: 1.02 }; }
   if (id === 'mountain-lake') { const b = buildLake('mountain-lake', options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#c3d8e6', floor: '#6f8a4c', key: '#fff4e0', fill: '#d2e2ec', exposure: 1.06 }; }
+  // The resort pool on a bright day; the infinity pool over the sea at golden hour.
+  if (id === 'resort-pool') { const b = buildPool('resort-pool', options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#bcd9ea', floor: '#eee4d2', key: '#fff4e0', fill: '#d4e6f0', exposure: 1.04 }; }
+  if (id === 'infinity-pool') { const b = buildPool('infinity-pool', options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#e8bf98', floor: '#dccdb5', key: '#ffc98f', fill: '#c4bcd6', exposure: 1.02 }; }
   if (id === 'diner') { const b = buildDiner(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#1c2230', floor: '#d9d6cc', key: '#ffe6c8', fill: '#9fb0c8', exposure: 1.04 }; }
   if (id === 'parking-garage') { const b = buildParking(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#161b24', floor: '#b9b7b0', key: '#eef4ff', fill: '#b9c6d6', exposure: 1.15 }; }
   if (id === 'highway') { const b = buildHighway(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#c4d3dc', floor: '#8fa26a', key: '#fff3dc', fill: '#d4e2ea', exposure: 1.03 }; }
