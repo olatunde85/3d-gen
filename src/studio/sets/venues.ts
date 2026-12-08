@@ -11,10 +11,11 @@ import { buildWarehouse } from '../../venues/warehouse';
 import { buildCafe } from '../../venues/cafe';
 import { buildBeach } from '../../venues/beach';
 import { buildAlley } from '../../venues/alley';
+import { buildGym } from '../../venues/gym';
 import { buildLocationSet, LOCATION_SETS, isLocationSet } from '../../venues/location-sets';
 import type { StudioSet } from '../sets';
 
-export const VENUE_SETS = ['mansion', 'bank', 'harbour', 'city-rooftop', 'highway', 'warehouse', 'street-cafe', 'sunset-beach', 'back-alley', ...Object.keys(LOCATION_SETS) as (keyof typeof LOCATION_SETS)[]] as const;
+export const VENUE_SETS = ['mansion', 'bank', 'harbour', 'city-rooftop', 'highway', 'warehouse', 'street-cafe', 'sunset-beach', 'back-alley', 'gym', ...Object.keys(LOCATION_SETS) as (keyof typeof LOCATION_SETS)[]] as const;
 export const isVenueSet = (id: string): id is typeof VENUE_SETS[number] => (VENUE_SETS as readonly string[]).includes(id);
 
 /** Light for each location: Play's own times of day (the desert at golden hour, the city block in hazy afternoon). */
@@ -44,6 +45,7 @@ export function createVenueSet(id: typeof VENUE_SETS[number], options: { compact
   // The beach at sunset, the sea from z -3.5 out; the alley at midday, its passage x -2..2.
   if (id === 'sunset-beach') { const b = buildBeach(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#e3b98f', floor: '#e4c9a0', key: '#ffc98a', fill: '#c9d0e0', exposure: 1.05 }; }
   if (id === 'back-alley') { const b = buildAlley(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#cdd3d6', floor: '#8f8a82', key: '#fff1dc', fill: '#d4dde3', exposure: 1.06 }; }
+  if (id === 'gym') { const b = buildGym(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#cfd2d2', floor: '#2c2f32', key: '#fff4e6', fill: '#dfe6ea', exposure: 1.08 }; }
   if (id === 'highway') { const b = buildHighway(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#c4d3dc', floor: '#8fa26a', key: '#fff3dc', fill: '#d4e2ea', exposure: 1.03 }; }
   const b = (id === 'bank' ? buildBank : buildMansion)({ compact: options.compact });
   b.group.userData.venue = true;
