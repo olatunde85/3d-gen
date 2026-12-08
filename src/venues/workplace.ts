@@ -1,6 +1,6 @@
 /**
- * Workplaces built in code for Studio: the executive `office`, the `open-office`, the `boardroom`, the `newsroom` and the
- * `recording-studio`.
+ * Workplaces built in code for Studio: the executive `office`, the `open-office`, the `boardroom`, the `newsroom`, the
+ * `recording-studio` and the `coworking` lounge.
  *
  * Plan (metres, Studio's frame; the floor is at y 0, high above the street; the +Z side is open to the camera):
  * - The executive office, inside walls x -7…7, z -6…6, 3.4 m high. A glass wall along z -6 onto the city by day;
@@ -24,6 +24,10 @@
  *   (z -5) into the live room behind (drums, microphones, amplifiers). The mixing console at (0, -3.6) with the
  *   producer's chair, speakers on stands, a keyboard, a guitar, a gear rack, a sofa against the back (z 5);
  *   acoustic panels on the walls. The open floor x -2.5…2.5, z -1.5…3.5 is kept clear for the cast.
+ * - The co-working lounge at sunset, inside walls x -9…9, z -7…7, 3.8 m high. A glass wall along z -7 onto the city
+ *   in the evening sun; a long shared table with stools and laptops at (-4.6, -3.6) under pendant lamps; two hot
+ *   desks to the east; a lounge with a sofa and armchairs on a rug at (-6, 3.4); a coffee counter and a phone booth on
+ *   the east wall; bookshelves, hanging plants. The open floor x -2.5…2.5, z -1.5…4 is kept clear for the cast.
  * Walls and ceilings are cut away when they stand between the camera and the cast.
  */
 import * as THREE from 'three';
@@ -32,17 +36,17 @@ import { GLASS } from './architecture';
 import { armchair, BRASS, bookshelf, chair, coffeeTable, desk, floorLamp, officeChair, painting, plant, rug, sofa, vase } from './furniture';
 import { sign } from './harbour';
 
-type WorkplaceId = 'office' | 'open-office' | 'boardroom' | 'newsroom' | 'recording-studio';
+type WorkplaceId = 'office' | 'open-office' | 'boardroom' | 'newsroom' | 'recording-studio' | 'coworking';
 
 const BOUNDS: Record<WorkplaceId, { minX: number; maxX: number; minZ: number; maxZ: number }> = {
   office: { minX: -6.7, maxX: 6.7, minZ: -5.7, maxZ: 6 }, 'open-office': { minX: -9.7, maxX: 9.7, minZ: -6.7, maxZ: 7 },
   boardroom: { minX: -6.7, maxX: 6.7, minZ: -5.7, maxZ: 6 }, newsroom: { minX: -8.7, maxX: 8.7, minZ: -6.7, maxZ: 7 },
-  'recording-studio': { minX: -6.7, maxX: 6.7, minZ: -4.7, maxZ: 6 },
+  'recording-studio': { minX: -6.7, maxX: 6.7, minZ: -4.7, maxZ: 6 }, coworking: { minX: -8.7, maxX: 8.7, minZ: -6.7, maxZ: 7 },
 };
 
 export function buildWorkplace(id: WorkplaceId, opts: { compact?: boolean } = {}) {
   const b = new VenueBuilder(id);
-  ({ office, 'open-office': openOffice, boardroom, newsroom, 'recording-studio': recording })[id](b);
+  ({ office, 'open-office': openOffice, boardroom, newsroom, 'recording-studio': recording, coworking })[id](b);
   b.finish(opts.compact !== false);
   const g = b.group;
   g.userData.roomBounds = BOUNDS[id];
@@ -113,12 +117,13 @@ function office(b: VenueBuilder) {
 }
 
 /** The city by day beyond the glass: the office is high up, towers rise round it and the streets lie far below. */
-function city(b: VenueBuilder, night = false) {
+function city(b: VenueBuilder, night = false, sunset = false) {
   const street = -120;
   b.section('city', 'static', () => {
     b.box([1600, .1, 1000], [0, street, -500], { color: night ? '#1c1e22' : '#7d8084', rough: .95 }, { cast: false });
-    if (!night) b.box([1600, 400, .1], [0, street + 200, -560], { color: '#cfdbe4', emissive: '#cfdbe4', glow: .5 }, { cast: false });
-    const bodies = night ? ['#1f242c', '#262a31', '#1b1f26', '#2b2f36', '#222831'] : ['#7f93a3', '#b4aea3', '#6f7f8c', '#a3a59f', '#8ea2b0'];
+    if (!night) b.box([1600, 400, .1], [0, street + 200, -560], sunset ? { color: '#eeb07e', emissive: '#e9a272', glow: .85 } : { color: '#cfdbe4', emissive: '#cfdbe4', glow: .5 }, { cast: false });
+    if (sunset) b.sphere(26, [-120, street + 150, -540], { color: '#ffd9a8', emissive: '#ffc98a', glow: 1.2 }, { seg: 20, cast: false });
+    const bodies = night ? ['#1f242c', '#262a31', '#1b1f26', '#2b2f36', '#222831'] : sunset ? ['#8a7f86', '#a3928a', '#6f6a74', '#9a8a80', '#7d7680'] : ['#7f93a3', '#b4aea3', '#6f7f8c', '#a3a59f', '#8ea2b0'];
     let i = 0;
     for (let gx = -6; gx <= 6; gx++) for (let gz = 1; gz <= 7; gz++) {
       const x = gx * 52 + (rand(gx * 7 + gz) - .5) * 14, z = -40 - gz * 56 + (rand(gx + gz * 11) - .5) * 12;
@@ -450,4 +455,74 @@ function tracks() {
   });
   g.fillStyle = '#f2f0ea';g.fillRect(300, 0, 2, 282);
   const t = new THREE.CanvasTexture(c);t.colorSpace = THREE.SRGBColorSpace;return new THREE.MeshBasicMaterial({ map: t, toneMapped: false });
+}
+
+// ——— The co-working lounge ———
+
+function coworking(b: VenueBuilder) {
+  const H = 3.8;
+  b.section('floor', 'static', () => {
+    b.box([18.4, .05, 14.4], [0, -.025, 0], { surface: 'oak', color: '#c4c2bc', rough: .55 }, { cast: false });
+    rug(b, -6, 3.4, 4, 3, 'carpet-sand');
+  });
+  glassWall(b, -7, -9, 9, H);
+  wallRun(b, 'wall-west', [.2, H, 14.4], [-9.1, H / 2, 0], { surface: 'brick', color: '#d8d0ca', rough: .95 }, () => {
+    bookshelf(b, -8.78, -1.6, Math.PI / 2, 3.6, 2.6);
+  });
+  wallRun(b, 'wall-east', [.2, H, 14.4], [9.1, H / 2, 0], PAINT, () => {
+    // The coffee counter.
+    b.box([.65, .92, 3], [8.65, .46, -1.6], OAKY);b.box([.7, .04, 3.05], [8.64, .94, -1.6], { surface: 'marble', rough: .25 });
+    b.box([.4, .45, .4], [8.7, 1.18, -2.5], { color: '#2b2e33', rough: .4, metal: .4 });
+    for (let k = 0; k < 4; k++) b.cylinder(.045, .04, .1, [8.6, 1.01, -1.6 + k * .2], { color: '#f4f1ea', rough: .4 }, { seg: 10, cast: false });
+    b.panel(1.8, .32, [8.98, 2.2, -1.6], sign('COFFEE  ·  TEA', '#6b4a32'), -Math.PI / 2);
+    b.solid(8.65, -1.6, .7, 3, 1, { id: 'counter' });
+    // The phone booth: a glazed box with a stool and a shelf.
+    b.at(8, 0, 3.6, -Math.PI / 2, () => {
+      b.box([1.2, .05, 1.1], [0, .025, 0], { color: '#3a3d42', rough: .6 });b.box([1.2, .1, 1.1], [0, 2.25, 0], { color: '#3a3d42', rough: .6 });
+      for (const s2 of [-1, 1]) b.box([.05, 2.2, 1.1], [s2 * .6, 1.15, 0], { color: '#5c6b68', rough: .8 });
+      b.box([1.2, 2.2, .05], [0, 1.15, -.55], { color: '#5c6b68', rough: .8 });
+      b.box([1.1, 2.1, .03], [0, 1.12, .55], { ...GLASS, opacity: .15 }, { cast: false });b.box([.04, .3, .04], [.4, 1.1, .58], FRAME);
+      b.box([.8, .03, .3], [0, 1.05, -.38], OAKY);b.cylinder(.15, .15, .04, [0, .6, -.05], { color: '#2b2e33' }, { seg: 14 });b.cylinder(.025, .025, .58, [0, .3, -.05], FRAME, { seg: 8 });
+      b.sphere(.06, [0, 2.1, 0], { color: '#fff4e0', emissive: '#ffd9a8', glow: 1 }, { seg: 8, cast: false });
+    });
+    b.solid(8, 3.6, 1.1, 1.2, 2.3, { id: 'booth', kind: 'wall' });
+  });
+  b.section('ceiling', 'ceiling', () => {
+    air(b.box([18.4, .2, 14.4], [0, H + .1, 0], { color: '#2f3134', rough: .9 }, { cast: false }));
+    for (const x of [-6, -4.6, -3.2]) {
+      air(b.box([.01, 1.4, .01], [x, H - .7, -3.6], FRAME, { cast: false }));
+      air(b.lathe([[0, 0], [.22, 0], [.2, .04], [.07, .2], [0, .22]], [x, H - 1.62, -3.6], { color: '#2b2e33', rough: .5, metal: .4, side: 'double' }, 20, { cast: false }));
+      air(b.sphere(.06, [x, H - 1.6, -3.6], { color: '#fff4e0', emissive: '#ffd9a8', glow: 1.4 }, { seg: 10, cast: false }));
+    }
+  });
+  // Planters hung from the ceiling (overhead, so walkers pass under them).
+  const hanging = b.section('hanging', 'static', () => {
+    for (const x of [-7.5, -1.5, 1.5, 4.5]) { b.box([.01, 1.1, .01], [x, H - .55, 1.4], FRAME, { cast: false });plant(b, x, 1.4, .9, { color: '#e8e2d6', rough: .4 }, H - 1.55); }
+  });
+  hanging.traverse((o) => { o.userData.ceiling = true; });
+  b.section('furniture', 'static', () => {
+    // The shared table with stools and laptops.
+    b.box([4.4, .06, 1.1], [-4.6, .98, -3.6], OAKY, { round: .01 });
+    for (const dx of [-2, 2]) b.box([.06, .95, .9], [-4.6 + dx, .48, -3.6], FRAME);
+    for (const x of [-6.1, -4.6, -3.1]) for (const s2 of [-1, 1]) {
+      const z = -3.6 + s2 * .78;
+      b.cylinder(.19, .19, .05, [x, .72, z], { color: '#2f4a5c', rough: .6 }, { seg: 14 });b.cylinder(.025, .025, .7, [x, .36, z], FRAME, { seg: 8 });b.cylinder(.2, .22, .02, [x, .01, z], FRAME, { seg: 14 });
+      b.seat(x, .75, z, s2 > 0 ? Math.PI : 0);b.solid(x, z, .4, .4, .75, { id: 'stool' });
+      if ((x + s2) % 2) { b.box([.34, .015, .24], [x, 1.02, -3.6 + s2 * .22], { color: '#c4c8ca', metal: .7, rough: .3 });b.box([.34, .22, .015], [x, 1.13, -3.6 + s2 * .1], { color: '#c4c8ca', metal: .7, rough: .3 }, { rx: s2 * .25 }); }
+    }
+    b.solid(-4.6, -3.6, 4.4, 1.1, 1, { id: 'table' });
+    // Hot desks to the east.
+    const screens = [new THREE.MeshBasicMaterial({ color: '#4f7286' }), new THREE.MeshBasicMaterial({ color: '#7a6a58' })];
+    desk(b, 4.2, -4.6, 0, { w: 1.5, top: OAKY, screen: screens[0], chairColor: '#5c6b68' });desk(b, 6.2, -4.6, 0, { w: 1.5, top: OAKY, screen: screens[1], chairColor: '#8a7560', papers: false });
+    // The lounge on the rug.
+    sofa(b, -6, 4.8, Math.PI, { seats: 3, color: '#8c7a62', surface: 'linen' });
+    armchair(b, -8, 3.2, Math.PI / 2, { color: '#5c6b68', surface: 'linen' });armchair(b, -4, 3.2, -Math.PI / 2, { color: '#5c6b68', surface: 'linen' });
+    coffeeTable(b, -6, 3.3, 0, 1.3, .7, OAKY);
+    for (const [x, z, h] of [[-8.4, -6.3, 2], [-1.4, -6.3, 1.5], [2.6, -6.3, 1.7], [8.4, -6.3, 1.8], [8.4, 6.2, 1.5]] as const) plant(b, x, z, h);
+  });
+  city(b, false, true);
+  b.regions.push(
+    { id: 'cowork-floor', kind: 'court', bounds: [-2.5, -1.5, 2.5, 4], y: 0 },
+    { id: 'cowork-walk', kind: 'walkway', bounds: [-3, 5.4, 6.5, 6.4], y: 0 },
+  );
 }

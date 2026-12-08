@@ -33,15 +33,10 @@ function office(b: SetBuilder, s: SceneDefinition) {
     b.box([2.6, 2.2, 0.8], [0, 1.1, -5.05], '#c9d2d2'); b.box([2.2, 1.0, 0.05], [0, 1.45, -4.64], '#9fc3c9', 0.15); b.label('RESEARCH LAB', [0, 2.9, -5.3], 2.5);
     b.whiteboard(-3.8, -5.42, 2, ['H₂O → H₂ + ½O₂', 'trial 3: pH 7.2']);
   } else {
-    if (id === 'coworking') {
-      for (const [x, z] of [[-3.6, -3.6], [3.6, -3.6], [-3.6, 0.4], [3.6, 0.4]]) { b.workstation(x, z, 0, '#b39a77', '#7a8c74'); b.pendant(x, z, 2.4); }
-      b.sofa(0, -4.6, '#8c7a62'); b.table(0, -3.4, '#a48e6d', 1.2, 0.6, 0.42); b.rug(0, -3.8, 3.6, 2.4, '#b8a58a');
-    } else {
-      // A private office (the family's default for custom sets): the desk faces the room; visitors face the desk.
-      b.workstation(-2.6, -3.6, 0, '#6b4b33', '#2f2a28', '#4f7286'); b.chair(-3.2, -2.3, '#7a6a58', HALF_TURN); b.chair(-2.0, -2.3, '#7a6a58', HALF_TURN);
-      b.rug(-2.6, -3, 3.6, 2.8, '#7b6a5a', '#5d4f42'); b.bookshelf(5.75, -2.5, 2.4, 2.2, RIGHT);
-      b.sofa(3.0, -4.6, '#63736f'); b.table(3.0, -3.4, '#a48e6d', 1.2, 0.6, 0.42); b.art(-5.95, 2, -2.5, 1.4, 1, 7, LEFT); b.lamp(4.6, -4.7);
-    }
+    // A private office (the family's default for custom sets): the desk faces the room; visitors face the desk.
+    b.workstation(-2.6, -3.6, 0, '#6b4b33', '#2f2a28', '#4f7286'); b.chair(-3.2, -2.3, '#7a6a58', HALF_TURN); b.chair(-2.0, -2.3, '#7a6a58', HALF_TURN);
+    b.rug(-2.6, -3, 3.6, 2.8, '#7b6a5a', '#5d4f42'); b.bookshelf(5.75, -2.5, 2.4, 2.2, RIGHT);
+    b.sofa(3.0, -4.6, '#63736f'); b.table(3.0, -3.4, '#a48e6d', 1.2, 0.6, 0.42); b.art(-5.95, 2, -2.5, 1.4, 1, 7, LEFT); b.lamp(4.6, -4.7);
     b.clock(0.4, 2.9, -5.44);
   }
   b.plant(-4.7, -4.6, 1.7); b.plant(4.7, -4.6, 1.5);
@@ -93,16 +88,8 @@ function garden(b: SetBuilder) {
   b.floor('#aaa992');
   for (const [x, z] of [[-6, -6], [6, -5], [-9, -12], [9, -10], [0, -16]]) b.tree(x, z, 4.5 + Math.abs(x) * 0.15);
 }
-function restaurant(b: SetBuilder, s: SceneDefinition) {
+function restaurant(b: SetBuilder, _s: SceneDefinition) {
   b.room('#b8a78e', '#a49b89');
-  if (s.id === 'dining-room') {
-    // One set table for a family: places, a runner and pendant lights.
-    b.table(0, -3, '#6f5640', 3.4, 1.15); b.box([2.6, 0.01, 0.35], [0, 0.8, -3], '#b89a6e'); b.rug(0, -3, 5, 3, '#8f6f5a', '#6c5244');
-    for (const x of [-1, 0, 1]) { b.chair(x, -3.8, '#5d4c3f'); b.plate(x, 0.78, -3.35); b.chair(x, -2.2, '#5d4c3f', Math.PI); b.plate(x, 0.78, -2.65); b.pendant(x, -3, 2.1); }
-    b.chair(-2.0, -3, '#5d4c3f', Math.PI / 2); b.chair(2.0, -3, '#5d4c3f', -Math.PI / 2);
-    b.box([2.6, 0.85, 0.5], [0, 0.43, -5.15], '#5f4a38'); b.art(0, 2.75, -5.44, 1.6, 0.9, 17); for (const x of [-0.8, 0.8]) b.cylinder(0.08, 0.3, [x, 1.0, -5.15], '#c9bfa8');
-    b.plant(-5, -4.4, 1.7); b.plant(5, -4.4, 1.7); return;
-  }
   for (const x of [-3.4, 3.4]) { b.table(x, -2.3, '#9e8663', 1.4, 0.9); b.chair(x, -3.05, '#6c7e70'); b.chair(x, -1.45, '#6c7e70', Math.PI); b.plate(x - 0.2, 0.78, -2.6); b.plate(x + 0.1, 0.78, -2.0); b.pendant(x, -2.3, 2.3); }
   for (const x of [-5, 5]) b.plant(x, -4.4, 1.7);
 }
