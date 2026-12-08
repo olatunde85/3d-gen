@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import type {SetBuilder} from '../builder';
 import {surfaceBlock,basin,bench,block,door,exteriorBounds,fence,glow,METAL,ring,shell,toilet,tower,WHITE,windowPanel} from './details';
 export function hospital(b:SetBuilder){
@@ -54,21 +53,6 @@ export function prisonYard(b:SetBuilder){
  surfaceBlock(b,'exercise-court','court',[12,.014,18],[-21,.003,-8],'#7d8d7c');for(const x of [-26.5,-15.5])block(b,[.06,.018,17],[x,.015,-8],'#dbded0');for(const z of [-16.5,.5])block(b,[11,.018,.06],[-21,.015,z],'#dbded0');
  for(const x of [-30,30]){block(b,[.18,6,.18],[x,3,-24],METAL);glow(b,[1.2,.3,.18],[x,6,-24],'#d8e1d4',.8);}
  for(const z of [-110,-70,70,110])for(const side of [-1,1])block(b,[18,5.5,16],[side*25,2.75,z],'#a2aaa0');exteriorBounds(b);
-}
-function stainedGlass(b:SetBuilder,x:number,z:number,seed:number){
- const c=document.createElement('canvas');c.width=256;c.height=512;const g=c.getContext('2d')!;g.beginPath();g.moveTo(8,504);g.lineTo(8,170);g.quadraticCurveTo(8,60,128,8);g.quadraticCurveTo(248,60,248,170);g.lineTo(248,504);g.closePath();g.clip();g.fillStyle='#354a70';g.fillRect(0,0,256,512);
- const colors=['#d8ad58','#63969c','#885f89','#c27861','#54799c'];for(let row=0;row<9;row++)for(let col=0;col<4;col++){g.fillStyle=colors[(row*3+col+seed)%colors.length];g.fillRect(col*64+3,row*60+3,58,54);}g.strokeStyle='#222e39';g.lineWidth=9;g.beginPath();g.moveTo(128,0);g.lineTo(128,512);g.moveTo(0,220);g.lineTo(256,220);g.stroke();
- const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;const mat=new THREE.MeshStandardMaterial({map,alphaTest:.3,emissive:'#ffffff',emissiveMap:map,emissiveIntensity:.5,roughness:.55});const pane=b.mesh(b.geometry('story-window',()=>new THREE.PlaneGeometry()),mat,[x,2.6,z],[1.55,3.1,1]);pane.castShadow=false;
-}
-export function church(b:SetBuilder){
- shell(b,'#c6bca3','#a59d89',14,16,6);block(b,[6,.12,2.1],[0,.06,-6],'#c1b79f');b.table(0,-6,'#aa9879',2.8,.9,.95);block(b,[3,.045,1.02],[0,1.02,-6],WHITE);
- block(b,[.13,1.9,.13],[0,2.75,-7.85],'#806844');block(b,[1.05,.13,.13],[0,3.1,-7.85],'#806844');
- for(const x of [-4.7,-2.6,2.6,4.7])stainedGlass(b,x,-7.96,Math.abs(Math.round(x*3)));
- for(const side of [-1,1])for(const z of [-3,-.7,1.6,3.9])bench(b,side*4,z,3.5,'#705b44',Math.PI);
- for(const x of [-6.5,6.5])for(const z of [-6,-1,4]){block(b,[.5,5.6,.5],[x,2.8,z],'#b6aa8f');block(b,[.7,.2,.7],[x,5.6,z],'#b6aa8f');}
- for(const x of [-1,1]){b.cylinder(.055,.32,[x,1.21,-6],WHITE);glow(b,[.025,.07,.025],[x,1.4,-6],'#edcb83',1.3);}
- // Aisle runner is flush; decorative beams leave the camera free to orbit into the cutaway.
- surfaceBlock(b,'church-aisle','walkway',[2.8,.012,11],[0,.002,0],'#827369');b.label('PEACE  /  WELCOME',[0,4.65,-7.94],3.2,'#806844','#c6bca3');
 }
 export function elevator(b:SetBuilder){
  shell(b,'#929e9e','#59666a',5,4.8,3.15);
