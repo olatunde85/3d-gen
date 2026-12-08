@@ -121,20 +121,11 @@ function coast(b: SetBuilder, s: SceneDefinition) {
   }
 }
 function garden(b: SetBuilder, s: SceneDefinition) {
-  b.floor(s.id === 'sports-court' ? '#81968a' : s.id === 'veranda' ? '#a18c70' : '#aaa992');
+  b.floor(s.id === 'sports-court' ? '#81968a' : '#aaa992');
   if (s.id === 'sports-court') {
     const cx=9;b.surfaceBox('basketball-court','court',[10.4,.018,16.4],[cx,.002,0],'#6f8d80');b.group.userData.courtBounds={minX:cx-5,maxX:cx+5,minZ:-8,maxZ:8};b.plantExclusions.push(b.group.userData.courtBounds);
     for (const x of [-5, 5]) b.box([0.04, 0.02, 16], [cx+x, .02, 0], '#e4dbc3'); for (const z of [-8, 0, 8]) b.box([10, 0.02, 0.04], [cx, .02, z], '#e4dbc3');
     for (const z of [-8, 8]) { b.box([0.12, 3.5, 0.12], [cx, 1.75, z], '#727c79'); b.box([1.6, 0.9, 0.09], [cx, 3.2, z], '#deded0'); const hoop = b.mesh(b.geometry('hoop', () => new THREE.TorusGeometry(0.25, 0.025, 8, 24)), b.material('#a76d43'), [cx, 2.9, z + (z < 0 ? 0.35 : -0.35)]); hoop.rotation.x = Math.PI / 2; }
-  } else if (s.id === 'wedding-garden') {
-    b.box([0.14, 3, 0.14], [-1.8, 1.5, -3.5], '#e2d8bc'); b.box([0.14, 3, 0.14], [1.8, 1.5, -3.5], '#e2d8bc'); b.box([3.8, 0.16, 0.16], [0, 3, -3.5], '#e2d8bc');
-    for (let i = 0; i < 12; i++) b.ball([0.24, 0.18, 0.18], [-1.7 + i * 0.31, 3.05, -3.5], i % 3 ? '#c8c1ab' : '#bb9f9a');
-    // Guests face the arch.
-    for (const x of [-3.4, -2.6, 2.6, 3.4]) for (const z of [-1, 0.2, 1.4]) b.chair(x, z, '#cfc5b1', Math.PI);
-    for (const x of [-1.8, 1.8]) for (let i = 0; i < 3; i++) b.ball([0.3, 0.25, 0.25], [x, 0.25 + i * 0.12, -3.5], i % 2 ? '#c8c1ab' : '#bb9f9a');
-    b.box([1.0, 0.01, 6], [0, 0.005, -0.3], '#e8e2d4');
-  } else if (s.id === 'veranda') {
-    for (const x of [-5, 5]) b.box([0.18, 3.2, 0.18], [x, 1.6, -3], '#d6ccb4'); b.box([10.5, 0.18, 4], [0, 3.3, -3.5], '#b6a88b'); b.armchair(-3.3, -2, '#a09071', 0.4); b.armchair(-1.5, -2, '#a09071', -0.4); b.table(-2.4, -1.4, '#7d6a52', 0.8, 0.6, 0.45); b.plate(-2.4, 0.45, -1.4); for (const x of [-4.5, 4.5]) b.plant(x, -4.2, 1.4);
   }
   for (const [x, z] of [[-6, -6], [6, -5], [-9, -12], [9, -10], [0, -16]]) b.tree(x, z, 4.5 + Math.abs(x) * 0.15);
 }
