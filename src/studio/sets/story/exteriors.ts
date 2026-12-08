@@ -1,24 +1,5 @@
-import * as THREE from 'three';
 import type {SetBuilder} from '../builder';
-import {beam,bench,block,surfaceBlock,exteriorBounds,fence,glow,METAL,practical,ring,windowPanel} from './details';
-function cityFacade(b:SetBuilder,x:number,z:number,night:boolean,index:number){
- const side=x<0?1:-1,color=night?(index%2?'#4d535e':'#46505c'):(index%2?'#97887b':'#a39582');
- block(b,[8,8,18],[x,4,z],color);for(const y of [3.6,5.7,7.3])for(const dz of [-5,0,5]){block(b,[.025,1.3,1.9],[x+side*4.015,y,z+dz],night?'#697f89':'#647d82');}
- block(b,[.05,.12,18],[x+side*4.04,2.8,z],'#7a8284');
- b.at(x+side*4.04,z,x<0?Math.PI/2:-Math.PI/2,()=>{windowPanel(b,x+side*4.04,z,4.2,1.8,1.3);});
-}
-export function neonStreet(b:SetBuilder){
- b.floor('#575f68');surfaceBlock(b,'street-road','road',[11,.015,360],[0,-.003,0],'#4c5962',.26);for(const x of [-8,8])surfaceBlock(b,`pavement-${x}`,'walkway',[5,.12,360],[x,.012,0],'#7b858b');
- for(let z=-150;z<=150;z+=30)for(const x of [-15,15])cityFacade(b,x,z,true,Math.abs(z/30));
- for(let z=-150;z<=150;z+=12)block(b,[.1,.02,4],[0,.01,z],'#b7a58e');
- // Near signs read from the camera while their supporting posts remain off the roadway.
- for(const [x,z,label,color]of [[-7,-14,'NIGHT MARKET','#b76d9f'],[7,-18,'HOTEL','#619dad'],[-7,-23,'NOODLES  /  OPEN','#bb8b67'],[7,18,'ARCADE','#8190b5']]as const){
-  block(b,[.08,4.3,.08],[x,2.15,z],METAL);const sign=b.label(label,[x,3.2,z+.06],2.6,'#eff1e7',color);(sign.material as THREE.MeshStandardMaterial).emissiveIntensity=.9;glow(b,[2.7,.045,.045],[x,3.55,z+.04],color,2);glow(b,[.04,2.2,.04],[x,1.8,z+.04],color,1.5);
- }
- for(const x of [-9.5,9.5])for(const z of [-12,18,48,-42]){block(b,[.09,5,.09],[x,2.5,z],METAL);glow(b,[.7,.05,.3],[x,5,z],'#bfd2d4',1.2);}
- for(const side of [-1,1])for(const z of [-30,0,30]){const color=side<0?'#ba6da6':'#66b5cc';for(const y of [.45,2.8])glow(b,[.035,.045,17.5],[side*10.94,y,z],color,2);for(const dz of [-8,0,8])glow(b,[.035,2.35,.04],[side*10.94,1.62,z+dz],color,1.8);}
- practical(b,'#cc79b9',[-4,3,-8],25,18);practical(b,'#63b1ce',[4,3,-8],25,18);exteriorBounds(b);
-}
+import {beam,bench,block,exteriorBounds,fence,glow,METAL,ring} from './details';
 function stand(b:SetBuilder,x:number,z:number,yaw:number){
  b.at(x,z,yaw,()=>{
   for(let row=0;row<12;row++){block(b,[80,.48,1.1],[x,.55+row*.66,z-row*1.12],'#9aa49e');

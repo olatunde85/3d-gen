@@ -25,7 +25,7 @@ export async function buildLocationThumbnails(h:Harness){
     elevator:{eye:[5.3,4.1,7],target:[0,1,0]},'sports-court':{eye:[20,16,24],target:[7,0,0]},
     harbour:{eye:[38,36,62],target:[0,0,4]},'city-rooftop':{eye:[30,20,60],target:[-2,0,12]},warehouse:{eye:[-5.5,4.2,11],target:[3,1.2,-8]},'street-cafe':{eye:[5.6,4.8,13.4],target:[-1.2,1.4,-4]},'sunset-beach':{eye:[2,4,24],target:[-8,1.3,-4]},'back-alley':{eye:[1.2,3.4,30],target:[0,1.6,0]},gym:{eye:[4.5,3.2,7.4],target:[-1.5,1,-2.5]},diner:{eye:[5.8,2.2,4.6],target:[-3,1,-2]},'parking-garage':{eye:[-18,1.8,2.2],target:[2,.9,-3.5]},'living-room':{eye:[3.6,2,3.8],target:[-.6,.8,-3.2]},kitchen:{eye:[3.4,2.1,3.8],target:[-1.2,1,-3]},'football-stadium':{eye:[108,82,136],target:[0,0,0]},
     highway:{eye:[35,22,45],target:[-8,0,-25]},'military-base':{eye:[34,38,62],target:[0,0,2]},'desert-outpost':{eye:[38,34,48],target:[0,0,-3]},'freight-depot':{eye:[28,26,36],target:[0,0,-1]},'market-street':{eye:[38,34,48],target:[0,0,-3]},'city-block':{eye:[-30,40,46],target:[0,0,-2]},
-    'prison-yard':{eye:[52,32,62],target:[0,0,-5]},mansion:{eye:[48,42,52],target:[-2,0,-8]},bank:{eye:[-14,58,46],target:[-6,0,-12]},'neon-street':{eye:[2,7,24],target:[0,1,-15]},
+    'prison-yard':{eye:[52,32,62],target:[0,0,-5]},mansion:{eye:[48,42,52],target:[-2,0,-8]},bank:{eye:[-14,58,46],target:[-6,0,-12]},'neon-street':{eye:[3.5,2.8,14],target:[-1.5,2.4,-20]},alley:{eye:[1.1,2.3,12],target:[-.3,2.2,-12]},
     // Vehicle interiors are photographed from inside, at the front, looking back down the aisle.
     'train-carriage':{eye:[.75,1.75,4.6],target:[-.1,1.05,-6]},'city-bus':{eye:[.55,1.75,4.4],target:[-.05,1,-4]},
     'private-jet':{eye:[.45,1.5,4],target:[0,.85,-3]},'airliner-cabin':{eye:[.6,1.75,6.2],target:[0,1,-6]},
