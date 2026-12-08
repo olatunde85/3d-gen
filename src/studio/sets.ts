@@ -119,13 +119,8 @@ function coast(b: SetBuilder, s: SceneDefinition) {
     for (const x of [-4, 4]) { b.parasol(x, -0.8, '#d6c6a6'); b.box([0.8, 0.15, 1.9], [x, 0.3, 1.2], '#9b8a70'); b.box([0.72, 0.08, 1.75], [x, 0.42, 1.2], '#e2dfd2'); b.seat(x, 0.46, 1.55); b.box([0.55, 0.06, 0.4], [x, 0.5, 0.6], '#c4dbd6'); }
   }
 }
-function garden(b: SetBuilder, s: SceneDefinition) {
-  b.floor(s.id === 'sports-court' ? '#81968a' : '#aaa992');
-  if (s.id === 'sports-court') {
-    const cx=9;b.surfaceBox('basketball-court','court',[10.4,.018,16.4],[cx,.002,0],'#6f8d80');b.group.userData.courtBounds={minX:cx-5,maxX:cx+5,minZ:-8,maxZ:8};b.plantExclusions.push(b.group.userData.courtBounds);
-    for (const x of [-5, 5]) b.box([0.04, 0.02, 16], [cx+x, .02, 0], '#e4dbc3'); for (const z of [-8, 0, 8]) b.box([10, 0.02, 0.04], [cx, .02, z], '#e4dbc3');
-    for (const z of [-8, 8]) { b.box([0.12, 3.5, 0.12], [cx, 1.75, z], '#727c79'); b.box([1.6, 0.9, 0.09], [cx, 3.2, z], '#deded0'); const hoop = b.mesh(b.geometry('hoop', () => new THREE.TorusGeometry(0.25, 0.025, 8, 24)), b.material('#a76d43'), [cx, 2.9, z + (z < 0 ? 0.35 : -0.35)]); hoop.rotation.x = Math.PI / 2; }
-  }
+function garden(b: SetBuilder) {
+  b.floor('#aaa992');
   for (const [x, z] of [[-6, -6], [6, -5], [-9, -12], [9, -10], [0, -16]]) b.tree(x, z, 4.5 + Math.abs(x) * 0.15);
 }
 function restaurant(b: SetBuilder, s: SceneDefinition) {

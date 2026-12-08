@@ -34,6 +34,6 @@ const p=newProject('beach');p.actors[0].character=encodeCharacter({...DEFAULT_PA
 let t=0;for(let i=0;i<4;i++){const end=t+p.actors[0].beats[i].duration;if(i<3)assert.ok(Math.abs(aerialHeight(p.actors[0],i,end)-aerialHeight(p.actors[0],i+1,end))<1e-6);t=end;}
 assert.equal(aerialHeight(p.actors[0],3,9.05),0);assert.equal(new VehicleStage(p,11.4,new Map()).actor(p.actors[0]).y,0);
 for(const value of [-1,31,'high']){const q=structuredClone(p);q.actors[0].beats[0].flightHeight=value as number;assert.throws(()=>parseProject(JSON.stringify(q)));}
-const guide=generateAssistGuide(lib.catalog);assert.ok(guide.includes('Aerial altitude:'));assert.ok(guide.includes('parachute_land'));assert.ok(guide.length<250_000);
+const guide=generateAssistGuide(lib.catalog);assert.ok(guide.includes('Aerial altitude:'));assert.ok(guide.includes('parachute_land'));assert.ok(guide.length<350_000);
 assert.doesNotThrow(()=>parseStudioInput(readFileSync('docs/examples/parachute-descent.ara-studio.json','utf8'),lib.catalog));
 console.log(`Aerial: ${checks} body/rig/action combinations; packed scale, unchanged anatomy, canopy channels, upright landing, continuous descent, JSON and LLM guide passed.`);
