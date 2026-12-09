@@ -104,7 +104,7 @@ function church(b: VenueBuilder) {
     b.box([14.4, .05, 18], [0, -.025, -.2], FLOOR, { cast: false });
     b.box([2.6, .008, 13.4], [0, .004, 1.6], RUNNER, { cast: false });
     // The chancel: two steps up to the altar.
-    b.box([8.8, .15, 3.6], [0, .075, -7.4], STONE);b.box([8.8, .15, 3], [0, .225, -7.7], STONE);
+    b.box([8.8, .12, 3.6], [0, .06, -7.4], STONE);b.box([8.8, .18, 3], [0, .21, -7.7], STONE);
     b.box([8.8, .01, 2.6], [0, .305, -7.8], { surface: 'carpet-sand', rough: .95 }, { cast: false });
   });
   wallRun(b, 'wall-back', [14.4, H + 3, .3], [0, (H + 3) / 2, -9.15], STONE, () => {
