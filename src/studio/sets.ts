@@ -11,33 +11,13 @@ export interface StudioSet { group: THREE.Group; background: string; floor: stri
 export type { Seat };
 const HALF_TURN = Math.PI, LEFT = Math.PI / 2, RIGHT = -Math.PI / 2;
 function office(b: SetBuilder, s: SceneDefinition) {
-  const { id } = s, night = s.mood === 'night';
-  b.room(night ? '#404850' : id === 'classroom' ? '#d3cdbd' : '#c5c1b6', '#aaa596', id === 'classroom' ? [-4.2, 4.2] : [-4, 3]);
-  if (id === 'classroom') {
-    // Pupils face the board; the teacher's desk faces the class.
-    b.whiteboard(0, -5.42, 3.8, ['Today: Forces & Motion', 'F = m × a', 'push · pull · gravity · friction', 'Homework: page 42, questions 1–5']);
-    b.clock(0, 3.2, -5.44);
-    b.table(-3.5, -3.9, '#7a5f45', 1.6, 0.8); b.chair(-3.5, -4.6, '#3e4a52');
-    b.box([0.34, 0.02, 0.24], [-3.2, 0.8, -3.85], '#2f3336'); const lid = b.box([0.34, 0.22, 0.015], [-3.2, 0.91, -3.97], '#2f3336'); lid.rotation.x = -0.25;
-    for (let i = 0; i < 3; i++) b.box([0.26, 0.04, 0.2], [-4.0, 0.82 + i * 0.045, -3.85], ['#b0583f', '#41698a', '#d1b25b'][i]);
-    b.cylinder(0.05, 0.1, [-2.95, 0.85, -3.6], '#b93f35');
-    for (const x of [-3.8, -2.3, 2.3, 3.8]) for (const z of [-1.9, 0, 1.9]) {
-      b.table(x, z, '#c4a574', 1.1, 0.6, 0.72); b.chair(x, z + 0.62, '#3f6f8f', HALF_TURN);
-      b.box([0.3, 0.015, 0.22], [x - 0.15, 0.77, z + 0.08], '#ece6d6'); b.box([0.012, 0.012, 0.15], [x + 0.08, 0.775, z + 0.08], '#2b4fa3');
-    }
-    b.bookshelf(-5.75, -1, 2.4, 1.4, LEFT); b.art(5.95, 1.9, -2.5, 1.3, 0.9, 3, RIGHT); b.art(5.95, 1.9, 0.5, 1.0, 1.3, 5, RIGHT);
-  } else if (id === 'laboratory') {
-    for (const x of [-3.3, 3.3]) { b.table(x, -2, '#d4dedd', 2.1, 1, 0.9); for (let i = 0; i < 4; i++) b.cylinder(0.08, 0.25 + i * 0.06, [x - 0.6 + i * 0.35, 1.06, -2.1], i % 2 ? '#85b7c3' : '#adbdc2');
-      b.stool(x - 0.5, -1.2, 0.68, '#3f4a50', Math.PI); b.stool(x + 0.5, -1.2, 0.68, '#3f4a50', Math.PI); b.screen(x + 0.7, 1.25, -2.35, 0.5, '#4f8d9b'); }
-    b.box([2.6, 2.2, 0.8], [0, 1.1, -5.05], '#c9d2d2'); b.box([2.2, 1.0, 0.05], [0, 1.45, -4.64], '#9fc3c9', 0.15); b.label('RESEARCH LAB', [0, 2.9, -5.3], 2.5);
-    b.whiteboard(-3.8, -5.42, 2, ['H₂O → H₂ + ½O₂', 'trial 3: pH 7.2']);
-  } else {
-    // A private office (the family's default for custom sets): the desk faces the room; visitors face the desk.
-    b.workstation(-2.6, -3.6, 0, '#6b4b33', '#2f2a28', '#4f7286'); b.chair(-3.2, -2.3, '#7a6a58', HALF_TURN); b.chair(-2.0, -2.3, '#7a6a58', HALF_TURN);
-    b.rug(-2.6, -3, 3.6, 2.8, '#7b6a5a', '#5d4f42'); b.bookshelf(5.75, -2.5, 2.4, 2.2, RIGHT);
-    b.sofa(3.0, -4.6, '#63736f'); b.table(3.0, -3.4, '#a48e6d', 1.2, 0.6, 0.42); b.art(-5.95, 2, -2.5, 1.4, 1, 7, LEFT); b.lamp(4.6, -4.7);
-    b.clock(0.4, 2.9, -5.44);
-  }
+  const night = s.mood === 'night';
+  b.room(night ? '#404850' : '#c5c1b6', '#aaa596', [-4, 3]);
+  // A private office (the family's default for custom sets): the desk faces the room; visitors face the desk.
+  b.workstation(-2.6, -3.6, 0, '#6b4b33', '#2f2a28', '#4f7286'); b.chair(-3.2, -2.3, '#7a6a58', HALF_TURN); b.chair(-2.0, -2.3, '#7a6a58', HALF_TURN);
+  b.rug(-2.6, -3, 3.6, 2.8, '#7b6a5a', '#5d4f42'); b.bookshelf(5.75, -2.5, 2.4, 2.2, RIGHT);
+  b.sofa(3.0, -4.6, '#63736f'); b.table(3.0, -3.4, '#a48e6d', 1.2, 0.6, 0.42); b.art(-5.95, 2, -2.5, 1.4, 1, 7, LEFT); b.lamp(4.6, -4.7);
+  b.clock(0.4, 2.9, -5.44);
   b.plant(-4.7, -4.6, 1.7); b.plant(4.7, -4.6, 1.5);
 }
 function bedroom(b: SetBuilder, s: SceneDefinition) {
