@@ -4,6 +4,8 @@ import { CLIPS, clipById } from '../core/anim/clips';
 import {manoeuvre} from '../core/props/vehicle-motion';
 /** The groups of the animations on offer: Ara's own, then one per content pack loaded. */
 export const animationCategories = () => [...new Set(CLIPS.map(animationGroup))];
+/** The picker's group chips: one per category (every vehicle together), then one per content pack. */
+export const animationFilters = () => [...new Set(CLIPS.map((c) => (c.pack ? c.pack.name : c.category)))];
 export function searchAnimations(query: string, category = '') {
   return CLIPS.filter(c=>animationMatches(c,query,category));
 }
