@@ -43,11 +43,13 @@ import { buildInterrogationRoom } from '../../venues/interrogation-room';
 import { buildPrisonCell } from '../../venues/prison-cell';
 import { buildPrisonYard } from '../../venues/prison-yard';
 import { buildElevator } from '../../venues/elevator';
+import { buildPublicRestroom } from '../../venues/public-restroom';
+import { buildPrivateBathroom } from '../../venues/private-bathroom';
 import { buildLounge } from '../../venues/lounge';
 import { buildLocationSet, LOCATION_SETS, isLocationSet } from '../../venues/location-sets';
 import type { StudioSet } from '../sets';
 
-export const VENUE_SETS = ['portrait', 'runway', 'cyclorama', 'art-gallery', 'photo-loft', 'office', 'open-office', 'boardroom', 'newsroom', 'recording-studio', 'coworking', 'dining-room', 'bedroom', 'bedroom-night', 'apartment-loft', 'boutique', 'football-stadium', 'church', 'fine-dining', 'night-club', 'hospital-room', 'police-station', 'interrogation-room', 'prison-cell', 'prison-yard', 'elevator', 'mansion', 'bank', 'harbour', 'city-rooftop', 'highway', 'warehouse', 'street-cafe', 'sunset-beach', 'back-alley', 'gym', 'diner', 'parking-garage', 'living-room', 'kitchen', 'urban-park', 'forest-trail', 'campsite', 'mountain-lake', 'resort-pool', 'infinity-pool', 'wedding-garden', 'veranda', 'restaurant-terrace', 'rooftop-bar', 'spa', 'train-platform', 'neon-street', 'alley', 'beach', 'sports-court', 'courtyard', 'subway', 'airport-lounge', 'hotel-lobby', ...Object.keys(LOCATION_SETS) as (keyof typeof LOCATION_SETS)[]] as const;
+export const VENUE_SETS = ['portrait', 'runway', 'cyclorama', 'art-gallery', 'photo-loft', 'office', 'open-office', 'boardroom', 'newsroom', 'recording-studio', 'coworking', 'dining-room', 'bedroom', 'bedroom-night', 'apartment-loft', 'boutique', 'football-stadium', 'church', 'fine-dining', 'night-club', 'hospital-room', 'police-station', 'interrogation-room', 'prison-cell', 'prison-yard', 'elevator', 'public-restroom', 'private-bathroom', 'mansion', 'bank', 'harbour', 'city-rooftop', 'highway', 'warehouse', 'street-cafe', 'sunset-beach', 'back-alley', 'gym', 'diner', 'parking-garage', 'living-room', 'kitchen', 'urban-park', 'forest-trail', 'campsite', 'mountain-lake', 'resort-pool', 'infinity-pool', 'wedding-garden', 'veranda', 'restaurant-terrace', 'rooftop-bar', 'spa', 'train-platform', 'neon-street', 'alley', 'beach', 'sports-court', 'courtyard', 'subway', 'airport-lounge', 'hotel-lobby', ...Object.keys(LOCATION_SETS) as (keyof typeof LOCATION_SETS)[]] as const;
 export const isVenueSet = (id: string): id is typeof VENUE_SETS[number] => (VENUE_SETS as readonly string[]).includes(id);
 
 /** Light for each location: Play's own times of day (the desert at golden hour, the city block in hazy afternoon). */
@@ -150,6 +152,9 @@ export function createVenueSet(id: typeof VENUE_SETS[number], options: { compact
   // The prison yard and the elevator on a clear day.
   if (id === 'prison-yard') { const b = buildPrisonYard(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#c4d6e2', floor: '#8d8f8c', key: '#fff4e0', fill: '#d6e2ea', exposure: 1.04 }; }
   if (id === 'elevator') { const b = buildElevator(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#d8dadb', floor: '#c8c6c0', key: '#fff6ea', fill: '#e0e4e8', exposure: 1.03 }; }
+  // The public restroom and the private bathroom by day.
+  if (id === 'public-restroom') { const b = buildPublicRestroom(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#dfe3e0', floor: '#a9aeaa', key: '#f6f8ff', fill: '#e2e8ea', exposure: 1.02 }; }
+  if (id === 'private-bathroom') { const b = buildPrivateBathroom(options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#ebe3d6', floor: '#c9bea9', key: '#fff3e0', fill: '#ece4d8', exposure: 1.03 }; }
   // The airport lounge and the hotel lobby on a bright day.
   if (id === 'airport-lounge') { const b = buildLounge(id, options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#cfe0ea', floor: '#d6d8d6', key: '#fff6ea', fill: '#dfe8ee', exposure: 1.06 }; }
   if (id === 'hotel-lobby') { const b = buildLounge(id, options);b.group.userData.venue = true;return { group: b.group, seats: b.seats, background: '#e6ddd0', floor: '#efebe3', key: '#fff2de', fill: '#e6e2dc', exposure: 1.06 }; }
