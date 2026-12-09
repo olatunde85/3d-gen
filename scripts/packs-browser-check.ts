@@ -186,7 +186,9 @@ await step('Studio: the imported character goes to Studio with its props, is in 
   const actor = await e<{ verts: number; weapon?: string }>('({verts:studio.scene.actor.mesh.geometry.attributes.position.count,weapon:studio.scene.actor.character.weapon?.id})');
   assert(actor.verts === verts && actor.weapon === 'rifle', `Studio's character: ${JSON.stringify(actor)}`);
   await e(`(()=>{const pick=document.getElementById('timeline-selection');pick.value=studio.project.actors[0].id+':0';pick.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-  assert(await e<boolean>(`[...document.querySelectorAll('#character optgroup')].some(g=>g.label==='Your characters'&&[...g.children].some(o=>o.textContent==='Hero Model'))&&document.getElementById('character').value.startsWith('imported:')`), 'the cast picker lists it');
+  await e(`document.querySelector('.cast-row .cast-more').click();document.querySelector('#cast-menu [data-act=swap]').click()`);
+  assert(await e<boolean>(`[...document.querySelectorAll('#cast-picker .cast-tile[data-imported]')].some(t=>t.querySelector('strong').textContent==='Hero Model'&&t.classList.contains('active'))`), 'the cast picker lists it');
+  await e(`document.getElementById('close-cast-picker').click()`);
   await shot('5d-studio-imported');
   await go((await e<string>('document.getElementById("edit-character").href')).replace('/app/#', '/app/#demo&'));
   await w('window.ara?.store.current?.imported && window.ara.store.current.weapon?.id==="rifle"', 'the imported character back in the builder', 120000);
