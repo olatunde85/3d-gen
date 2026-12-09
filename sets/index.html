@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>3D Sets: Ready-Made Scenes for Animated Films | Ara 3D Gen</title>
+    <meta name="description" content="Ready-made 3D sets for animated films: homes, offices, classrooms, streets, beaches, a church, a stadium, a plane and more. Open any of them in Ara Studio, add characters and make a film in your browser, free." />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="canonical" href="https://ara3dgen.com/sets/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://ara3dgen.com/sets/" />
+    <meta property="og:site_name" content="Ara 3D Gen" />
+    <meta property="og:title" content="3D sets for your stories, free" />
+    <meta property="og:description" content="Homes, offices, streets, beaches and more, ready to film in. Open one in Ara Studio and add your characters." />
+    <meta property="og:image" content="https://ara3dgen.com/og.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#09090b" />
+    <link rel="stylesheet" href="/src/landing/landing.css" />
+    <link rel="stylesheet" href="/src/characters/characters.css" />
+    <link rel="stylesheet" href="/src/sets/sets.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to sets</a>
+    <header class="nav">
+      <a class="brand" href="../" aria-label="Ara 3D Gen home"><span class="brand-mark">Ara</span> <span class="brand-sub">3D Gen</span></a>
+      <nav id="site-nav" aria-label="Main">
+        <a href="../app/">Builder</a>
+        <a href="../characters/">Characters</a>
+        <a href="../sets/" aria-current="page">Sets</a>
+        <a href="../studio/">Studio</a>
+        <a href="../play/">Play</a>
+        <a href="../developers/">Developers</a>
+        <a href="../docs/">Docs</a>
+        <ara-account class="menu-account"></ara-account>
+      </nav>
+      <div class="nav-end">
+        <ara-account class="nav-account"></ara-account>
+        <a class="btn btn-primary btn-sm" href="../studio/">Open Studio</a>
+        <button type="button" class="nav-menu" aria-expanded="false" aria-controls="site-nav" aria-label="Menu"><span></span><span></span></button>
+      </div>
+    </header>
+
+    <main id="main" class="chars sets">
+      <section class="chars-head">
+        <p class="chars-eyebrow">Sets</p>
+        <h1>3D sets for your stories.</h1>
+        <p class="chars-lede">Homes and offices, streets and beaches, a church, a stadium, a jet. Every set is furnished, lit and ready to film in: open one in Studio, add your characters and make a film in your browser.</p>
+      </section>
+
+      <div class="chars-tools" role="search">
+        <label class="chars-search">
+          <span class="sr-only">Search sets</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+          <input id="sets-q" type="search" placeholder="Search: kitchen, night, beach…" autocomplete="off" />
+        </label>
+        <div class="chars-filters" id="sets-filters" aria-label="Filter"></div>
+      </div>
+      <p class="chars-count" id="sets-count" aria-live="polite"></p>
+      <!--sets-grid-->
+      <p class="chars-empty" id="sets-empty" hidden>No sets match. Try another word, or <a href="../studio/">open Studio</a> to see them all.</p>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-brand">
+        <a class="brand" href="../"><span class="brand-mark">Ara</span> <span class="brand-sub">3D Gen</span></a>
+        <p><i>Ara</i> is Yoruba for “body”.</p>
+      </div>
+      <nav class="footer-cols" aria-label="Footer">
+        <div><h3>Make</h3><a href="../app/">Builder</a><a href="../characters/">Characters</a><a href="../sets/">Sets</a><a href="../studio/">Studio</a><a href="../play/">Play</a><a href="../educate/">Educate</a></div>
+        <div><h3>Guides</h3><a href="../docs/">Docs</a><a href="../docs/studio/">Studio</a><a href="../docs/play/">Play</a><a href="../docs/educate/">Educate</a><a href="../docs/import-characters/">Your own characters</a><a href="../docs/keys/">Your own AI and voices</a><a href="../docs/hosting-games/">Hosting your game</a></div>
+        <div><h3>Develop</h3><a href="../developers/">Developers</a><a href="../docs/library/">Library</a><a href="../docs/embed/">Embed</a><a href="../docs/cli/">Command line</a><a href="../docs/mcp/">MCP</a><a href="../developers/#templates">Templates</a><a href="https://www.npmjs.com/package/ara3d">npm package</a></div>
+        <div><h3>Project</h3><a href="https://github.com/olatunde85/3d-gen">GitHub</a><a href="../terms/">Terms</a><a href="../privacy/">Privacy</a><a href="../privacy/#cookies">Cookies</a></div>
+      </nav>
+      <p class="footer-credits">Code: MIT · Character data: CC0 (MakeHuman) · Motion capture: <a href="http://mocap.cs.cmu.edu">CMU Graphics Lab</a></p>
+    </footer>
+    <script type="module" src="/src/sets/sets.ts"></script>
+  </body>
+</html>

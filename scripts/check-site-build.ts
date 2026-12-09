@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 
 const dist = resolve(import.meta.dirname, '../dist');
 const needed = [
-  'index.html', 'app/index.html', 'characters/index.html', 'studio/index.html', 'play/index.html', 'developers/index.html',
+  'index.html', 'app/index.html', 'characters/index.html', 'sets/index.html', 'sets/church/index.html', 'studio/index.html', 'play/index.html', 'developers/index.html',
   'docs/index.html', 'docs/characters/index.html', 'docs/search.json', 'schemas/character.v1.json', 'schemas/studio-film.v2.json',
   'schemas/play-game.v2.json', 'play-runtime/runtime.json', 'media/ara-studio-reel.mp4', 'sitemap.xml', '_headers',
 ];
