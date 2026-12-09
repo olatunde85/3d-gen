@@ -2,6 +2,12 @@
 
 Releases of the `ara3d` package (command-line tool, browser library, `<ara-character>` embed and MCP server) and of `ara3d-data`, the character data the library loads. Versions follow [semantic versioning](https://semver.org/). While the version starts with 0, a minor release (0.6 → 0.7) can change how something behaves; patch releases only fix things.
 
+## 0.28.0 — 2026-12-09
+
+- **Routes round furniture:** a film action's `"to"` walks straight when the way is clear, and otherwise round the set's furniture, walls and water, ending exactly at the point (so a walk up to a chair can end in a sit). The route is saved on the action as `path`: `[x, z]` points in metres from where the action starts, along the set's axes. The character follows it over the action's duration, facing along it. `ara3d schema film` includes `path`.
+- **Characters out of the furniture:** `create_film` moves a character the film places inside furniture, a banister, a staircase or a wall the shortest way out, says who moved and by how much, and saves the film and link with the new positions. Seated actions keep their seats; riding, ladder and cover actions stay where the film puts them.
+- **Staging maps:** sets built from many pieces are measured piece by piece, so `film_guide` maps rooms with their stairs, banisters, desks and pianos instead of solid blocks (the mansion's grand hall among them). Floors and low platforms are walked on, not counted as obstacles. The maps given to assistants leave out small decor and anything more than 2.8 m overhead.
+
 ## 0.27.0 — 2026-12-09
 
 - **Sets:** every remaining set rebuilt in full detail, under the same names, so all 75 are now built this way:

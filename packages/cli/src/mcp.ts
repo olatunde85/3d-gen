@@ -30,6 +30,7 @@ import { loadLibrary } from './data';
 import { explain, writeSafely } from './safety';
 import PACKAGE from '../package.json';
 import { generateAssistGuide, loadStudioFilm, summarizeAssistProject } from '../../../src/studio/assist';
+import { unblockCast } from '../../../src/studio/unblock';
 import { filmDuration, filmJson } from '../../../src/studio/film';
 import { checkPlayPlacements, describeGame, generatePlayGuide, parsePlayInput } from '../../../src/play/assist';
 import { gameProjects } from '../../../src/play/project';
@@ -286,16 +287,19 @@ async function createFilm(args: Args) {
   if (!args.film || typeof args.film !== 'object') throw Error('Pass the film as an object in "film".');
   await usePackFiles(Array.isArray(args.packs) ? args.packs.map(String) : []);
   const loaded = await loadSetFiles(setFiles(args));
-  const scenes = await loadStudioFilm(JSON.stringify(args.film), (await data()).catalog), file = filmJson(scenes), many = scenes.length > 1;
-  // The link carries the film as written, with the packs its animations come from.
-  const json = JSON.stringify(file.packs ? { ...(args.film as object), packs: file.packs } : args.film);
+  const scenes = await loadStudioFilm(JSON.stringify(args.film), (await data()).catalog), many = scenes.length > 1;
+  // Characters placed inside furniture, banisters, stairs or walls move the shortest way out, as Ask Ara's do.
+  const moved = scenes.flatMap((scene, i) => unblockCast(scene).map((m) => `${many ? `Scene ${i + 1}, ` : ''}${m.name} (${m.distance.toFixed(2)} m)`)), file = filmJson(scenes);
+  // The link carries the film as written, with the packs its animations come from (as saved, when anyone was moved).
+  const json = moved.length ? JSON.stringify(file) : JSON.stringify(file.packs ? { ...(args.film as object), packs: file.packs } : args.film);
   const path = join(outDir(args), `${fileName(scenes[0].title, 'film')}.ara-studio.json`);
   writeSafely(path, new TextEncoder().encode(JSON.stringify(file, null, 2) + '\n'));
   // Studio's staging check for every scene, at reference body sizes: what walks or drives through something, or off the set.
   const issues = scenes.flatMap((scene, i) => stagingReport(scene).issues.map((issue) => `${many ? `Scene ${i + 1}, ` : ''}${issue.entity}, ${issue.start}–${issue.end} s: ${issue.message}`));
-  const report = issues.length
+  const shifted = moved.length ? `Moved out of furniture to where they can stand: ${moved.join(', ')}. The saved film and link have the new positions.\n` : '';
+  const report = shifted + (issues.length
     ? `Staging check: ${issues.length} problem${issues.length === 1 ? '' : 's'} at reference body sizes. Fix them (positions, yaw or durations) and call create_film again:\n  ${issues.slice(0, 12).join('\n  ')}${issues.length > 12 ? `\n  and ${issues.length - 12} more` : ''}`
-    : `Staging check: every character and vehicle${many ? ' in every scene' : ''} stays clear of the set's obstacles and water and inside its bounds (at reference body sizes).`;
+    : `Staging check: every character and vehicle${many ? ' in every scene' : ''} stays clear of the set's obstacles and water and inside its bounds (at reference body sizes).`);
   const summary = many ? `${scenes.length} scenes, ${Math.round(filmDuration(scenes))}s in all:\n${scenes.map((s, i) => `  Scene ${i + 1}${s.sceneName ? ` (${s.sceneName})` : ''}${i && s.transition === 'fade' ? ', fading in' : ''}: ${summarizeAssistProject(s)}`).join('\n')}` : summarizeAssistProject(scenes[0]);
   // Sets made in Blender: checked against when their files were given; Studio needs the same files imported.
   const templates = [...new Set(scenes.map((s) => s.template))];

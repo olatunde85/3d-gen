@@ -119,7 +119,7 @@ try {
   // The quickstart is one short answer and brings the set's map when the location is given.
   const quick = (await call('film_guide', { brief: 'A mother finds her daughter gone', location: 'bedroom-night' })).content[0].text;
   assert.match(quick, /^ARA STUDIO FILM QUICKSTART/);assert.match(quick, /STAGING MAP: bedroom-night/);assert.match(quick, /- core-rules: /);
-  assert.ok(quick.length < 14_000, `the quickstart with its map is ${quick.length} characters`);
+  assert.ok(quick.length < 16_000, `the quickstart with its map is ${quick.length} characters`);
   // Its worked example, with a character made earlier passed as its builder link, is a clean film.
   const example = structuredClone(QUICKSTART_EXAMPLE) as { actors: Record<string, unknown>[] };delete example.actors[0].preset;example.actors[0].character = /https:\/\/ara3dgen\.com\/app\/#c=\S+/.exec(linkText)![0];
   const routed = (await call('create_film', { film: example })).content[0].text;
@@ -162,7 +162,9 @@ try {
   const multi = await call('create_film', { film: threeStops }), multiText = multi.content[0].text;
   assert.equal(multi.isError, false, multiText);assert.match(multiText, /^Checked: 3 scenes/m);assert.match(multiText, /Scene 2 \(The train\), fading in: Train carriage/);
   const multiFile = JSON.parse(readFileSync(/Saved: (.+)$/m.exec(multiText)![1], 'utf8'));assert.equal(multiFile.version, 3);assert.equal(multiFile.scenes.length, 3);assert.equal(multiFile.scenes[1].transition, 'fade');
-  assert.deepEqual(JSON.parse((await linkedFile(new URL(/(https:\/\/ara3dgen\.com\/studio\/#film=[\w-]+)/.exec(multiText)![1]).hash, 'film'))!), threeStops);
+  // The warehouse example's places put characters inside the bus, train and airliner seats and walls: they're moved out, and the link carries the saved film.
+  assert.match(multiText, /^Moved out of furniture to where they can stand: Scene \d/m);
+  assert.deepEqual(JSON.parse((await linkedFile(new URL(/(https:\/\/ara3dgen\.com\/studio\/#film=[\w-]+)/.exec(multiText)![1]).hash, 'film'))!), multiFile);
   const tooMany = await call('create_film', { film: { ...threeStops, scenes: Array(6).fill(threeStops.scenes[0]) } });assert.equal(tooMany.isError, true);assert.match(tooMany.content[0].text, /one to 5 scenes/);
   const badScene = await call('create_film', { film: { ...threeStops, scenes: [threeStops.scenes[0], { ...threeStops.scenes[1], template: 'the-moon' }] } });assert.equal(badScene.isError, true);assert.match(badScene.content[0].text, /Scene 2/);
   const filmWide = await call('create_film', { film: { ...threeStops, scenes: [{ ...threeStops.scenes[0], title: 'Wrong place' }] } });assert.equal(filmWide.isError, true);assert.match(filmWide.content[0].text, /on the film/);
