@@ -94,9 +94,15 @@
       <section class="inspector-section">
         <div class="inspector-title"><h2 id="beat-title">Shot 01</h2><span id="shot-count">1 of 3</span></div>
         <div id="action-settings">
-          <div class="form-row"><div><label class="sr-only" for="animation-search">Find a performance</label><input id="animation-search" type="search" placeholder="Search…" /></div><div><label class="sr-only" for="animation-category">Animation category</label><select id="animation-category"><option value="">All categories</option></select></div></div>
-          <label class="sr-only" for="action">Performance <span id="animation-count"></span></label><select id="action"></select>
-          <div class="pack-row"><span id="pack-summary" class="setting-hint"></span><button id="animation-packs" class="text-button" title="Add animations from content packs">Add animations…</button></div>
+          <div class="action-current"><div><small id="action-current-meta"></small><strong id="action-current-name"></strong></div><button id="change-action" type="button" title="Choose another animation for this action">Change…</button></div>
+          <label class="sr-only" for="action">Animation</label><select id="action" hidden></select>
+          <dialog id="action-picker" class="set-picker action-picker" aria-labelledby="action-picker-title">
+            <div class="dialog-top"><span class="eyebrow">THE TIMELINE</span><button id="close-action-picker" class="icon-button" type="button" aria-label="Close the action picker">✕</button></div>
+            <div class="set-picker-head"><h2 id="action-picker-title">Add an action</h2><label class="sr-only" for="animation-search">Find an animation</label><input id="animation-search" type="search" placeholder="Search: wave, sit, run…" autocomplete="off" /></div>
+            <label class="sr-only" for="animation-category">Animation group</label><select id="animation-category"><option value="">All animations</option></select>
+            <div id="action-grid" class="action-grid" aria-label="Animations"></div><p id="action-empty" hidden>No animations match. Try another word.</p>
+            <div class="set-picker-foot"><div class="set-files"><button id="animation-packs" class="text-button" type="button" title="Add animations from content packs">Add animations…</button><span id="pack-summary" class="setting-hint"></span><span id="animation-count" hidden></span></div><span id="action-picker-hint"></span></div>
+          </dialog>
           <p id="action-note" class="setting-hint"></p>
           <div id="weapon-action-settings" class="form-row" hidden><div><label for="beat-weapon-pose">Weapon action</label><select id="beat-weapon-pose"><option value="auto">Match animation</option><option value="hold">Wield</option><option value="aim">Aim / present</option><option value="fire">Fire</option><option value="hidden">Hide weapon</option></select></div><div id="weapon-yaw-row" hidden><label for="beat-weapon-yaw">Aim left / right (°)</label><input id="beat-weapon-yaw" type="number" min="-110" max="110" step="5" title="0° forward · positive left · negative right" /></div><div id="weapon-pitch-row" hidden><label for="beat-weapon-pitch">Aim up / down (°)</label><input id="beat-weapon-pitch" type="number" min="-45" max="60" step="5" title="Positive up · negative down" /></div></div>
           <div class="form-row timing-row"><div class="duration-value"><label class="sr-only" for="beat-duration">Seconds</label><input id="beat-duration" type="number" min="0.1" max="12" step="0.1" /><span>sec</span></div><button id="clip-length" class="text-button">Original timing</button></div>

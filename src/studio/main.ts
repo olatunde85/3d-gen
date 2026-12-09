@@ -21,7 +21,7 @@ import { CAST, MAX_ACTORS, MAX_ACTIONS, MAX_SHOTS, MAX_DURATION, beat, beatId, b
 import { EXPRESSIONS } from '../core/face';
 import { carryNeeded } from '../core/props/clip-carry';
 import { SETS, BUILT_IN_SETS, SCENE_CATEGORIES, isImportedSet, variantsOf, isMissingSet, onSetsChange, sceneById, searchScenes, type SetId } from './catalog';
-import { animationCategories, searchAnimations, actionNote } from './animations';
+import { animationCategories, animationFilters, searchAnimations, actionNote } from './animations';
 import { orbitControls } from './orbit';
 import {timelineHandles} from './timeline-handles';
 import {clipWindow} from './timeline-resize';
@@ -40,6 +40,7 @@ import { audioProjectBundle, openAudioBundle } from './audio/bundle';
 import { setupAssist } from './assist-ui';
 import { settleCast } from './cast-placement';
 import { setupCast, type CastChoice } from './cast-ui';
+import { setupActions, clipMeta } from './action-ui';
 import { useCapableModels } from '../app/keys/providers';
 import type { BuildProgress } from '../app/assist/panel';
 import { setupStudioTour } from './tour';
@@ -100,6 +101,19 @@ const castUI=setupCast({
   remove:id=>void removeActor(id),
   openFile:()=>input('custom-character-file').click(),
   editLink:document.getElementById('edit-character') as HTMLAnchorElement,
+});
+/** The action picker (see action-ui.ts): adds an action after the selected one, or changes the selected action. */
+const actionUI=setupActions({
+  current:()=>cameraSelection?undefined:actorTrack().beats[selected]?.clip,
+  who:()=>actorName(actorTrack()).replace(/^The /,''),
+  canEdit:()=>characterSelected&&!loading&&!exporting&&!importing&&!placementBefore&&!timelineDragBefore,
+  pick:(clip,mode)=>void edit(p=>{
+    const a=p.actors.find(a=>a.id===selectedActor)!;
+    if(mode==='swap'){applyClip(a,selected,clip);return;}
+    const d=Math.min(3,MAX_DURATION-trackDuration(a));if(d<0.1||a.beats.length>=MAX_ACTIONS)return;
+    const at=cameraSelection?a.beats.length:Math.min(selected+1,a.beats.length);a.beats.splice(at,0,beat('idle',d));applyClip(a,at,clip);
+    cameraSelection=false;selected=at;time=a.beats.slice(0,at).reduce((sum,b)=>sum+b.duration,0);setPlaying(false);
+  }),
 });
 /** A picked character as a character code; one imported in the builder comes with the props it was given there. */
 function characterCode(choice:CastChoice){
@@ -281,6 +295,8 @@ function renderAnimations() {
   for(const category of animationCategories()){const group=document.createElement('optgroup');group.label=category;for(const c of clips.filter(c=>animationGroup(c)===category))group.append(new Option(c.name,c.id));if(group.children.length)picker.append(group);}
   picker.value=b.clip;$('animation-count').textContent=`${clips.length} / ${CLIPS.length}`;$('action-note').textContent=actionNote(b.clip,decodeCharacter(actorTrack().character,actorTrack().detail)?.weapon,loading?undefined:scene.seatsFor(project).length);$('action-note').title=$('action-note').textContent||'';
   $('pack-summary').textContent=packSummary();
+  const clip=clipById.get(b.clip);$('action-current-name').textContent=clip?.name??b.clip;$('action-current-meta').textContent=clip?clipMeta(clip):'';
+  actionUI.refresh();
 }
 function renderVehicleLinks(actor:ActorTrack){
  const b=actor.beats[Math.min(selected,actor.beats.length-1)],model=VEHICLE_FOR_CLIP[b.clip];if(!model)return;
@@ -297,6 +313,7 @@ function renderTiming(){
   const total=durationOf(project);input('scrub').max=String(total);$('duration-label').textContent=`${Number(total.toFixed(2))} seconds`;
   $('ruler').replaceChildren();for(let i=0;i<=4;i++){const tick=document.createElement('span');tick.textContent=`${Number((total*i/4).toFixed(1))}s`;$('ruler').append(tick);}
 }
+let lastBlockClick={key:'',at:0};
 function renderTracks() {
   const total=durationOf(project);$('tracks').replaceChildren();
   const row=(label:string,id:string|undefined,items: {duration:number}[])=>{
@@ -309,9 +326,16 @@ function renderTracks() {
       const title=document.createElement('strong'),note=document.createElement('small');title.textContent=camera?`${i+1}. ${item.shot==='wide'?'Full body':item.shot==='close'?'Close-up':'Medium'}`:clipById.get(item.clip)!.name;
       note.textContent=`${Number(item.duration.toFixed(2))}s${camera?' · '+(item.target==='all'?'Cast':`Character ${project.actors.findIndex(a=>a.id===item.target)+1}`):item.move?' · travel':''}${!camera&&item.weaponPose?' · '+({hold:'wield',aim:'aim',fire:'fire',hidden:'weapon hidden'}[item.weaponPose]):''}`;
       el.append(title,note);el.setAttribute('aria-label',`${label}: ${title.textContent}, ${note.textContent}`);el.setAttribute('aria-pressed',String(el.classList.contains('selected')));
-      el.addEventListener('click',()=>{cameraSelection=camera;if(id)selectedActor=id;characterSelected=!!id;selected=i;time=items.slice(0,i).reduce((sum,b)=>sum+b.duration,0);setPlaying(false);renderUI();});blocks.append(timeline.decorate(el,camera?{kind:'camera',index:i}:{kind:'action',actor:id!,index:i}));
+      el.addEventListener('click',()=>{
+        // A second click on the same action (the timeline is drawn again in between) opens the action picker.
+        const key=`${id??'camera'}:${i}`,again=!!id&&lastBlockClick.key===key&&performance.now()-lastBlockClick.at<450;lastBlockClick={key,at:performance.now()};
+        cameraSelection=camera;if(id)selectedActor=id;characterSelected=!!id;selected=i;time=items.slice(0,i).reduce((sum,b)=>sum+b.duration,0);setPlaying(false);renderUI();
+        if(again){lastBlockClick={key:'',at:0};actionUI.open('swap');}});blocks.append(timeline.decorate(el,camera?{kind:'camera',index:i}:{kind:'action',actor:id!,index:i}));
     });
-    const length=items.reduce((s,b)=>s+b.duration,0);if(total-length>0.05){const hold=document.createElement('div');hold.className='track-hold';hold.style.flex='1';hold.textContent='Hold';blocks.append(hold);}
+    const length=items.reduce((s,b)=>s+b.duration,0);if(total-length>0.05){const hold=document.createElement('div');hold.className='track-hold';hold.style.flex='1';hold.textContent='Hold';
+      // Double-clicking the hold after a character's last action adds one there.
+      if(id){hold.title='Double-click to add an action here';hold.addEventListener('dblclick',()=>{cameraSelection=false;selectedActor=id;characterSelected=true;selected=items.length-1;setPlaying(false);renderUI();actionUI.open('add');});}
+      blocks.append(hold);}
     lane.append(blocks);$('tracks').append(lane);
   };
   row('CAMERA',undefined,project.shots);for(const [i,a]of project.actors.entries())row(`${i+1} · ${actorName(a)}`,a.id,a.beats);
@@ -517,7 +541,7 @@ const timeline=timelineHandles(document.querySelector<HTMLElement>('.timeline-sc
     time=Math.min(time,durationOf(project));renderUI();save();
   },error:notify,
 });
-input('scene-search').placeholder=`Search ${SETS.length} sets…`;input('animation-search').placeholder='Search…';
+input('scene-search').placeholder=`Search ${SETS.length} sets…`;
 for(const c of SCENE_CATEGORIES)select('scene-category').append(new Option(c,c));
 input('scene-search').addEventListener('input',renderScenes);
 onSetsChange(()=>{input('scene-search').placeholder=`Search ${SETS.length} sets…`;renderScenes();renderSetFiles();});
@@ -564,7 +588,7 @@ button('close-set-picker').addEventListener('click',()=>$<HTMLDialogElement>('se
 $('set-picker').addEventListener('click',e=>{if(e.target===e.currentTarget)$<HTMLDialogElement>('set-picker').close();});
 select('timeline-selection').addEventListener('change',()=>{const [id,index]=select('timeline-selection').value.split(':');cameraSelection=id==='camera';if(!cameraSelection)selectedActor=id;characterSelected=!cameraSelection;selected=Number(index);const items=cameraSelection?project.shots:actorTrack().beats;time=items.slice(0,selected).reduce((sum,b)=>sum+b.duration,0);setPlaying(false);renderUI();});
 /** The category menu: Ara's groups, then one per content pack (kept when the chosen one is still there). */
-function fillAnimationCategories(){const menu=select('animation-category'),chosen=menu.value;menu.replaceChildren(new Option('All categories',''),...animationCategories().map(c=>new Option(c,c)));menu.value=animationCategories().includes(chosen)?chosen:'';}
+function fillAnimationCategories(){const menu=select('animation-category'),chosen=menu.value;menu.replaceChildren(new Option('All animations',''),...animationFilters().map(c=>new Option(c,c)));menu.value=animationFilters().includes(chosen)?chosen:'';}
 fillAnimationCategories();
 onClipsChange(()=>{fillAnimationCategories();renderAnimations();});
 /** Packs used by the open film, which can't be removed while it uses them. */
@@ -600,11 +624,15 @@ select('blocking').addEventListener('change',async()=>{
 button('undo').addEventListener('click',undo);button('play').addEventListener('click',()=>setPlaying(!playing));button('restart').addEventListener('click',()=>{time=0;if(playing)setPlaying(true);dirty=true;renderPosition();});
 button('repeat').addEventListener('click',()=>{repeat=!repeat;button('repeat').classList.toggle('on',repeat);button('repeat').setAttribute('aria-pressed',String(repeat));});
 input('scrub').addEventListener('input',()=>{setPlaying(false);time=Number(input('scrub').value);dirty=true;renderPosition();});
-select('action').addEventListener('change',()=>{if(!clipById.has(select('action').value))return;void edit(p=>{const b=p.actors.find(a=>a.id===selectedActor)!.beats[selected];const priorModel=VEHICLE_FOR_CLIP[b.clip];b.clip=select('action').value;const chosen=clipById.get(b.clip)!;if(chosen.vehicleTransition||forcedTravel(b.clip))b.duration=chosen.duration;
+select('action').addEventListener('change',()=>{const clip=select('action').value;if(!clipById.has(clip))return;void edit(p=>applyClip(p.actors.find(a=>a.id===selectedActor)!,selected,clip));});
+/** Gives an action another animation, with the length, travel and props that animation needs. */
+function applyClip(actor:ActorTrack,index:number,clip:string){
+  const b=actor.beats[index];const priorModel=VEHICLE_FOR_CLIP[b.clip];b.clip=clip;const chosen=clipById.get(b.clip)!;if(chosen.vehicleTransition||forcedTravel(b.clip))b.duration=chosen.duration;
   // A one-off animation plays in full: its action takes the animation's own length (up to 12 s, within the film's limit). Loops keep the length set.
-  else if(!chosen.loop){const a=p.actors.find(a=>a.id===selectedActor)!,room=MAX_DURATION-(trackDuration(a)-b.duration);b.duration=Math.max(.1,Math.min(12,room,Math.round(chosen.duration*100)/100));}b.move=forcedTravel(b.clip);delete b.travelSpeed;delete b.flightHeight;delete b.showVehicle;if(!stagePropFor(b.clip))delete b.showProp;delete b.weaponPose;delete b.weaponYaw;delete b.weaponPitch;if(priorModel!==VEHICLE_FOR_CLIP[b.clip]){delete b.vehicleId;delete b.vehicleSeat;}const a=p.actors.find(a=>a.id===selectedActor)!;a.vehicle='auto';
+  else if(!chosen.loop){const a=actor,room=MAX_DURATION-(trackDuration(a)-b.duration);b.duration=Math.max(.1,Math.min(12,room,Math.round(chosen.duration*100)/100));}b.move=forcedTravel(b.clip);delete b.travelSpeed;delete b.flightHeight;delete b.showVehicle;if(!stagePropFor(b.clip))delete b.showProp;delete b.weaponPose;delete b.weaponYaw;delete b.weaponPitch;if(priorModel!==VEHICLE_FOR_CLIP[b.clip]){delete b.vehicleId;delete b.vehicleSeat;}const a=actor;a.vehicle='auto';
   // A phone call, sweeping, a lift and so on bring their item when the character carries nothing.
-  const need=carryNeeded(b.clip);if(need&&decodeCharacter(a.character,a.detail)?.carry==='none')a.character=equipActor(a,'carry',need);});});
+  const need=carryNeeded(b.clip);if(need&&decodeCharacter(a.character,a.detail)?.carry==='none')a.character=equipActor(a,'carry',need);
+}
 input('beat-duration').addEventListener('change',()=>void edit(p=>p.actors.find(a=>a.id===selectedActor)!.beats[selected].duration=Number(input('beat-duration').value)));
 button('clip-length').addEventListener('click',()=>void edit(p=>{const b=p.actors.find(a=>a.id===selectedActor)!.beats[selected];b.duration=Math.min(12,clipById.get(b.clip)!.duration);}));
 select('beat-weapon-pose').addEventListener('change',()=>void edit(p=>{const b=p.actors.find(a=>a.id===selectedActor)!.beats[selected],value=select('beat-weapon-pose').value;if(value==='auto')delete b.weaponPose;else b.weaponPose=value as WeaponPose;}));
@@ -734,7 +762,8 @@ orbitControls($<HTMLCanvasElement>('film'),()=>shotAt(project,time).shot.view??p
     renderUI();frame();scene.render(project,time);dirty=false;
   },
 });
-button('add-beat').addEventListener('click',()=>void edit(p=>{const a=p.actors.find(a=>a.id===selectedActor)!;const d=Math.min(3,MAX_DURATION-trackDuration(a));if(d<0.1||a.beats.length>=MAX_ACTIONS)return;a.beats.push(beat('idle',d));cameraSelection=false;selected=a.beats.length-1;}));
+button('add-beat').addEventListener('click',()=>actionUI.open('add'));
+button('change-action').addEventListener('click',()=>actionUI.open('swap'));
 button('add-shot').addEventListener('click',()=>void edit(p=>{const d=Math.min(3,MAX_DURATION-p.shots.reduce((s,b)=>s+b.duration,0));if(d<0.1||p.shots.length>=MAX_SHOTS)return;p.shots.push({id:beatId(),duration:d,shot:'wide',target:'all'});cameraSelection=true;selected=p.shots.length-1;}));
 button('remove-beat').addEventListener('click',()=>void edit(p=>{const items=cameraSelection?p.shots:p.actors.find(a=>a.id===selectedActor)!.beats;if(items.length>1)items.splice(selected,1);selected=Math.max(0,selected-1);}));
 for(const [id,offset]of [['earlier',-1],['later',1]]as const)button(id).addEventListener('click',()=>void edit(p=>{const items=cameraSelection?p.shots:p.actors.find(a=>a.id===selectedActor)!.beats,to=selected+offset;if(to<0||to>=items.length)return;[items[selected],items[to]]=[items[to],items[selected]];selected=to;}));

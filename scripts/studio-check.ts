@@ -192,6 +192,22 @@ try{
   const invalid=await evaluate<string[]>(`(()=>{const p=structuredClone(window.studio.project),a=window.studio.scene.actor,fail=[];for(const option of document.querySelectorAll('#action option')){p.actors[0].beats=[{id:'test',clip:option.value,duration:3,move:false}];for(const t of [0,0.2,0.8]){const f=a.frame(p,t,p.actors[0]);if(f.rot.some(q=>q.some(v=>!Number.isFinite(v))||Math.abs(Math.hypot(...q)-1)>0.001)||[...f.rootPos.values()].some(p=>p.some(v=>!Number.isFinite(v))))fail.push(option.value);}}return fail})()`);
   if(invalid.length)throw Error('Invalid poses: '+invalid.join(','));
  });
+ await step('The action picker adds after the selected action and changes an action from the timeline',async()=>{
+  await evaluate("document.querySelectorAll('.cast-member')[0].click();document.querySelector('.track-lane:nth-child(2) .beat').click()");
+  const before=await evaluate<string[]>('window.studio.project.actors[0].beats.map(b=>b.clip)');
+  await evaluate("document.querySelector('#add-beat').click()");
+  if(!await evaluate("document.querySelector('#action-picker').open && !document.querySelector('.action-tile.active')"))throw Error('Action picker did not open for adding');
+  await search('animation-search','wave');await evaluate("document.querySelector('#action-grid .action-tile[data-clip=wave]').click()");await ready();
+  const added=await evaluate<string[]>('window.studio.project.actors[0].beats.map(b=>b.clip)');
+  if(JSON.stringify(added)!==JSON.stringify([before[0],'wave',...before.slice(1)])||await evaluate<boolean>("document.querySelector('#action-picker').open"))throw Error('Added action: '+added.join(','));
+  // Two clicks on an action block open the picker for that action, with its animation marked.
+  await evaluate("(()=>{const b=()=>document.querySelectorAll('.track-lane:nth-child(2) .beat')[1];b().click();b().click();})()");
+  if(!await evaluate("document.querySelector('#action-picker').open && document.querySelector('.action-tile.active')?.dataset.clip==='wave' && document.querySelector('#animation-search').value===''"))throw Error('Changing an action from the timeline');
+  await evaluate("document.querySelector('.action-tile[data-clip=laugh]').click()");await ready();
+  if(!await evaluate("window.studio.project.actors[0].beats[1].clip==='laugh' && window.studio.project.actors[0].beats.length===" + (before.length+1) + " && document.querySelector('#action-current-name').textContent==='Laugh'"))throw Error('Changed action');
+  await evaluate("document.querySelector('#undo').click()");await ready();await evaluate("document.querySelector('#undo').click()");await ready();
+  if(JSON.stringify(await evaluate<string[]>('window.studio.project.actors[0].beats.map(b=>b.clip)'))!==JSON.stringify(before))throw Error('Undo after the action picker');
+ });
  await step('Seated and cycling props scrub deterministically',async()=>{
   for(const clip of ['sit_idle','ride_bicycle']){
    await change('action',clip);await evaluate('window.studio.seek(1.1)');await pause();await saveData('window.studio.scene.output.toDataURL()',clip);
@@ -326,7 +342,7 @@ try{
   await evaluate("document.querySelectorAll('.cast-member')[0].click()");
   for(const [width,height]of [[1366,768],[1280,720]]){
    await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});await pause(300);
-   const clipped=await evaluate<string[]>(`(()=>{const ids=['open-text','open-assist','new-project','load-project','save-project','open-export','title','set-current','add-actor','actor-weapon','actor-carry','timeline-selection','action','beat-duration','actor-x','actor-y','actor-z','actor-yaw','blocking','camera','landscape','portrait','caption','scrub','play'];const out=ids.filter(id=>{const el=document.getElementById(id),panel=el.closest('.library,.inspector');/* Controls in the side panels are reached by scrolling the panel, never the page. */if(panel){const a=el.getBoundingClientRect(),b=panel.getBoundingClientRect();if(a.bottom>b.bottom)panel.scrollTop+=a.bottom-b.bottom+4;else if(a.top<b.top)panel.scrollTop-=b.top-a.top+4;}const r=el.getBoundingClientRect(),p=panel?.getBoundingClientRect();const bad=r.width<=0||r.height<=0||r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth||(p&&(r.top<p.top-1||r.bottom>p.bottom+1));if(bad)el.dataset.clip=[r.left,r.top,r.right,r.bottom,p?.top,p?.bottom].map(Math.round).join(',');return bad;});return out.map(id=>id+' ['+document.getElementById(id).dataset.clip+']');})()`);
+   const clipped=await evaluate<string[]>(`(()=>{const ids=['open-text','open-assist','new-project','load-project','save-project','open-export','title','set-current','add-actor','actor-weapon','actor-carry','timeline-selection','change-action','beat-duration','actor-x','actor-y','actor-z','actor-yaw','blocking','camera','landscape','portrait','caption','scrub','play'];const out=ids.filter(id=>{const el=document.getElementById(id),panel=el.closest('.library,.inspector');/* Controls in the side panels are reached by scrolling the panel, never the page. */if(panel){const a=el.getBoundingClientRect(),b=panel.getBoundingClientRect();if(a.bottom>b.bottom)panel.scrollTop+=a.bottom-b.bottom+4;else if(a.top<b.top)panel.scrollTop-=b.top-a.top+4;}const r=el.getBoundingClientRect(),p=panel?.getBoundingClientRect();const bad=r.width<=0||r.height<=0||r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth||(p&&(r.top<p.top-1||r.bottom>p.bottom+1));if(bad)el.dataset.clip=[r.left,r.top,r.right,r.bottom,p?.top,p?.bottom].map(Math.round).join(',');return bad;});return out.map(id=>id+' ['+document.getElementById(id).dataset.clip+']');})()`);
    if(clipped.length)throw Error(`${width}×${height} clipped: ${clipped.join(', ')}`);await shot(`compact-${width}`);
   }
   await send('Emulation.setDeviceMetricsOverride',{width:1500,height:1100,deviceScaleFactor:1,mobile:false});await pause();
