@@ -32,7 +32,10 @@ import {carryForClipList,carryNeeded,provides} from '../core/props/clip-carry';
 import {VEHICLE_SEATS,seatsForVehicle} from './vehicle-seats';
 import {VEHICLE_IDS} from '../core/props/vehicles';
 import type {SetId} from './catalog';
-import {locationMapFile,locationMapIndex} from './spatial-maps';
+import {locationMapFile,locationMapIndex,sceneMap} from './spatial-maps';
+import {planRoute,straightClear,along} from './route-planner';
+import type {LocationMap} from './spatial-types';
+import type {SceneProp} from './scene-props';
 import {stagingReport,type StagingReport} from './spatial-report';
 import {BOAT_EDGE_TOLERANCE} from './spatial-geometry';
 
@@ -85,10 +88,10 @@ export function parseStudioInput(text: string, catalog?: Catalog): StudioProject
     const path = `Character ${i + 1}`;
     fields(raw, ['id', 'preset', 'character', 'params', 'detail', 'weapon', 'carry', 'vehicle', 'x', 'y', 'z', 'yaw', 'start', 'beats'], path);
     if (Array.isArray(raw.beats)) raw.beats.forEach((beat, j) => {
-      if (object(beat)) fields(beat, ['id', 'clip', 'duration', 'move', 'travelSpeed', 'flightHeight', 'showVehicle', 'showProp', 'showBlood', 'weaponPose', 'weaponYaw', 'weaponPitch', 'vehicleId', 'vehicleSeat', 'face', 'hidden', 'expression', 'board', 'rate', 'to', 'exact'], `${path}, action ${j + 1}`);
+      if (object(beat)) fields(beat, ['id', 'clip', 'duration', 'move', 'travelSpeed', 'flightHeight', 'showVehicle', 'showProp', 'showBlood', 'weaponPose', 'weaponYaw', 'weaponPitch', 'vehicleId', 'vehicleSeat', 'face', 'hidden', 'expression', 'board', 'rate', 'to', 'exact', 'path'], `${path}, action ${j + 1}`);
       if (object(beat) && beat.expression !== undefined && !(EXPRESSIONS as readonly unknown[]).includes(beat.expression)) throw Error(`${path}, action ${j + 1}: expression must be one of ${EXPRESSIONS.join(', ')}.`);
     });
-    route(raw, path);
+    route(raw, path, sceneMap({ template: value.template as SetId, props: Array.isArray(value.props) ? value.props as SceneProp[] : undefined }));
     if (typeof raw.character === 'string') raw.character = shareCode(raw.character);
     const detail=raw.detail;
     if(!['low','medium','high'].includes(String(detail)))throw Error(`${path}: choose low, medium or high detail.`);
@@ -148,10 +151,10 @@ const wrap = (deg: number) => Math.round((((deg % 360) + 540) % 360 - 180) * 10)
 
 /**
  * Routes: with "start": { x, z } a character's first action begins there, and an action with "to": { x, z } walks
- * (or runs) straight there: its facing, travel and duration are worked out at reference body size. "face" turns the
- * character for that action and the ones after it.
+ * (or runs) there: straight when nothing is in the way, otherwise round the set's furniture. Its facing, travel and
+ * duration are worked out at reference body size. "face" turns the character for that action and the ones after it.
  */
-function route(raw: Record<string, unknown>, path: string) {
+function route(raw: Record<string, unknown>, path: string, map: LocationMap) {
   const point = (v: unknown, what: string) => {
     if (!object(v) || typeof v.x !== 'number' || typeof v.z !== 'number' || !Number.isFinite(v.x) || !Number.isFinite(v.z)) throw Error(`${path}: ${what} needs numbers x and z, such as { "x": 1.5, "z": -2 }.`);
     fields(v, ['x', 'z'], `${path}, ${what}`);return { x: v.x, z: v.z };
@@ -169,13 +172,20 @@ function route(raw: Record<string, unknown>, path: string) {
     if (b.to !== undefined) {
       const to = point(b.to, `action ${j + 1} "to"`), v = clipById.has(clip) && !VEHICLE_FOR_CLIP[clip] ? studioTravel(clip) : undefined, speed = v ? Math.hypot(v[0], v[2]) : 0;
       if (!speed) throw Error(`${where}: "to" needs an on-foot clip that travels, such as walk, run or jog; ${clip || 'this clip'} does not.`);
-      const dx = to.x - x, dz = to.z - z, distance = Math.hypot(dx, dz);
-      if (distance > 1e-3) heading = Math.atan2(dx, dz) * 180 / Math.PI - Math.atan2(v![0], v![2]) * 180 / Math.PI;
+      let dx = to.x - x, dz = to.z - z, distance = Math.hypot(dx, dz);
+      // Furniture in the way: follow a route round it, ending exactly at the point (a chair to sit on, say).
+      const plan = distance > .3 && map.obstacles.length && !straightClear(map, { x, z }, to) ? planRoute(map, { x, z }, to, { facing: heading + Math.atan2(v![0], v![2]) * 180 / Math.PI, exactGoal: true }) : undefined;
+      if (plan && plan.points.length > 2) {
+        b.path = plan.points.slice(1).map(p => [Math.round((p.x - x) * 1000) / 1000, Math.round((p.z - z) * 1000) / 1000]);
+        distance = plan.length;heading = along(plan.points, plan.length).heading - Math.atan2(v![0], v![2]) * 180 / Math.PI;dx = 0;dz = 0;
+      } else if (distance > 1e-3) heading = Math.atan2(dx, dz) * 180 / Math.PI - Math.atan2(v![0], v![2]) * 180 / Math.PI;
       // The shortest action that covers the distance (travel eases in and out on some clips).
       let lo = 0.1, hi = 12;
       if (travelTime(clip, hi, hi) * speed < distance) throw Error(`${where}: ${distance.toFixed(1)} m is too far for one action (at most ${(travelTime(clip, hi, hi) * speed).toFixed(1)} m). Add a point on the way.`);
       for (let k = 0; k < 40; k++) { const mid = (lo + hi) / 2; if (travelTime(clip, mid, mid) * speed < distance) lo = mid; else hi = mid; }
-      b.duration = Math.max(0.1, Math.round(hi * 100) / 100);b.move = distance > 1e-3;b.face = wrap(heading);b.exact = true;delete b.to;
+      b.duration = Math.max(0.1, Math.round(hi * 100) / 100);b.move = distance > 1e-3;b.exact = true;delete b.to;
+      if (b.path) { delete b.face;x = to.x;z = to.z;return; }
+      b.face = wrap(heading);
     } else if (typeof b.face === 'number') b.face = wrap(b.face);
     const v = b.move === true && clipById.has(clip) ? studioTravel(clip, typeof b.travelSpeed === 'number' ? b.travelSpeed : undefined) : undefined;
     if (v && typeof b.duration === 'number') {
@@ -205,7 +215,7 @@ export function assistSchema(catalog:Catalog) {
   const detail = enumeration(['low', 'medium', 'high']);
   const point={type:'object',additionalProperties:false,required:['x','z'],properties:{x:num(-STAGE_LIMIT,STAGE_LIMIT),z:num(-STAGE_LIMIT,STAGE_LIMIT)}};
   const action = { type: 'object', additionalProperties: false, required: ['clip', 'move'], anyOf:[{required:['duration']},{required:['to']}], properties: {
-    to:{...point,description:'Walk or run straight to this point (needs the character\'s start): facing, travel and duration are worked out; leave duration out.'},
+    to:{...point,description:'Walk or run to this point (needs the character\'s start): straight, or round furniture in the way. Facing, travel and duration are worked out; leave duration out.'},
     face:{...num(-180,180),description:'Facing from this action on: 0 the front of the set, 90 +x, 180 the back. Later actions keep it; walking goes this way.'},
     hidden:{type:'boolean',description:'Off stage for this action: not drawn, not framed, not staging-checked. For entrances and exits.'},
     expression:{...enumeration(EXPRESSIONS),description:'Facial expression from this action on, until another action sets one.'},
@@ -296,7 +306,7 @@ The guide includes a compact index for EVERY location, then the FULL machine-rea
 COORDINATES AND TRAVEL CALCULATION
 All map poses and bounds are world metres; rect=[minX,minZ,maxX,maxZ], yaw in degrees, 0=+Z, 90=+X, 180=-Z, -90=-X. Seats are [x,y,z,yaw], y=seat-top height. Land is map.bounds minus all water rectangles, plus walkable dock overlays. Regions mark exact rendered walkway/road/court/dock edges; obstacles are conservative geometry envelopes with bottom/top heights. Remain within map.bounds even though the actor placement fields allow ±${STAGE_LIMIT}. Static floor colour outside those bounds does not certify a route. Keep ordinary actor.y=0: raising a character does not make water into ground. Helicopter flight is checked in 3D against obstacle heights; takeoff/landing still require clear ground.
 
-The simplest staging: give each actor "start":{x,z} (where its first action begins) and walk it with "to":{x,z} actions (straight walks or runs; facing, travel and duration are worked out, and the metres are exact at any body size). "face" turns a character from that action on, and walking goes that way; "hidden":true keeps it off stage. No centre calculation is needed with start.
+The simplest staging: give each actor "start":{x,z} (where its first action begins) and walk it with "to":{x,z} actions (walks or runs, round any furniture in the way; facing, travel and duration are worked out, and the metres are exact at any body size). "face" turns a character from that action on, and walking goes that way; "hidden":true keeps it off stage. No centre calculation is needed with start.
 Without start: actor x/z are the CENTRE of the complete enabled local travel, NOT the start. For each beat i let v_i be the catalogue local travel (vehicle speed override applied) if move:true, otherwise [0,0,0]. Let D=sum(v_i*duration_i) over the actor's ENTIRE timeline. At time t the nominal local displacement is cumulativeTravel(t)-D/2. With rig scale s and yaw a: worldX=actor.x+s*(localX*cos(a)+localZ*sin(a)); worldZ=actor.z+s*(-localX*sin(a)+localZ*cos(a)). To start at world S, solve actor.xz=S+R(a)*(s*D/2). Final nominal position is actor.xz+R(a)*(s*D/2). Never recompute the centre per beat. Adding later travel shifts earlier nominal positions. Rowboat velocity points local -Z. Visual turn clips animate the skeleton; they DO NOT rotate the actor's travel axes or change its authored yaw between beats. Do not invent per-beat x/z/yaw or waypoints.
 
 Vehicle/doorway offsets then modify that nominal path: boardingStand is measured in anatomical boardingScale b (distinct from rig scale s), and passengers use the OPERATOR's vehicle transform. A first board starts at the vehicle origin + R(a)*boardingStand*b. An alight ends at that same doorway offset from the last vehicle origin; that offset is carried into the following ground span. For the next NEW vehicle, Studio places its waiting origin at the end of the preceding ground span minus R(a)*boardingStand*b. It exists there from time zero. Reusing a vehicleId returns to its last parked position; ground spans are adjusted to connect the real doorways, so their direction can differ from nominal travel. Passengers inherit the host's full motion; do not apply their own centred path or offset them by hand. These offsets require re-evaluating the whole track after edits. Use Check staging in Studio to export actual fitted-body transition positions and issues; a reference-scale calculation is provisional until reviewed with the loaded cast.

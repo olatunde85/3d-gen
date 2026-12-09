@@ -31,6 +31,10 @@ export class StudioScene {
   readonly scene = new THREE.Scene();
   readonly actors = new Map<string, StudioActor>();
   selectionId?: string;
+  /** Preview-only: the selected character's walking routes, drawn on the floor. */
+  routes: { points: { x: number; z: number }[]; y: number; selected: boolean }[] = [];
+  /** The set's furniture as boxes, so a route behind a table is drawn faintly rather than over it. */
+  routeOccluders: { bounds: [number, number, number, number]; bottom: number; top: number }[] = [];
   textLayouts: TextLayout[] = [];
   freezeCamera = false;
   /** The film's title card shows only in a film's first scene. */
@@ -319,6 +323,7 @@ export class StudioScene {
     const project=(p:THREE.Vector3)=>{p.project(this.camera);return{x:(p.x+1)*W/2,y:(1-p.y)*H/2,z:p.z};};
     const stroke=()=>{ctx.strokeStyle=ink;ctx.lineWidth=5.5*u;ctx.stroke();ctx.strokeStyle=ring;ctx.lineWidth=2.6*u;ctx.stroke();};
     ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+    this.drawRoutes(ctx,project,u,ring,ink);
     let visible=false,whole=true;const points=[];
     for(let i=0;i<=64;i++){const a=i/64*Math.PI*2,p=project(new THREE.Vector3(origin.x+Math.cos(a)*radius,origin.y+.018,origin.z+Math.sin(a)*radius));points.push(p);if(p.z< -1||p.z>1)whole=false;else if(p.x>=0&&p.x<=W&&p.y>=0&&p.y<=H)visible=true;}
     if(visible){
@@ -346,6 +351,48 @@ export class StudioScene {
       ctx.fillStyle='#1d1f24';ctx.textBaseline='middle';ctx.textAlign='center';ctx.fillText(name,x+w/2,y+h/2+0.5*u,w-padX*2);
     }
     ctx.restore();
+  }
+  private drawRoutes(ctx: CanvasRenderingContext2D, project: (p: THREE.Vector3) => { x: number; y: number; z: number }, u: number, colour: string, ink: string) {
+    const eye = new THREE.Vector3().setFromMatrixPosition(this.camera.matrixWorld);
+    // Whether furniture stands between the camera and a point on the floor (a ray through the furniture's boxes).
+    const hidden = (p: THREE.Vector3) => this.routeOccluders.some(o => {
+      const d = p.clone().sub(eye), lo = [o.bounds[0], o.bottom, o.bounds[1]], hi = [o.bounds[2], o.top, o.bounds[3]], from = [eye.x, eye.y, eye.z], dir = [d.x, d.y, d.z];
+      let near = 0, far = .985;
+      for (let k = 0; k < 3; k++) {
+        if (Math.abs(dir[k]) < 1e-9) { if (from[k] < lo[k] || from[k] > hi[k]) return false; continue; }
+        let a = (lo[k] - from[k]) / dir[k], b = (hi[k] - from[k]) / dir[k]; if (a > b) [a, b] = [b, a];
+        near = Math.max(near, a); far = Math.min(far, b); if (near > far) return false;
+      }
+      return true;
+    });
+    for (const route of this.routes) {
+      // Samples every few centimetres, each drawn plainly or faintly as the furniture hides it.
+      const samples: { x: number; y: number; hidden: boolean }[] = [];
+      for (let i = 1; i < route.points.length; i++) {
+        const a = route.points[i - 1], b = route.points[i], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / .06));
+        for (let k = i === 1 ? 0 : 1; k <= n; k++) {
+          const w = new THREE.Vector3(a.x + (b.x - a.x) * k / n, route.y + .02, a.z + (b.z - a.z) * k / n), q = project(w.clone());
+          if (q.z < -1 || q.z > 1) return;
+          samples.push({ x: q.x, y: q.y, hidden: hidden(w) });
+        }
+      }
+      if (samples.length < 2) continue;
+      const run = [0];for (let i = 1; i < samples.length; i++) run.push(run[i - 1] + Math.hypot(samples[i].x - samples[i - 1].x, samples[i].y - samples[i - 1].y));
+      ctx.setLineDash([9 * u, 7 * u]);
+      // Runs of plain and faint stretches, each one path so the dashes flow on.
+      for (let i = 1; i < samples.length;) {
+        const faint = samples[i - 1].hidden || samples[i].hidden;let j = i;
+        while (j + 1 < samples.length && (samples[j].hidden || samples[j + 1].hidden) === faint) j++;
+        ctx.globalAlpha = (route.selected ? 1 : .55) * (faint ? .3 : 1);ctx.lineDashOffset = run[i - 1];
+        ctx.beginPath();ctx.moveTo(samples[i - 1].x, samples[i - 1].y);for (let k = i; k <= j; k++) ctx.lineTo(samples[k].x, samples[k].y);
+        if (!faint) { ctx.strokeStyle = ink;ctx.lineWidth = 4.5 * u;ctx.stroke(); }
+        ctx.strokeStyle = colour;ctx.lineWidth = 2 * u;ctx.stroke();i = j + 1;
+      }
+      ctx.setLineDash([]);ctx.lineDashOffset = 0;const end = samples[samples.length - 1];
+      ctx.globalAlpha = (route.selected ? 1 : .55) * (end.hidden ? .3 : 1);
+      ctx.beginPath();ctx.arc(end.x, end.y, 5 * u, 0, Math.PI * 2);ctx.fillStyle = colour;ctx.fill();ctx.strokeStyle = ink;ctx.lineWidth = 2 * u;ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
   }
   async warmup(project: StudioProject) { await prepareMouths(project);this.render(project, 0); await this.renderer.compileAsync(this.scene, this.camera); this.render(project, 0); }
   dispose() { new Set(this.actors.values()).forEach(a => a.dispose()); this.atmosphere.dispose();this.glow?.dispose(); if (this.set) disposeSet(this.set.group); this.environment.dispose(); this.key.shadow.map?.dispose(); this.renderer.dispose(); }

@@ -22,6 +22,7 @@ import {VEHICLE_CHOICES,VEHICLE_FOR_CLIP,RIDING_VEHICLES,type VehicleChoice} fro
 import {WEAPON_POSES,type WeaponPose} from '../core/anim/riding-weapons';
 import {isFirearm} from '../core/props/weapons';
 import {stagePropFor} from '../core/anim/stage';
+import {along} from './route-planner';
 import {EXPRESSIONS} from '../core/face';
 export type Expression=typeof EXPRESSIONS[number];
 export { SETS, type SetId } from './catalog';
@@ -40,7 +41,9 @@ export interface Beat { id: string; clip: Action; duration: number; move: boolea
   /** The board a board action writes on or points at (the scene's first standing board when left out). */
   board?:string;
   /** How fast an on-foot move plays (0.5–2, default 1): the legs and the distance covered both scale. */
-  rate?:number }
+  rate?:number;
+  /** A route to walk: points in metres from where the action starts, along the set's x and z (not turned with the character). The character follows it over the action's duration, facing along it; it walks round the furniture a straight move would cross. */
+  path?:[number,number][] }
 export interface ActorTrack { id: string; character: string; detail: Detail; x: number; y: number; z: number; yaw: number; beats: Beat[];vehicle?:VehicleChoice }
 export interface CameraShot { view?: View; camera?: CameraMove; id: string; duration: number; shot: Shot; target: string }
 export interface View { azimuth: number; elevation: number; zoom: number }
@@ -150,10 +153,11 @@ export function parseProject(text: string): StudioProject {
       const face=b.face===undefined?undefined:angle(b.face,'facing');
       if(b.hidden!==undefined&&typeof b.hidden!=='boolean')throw Error('Hidden is true or false.');
       if(b.exact!==undefined&&typeof b.exact!=='boolean')throw Error('Exact is true or false.');
+      const path=b.path===undefined?undefined:parsePath(b.path,clip);
       if(b.board!==undefined&&(typeof b.board!=='string'||!BOARD_CLIPS.has(clip)))throw Error('board is for Write on the board and Point at the board.');
       const rate=b.rate===undefined?undefined:number(b.rate,.5,2,'move rate');if(rate!==undefined&&(RIDING_VEHICLES[clip]||!clipById.get(clip)?.travel))throw Error('rate is for moves on foot (walks, runs and sidesteps).');
       if(b.expression!==undefined&&!member(b.expression,EXPRESSIONS))throw Error(`Choose an expression: ${EXPRESSIONS.join(', ')}.`);
-      return { id: `a${i}-${j}`, clip, duration: number(b.duration, 0.1, 12, 'action duration'), move: (b.move||forcedTravel(clip)) && !!studioTravel(clip),...(speed!==undefined?{travelSpeed:speed}:{}),...(height!==undefined?{flightHeight:height}:{}),...(b.showVehicle!==undefined?{showVehicle:b.showVehicle as boolean}:{}),...(b.showProp!==undefined?{showProp:b.showProp as boolean}:{}),...(b.showBlood!==undefined?{showBlood:b.showBlood as boolean}:{}),...(pose!==undefined?{weaponPose:pose as WeaponPose}:{}),...(yaw!==undefined?{weaponYaw:yaw}:{}),...(pitch!==undefined?{weaponPitch:pitch}:{}),...(b.vehicleId!==undefined?{vehicleId:b.vehicleId as string}:{}),...(b.vehicleSeat!==undefined?{vehicleSeat:b.vehicleSeat as VehicleSeat}:{}),...(face!==undefined?{face}:{}),...(b.hidden===true?{hidden:true}:{}),...(b.exact===true?{exact:true}:{}),...(b.expression!==undefined?{expression:b.expression as Expression}:{}),...(b.board!==undefined?{board:b.board as string}:{}),...(rate!==undefined?{rate}:{}) };
+      return { id: `a${i}-${j}`, clip, duration: number(b.duration, 0.1, 12, 'action duration'), move: (b.move||forcedTravel(clip)) && !!studioTravel(clip),...(speed!==undefined?{travelSpeed:speed}:{}),...(height!==undefined?{flightHeight:height}:{}),...(b.showVehicle!==undefined?{showVehicle:b.showVehicle as boolean}:{}),...(b.showProp!==undefined?{showProp:b.showProp as boolean}:{}),...(b.showBlood!==undefined?{showBlood:b.showBlood as boolean}:{}),...(pose!==undefined?{weaponPose:pose as WeaponPose}:{}),...(yaw!==undefined?{weaponYaw:yaw}:{}),...(pitch!==undefined?{weaponPitch:pitch}:{}),...(b.vehicleId!==undefined?{vehicleId:b.vehicleId as string}:{}),...(b.vehicleSeat!==undefined?{vehicleSeat:b.vehicleSeat as VehicleSeat}:{}),...(face!==undefined?{face}:{}),...(b.hidden===true?{hidden:true}:{}),...(b.exact===true?{exact:true}:{}),...(b.expression!==undefined?{expression:b.expression as Expression}:{}),...(b.board!==undefined?{board:b.board as string}:{}),...(rate!==undefined?{rate}:{}),...(path?{path,exact:true,move:true}:{}) };
     });
     if(a.vehicle!==undefined&&!member(a.vehicle,VEHICLE_CHOICES))throw Error('Choose an available vehicle.');
     return { id: a.id, character: a.character, detail: a.detail, x: number(a.x, -STAGE_LIMIT, STAGE_LIMIT, 'character X'), y: number(a.y ?? 0, 0, 9, 'character elevation'), z: number(a.z, -STAGE_LIMIT, STAGE_LIMIT, 'character Z'), yaw: angle(a.yaw, 'character rotation'), beats,...(a.vehicle==='none'?{vehicle:'none' as const}:a.vehicle!==undefined||inherited!=='none'?{vehicle:'auto' as const}:{}) };
@@ -207,7 +211,21 @@ export const offsetAt = (at: Pick<TimelinePoint, 'x' | 'z' | 'fx' | 'fz'>, scale
 /** Each action's facing relative to the actor's yaw: the last face set, or 0. */
 export function beatTurns(actor: Pick<ActorTrack, 'yaw' | 'beats'>): number[] {
   let turn = 0;
-  return actor.beats.map(b => { if (b.face !== undefined) turn = ((b.face - actor.yaw) % 360 + 540) % 360 - 180; return turn; });
+  return actor.beats.map(b => { const face = b.path ? pathFacing(b, Infinity) : b.face; if (face !== undefined) turn = wrapTurn(face - actor.yaw); return turn; });
+}
+const wrapTurn = (deg: number) => ((deg % 360) + 540) % 360 - 180;
+const pathPoints = (b: Beat) => [{ x: 0, z: 0 }, ...b.path!.map(([x, z]) => ({ x, z }))];
+/** A route action's facing (degrees, like yaw) `metres` along its route: along the route, less the way the move travels (a sidestep goes sideways). */
+function pathFacing(b: Beat, metres: number) {
+  const v = studioTravel(b.clip, b.travelSpeed) ?? [0, 0, 1], route = along(pathPoints(b), metres);
+  return route.heading - Math.atan2(v[0], v[2]) * 180 / Math.PI;
+}
+const pathLength = (b: Beat) => along(pathPoints(b), 0).total;
+/** Checks a film's route: up to 200 points, each within the stage. */
+function parsePath(raw: unknown, clip: string): [number, number][] {
+  if (!Array.isArray(raw) || !raw.length || raw.length > 200) throw Error('A path is a list of 1–200 points, such as [[1, 0], [2, 1.5]].');
+  if (!clipById.get(clip)?.travel || RIDING_VEHICLES[clip] || VEHICLE_FOR_CLIP[clip]) throw Error('A path is for moves on foot (walks, runs and sidesteps).');
+  return raw.map(p => { if (!Array.isArray(p) || p.length !== 2 || !p.every(v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 2 * STAGE_LIMIT)) throw Error(`A path point is [x, z] in metres, within ${2 * STAGE_LIMIT} m.`); return [p[0], p[1]] as [number, number]; });
 }
 export function timelineAt(p: StudioProject, time: number, actor = p.actors[0]): TimelinePoint {
   const t = Math.max(0, Math.min(trackDuration(actor), time)), turns = beatTurns(actor);
@@ -217,6 +235,11 @@ export function timelineAt(p: StudioProject, time: number, actor = p.actors[0]):
   const step = (i: number, local: number): [number, number, number] => {
     const b = actor.beats[i], v = b.move ? studioTravel(b.clip, b.travelSpeed) : undefined;
     if (!v) return [0, 0, 0];
+    if (b.path) {
+      // A route covers its length over the action, in the set's axes: turned into the character's own frame here.
+      const length = pathLength(b), p = along(pathPoints(b), length * Math.min(1, span(b, local) / span(b, b.duration))), a = actor.yaw * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+      return [p.x * c - p.z * s, v[1] * span(b, local), p.x * s + p.z * c];
+    }
     const k = span(b, local), a = turns[i] * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), tx = v[0] * k, tz = v[2] * k;
     return [tx * c + tz * s, v[1] * k, -tx * s + tz * c];
   };
@@ -227,5 +250,6 @@ export function timelineAt(p: StudioProject, time: number, actor = p.actors[0]):
   const d = step(index, local); if (b.exact) { fx += d[0]; fz += d[2]; } else { x += d[0]; z += d[2]; } y += d[1];
   // The placement is the middle of all the travel, scaled and exact parts each.
   actor.beats.forEach((e, i) => { const s = step(i, e.duration); if (e.exact) { fx -= s[0] / 2; fz -= s[2] / 2; } else { x -= s[0] / 2; z -= s[2] / 2; } });
-  return { index, time: t, local, phase, start, x, y, z, turn: turns[index], fx, fz };
+  const turn = b.path ? wrapTurn(pathFacing(b, pathLength(b) * Math.min(1, span(b, local) / span(b, b.duration))) - actor.yaw) : turns[index];
+  return { index, time: t, local, phase, start, x, y, z, turn, fx, fz };
 }

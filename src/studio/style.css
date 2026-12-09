@@ -1262,6 +1262,7 @@ progress {
 #place-actor[aria-pressed=true] { color: var(--gold); }
 #film.placing { cursor: grabbing; }
 #film.click-placement { cursor: crosshair; }
+#film.walk-picking { cursor: crosshair; }
 #film.click-placement.orbiting { cursor: grabbing; }
 .caption-setting { margin-top: 20px; }
 @media(max-width:950px) {
@@ -1819,6 +1820,8 @@ textarea:disabled { opacity: .55; }
 .action-current > div { min-width: 0; display: grid; gap: 2px; }
 .action-current strong { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .action-current small { font-size: 9px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.walk-to { width: 100%; margin-top: 8px; }
+.walk-to[aria-pressed="true"] { border-color: #8ea6ff; color: #c9d4ff; }
 #change-action { flex: none; padding: 6px 11px; font-size: 10.5px; }
 #action-picker.set-picker { position: fixed; z-index: 905; inset: 0 0 0 auto; margin: 0; height: auto; max-height: none; padding: 16px 16px 12px; display: none; flex-direction: column; overflow: hidden; border-radius: 0; border-width: 0 0 0 1px; box-shadow: -24px 0 60px #000a; }
 #action-picker.set-picker[open] { display: flex; }

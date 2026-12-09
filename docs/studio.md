@@ -79,7 +79,8 @@ A character who appears in several scenes is built once, so moving between scene
 The timeline has a **camera lane** and a **performance lane for each character**, all on the same clock. The **Select a shot or action** menu reaches very short items in longer films.
 
 - **Actions:** **+ Action** opens the action picker beside the set, with **261 animations** grouped by kind, a search, a group menu, and the animations you used last under **Recent**. The one you pick goes after the selected action. To change an action's animation, double-click its block on the timeline or use **Change…** on the right. Double-clicking the **Hold** after a character's last action adds one there. Choosing a one-off animation sets the action to the animation's own length (up to 12 seconds), so it plays in full and then holds its last pose; looping actions keep their duration and repeat. **Original timing** sets any action back to its animation's own length. **Add animations…** adds [content packs](packs.md) of animations made in Mixamo, Blender or motion capture; a film lists the packs it uses, and loads them wherever it opens.
-- **Move through the set:** walking, running and strafing clips can travel. **Check staging** finds land/water and conservative static-obstacle conflicts, but playback does not stop at walls, furniture or other characters. Give them a clear path.
+- **Walk to a spot:** select an action, choose **Walk to a spot…**, then click the floor. A walk goes in after the action, following a route round the set's furniture and walls, with the body turning into each bend. A seated character stands up first and steps out in front of the seat. Clicking inside furniture stops the walk at the nearest place to stand. The route shows as a dashed line on the floor, faint where furniture hides it. On a route walk, **Change where it goes…** plans it again; its duration sets the pace, and the earlier actions stay where they were.
+- **Move through the set:** walking, running and strafing clips can travel. Without a route they go straight in the direction the character faces. **Check staging** finds land/water and conservative static-obstacle conflicts.
 - **Sitting:** seated clips use the set's own furniture. Studio moves the character onto the nearest free chair, sofa, armchair, bench, stool or log, facing the way it faces, at the right height. Drag a seated character towards another seat to switch. Sets with nowhere to sit, such as studios, beaches and streets, say so.
 - **Vehicles:** choosing a riding or driving action brings its vehicle. See [Vehicles](#vehicles).
 - **Custom cast:** in the builder, **Save character** downloads a small `.ara-character.json` with all editable settings; **Open character** reopens it. In Studio, **Open character settings…** at the foot of the character picker adds that file as another cast member, preserving the existing characters and film. Custom characters count toward the five-character limit, can be edited with **Edit look in the builder**, survive reload, and can be removed with Undo.
@@ -151,6 +152,7 @@ A voiced line is fitted to the length of its audio. Dialogue still waiting for a
 
 - **Voices are prepared for you:** typed dialogue in a valid reply is voiced while you review, with progress, **Stop generation** and retry. With Gemini or ElevenLabs connected, the guide lists their voices, so the AI can cast each character and direct their lines; **Voice new dialogue automatically** in Keys turns this off for provider voices.
 - **Try an example:** choose a film to load. Nine are the scenes of the Ara 3D Studio reel on the home page: a tank and a helicopter at the military base, a jet takeoff, a skydive and parachute landing, a shootout from cover, a highway race, a street café, an alley fight, a rooftop chase and a sunset beach. Each comes with its sound effects, caption and music. Two are tours of the largest sets, cutting between five characters spread through them: the mansion (the drive, the grand hall and its double stair, the indoor pool, the pool garden, the roof terrace) and the bank (the plaza and its cash machines, the banking hall, the vault, the boardroom upstairs, the secure yard). The last, *Agents of Mild Competence: The Warehouse*, is a 30-second, five-character spy comedy with its original dialogue, a shootout with blood and a cover wall; no speech download is needed.
+- **Characters out of the furniture:** a character the film places inside furniture, a banister, a staircase or a wall is moved the shortest way out, to where it can stand. Seated actions keep their seats, and riding, ladder and cover actions stay where the film puts them.
 - **Shortcuts:** Ctrl/Cmd+Enter in the description writes the film (or copies the guide without a key); in the JSON box it builds. Drafts survive reloads.
 
 The guide is built from Studio's own catalogues, so new sets, presets, animations and equipment appear in it automatically.
@@ -198,7 +200,8 @@ Instead of `x` and `z`, a character can have a `start` point, where its first ac
 }
 ```
 
-- **`to`:** walks or runs straight to the point. Studio works out the facing, the travel and the duration. The walk covers the same distance whatever the character's size; a smaller character takes more steps.
+- **`to`:** walks or runs to the point: straight when nothing is in the way, otherwise round the set's furniture, ending exactly at the point (so a walk up to a chair can end in a sit). Studio works out the facing, the travel and the duration. The walk covers the same distance whatever the character's size; a smaller character takes more steps.
+- **`path`:** the route a `to` around furniture becomes, as `[x, z]` points in metres from where the action starts, along the set's axes. The character follows it over the action's duration, facing along it.
 - **`face`:** the direction the character faces from that action on, in degrees: 0 faces the front of the set, 90 faces +x and 180 faces the back. Later actions keep it, and walking goes that way.
 - **`hidden`:** the character is off stage for that action. It isn't drawn or framed, and the staging check skips it. Use it before an entrance and after an exit through an open side of the set.
 - **Items the actions need:** a character doing a phone call or texting gets a phone, sweeping brings a broom, the carry clips a box, the head-load clips the basin, the parachute clips the rig and the lifts their gym weights. A character carries one item, so a film that sets a different `carry` for such a character, or gives one character actions needing two different items, is rejected with the fix. In the editor, choosing such an action gives a character who carries nothing that item.
@@ -341,7 +344,8 @@ Recordings and generated voices are stored in your browser, which can clear them
 
 - Lip-sync for dialogue
 - Characters touching or holding each other, or handing over props
-- Collisions and pathfinding
+- Characters stepping round each other
+- Vehicles finding their way round obstacles
 - Importing your own models
 
 Each character's performance is directed on its own, on a shared clock.
