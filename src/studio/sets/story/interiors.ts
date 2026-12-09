@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type {SetBuilder} from '../builder';
-import {basin,block,door,glow,METAL,practical,ring,shell,toilet,WHITE,windowPanel} from './details';
+import {basin,block,glow,METAL,shell,toilet,WHITE,windowPanel} from './details';
 function tiledWalls(b:SetBuilder,color:string){
  // Thin grout lines batch into one mesh rather than allocating one texture per tile.
  for(let y=.4;y<2.5;y+=.4)block(b,[11.9,.012,.006],[0,y,-5.48],'#b6c4bd');for(let x=-5.8;x<6;x+=.6)block(b,[.012,2.4,.006],[x,1.2,-5.48],'#b6c4bd');
@@ -34,27 +34,4 @@ export function bathroom(b:SetBuilder){
  block(b,[.035,2,.035],[-4.8,1.4,-5.25],METAL);block(b,[.6,.035,.035],[-4.5,2.4,-5.25],METAL);const head=b.cylinder(.2,.035,[-4.23,2.4,-5.25],METAL);head.castShadow=false;
  block(b,[2.1,.7,.6],[-4.2,.5,-1.1],'#8c846b');basin(b,-4.2,-1.1);mirror(b,-4.2,1.75,-1.39,1.65,1.25);toilet(b,4.8,-4.55);
  for(let i=0;i<3;i++)b.box([.55,.06,.32],[-3.65,.97+i*.065,-1.1],i%2?'#c7bb9e':WHITE);block(b,[1.6,.014,.85],[3.3,.005,-1.7],'#9b998b');b.plant(1.1,-4.8,1.1);
-}
-function diningPlace(b:SetBuilder,x:number,z:number){
- b.table(x,z,'#77614b',1.8,1.15,.78);b.box([1.9,.04,1.25],[x,.84,z],WHITE);
- for(const dz of [-.8,.8]){b.chair(x,z+dz,'#5a655e',dz<0?0:Math.PI);b.plate(x,.865,z+dz*.46);for(const dx of [-.24,.24])block(b,[.017,.01,.24],[x+dx,.885,z+dz*.48],METAL);}
- b.cylinder(.045,.25,[x+.48,.99,z],'#d8d8c6');glow(b,[.022,.06,.022],[x+.48,1.15,z],'#f5c785',1.5);b.cylinder(.08,.1,[x-.4,.94,z],'#657867');b.ball([.12,.12,.12],[x-.4,1.06,z],'#ac9290');
-}
-export function fineDining(b:SetBuilder){
- shell(b,'#746c60','#958a76');for(const x of [-3.4,3.4])diningPlace(b,x,-2.4);
- block(b,[4.8,.9,.65],[0,.45,-5.1],'#4d504a');block(b,[4.95,.06,.8],[0,.95,-5.1],'#b6a58a');b.art(0,2.45,-5.43,2.5,1.4,31);
- for(const x of [-5.3,5.3]){for(let y=1.1;y<3;y+=.45){block(b,[1.05,.05,.4],[x,y,-5.1],'#5d5244');for(const dx of [-.3,0,.3]){const bottle=b.cylinder(.065,.35,[x+dx,y+.2,-5.08],dx===0?'#907b52':'#4e6557');bottle.rotation.x=.2;}}glow(b,[1,.035,.03],[x,3,-4.87],'#dfbc7e',.8);}
- for(const x of [-5.85,5.85]){b.wall(3.8,2.8,[x,2.1,-2.5],'#b1a389',x<0?Math.PI/2:-Math.PI/2);for(const dz of [-4.2,-.8])block(b,[.12,3,.2],[x,2,dz],'#9c8970');}
- for(const x of [-3.4,3.4]){b.pendant(x,-2.4,2.7,'#d8bd88');practical(b,'#ffd69d',[x,2.4,-2.4],5,7);}door(b,3.5,-5.43,'PRIVATE DINING','#5b6056');b.plant(-1.9,-4.2,1.4);
-}
-export function nightclub(b:SetBuilder){
- shell(b,'#303440','#383f46');block(b,[5.8,.012,5.6],[0,.002,0],'#3c4759');
- for(let i=-2;i<=2;i++){glow(b,[5.8,.014,.025],[0,.014,i*1.1],i%2?'#6487ba':'#b571aa',.6);glow(b,[.025,.014,5.6],[i*1.1,.014,0],i%2?'#b571aa':'#6487ba',.6);}
- block(b,[4.2,1.2,.95],[0,.6,-4.5],'#26313b');glow(b,[4,.045,.025],[0,1.18,-4.01],'#b562a6',1.8);for(const x of [-1,1]){const deck=b.cylinder(.32,.035,[x,1.23,-4.5],'#6f7c8b');deck.castShadow=false;const disc=ring(b,.23,.02,[x,1.26,-4.5],'#31414d');disc.rotation.x=Math.PI/2;}
- b.label('AFTER HOURS',[0,2.65,-5.43],3.4,'#d5b9d4','#303440');
- for(const x of [-3.2,3.2]){block(b,[.85,2.4,.7],[x,1.2,-4.7],'#20272e');for(const y of [.55,1.55]){const speaker=b.cylinder(.29,.03,[x,y,-4.335],'#4b5260');speaker.rotation.x=Math.PI/2;const tweeter=b.cylinder(.12,.04,[x,y+.48,-4.33],'#6c627b');tweeter.rotation.x=Math.PI/2;}}
- block(b,[.8,1.05,4.1],[5,.525,-1.7],'#495265');glow(b,[.025,.04,4],[4.585,1.05,-1.7],'#609db9',1.7);for(let z=-3.2;z<0;z+=.65){b.cylinder(.055,.27,[5,1.25,z],'#9d8470');b.stool(4,-.05+z,.72,'#626178',Math.PI/2);}
- b.sofa(-4.5,-1.8,'#68516b',Math.PI/2);b.table(-3.6,-1.8,'#4c5764',.7,1,.44);
- for(const x of [-5.9,5.9])for(const z of [-4,-1,2])glow(b,[.035,2.5,.035],[x,1.8,z],x<0?'#b562a6':'#609db9',2);
- practical(b,'#d66cbd',[-3.6,2.7,-2],12,10);practical(b,'#62bbda',[3.6,2.7,-2],12,10);
 }
