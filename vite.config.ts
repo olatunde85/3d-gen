@@ -4,6 +4,7 @@ import { defineConfig, type Connect, type Plugin } from 'vite';
 import { studioLicenses } from './scripts/build-studio-licenses.ts';
 import { playRuntime } from './scripts/build-play-runtime.ts';
 import { catalog } from './packages/cli/catalog-plugin.ts';
+import { setPages } from './scripts/set-pages.ts';
 
 /** /studio goes to /studio/ on the dev and preview servers, as it does on ara3dgen.com, instead of the landing page. */
 function folderSlash(): Plugin {
@@ -35,7 +36,7 @@ export default defineConfig({
   // server never re-bundles mid-session, which would leave open pages with outdated copies ("Importing a module
   // script failed").
   optimizeDeps: { include: ['three/examples/jsm/loaders/FBXLoader.js', 'three/examples/jsm/loaders/GLTFLoader.js'] },
-  plugins: [folderSlash(),studioLicenses(),playRuntime(),catalog(),accountTags()],
+  plugins: [folderSlash(),studioLicenses(),playRuntime(),catalog(),setPages(),accountTags()],
   define: { 'import.meta.env.VITE_ARA_ACCOUNTS': JSON.stringify(accounts ? 'on' : '') },
   // Ara accounts: /api/ goes to the account service when it runs on this computer (npm run dev:accounts). Without
   // it, the apps hide their Sign in link.
@@ -55,6 +56,7 @@ export default defineConfig({
         privacy: resolve(import.meta.dirname, 'privacy/index.html'),
         developers: resolve(import.meta.dirname, 'developers/index.html'),
         characters: resolve(import.meta.dirname, 'characters/index.html'),
+        sets: resolve(import.meta.dirname, 'sets/index.html'),
         // Engine-side GLB check page: only built for `npm run test:gltf`, not for the public site.
         ...(process.env.STUDIO_AUDIO_CHECK?{studioAudioCheck:resolve(import.meta.dirname,'studio-audio-check.html')} : {}),
         ...(process.env.GLTF_CHECK ? { gltfCheck: resolve(import.meta.dirname, 'gltf-check.html') } : {}),

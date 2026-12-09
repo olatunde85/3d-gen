@@ -5,6 +5,7 @@ scripts/build-assets.ts   MakeHuman data -> public/assets (packs, textures, thum
 scripts/build-web-assets.ts  public/assets -> public/assets/web (one small file per body shape, 1024-px textures)
 scripts/build-mocap.ts    CMU motion capture -> src/core/anim/clips/mocap-data.ts
 scripts/build-docs.ts     docs/*.md -> dist/docs/ (these pages on the website)
+scripts/set-pages.ts      Studio's set catalog -> the /sets/ list and a page per set (a Vite plugin)
 src/core/
   assets.ts    asset pack formats + AssetLibrary (fetch in browser, fs in Node)
   pack.ts      tiny gzip'd binary container (JSON header + typed arrays)
@@ -25,6 +26,7 @@ src/app/       three.js viewer, generation worker
                header), wired together in main.ts through the store's events (ui/store.ts)
 src/studio/    scene recipes, fixed-time direction, procedural sets, video encoding and Studio UI
 src/landing/   the landing page
+src/sets/      the sets pages' search and filters
 ```
 
 ## How a character is built

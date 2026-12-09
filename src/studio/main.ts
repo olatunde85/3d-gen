@@ -20,7 +20,7 @@ import { defaultAudio } from './audio/schema';
 import { CAST, MAX_ACTORS, MAX_ACTIONS, MAX_SHOTS, MAX_DURATION, beat, beatId, blankProject, propSpan, durationOf, newProject, parseProject, presetCode, shotAt, timelineAt, trackDuration, type ActorTrack, type Expression, type StudioProject } from './project';
 import { EXPRESSIONS } from '../core/face';
 import { carryNeeded } from '../core/props/clip-carry';
-import { SETS, SCENE_CATEGORIES, isImportedSet, variantsOf, isMissingSet, onSetsChange, sceneById, searchScenes, type SetId } from './catalog';
+import { SETS, BUILT_IN_SETS, SCENE_CATEGORIES, isImportedSet, variantsOf, isMissingSet, onSetsChange, sceneById, searchScenes, type SetId } from './catalog';
 import { animationCategories, searchAnimations, actionNote } from './animations';
 import { orbitControls } from './orbit';
 import {timelineHandles} from './timeline-handles';
@@ -887,15 +887,18 @@ window.addEventListener('beforeunload', (e) => { saveSession();if (exporting) { 
 
 async function start() {
   const hash=new URLSearchParams(location.hash.slice(1)),code=hash.get('c');
-  let recovered:ReturnType<typeof readEditorSession>,resume:EditorState|undefined,acceptedLink=false,returned=false;
+  // A set's page links here with #set=<id>: a new film in that set, or a new scene in it after the open one.
+  const linkedSet=BUILT_IN_SETS.find(s=>s.id===hash.get('set'))?.id;
+  let recovered:ReturnType<typeof readEditorSession>,resume:EditorState|undefined,acceptedLink=false,returned=false,sceneInSet:SetId|undefined;
   // Content packs and imported sets first: the saved film, and one returning from the builder, may use them.
   await Promise.all([restorePacks(),restoreSets(),restoreProps()]);
   for(const saved of [()=>JSON.parse(localStorage.getItem(SESSION_KEY)||'null')?.film,()=>localStorage.getItem(STORAGE),()=>JSON.parse(sessionStorage.getItem(HANDOFF)||'null')?.film])
     try{const film=saved();if(film)await preparePacks(film);}catch{ /* A pack that can't load is reported when the film opens. */ }
   try{recovered=readEditorSession(localStorage.getItem(SESSION_KEY));}catch{ /* Storage may be unavailable. */ }
   function recover(){
-    if(recovered){setFilm(recovered.film,recovered.scene);restoreEditor(recovered.editor,recovered.history);resume=recovered.editor;}
-    else{const saved=localStorage.getItem(STORAGE)||localStorage.getItem('ara.studio.project.v1');if(saved)setFilm(parseFilm(saved),0);}
+    if(recovered){setFilm(recovered.film,recovered.scene);restoreEditor(recovered.editor,recovered.history);resume=recovered.editor;return true;}
+    const saved=localStorage.getItem(STORAGE)||localStorage.getItem('ara.studio.project.v1');if(saved)setFilm(parseFilm(saved),0);
+    return !!saved;
   }
   try{
     if(code){
@@ -913,11 +916,16 @@ async function start() {
         recover();
       }else setFilm([newProject('portrait',code,detail)],0);
       acceptedLink=true;
+    }else if(linkedSet){
+      if(recover())sceneInSet=linkedSet;else{const p=newProject(linkedSet);settleCast(p);setFilm([p],0);}
+      acceptedLink=true;
     }else recover();
   }catch(e){notify((e as Error).message);try{recover();}catch{ /* Keep the default project if saved data is invalid. */ }}
   renderUI();
   try{
     const assets=new URL(`${BASE}assets/`,location.href).href;lib=await new AssetLibrary(fetchSource(assets)).initCatalog();engine=new Engine(lib,assets);if(hasSet(project.template))await loadSet(project.template).catch(e=>notify((e as Error).message));else announceMissingSet(project.template);await syncActors();seatCharacters(false);loading=false;renderUI();
+    // The added scene loads its set while the rest starts, so drop the link now: a reload must not add it again.
+    if(sceneInSet){hash.delete('set');historyReplaceHash(hash.toString());const before=film().length;await addScene(false,sceneInSet);notify(film().length>before?`Added a scene in the ${sceneById.get(sceneInSet)!.name.toLowerCase()} after this one.`:'Your film has the most scenes it can hold: change a scene\'s set to use this one.');}
     // A link can carry a film (#film=…, or #src= for a hosted file): it opens like a file from disk.
     if(hasLinkedFile(location.hash,'film')){try{const text=await linkedFile(location.hash,'film');if(text&&await importStudioProject(text)){clearLinkedFile('film');notify('Opened the film from the link.');}}catch(e){notify((e as Error).message);}}
     if(resume){
@@ -927,7 +935,7 @@ async function start() {
     const saved=save();
     if(acceptedLink&&saved){
       // Consume an import once; reloading must reopen the edited film rather than recreate the incoming character.
-      for(const key of ['c','detail','studioReturn'])hash.delete(key);
+      for(const key of ['c','detail','studioReturn','set'])hash.delete(key);
       historyReplaceHash(hash.toString());if(returned)sessionStorage.removeItem(HANDOFF);
     }
     tour.ready();
