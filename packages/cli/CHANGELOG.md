@@ -2,6 +2,18 @@
 
 Releases of the `ara3d` package (command-line tool, browser library, `<ara-character>` embed and MCP server) and of `ara3d-data`, the character data the library loads. Versions follow [semantic versioning](https://semver.org/). While the version starts with 0, a minor release (0.6 → 0.7) can change how something behaves; patch releases only fix things.
 
+## 0.27.0 — 2026-12-09
+
+- **Sets:** every remaining set rebuilt in full detail, under the same names, so all 75 are now built this way:
+  - Studios: `portrait`, `runway`, `black-box`, `cyclorama`, `art-gallery`, `photo-loft`.
+  - Workplaces: `office`, `open-office`, `boardroom`, `newsroom`, `recording-studio`, `classroom`, `laboratory`, `coworking`, `hospital-room`, `police-station`, `interrogation-room`.
+  - Homes: `bedroom`, `bedroom-night`, `dining-room`, `apartment-loft`, `home-library`, `veranda`, `private-bathroom`.
+  - Leisure: `beach`, `resort-pool`, `infinity-pool`, `hotel-lobby`, `rooftop-bar`, `spa`, `wedding-garden`, `restaurant-terrace`, `football-stadium`, `fine-dining`, `night-club`.
+  - City: `alley`, `subway`, `airport-lounge`, `train-platform`, `boutique`, `prison-cell`, `public-restroom`, `neon-street`, `elevator`, `church`.
+  - Outdoors: `courtyard`, `urban-park`, `forest-trail`, `campsite`, `mountain-lake`, `sports-court`, `prison-yard`.
+  - Travel: `train-carriage`, `city-bus`, `private-jet`, `airliner-cabin`.
+- **Staging:** `film_guide` gives each of these sets' layout in metres: where the seats, tables and paths are. Walkable decks, bridges and porches sit at ground level, so feet stay on the boards. Films placed for the old layouts may need their characters moved.
+
 ## 0.26.0 — 2026-12-08
 
 - **Sets:** eleven sets rebuilt in full detail, under the same names:
