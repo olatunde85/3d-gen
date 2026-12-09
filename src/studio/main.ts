@@ -61,6 +61,8 @@ import {vehicleCatalog,vehicleKey,assignVehicle,availableVehicleSeats,seatsForVe
 import {readCharacterSettings} from '../app/character-file';
 import {setupSpatialReview,fittedSpatialBodies} from './spatial-ui';
 import {setupPropsUI} from './props-ui';
+import {routeLines,walkTo} from './walk-to';
+import {sceneMap} from './spatial-maps';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const input = (id: string) => $<HTMLInputElement>(id), select = (id: string) => $<HTMLSelectElement>(id), button = (id: string) => $<HTMLButtonElement>(id);
@@ -82,7 +84,7 @@ let speechToFix:string|undefined,speechScene=0;
 const filmPendingSpeech=()=>{const all=film();for(const [index,s]of all.entries()){const cue=s.audio.muted?undefined:s.audio.speech.find(c=>c.volume>0&&!c.asset);if(cue)return{index,id:cue.id};}return undefined;};
 let movieUrl = '', renderedRecipe = '', movieInfo = '', noticeTimer = 0, capabilityToken = 0;
 let controller: AbortController | undefined;
-let clickToPlace=false,importing=false,placementBefore:string|undefined,timelineDragBefore:string|undefined;
+let walkPicking=false,clickToPlace=false,importing=false,placementBefore:string|undefined,timelineDragBefore:string|undefined;
 const history: string[] = [], builtRecipes = new Map<string, string>();
 const propsUI=setupPropsUI({project:()=>project,edit:change=>edit(change),canEdit:()=>!loading&&!exporting&&!importing&&!placementBefore&&!timelineDragBefore});
 const pendingSpeech=()=>project.audio.muted?[]:project.audio.speech.filter(c=>c.volume>0&&!c.asset);
@@ -201,6 +203,9 @@ function lock() {
     button('add-shot').disabled = project.shots.length >= MAX_SHOTS || project.shots.reduce((s, b) => s + b.duration, 0) > MAX_DURATION - 0.1;
     input('movement').disabled = !studioTravel(actorTrack().beats[Math.min(selected, actorTrack().beats.length-1)].clip)||forcedTravel(actorTrack().beats[Math.min(selected, actorTrack().beats.length-1)].clip);
     const current=actorTrack().beats[Math.min(selected,actorTrack().beats.length-1)],passenger=(current.vehicleSeat??'operator')!=='operator';
+    button('walk-to').disabled=!!VEHICLE_FOR_CLIP[current.clip]||passenger||actorTrack().beats.length>=MAX_ACTIONS&&!current.path;
+    // A route action faces along its route.
+    if(current.path)input('beat-face').disabled=true;
     if(passenger){input('movement').disabled=true;input('show-vehicle').disabled=true;input('vehicle-travel-speed').disabled=true;input('helicopter-height').disabled=true;}
     select('blocking').disabled = project.actors.length !== 2;
   }
@@ -296,6 +301,7 @@ function renderAnimations() {
   picker.value=b.clip;$('animation-count').textContent=`${clips.length} / ${CLIPS.length}`;$('action-note').textContent=actionNote(b.clip,decodeCharacter(actorTrack().character,actorTrack().detail)?.weapon,loading?undefined:scene.seatsFor(project).length);$('action-note').title=$('action-note').textContent||'';
   $('pack-summary').textContent=packSummary();
   const clip=clipById.get(b.clip);$('action-current-name').textContent=clip?.name??b.clip;$('action-current-meta').textContent=clip?clipMeta(clip):'';
+  renderWalkTo(b);
   actionUI.refresh();
 }
 function renderVehicleLinks(actor:ActorTrack){
@@ -665,8 +671,34 @@ input('title').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefau
 input('title').addEventListener('blur',()=>titleEditing=false);input('title').addEventListener('input',()=>{if(loading||exporting)return;if(!titleEditing){remember();titleEditing=true;}project.title=input('title').value.slice(0,60);save();lock();dirty=true;});
 input('caption').addEventListener('change',()=>void edit(p=>p.caption=input('caption').checked));
 button('view-reset').addEventListener('click',()=>void edit(p=>{const shot=shotAt(p,time).shot;if(shot.view||shot.camera)shot.view={azimuth:0,elevation:0,zoom:1};else p.view={azimuth:0,elevation:0,zoom:1};}));
+/** The Walk to… button: waiting for a click on the floor, changing this action's route, or adding a walk. */
+function renderWalkTo(b=actorTrack().beats[Math.min(selected,actorTrack().beats.length-1)]){
+  const routed=!!b.path&&selected>0;
+  button('walk-to').textContent=walkPicking?'Click the floor…':routed?'Change where it goes…':'Walk to a spot…';
+  button('walk-to').setAttribute('aria-pressed',String(walkPicking));$('film').classList.toggle('walk-picking',walkPicking);
+  scene.routes=characterSelected&&!loading?routeLines(project,actorTrack().id,cameraSelection?-1:selected,fittedSpatialBodies(scene.actors)):[];
+  scene.routeOccluders=scene.routes.length?sceneMap(project).obstacles:[];
+}
+function stopWalkPicking(){if(!walkPicking)return;walkPicking=false;renderWalkTo();}
+button('walk-to').addEventListener('click',()=>{
+  walkPicking=!walkPicking;if(walkPicking){clickToPlace=false;button('place-actor').setAttribute('aria-pressed','false');button('place-actor').textContent='Click to place';$('film').classList.remove('click-placement');setPlaying(false);notify('Click the floor where the character should walk to. Esc cancels.');}
+  renderWalkTo();
+});
+// Runs before the camera's own pointer handling, so the click picks a spot rather than orbiting or selecting.
+scene.canvas.addEventListener('pointerdown',e=>{
+  if(!walkPicking||e.button!==0||loading||exporting||importing)return;
+  e.stopImmediatePropagation();e.preventDefault();walkPicking=false;
+  const point=scene.groundPoint(e.clientX,e.clientY,actorTrack().y),track=actorTrack(),b=track.beats[selected],replace=!!b.path&&selected>0;
+  if(!point){renderWalkTo();notify('Click the floor of the set.');return;}
+  const draft=structuredClone(project),result=walkTo(draft,track.id,replace?selected-1:selected,point,fittedSpatialBodies(scene.actors),replace);
+  notify(result.message);
+  if(!result.ok){renderWalkTo();return;}
+  void edit(p=>{p.actors=draft.actors;selected=result.index!;});
+},{capture:true});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&walkPicking){e.preventDefault();e.stopPropagation();stopWalkPicking();}},{capture:true});
 function clearSelection(){
   if(!characterSelected)return false;
+  stopWalkPicking();
   characterSelected=false;cameraSelection=true;selected=shotAt(project,time).index;clickToPlace=false;
   button('place-actor').setAttribute('aria-pressed','false');button('place-actor').textContent='Click to place';$('film').classList.remove('click-placement');
   renderUI();return true;
