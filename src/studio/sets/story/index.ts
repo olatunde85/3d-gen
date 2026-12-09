@@ -1,7 +1,0 @@
-/** Explicit recipes add locations without changing existing families or saved set IDs. */
-import type {SetId} from '../../catalog';
-import type {SetBuilder} from '../builder';
-import {airlinerCabin,privateJet} from './cabins';
-export const STORY_SETS:Partial<Record<SetId,(builder:SetBuilder)=>void>>={
- 'private-jet':privateJet,'airliner-cabin':airlinerCabin,
-};

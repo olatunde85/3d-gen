@@ -3,7 +3,6 @@ import { hasLessonRoom, lessonRoom } from './sets/lesson-rooms';
 import * as THREE from 'three';
 import { sceneById,isImportedSet,isOutdoorScene, type SetId, type SceneDefinition } from './catalog';
 import {extendOutdoor} from './sets/outdoor-extension';
-import {STORY_SETS} from './sets/story';
 import { SetBuilder, type Seat } from './sets/builder';
 import { createVenueSet, isVenueSet } from './sets/venues';
 import type { Baked } from './set-files';
@@ -114,7 +113,7 @@ export function createSet(id: SetId, options:{compact?:boolean;lesson?:boolean}=
   const b = new SetBuilder(s.mood,surface);b.lesson=!!options.lesson;
   const builders = { studio, office, bedroom, lounge, beach: coast, pool: coast, garden, street: urban, transit: urban, warehouse: urban, restaurant };
   // Lessons have their own layout of the rooms they use (see lesson-rooms.ts).
-  const story=STORY_SETS[id];if(b.lesson&&hasLessonRoom(id))lessonRoom(b,id);else if(story)story(b);else{const build=builders[s.family as keyof typeof builders];if(!build)throw Error('Missing scene recipe.');build(b,s);}b.group.name=id;
+  if(b.lesson&&hasLessonRoom(id))lessonRoom(b,id);else{const build=builders[s.family as keyof typeof builders];if(!build)throw Error('Missing scene recipe.');build(b,s);}b.group.name=id;
   if(isOutdoorScene(id)&&!b.group.userData.performanceBounds)extendOutdoor(b,s);
   if(s.mood==='sunset'&&['beach','pool','landscape','yacht','garden'].includes(s.family)){const sun=b.ball([8,8,8],[-120,58,-460],'#efc995'),material=b.material('#efc995',1,0,1);material.fog=false;sun.material=material;sun.castShadow=false;}
   if(options.compact!==false)b.compact();
