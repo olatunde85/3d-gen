@@ -7,6 +7,7 @@ import {locationMap} from '../src/studio/spatial-maps';
 import {VehicleStage} from '../src/studio/vehicle-stage';
 import {walkTo,routeLines} from '../src/studio/walk-to';
 import type {LocationMap} from '../src/studio/spatial-types';
+import {unblockCast} from '../src/studio/unblock';
 
 const room=locationMap('living-room');
 const blocks=(o:{bottom:number;top:number})=>o.bottom<1.6&&o.top>.13;
@@ -62,4 +63,17 @@ const last=where(parsed,durationOf(parsed));assert.ok(Math.hypot(last.x-to.x,las
 const open=structuredClone(film);open.actors[0].beats=[{clip:'walk',to:{x:from.x,z:from.z+1.5}},{clip:'idle',duration:1,move:false}];
 assert.equal(parseStudioInput(JSON.stringify(open)).actors[0].beats[0].path,undefined,'a clear "to" stays a straight walk');
 assert.throws(()=>parseProject(JSON.stringify({...p,actors:[{...p.actors[0],beats:[{...beat('wave',2),path:[[1,1]]}]}]})),/on foot/);
+
+// An assistant's film that puts characters in a banister and on a staircase: each moves the shortest way out.
+const hall=newProject('mansion'),mansion=locationMap('mansion');
+const flight=mansion.obstacles.find(o=>o.bottom===0&&o.top>1&&o.top<1.6&&o.bounds[0]>-13&&o.bounds[2]<-11&&o.bounds[1]<-23&&o.bounds[3]>-21)!;
+assert.ok(flight,'the mansion map has the grand stair\'s first flight');
+const piano=mansion.obstacles.find(o=>o.bounds[0]<-13.3&&o.bounds[2]>-13.3&&o.bounds[1]<-18.6&&o.bounds[3]>-18.6&&o.top<1.2);
+assert.ok(piano,'the mansion map has the piano');
+assert.ok(!mansion.obstacles.some(o=>o.bottom<1.6&&o.top>.13&&(o.bounds[2]-o.bounds[0])*(o.bounds[3]-o.bounds[1])>60),'no room-sized blocks at body height');
+hall.actors=[{...hall.actors[0],id:'stairs',x:(flight.bounds[0]+flight.bounds[2])/2,z:(flight.bounds[1]+flight.bounds[3])/2,yaw:90,beats:[beat('idle',3)]},{...hall.actors[0],id:'free',x:-10,z:-19,yaw:0,beats:[beat('idle',3)]}];
+const moved=unblockCast(hall);
+assert.deepEqual(moved.map(m=>m.id),['stairs']);
+const out=hall.actors[0];assert.ok(gap(mansion,out.x,out.z)>.2,'moved off the stairs');
+assert.deepEqual([hall.actors[1].x,hall.actors[1].z],[-10,-19],'a character standing clear stays put');
 console.log('Routes check passed.');

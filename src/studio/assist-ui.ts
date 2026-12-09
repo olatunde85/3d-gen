@@ -14,6 +14,7 @@ import type { StudioProject } from './project';
 import {SETS,isImportedSet,type SetId} from './catalog';
 import {setPreview} from './set-store';
 import {locationMapFile,allLocationMapsFile} from './spatial-maps';
+import {unblockCast} from './unblock';
 import {stagingReport,type SpatialBody,type StagingReport} from './spatial-report';
 
 interface AssistEditor {
@@ -30,6 +31,8 @@ interface AssistEditor {
 const picture=(id:SetId,kind:'thumbs'|'previews')=>isImportedSet(id)?setPreview(id)??'':`${import.meta.env.BASE_URL}studio-location-${kind}/${id}.webp`;
 const SKIP = new Set(['the', 'and', 'with', 'city', 'night', 'day', 'small', 'big', 'old', 'new', 'room', 'area', 'place']);
 /** Locations a message names (other than the open one), best match first: "rooftop" finds City rooftop and Rooftop bar. */
+/** An assistant's film, with any character it put inside furniture moved the shortest way out. */
+const assistedFilm = (json: string, catalog: Catalog) => { const project = parseStudioInput(json, catalog); unblockCast(project); return project; };
 export function mentionedLocations(text: string, open: string): string[] {
   const words = new Set(text.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).map(w => w.replace(/s$/, '')));
   const said = text.toLowerCase();
@@ -61,7 +64,7 @@ export function setupAssist(editor: AssistEditor) {
     guide: (brief, current, location) => generateAssistGuide(editor.catalog(), brief, current ? editor.project() : undefined,location as SetId|undefined,current?filmContext():undefined,voices),
     reference:{label:'Location for this film',get choices(){return SETS.map(s=>({id:s.id,name:s.name,category:s.category,description:s.subtitle,tags:s.tags,thumbnail:picture(s.id,'thumbs'),preview:picture(s.id,'previews')}));},current:()=>editor.project().template,
       file:id=>({name:`ara-studio-${id}-map.json`,text:JSON.stringify(locationMapFile(id as SetId),null,2)}),all:{name:'ara-studio-all-location-maps.json',text:()=>JSON.stringify(allLocationMapsFile())}},
-    parse: json => parseStudioInput(json, editor.catalog()),
+    parse: json => assistedFilm(json, editor.catalog()),
     describe: describeAssistProject,
     picture: project => picture(project.template,'previews'),
     revisionContext:project=>JSON.stringify(locationMapFile(project.template)),
@@ -87,7 +90,7 @@ export function setupAssist(editor: AssistEditor) {
     appName: 'Studio', noun: 'film', storageKey: 'ara.chat.studio.v1',
     primer: () => { const p = editor.project(); return `Studio directs short 3D films with Ara characters on ${SETS.length} locations: up to five scenes, each up to 60 seconds, with actions on a timeline, camera shots, dialogue with voices, music, sound effects and on-screen text, exported as MP4. You write and revise one scene at a time: the scene open now; the user adds scenes in the Scenes row. The film open now is "${p.title}" at ${SETS.find(s => s.id === p.template)?.name ?? p.template}, with ${p.actors.length} character${p.actors.length === 1 ? '' : 's'} and ${p.audio.speech.length} lines of dialogue. Voices: Sound › Dialogue. Keys (your own AI and voice accounts) is under Ask Ara's model button.`; },
     guide: async () => { voices = await voiceGuide().catch(() => voices); return generateAssistGuide(editor.catalog(), '(See the conversation.)', editor.project(), editor.project().template, filmContext(), voices); },
-    parse: json => parseStudioInput(json, editor.catalog()), describe: value => describeAssistProject(value as StudioProject),
+    parse: json => assistedFilm(json, editor.catalog()), describe: value => describeAssistProject(value as StudioProject),
     peek: text => peekFilm(text, id => SETS.find(s => s.id === id)?.name),
     apply: json => panel.apply(json),
     lookup: {
