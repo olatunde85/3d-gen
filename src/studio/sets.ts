@@ -31,19 +31,13 @@ function bedroom(b: SetBuilder, s: SceneDefinition) {
   b.box([1.6, 1.0, 0.55], [3, 0.5, -5.1], '#a3957c'); b.box([0.9, 1.1, 0.03], [3, 1.7, -5.36], night ? '#4d5b66' : '#b9cbd0', 0.1, 0.4);
   b.armchair(4.2, -2.0, '#8c7f72', -0.7); b.plant(5.2, -4.5);
 }
-function lounge(b: SetBuilder, s: SceneDefinition) {
+function lounge(b: SetBuilder) {
   b.room('#c8c2b4', '#aaa08d', [-4, 3]);
-  if (s.id === 'home-library') {
-    for (const x of [-3.4, 3.4]) b.bookshelf(x, -5.25, 2.6, 3);
-    b.armchair(-1.4, -3.4, '#84735d', 0.6); b.armchair(1.4, -3.4, '#84735d', -0.6); b.table(0, -3.9, '#6b5440', 0.6, 0.6, 0.55); b.lamp(0.2, -4.6, 1.5);
-    b.rug(0, -3.4, 4.4, 2.8, '#8a4f42', '#5f3a32'); b.bookshelf(-5.75, -1.5, 2.4, 2.4, LEFT);
-  } else {
-    // A living room: the sofa and armchair face the TV; the camera looks over the sofa.
-    b.tv(2.6, -5.0, 0, '#41708a'); b.art(-0.4, 1.9, -5.44, 1.2, 0.8, 2);
-    b.sofa(2.6, -2.3, '#697b75', HALF_TURN); b.table(2.6, -3.55, '#a48e6d', 1.2, 0.6, 0.42); b.plate(2.4, 0.42, -3.5);
-    b.armchair(-0.9, -3.9, '#8e7e66', 1.9); b.rug(2, -3.3, 5, 3.4, '#b59f86');
-    b.bookshelf(-5.75, -2, 2.4, 2.2, LEFT); b.lamp(-4.4, -4.6); b.box([0.5, 0.5, 0.5], [4.1, 0.25, -2.3], '#6b5440'); b.lamp(4.1, -2.3, 0.95);
-  }
+  // A living room: the sofa and armchair face the TV; the camera looks over the sofa.
+  b.tv(2.6, -5.0, 0, '#41708a'); b.art(-0.4, 1.9, -5.44, 1.2, 0.8, 2);
+  b.sofa(2.6, -2.3, '#697b75', HALF_TURN); b.table(2.6, -3.55, '#a48e6d', 1.2, 0.6, 0.42); b.plate(2.4, 0.42, -3.5);
+  b.armchair(-0.9, -3.9, '#8e7e66', 1.9); b.rug(2, -3.3, 5, 3.4, '#b59f86');
+  b.bookshelf(-5.75, -2, 2.4, 2.2, LEFT); b.lamp(-4.4, -4.6); b.box([0.5, 0.5, 0.5], [4.1, 0.25, -2.3], '#6b5440'); b.lamp(4.1, -2.3, 0.95);
   b.plant(5.2, -4.6, 1.8);
 }
 function coast(b: SetBuilder, s: SceneDefinition) {
@@ -79,9 +73,8 @@ function urban(b: SetBuilder, s: SceneDefinition) {
       b.box([2.2, 2.4, 1.6], [0, 1.2, -5.6], '#8a8a80'); b.box([0.9, 1.9, 0.04], [0, 0.95, -4.79], '#5c5f5c'); }
   }
 }
-function studio(b: SetBuilder, s: SceneDefinition) {
-  if(s.id==='black-box'){b.floor('#33373c');b.wall(20,8,[0,4,-6],'#252a32');}else b.room('#b3b0a4','#8d8e87');
-  if (s.id === 'black-box') { for (const x of [-4, 4]) for (const z of [-4, 0, 4]) { const light = b.box([0.05, 2.8, 0.05], [x, 1.4, z], '#d0b68c'); light.material = b.material('#d0b68c', 0.7, 0, 1); } }
+function studio(b: SetBuilder) {
+  b.room('#b3b0a4','#8d8e87');
 }
 export function createSet(id: SetId, options:{compact?:boolean;lesson?:boolean}={}): StudioSet {
   // Imported sets are files, loaded first (see set-store's loadSet); Studio's own are built in code.
