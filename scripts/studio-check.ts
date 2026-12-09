@@ -202,7 +202,7 @@ try{
  });
  await step('Two characters reuse existing geometry and have independent tracks',async()=>{
   const initial=await evaluate<string>('JSON.stringify({actor:window.studio.project.actors[0],shots:window.studio.project.shots})');
-  const first=await evaluate<string>('window.studio.scene.actor.mesh.uuid');await evaluate("document.querySelector('#add-actor').click()");await ready();
+  const first=await evaluate<string>('window.studio.scene.actor.mesh.uuid');await evaluate("document.querySelector('#add-actor').click();document.querySelector('#cast-picker .cast-tile[data-preset=\"The Adventurer\"]').click()");await ready();
   if(!await evaluate('window.studio.project.actors.length===2 && window.studio.scene.actors.size===2'))throw Error('Second character');
   if(await evaluate<string>('window.studio.scene.actor.mesh.uuid')!==first)throw Error('First character rebuilt unnecessarily');
   const preserved=await evaluate<string>('JSON.stringify({actor:window.studio.project.actors[0],shots:window.studio.project.shots})');if(JSON.stringify({...JSON.parse(initial).actor,beats:JSON.parse(initial).actor.beats.map((b:any)=>({...b,id:''}))})!==JSON.stringify({...JSON.parse(preserved).actor,beats:JSON.parse(preserved).actor.beats.map((b:any)=>({...b,id:''}))})||JSON.stringify(JSON.parse(initial).shots.map((s:any)=>({...s,id:''})))!==JSON.stringify(JSON.parse(preserved).shots.map((s:any)=>({...s,id:''}))))throw Error('Adding cast changed existing direction');
@@ -211,7 +211,14 @@ try{
   await change('blocking','conversation');await evaluate('window.studio.seek(1.5)');await pause();await shot('two-characters');
   await evaluate("document.querySelector('.track-lane:first-child .beat').click()");await change('shot-target','actor-b');await change('shot','close');await pause();await shot('second-character-close');
   if(!await evaluate("window.studio.project.shots[0].target==='actor-b'"))throw Error('Camera subject');
-  await evaluate("document.querySelectorAll('.cast-member')[1].click();document.querySelector('#remove-actor').click()");await ready();
+  // Swapping a character from its menu keeps their actions; Undo brings the first one back.
+  const beats=await evaluate<string>('JSON.stringify(window.studio.project.actors[1].beats)');
+  await evaluate("document.querySelector('.cast-row:nth-child(2) .cast-more').click();document.querySelector('#cast-menu [data-act=swap]').click()");
+  if(!await evaluate("document.querySelector('#cast-picker').open && document.querySelector('#cast-picker .cast-tile.active')?.dataset.preset==='The Adventurer'"))throw Error('Swap picker marks the current character');
+  await evaluate("document.querySelector('#cast-picker .cast-tile[data-preset=\"The Priest\"]').click()");await ready();
+  if(!await evaluate(`/Priest/.test(document.querySelectorAll('.cast-member')[1].textContent) && JSON.stringify(window.studio.project.actors[1].beats)===${JSON.stringify(beats)}`))throw Error('Swapping a character lost their actions');
+  await evaluate("document.querySelector('#undo').click()");await ready();
+  await evaluate("document.querySelector('.cast-row:nth-child(2) .cast-more').click();document.querySelector('#cast-menu [data-act=remove]').click()");await ready();
   if(!await evaluate("window.studio.project.actors.length===1 && window.studio.project.shots[0].target==='all'"))throw Error('Removing actor left a missing camera subject');
   await evaluate("document.querySelector('#undo').click()");await ready();if(!await evaluate('window.studio.project.actors.length===2'))throw Error('Undo lost the removed actor');
   await change('timeline-selection','camera:0');await change('shot-target','all');await change('shot','wide');
@@ -319,7 +326,7 @@ try{
   await evaluate("document.querySelectorAll('.cast-member')[0].click()");
   for(const [width,height]of [[1366,768],[1280,720]]){
    await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});await pause(300);
-   const clipped=await evaluate<string[]>(`(()=>{const ids=['open-text','open-assist','new-project','load-project','save-project','open-export','title','set-current','character','actor-weapon','actor-carry','timeline-selection','action','beat-duration','actor-x','actor-y','actor-z','actor-yaw','blocking','camera','landscape','portrait','caption','scrub','play'];const out=ids.filter(id=>{const el=document.getElementById(id),panel=el.closest('.library,.inspector');/* Controls in the side panels are reached by scrolling the panel, never the page. */if(panel){const a=el.getBoundingClientRect(),b=panel.getBoundingClientRect();if(a.bottom>b.bottom)panel.scrollTop+=a.bottom-b.bottom+4;else if(a.top<b.top)panel.scrollTop-=b.top-a.top+4;}const r=el.getBoundingClientRect(),p=panel?.getBoundingClientRect();const bad=r.width<=0||r.height<=0||r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth||(p&&(r.top<p.top-1||r.bottom>p.bottom+1));if(bad)el.dataset.clip=[r.left,r.top,r.right,r.bottom,p?.top,p?.bottom].map(Math.round).join(',');return bad;});return out.map(id=>id+' ['+document.getElementById(id).dataset.clip+']');})()`);
+   const clipped=await evaluate<string[]>(`(()=>{const ids=['open-text','open-assist','new-project','load-project','save-project','open-export','title','set-current','add-actor','actor-weapon','actor-carry','timeline-selection','action','beat-duration','actor-x','actor-y','actor-z','actor-yaw','blocking','camera','landscape','portrait','caption','scrub','play'];const out=ids.filter(id=>{const el=document.getElementById(id),panel=el.closest('.library,.inspector');/* Controls in the side panels are reached by scrolling the panel, never the page. */if(panel){const a=el.getBoundingClientRect(),b=panel.getBoundingClientRect();if(a.bottom>b.bottom)panel.scrollTop+=a.bottom-b.bottom+4;else if(a.top<b.top)panel.scrollTop-=b.top-a.top+4;}const r=el.getBoundingClientRect(),p=panel?.getBoundingClientRect();const bad=r.width<=0||r.height<=0||r.top<0||r.bottom>innerHeight||r.left<0||r.right>innerWidth||(p&&(r.top<p.top-1||r.bottom>p.bottom+1));if(bad)el.dataset.clip=[r.left,r.top,r.right,r.bottom,p?.top,p?.bottom].map(Math.round).join(',');return bad;});return out.map(id=>id+' ['+document.getElementById(id).dataset.clip+']');})()`);
    if(clipped.length)throw Error(`${width}×${height} clipped: ${clipped.join(', ')}`);await shot(`compact-${width}`);
   }
   await send('Emulation.setDeviceMetricsOverride',{width:1500,height:1100,deviceScaleFactor:1,mobile:false});await pause();
@@ -475,7 +482,7 @@ try{
   const original=await evaluate<string>('JSON.stringify(window.studio.project)');const code=await evaluate<string>('window.studio.project.actors[0].character');
   await evaluate('window.__incomingLink=true');await send('Page.navigate',{url:'http://localhost:4422/studio/?review=character-link#'+new URLSearchParams({c:code,detail:'medium',demo:''})});
   await waitFor("!window.__incomingLink && window.studio?.ready && !new URLSearchParams(location.hash.slice(1)).has('c')",'consumed character link',120000);
-  await evaluate("document.querySelector('[data-set=office]').click()");await ready();await evaluate("document.querySelector('#add-actor').click()");await ready();
+  await evaluate("document.querySelector('[data-set=office]').click()");await ready();await evaluate("document.querySelector('#add-actor').click();document.querySelector('#cast-picker .cast-tile[data-preset=\"The Adventurer\"]').click()");await ready();
   await search('title','Keep edits after opening a character link');await change('actor-x','1.75');await change('actor-carry','briefcase');await ready();await change('camera','orbit');
   const edited=await evaluate<string>('JSON.stringify(window.studio.project)');await evaluate('window.__incomingLink=true');await send('Page.reload');
   await waitFor('!window.__incomingLink && window.studio?.ready','edited imported film',120000);
@@ -499,7 +506,7 @@ try{
   await evaluate(`(()=>{const dt=new DataTransfer();dt.items.add(new File([${JSON.stringify(srt)}],'captions.srt',{type:'text/plain'}));const e=document.querySelector('#text-srt-file');e.files=dt.files;e.dispatchEvent(new Event('change'));})()`);
   await waitFor('window.studio.project.texts.length===4','SRT import');await search('text-body','Keep this subtitle after reload');await evaluate('window.__textReload=true');await send('Page.reload');await waitFor('!window.__textReload && window.studio?.ready','text recovery');
   if(!await evaluate("document.querySelector('#text-dialog').open && document.querySelector('#text-body').value==='Keep this subtitle after reload' && window.studio.project.texts.length===4"))throw Error('Text edit state was not recovered');
-  await shot('text-editor');await evaluate("document.querySelector('#close-text').click();document.querySelectorAll('.cast-member')[1].click();document.querySelector('#remove-actor').click()");await ready();
+  await shot('text-editor');await evaluate("document.querySelector('#close-text').click();document.querySelector('.cast-row:nth-child(2) .cast-more').click();document.querySelector('#cast-menu [data-act=remove]').click()");await ready();
   if(!await evaluate("window.studio.project.actors.length===1 && window.studio.project.texts.length===3 && window.studio.project.texts.every(c=>c.anchor==='screen')"))throw Error('Deleting an actor left invalid attached text');
   await evaluate("document.querySelector('#undo').click()");await ready();if(!await evaluate('window.studio.project.texts.length===4 && window.studio.project.actors.length===2'))throw Error('Undo lost actor-attached text');
   await upload(original);await ready();

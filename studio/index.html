@@ -32,10 +32,17 @@
         <div id="set-list" class="set-list" aria-label="Scene results"></div><p id="scene-empty" hidden>No matching scenes. Try another search.</p>
         <div class="set-picker-foot"><div class="set-files"><button id="import-set" class="text-button" title="Add a set made with Ara's set builder (a .glb set file). It's kept in this browser.">Import a set…</button><input id="set-file" type="file" accept=".glb,model/gltf-binary" multiple hidden /><button id="remove-set" class="text-button" hidden></button></div><span id="set-picker-hint">Changing the set keeps your characters, actions and dialogue.</span></div>
       </dialog>
-      <div class="section-heading cast-heading"><span>02 / THE CAST <small id="cast-count">1 / 5</small></span><a id="edit-character" href="../app/" title="Edit this character in Ara 3D Gen">Character builder ↗</a></div>
-      <div id="cast-roster" class="cast-roster" aria-label="Characters"></div><div class="cast-actions"><button id="add-actor">+ Add character</button><button id="add-custom-actor" title="Add custom character settings saved from Ara 3D Gen">+ Custom</button><input id="custom-character-file" type="file" accept=".json,application/json" hidden /><button id="remove-actor" hidden>Remove</button></div>
-      <label class="sr-only" for="character">Choose a character</label><select id="character"></select>
-<p id="cast-status" class="cast-status" aria-live="polite"></p>
+      <div class="section-heading cast-heading"><span>02 / THE CAST <small id="cast-count">1 / 5</small></span></div>
+      <div id="cast-roster" class="cast-roster" aria-label="Characters"></div>
+      <div id="cast-menu" class="cast-menu" role="menu" aria-label="Character" hidden><button type="button" role="menuitem" data-act="swap">Swap character…</button><a id="edit-character" role="menuitem" href="../app/" title="Change how this character looks in Ara 3D Gen; come back to Studio when you're done">Edit look in the builder ↗</a><button type="button" role="menuitem" data-act="remove">Remove</button></div>
+      <input id="custom-character-file" type="file" accept=".json,application/json" hidden />
+      <dialog id="cast-picker" class="set-picker cast-picker" aria-labelledby="cast-picker-title">
+        <div class="dialog-top"><span class="eyebrow">02 / THE CAST</span><button id="close-cast-picker" class="icon-button" type="button" aria-label="Close the character picker">✕</button></div>
+        <div class="set-picker-head"><h2 id="cast-picker-title">Add a character</h2><label class="sr-only" for="cast-search">Search characters</label><input id="cast-search" type="search" placeholder="Search: nurse, pilot, woman…" autocomplete="off" /></div>
+        <div id="cast-chips" class="set-chips" role="group" aria-label="Group"></div>
+        <div id="cast-grid" class="cast-grid" aria-label="Characters"></div><p id="cast-empty" hidden>No characters match. Try another word.</p>
+        <div class="set-picker-foot"><div class="set-files"><button id="cast-open-file" class="text-button" type="button" title="Character settings saved from the builder (a .json file)">Open character settings…</button><a class="text-button" href="../app/">Make your own in the builder ↗</a></div><span id="cast-picker-hint"></span></div>
+      </dialog>
       <section class="equipment-panel" id="equipment-settings">
         <h2 id="equipment-title">Equipment</h2>
         <div class="form-row"><div><label for="actor-weapon">Weapon</label><select id="actor-weapon"></select></div><div><label for="actor-carry">Carry</label><select id="actor-carry"></select></div></div>

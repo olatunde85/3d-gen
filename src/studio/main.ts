@@ -39,6 +39,7 @@ import { hasAudio, resolveSpeechActor } from './audio/schema';
 import { audioProjectBundle, openAudioBundle } from './audio/bundle';
 import { setupAssist } from './assist-ui';
 import { settleCast } from './cast-placement';
+import { setupCast, type CastChoice } from './cast-ui';
 import { useCapableModels } from '../app/keys/providers';
 import type { BuildProgress } from '../app/assist/panel';
 import { setupStudioTour } from './tour';
@@ -88,6 +89,24 @@ const actorTrack = () => project.actors.find(a => a.id === selectedActor) ?? pro
 const actorName = (a: ActorTrack) => decodeCharacter(a.character, a.detail)?.name || 'Your character';
 const filename = () => (project.title || 'ara-film').normalize('NFKD').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase() || 'ara-film';
 function notify(text: string) { $('notice').textContent = text; $('notice').classList.add('show'); clearTimeout(noticeTimer); noticeTimer = window.setTimeout(() => $('notice').classList.remove('show'), 6000); }
+/** The cast panel and the character picker (see cast-ui.ts). */
+const castUI=setupCast({
+  project:()=>project,selected:()=>characterSelected?selectedActor:undefined,presets:[...CAST,...Object.keys(PRESETS).filter(n=>!CAST.includes(n))],yours:()=>yours,
+  identify:a=>{const params=decodeCharacter(a.character,a.detail)??DEFAULT_PARAMS;return {name:params.name||'Your character',preset:Object.hasOwn(PRESETS,params.name)&&presetCode(params.name)===a.character?params.name:undefined,imported:params.imported};},
+  canEdit:()=>!loading&&!exporting&&!importing&&!placementBefore&&!timelineDragBefore,
+  select:id=>{characterSelected=true;selectedActor=id;cameraSelection=false;selected=0;renderUI();$('film').focus({preventScroll:true});},
+  add:choice=>void edit(p=>{const actor=addCastActor(p,{code:characterCode(choice),detail:'medium'});if(!actor)return;characterSelected=true;selectedActor=actor.id;selected=0;cameraSelection=false;}),
+  swap:choice=>void edit(p=>{p.actors.find(a=>a.id===selectedActor)!.character=characterCode(choice);}),
+  remove:id=>void removeActor(id),
+  openFile:()=>input('custom-character-file').click(),
+  editLink:document.getElementById('edit-character') as HTMLAnchorElement,
+});
+/** A picked character as a character code; one imported in the builder comes with the props it was given there. */
+function characterCode(choice:CastChoice){
+  if('preset'in choice)return presetCode(choice.preset);
+  const own=yours.find(c=>c.id===choice.imported)!;
+  return encodeCharacter({...DEFAULT_PARAMS,name:own.name,imported:own.id,rig:'game',...(own.equipment??{}),...(own.equipment?.vehicle?{}:{vehicle:'auto'})});
+}
 function download(blob: Blob, name: string) { const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 60_000); }
 const codeTime = (t: number) => `${Math.floor(t / 60).toString().padStart(2, '0')}:${Math.floor(t % 60).toString().padStart(2, '0')}:${Math.min(29, Math.floor((t % 1) * 30 + 0.001)).toString().padStart(2, '0')}`;
 /** Every scene, with the open one as it is now; the film-wide settings follow the open scene. */
@@ -166,14 +185,13 @@ function lock() {
     button('earlier').disabled = selected === 0; button('later').disabled = selected === items.length - 1;
     button('add-beat').disabled = actorTrack().beats.length >= MAX_ACTIONS || trackDuration(actorTrack()) > MAX_DURATION - 0.1;
     button('add-shot').disabled = project.shots.length >= MAX_SHOTS || project.shots.reduce((s, b) => s + b.duration, 0) > MAX_DURATION - 0.1;
-    button('add-actor').disabled = button('add-custom-actor').disabled = project.actors.length >= MAX_ACTORS;
     input('movement').disabled = !studioTravel(actorTrack().beats[Math.min(selected, actorTrack().beats.length-1)].clip)||forcedTravel(actorTrack().beats[Math.min(selected, actorTrack().beats.length-1)].clip);
     const current=actorTrack().beats[Math.min(selected,actorTrack().beats.length-1)],passenger=(current.vehicleSeat??'operator')!=='operator';
     if(passenger){input('movement').disabled=true;input('show-vehicle').disabled=true;input('vehicle-travel-speed').disabled=true;input('helicopter-height').disabled=true;}
     select('blocking').disabled = project.actors.length !== 2;
   }
   input('title').disabled=loading||exporting||importing||!!placementBefore||!!timelineDragBefore;
-  if(!characterSelected){for(const id of ['character','remove-actor','actor-weapon','actor-carry','show-vehicle','beat-vehicle','beat-vehicle-seat','beat-weapon-pose','beat-weapon-yaw','beat-weapon-pitch','beat-face','beat-expression','beat-hidden','vehicle-travel-speed','helicopter-height','vehicle-color','vehicle-accentColor','vehicle-seatColor','vehicle-finish','vehicle-variant','actor-x','actor-y','actor-z','actor-yaw','action','beat-duration','movement','clip-length','add-beat','animation-search','animation-category','place-actor'])($<HTMLInputElement>(id)).disabled=true;}
+  if(!characterSelected){for(const id of ['actor-weapon','actor-carry','show-vehicle','beat-vehicle','beat-vehicle-seat','beat-weapon-pose','beat-weapon-yaw','beat-weapon-pitch','beat-face','beat-expression','beat-hidden','vehicle-travel-speed','helicopter-height','vehicle-color','vehicle-accentColor','vehicle-seatColor','vehicle-finish','vehicle-variant','actor-x','actor-y','actor-z','actor-yaw','action','beat-duration','movement','clip-length','add-beat','animation-search','animation-category','place-actor'])($<HTMLInputElement>(id)).disabled=true;}
   $('deselect-actor').hidden=!characterSelected;
   for(const guard of document.querySelectorAll<HTMLElement>('.select-first'))guard.hidden=characterSelected||loading||exporting||importing;
   for(const hint of document.querySelectorAll<HTMLElement>('.select-first-hint')){hint.hidden=characterSelected;if(characterSelected)hint.classList.remove('urgent');}
@@ -326,20 +344,9 @@ function renderUI() {
   const a=actorTrack(), ai=project.actors.indexOf(a), items=cameraSelection?project.shots:a.beats;
   selected=Math.max(0,Math.min(selected,items.length-1));
   scene.selectionId=characterSelected?selectedActor:undefined;$('scene-name').textContent=(scenes.length>1?`Scene ${sceneIndex+1} · `:'')+sceneById.get(project.template)!.name;renderScenes();renderSetFiles();propsUI.render();
-  $('cast-roster').replaceChildren();for(const [i,actor]of project.actors.entries()){
-    const b=document.createElement('button');b.className='cast-member';b.setAttribute('aria-pressed',String(characterSelected&&actor.id===selectedActor));b.textContent=`${i+1} · ${actorName(actor)}`;
-    b.addEventListener('click',()=>{characterSelected=true;selectedActor=actor.id;cameraSelection=false;selected=0;renderUI();$('film').focus({preventScroll:true});});$('cast-roster').append(b);
-  }
-  $('add-actor').hidden=project.actors.length>=MAX_ACTORS;$('cast-count').textContent=`${project.actors.length} / ${MAX_ACTORS}`;$('remove-actor').hidden=project.actors.length===1;
-  $('cast-status').textContent=characterSelected?`Selected: ${actorName(a)}`:'No character selected';
+  castUI.render();
+  const params=decodeCharacter(a.character,a.detail)??DEFAULT_PARAMS;
   $('key-help').textContent=characterSelected?'Arrows: move · Ctrl/⌘ + arrows: turn / height · Esc: deselect':'Arrows: orbit · click a character to select';
-  const params=decodeCharacter(a.character,a.detail)??DEFAULT_PARAMS,picker=select('character');picker.replaceChildren();
-  const isPreset=Object.hasOwn(PRESETS,params.name)&&presetCode(params.name)===a.character,own=params.imported&&yours.some(c=>c.id===params.imported);
-  if(!isPreset&&!own)picker.append(new Option(`${params.name||'Your character'} · ${params.imported?'imported':'custom'}`,'__custom'));
-  // Characters imported in the builder (kept in this browser), then Ara's.
-  if(yours.length){const group=document.createElement('optgroup');group.label='Your characters';for(const c of yours)group.append(new Option(c.name,`imported:${c.id}`));picker.append(group);}
-  const ara=document.createElement('optgroup');ara.label='Ara characters';picker.append(ara);
-  for(const name of [...CAST,...Object.keys(PRESETS).filter(n=>!CAST.includes(n))])ara.append(new Option(name.replace(/^The /,''),name));picker.value=isPreset?params.name:own?`imported:${params.imported}`:'__custom';
   $<HTMLAnchorElement>('edit-character').href=`${BASE}app/#${new URLSearchParams({c:a.character,detail:a.detail})}`;
   renderTiming();
   const choices=select('timeline-selection');choices.replaceChildren();
@@ -564,15 +571,9 @@ onClipsChange(()=>{fillAnimationCategories();renderAnimations();});
 const packsInUse=()=>[...new Set(film().flatMap(s=>s.actors.flatMap(a=>a.beats.map(b=>splitItemId(b.clip)?.pack))).filter((id):id is string=>!!id))];
 button('animation-packs').addEventListener('click',()=>openPacks({inUse:packsInUse}));
 input('animation-search').addEventListener('input',renderAnimations);select('animation-category').addEventListener('change',renderAnimations);
-select('character').addEventListener('change',()=>{const value=select('character').value;if(value==='__custom')return;
-  const own=value.startsWith('imported:')?yours.find(c=>`imported:${c.id}`===value):undefined;
-  // An imported character comes with the props it was given in the builder.
-  void edit(p=>p.actors.find(a=>a.id===selectedActor)!.character=own?encodeCharacter({...DEFAULT_PARAMS,name:own.name,imported:own.id,rig:'game',...(own.equipment??{}),...(own.equipment?.vehicle?{}:{vehicle:'auto'})}):presetCode(value));});
 /** Characters imported in the builder, kept in this browser (listed again when the page comes back into view). */
 const listYours=()=>void importedCharacters().then(list=>{const changed=JSON.stringify(list)!==JSON.stringify(yours);yours=list;if(changed&&!loading)renderUI();});
 listYours();window.addEventListener('focus',listYours);
-button('add-actor').addEventListener('click',()=>void edit(p=>{const actor=addCastActor(p);if(!actor)return;characterSelected=true;selectedActor=actor.id;selected=0;cameraSelection=false;}));
-button('add-custom-actor').addEventListener('click',()=>input('custom-character-file').click());
 input('custom-character-file').addEventListener('change',async()=>{
   const file=input('custom-character-file').files?.[0];if(!file||loading||exporting||importing)return;
   importing=true;setPlaying(false);lock();
@@ -583,7 +584,12 @@ input('custom-character-file').addEventListener('change',async()=>{
     if(await edit(p=>{const a=addCastActor(p,{code:encodeCharacter(params),detail:params.detail});if(a){selectedActor=a.id;characterSelected=true;selected=0;cameraSelection=false;}}))notify(`Added ${params.name||'your custom character'} to the cast.`);
   }catch(error){notify((error as Error).message);}finally{input('custom-character-file').value='';importing=false;renderUI();saveSession();}
 });
-button('remove-actor').addEventListener('click',()=>void edit(p=>{if(p.actors.length<=1)return;const removed=actorTrack().id;p.actors=p.actors.filter(a=>a.id!==removed);for(const s of p.shots)if(s.target===removed)s.target='all';p.texts=p.texts.filter(c=>c.anchor==='screen'||resolveTextActor(c.anchor)!==removed);for(const c of p.audio.speech)if(c.actor!=='narrator'&&resolveSpeechActor(c.actor)===removed)c.actor='narrator';for(const c of p.audio.effects)if(c.actor===removed)delete c.actor;selectedActor=p.actors[0].id;characterSelected=true;selected=0;cameraSelection=false;}));
+/** Takes a character out of this scene; their shots follow the whole cast and their lines go to the narrator. */
+async function removeActor(removed:string){
+  if(project.actors.length<=1)return;
+  const name=actorName(project.actors.find(a=>a.id===removed)!).replace(/^The /,'');
+  if(await edit(p=>{if(p.actors.length<=1)return;p.actors=p.actors.filter(a=>a.id!==removed);for(const s of p.shots)if(s.target===removed)s.target='all';p.texts=p.texts.filter(c=>c.anchor==='screen'||resolveTextActor(c.anchor)!==removed);for(const c of p.audio.speech)if(c.actor!=='narrator'&&resolveSpeechActor(c.actor)===removed)c.actor='narrator';for(const c of p.audio.effects)if(c.actor===removed)delete c.actor;selectedActor=p.actors[0].id;characterSelected=true;selected=0;cameraSelection=false;}))notify(`Removed ${name}. Undo brings them back.`);
+}
 for(const key of ['x','y','z','yaw']as const)input(`actor-${key}`).addEventListener('change',()=>void edit(p=>p.actors.find(a=>a.id===selectedActor)![key]=Number(input(`actor-${key}`).value)));
 select('blocking').addEventListener('change',async()=>{
   const value=select('blocking').value as Arrangement;if(project.actors.length!==2||!ARRANGEMENTS.includes(value))return;
@@ -819,7 +825,7 @@ const tour=setupStudioTour({canOpen:()=>!loading&&!exporting&&!importing&&!place
 button('prepare-speech').addEventListener('click',()=>soundEditor.open(pendingSpeech()[0]?.id,true));
 button('snapshot').addEventListener('click',()=>{frame();scene.render(project,time);scene.output.toBlob(b=>{if(b)download(b,`${filename()}-frame.png`);},'image/png');});
 $('edit-character').addEventListener('click',e=>{if(!characterSelected||loading||exporting||importing||placementBefore){e.preventDefault();return;}try{const token=crypto.randomUUID();sessionStorage.setItem(HANDOFF,JSON.stringify({token,actorId:actorTrack().id,project,film:filmJson(film()),scene:sceneIndex}));$<HTMLAnchorElement>('edit-character').href=`${BASE}app/#${new URLSearchParams({c:actorTrack().character,detail:actorTrack().detail,studioReturn:token})}`;}catch{ /* The ordinary character link still works if session storage is unavailable. */ }});
-document.addEventListener('keydown',e=>{if((e.target as HTMLElement).closest('input,select,textarea,button')||document.querySelector('dialog[open]'))return;if(e.code==='Space'){e.preventDefault();setPlaying(!playing);}if(e.key.toLowerCase()==='f'&&!e.metaKey&&!e.ctrlKey&&!e.altKey)button('expand-view').click();if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo();}});
+document.addEventListener('keydown',e=>{if((e.target as HTMLElement).closest('input,select,textarea,button')||document.querySelector('dialog[open]'))return;if(e.code==='Space'){e.preventDefault();setPlaying(!playing);}if(e.key.toLowerCase()==='f'&&!e.metaKey&&!e.ctrlKey&&!e.altKey)button('expand-view').click();if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo();}if((e.key==='Delete'||e.key==='Backspace')&&characterSelected&&project.actors.length>1&&!loading&&!exporting&&!importing&&!placementBefore&&!timelineDragBefore){e.preventDefault();void removeActor(selectedActor);}});
 let lastTime=performance.now();
 function tick(now:number){const elapsed=Math.min(.1,Math.max(0,(now-lastTime)/1000));lastTime=now;
   if(!exporting&&!loading&&scene.actors.size){
