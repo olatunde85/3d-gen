@@ -1,11 +1,11 @@
 /**
- * Vehicle interiors: a train carriage, a city bus, a private jet and an airliner cabin. Each vehicle's front is at +Z,
+ * Vehicle interiors: a private jet and an airliner cabin. Each vehicle's front is at +Z,
  * so the camera looks from the front towards the back and seated passengers face it. Every seat is registered, so
  * sitting actions use the real seats. The views through the windows are painted; the vehicles don't move.
  */
 import * as THREE from 'three';
 import type {SetBuilder} from '../builder';
-import {block,glow,METAL,practical,ring} from './details';
+import {block,glow,METAL,practical} from './details';
 
 type View = 'country' | 'city' | 'sky' | 'sunset-sky';
 interface Cabin { width: number; length: number; height: number; wall: string; floor: string; ceiling: string }
@@ -74,57 +74,6 @@ function sideDoor(b: SetBuilder, side: -1 | 1, wallX: number, z: number, width: 
     for (const dz of [-width / 2, width / 2]) block(b, [.07, height, .05], [x + dz, height / 2, z + .02], METAL);
     b.label(label, [x, height + .14, z + .02], Math.min(.9, width * .7), '#f1e6c8', '#2c3338');
   });
-}
-
-export function trainCarriage(b: SetBuilder) {
-  const w = 2.9, l = 18, h = 2.4, fabric = '#3e5e7a', trim = '#2e3439', view = viewMaterial(b, 'country');
-  cabin(b, {width: w, length: l, height: h, wall: '#d9d6cc', floor: '#5c5f63', ceiling: '#e6e4dc'});
-  block(b, [.6, .006, l], [0, .004, 0], '#4a4d52');
-  // Facing bays of four around a table on each side; the vestibule (z 0..3) is open, with doors on both sides.
-  for (const zc of [-7.1, -4.6, -2.1, 5.2]) {
-    for (const side of [-1, 1] as const) {
-      for (const x of [side * .58, side * 1.08]) { cabinSeat(b, x, zc - .72, fabric, trim);cabinSeat(b, x, zc + .72, fabric, trim, Math.PI); }
-      block(b, [.95, .05, .6], [side * .85, .74, zc], '#8c7a63');block(b, [.08, .7, .08], [side * .85, .36, zc], METAL);
-      sideWindow(b, view, side, w / 2, zc, 1.75, .85, 1.32, '#8a8f93');
-    }
-  }
-  for (const side of [-1, 1] as const) {
-    sideDoor(b, side, w / 2, 1.5, 1.2, 2.05, '#8e3b3b', 'DOORS');
-    // Luggage racks run above the windows.
-    block(b, [.42, .03, l - 1], [side * (w / 2 - .24), 1.95, 0], '#b9c0c4');block(b, [.02, .1, l - 1], [side * (w / 2 - .45), 1.99, 0], METAL);
-    for (const zc of [-7.1, -4.6, -2.1, 5.2]) block(b, [.6, .5, .4], [side * (w / 2 - .32), 2.22, zc - .3], ['#5d4c3f', '#3c4a57', '#6b6355', '#2e4250'][Math.round(zc * 3 + 30) % 4]);
-  }
-  for (const pole of [[-.3, .6], [.3, 2.4]]) block(b, [.04, h, .04], [pole[0], h / 2, pole[1]], '#c8a23c');
-  b.wall(.9, 1.95, [0, .98, -l / 2 + .01], '#7a858c');b.label('COACH C', [0, 2.12, -l / 2 + .02], .8, '#f2f2ea', '#2d3a46');
-  for (let z = -l / 2 + 1; z < l / 2; z += 2.2) glow(b, [.5, .02, 1.5], [0, h - .015, z], '#f1efe4', .9);
-  practical(b, '#f3eedf', [0, 2.1, -3], 6, 9);practical(b, '#f3eedf', [0, 2.1, 2], 5, 8);
-}
-
-export function cityBus(b: SetBuilder) {
-  const w = 2.5, l = 11, h = 2.3, fabric = '#2f5a8c', trim = '#33363b', view = viewMaterial(b, 'city'), yellow = '#d8b23a';
-  cabin(b, {width: w, length: l, height: h, wall: '#e4e4dc', floor: '#585d61', ceiling: '#eeeee8'});
-  for (const side of [-1, 1]) block(b, [.04, .006, l], [side * .32, .004, 0], yellow);
-  // Paired seats at the back, a rear bench, and an open standing area by the middle door.
-  for (const z of [-1.3, -2.1, -2.9, -3.7]) for (const x of [-.92, -.46, .46, .92]) cabinSeat(b, x, z, fabric, trim, 0, .44, false);
-  block(b, [w - .2, .25, .5], [0, .62, -4.85], trim);
-  for (const x of [-.92, -.46, 0, .46, .92]) { block(b, [.44, .12, .48], [x, .8, -4.75], fabric);const back = block(b, [.44, .55, .1], [x, 1.12, -5.03], fabric);back.rotation.x = -.1;b.seat(x, .86, -4.73); }
-  for (const z of [3.1, 3.9]) for (const x of [-.92, -.46]) cabinSeat(b, x, z, fabric, trim, 0, .44, false);
-  // Driver's cab at the front left; doors on the right.
-  cabinSeat(b, -.72, 4.75, '#3a3d42', trim, 0, .5);
-  block(b, [1.1, .9, .5], [-.72, .5, 5.35], '#3b4045');const wheel = b.cylinder(.2, .03, [-.72, 1.05, 5.08], '#24272b');wheel.rotation.x = -1.1;
-  block(b, [.06, 1.2, .9], [-.15, .6, 4.75], '#9aa3a8');
-  for (const [z, label] of [[4.25, 'ENTRANCE'], [.7, 'EXIT']] as const) sideDoor(b, 1, w / 2, z, 1.15, 2, '#7f8a8f', label);
-  for (const side of [-1, 1] as const) for (const z of [-3.9, -2.5, -.5, 2.4]) { if (side > 0 && z === -.5) continue;sideWindow(b, view, side, w / 2, z, 1.25, .95, 1.45, '#6d7378'); }
-  sideWindow(b, view, -1, w / 2, 1.05, 1.25, .95, 1.45, '#6d7378');
-  // Grab poles, rails and hanging straps; stop buttons on the poles.
-  for (const [x, z] of [[-.4, .1], [.4, -.2], [-.4, 1.9], [.4, 2.1], [.4, -1.7], [-.4, 3.5]]) { block(b, [.04, h, .04], [x, h / 2, z], yellow);block(b, [.05, .07, .04], [x, 1.35, z + .03], '#b83b33'); }
-  for (const x of [-.4, .4]) {
-    block(b, [.035, .035, l - 1.5], [x, 1.98, -.3], yellow);
-    for (let z = -.6; z < 3; z += .45) { block(b, [.012, .26, .012], [x, 1.84, z], '#2d3034');const handle = ring(b, .055, .011, [x, 1.66, z], '#2d3034');handle.rotation.y = Math.PI / 2; }
-  }
-  block(b, [w - .2, .32, .05], [0, 2.05, -l / 2 + .03], '#20262c');b.label('41  CENTRAL STATION', [0, 2.06, -l / 2 + .06], 1.6, '#f3b545', '#20262c');
-  for (let z = -l / 2 + 1; z < l / 2; z += 2) for (const x of [-.75, .75]) glow(b, [.25, .02, 1.3], [x, h - .015, z], '#f4f2ea', .85);
-  practical(b, '#f5f1e6', [0, 2, -1], 5, 8);
 }
 
 export function privateJet(b: SetBuilder) {
