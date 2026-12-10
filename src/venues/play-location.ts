@@ -12,7 +12,7 @@ export const VENUE_LOCATIONS = ['mansion', 'bank', 'harbour'] as const;
 export type VenueLocationId = typeof VENUE_LOCATIONS[number];
 export const isVenueLocation = (id: string): id is VenueLocationId => (VENUE_LOCATIONS as readonly string[]).includes(id);
 
-interface VenuePlay { gate: Point; starts: Point[]; keys: Point[]; exits: Point[]; patrol: Point[]; guards: Point[]; enemySpawns: Point[]; captives: Point[]; supplyRows: number[]; supplyLanes: number[] }
+interface VenuePlay { gate: Point; starts: Point[]; keys: Point[]; exits: Point[]; patrol: Point[]; guards: Point[]; enemySpawns: Point[]; captives: Point[]; supplyRows: number[]; supplyLanes: number[]; helipad?: Point & { yaw: number } }
 const VENUES: Record<VenueLocationId, { bounds: Rect; play: VenuePlay; build: (o: { compact?: boolean; play?: boolean; measure?: boolean }) => VenueBuilder; wall: string }> = {
   mansion: { bounds: MANSION_BOUNDS, play: MANSION_PLAY, build: buildMansion, wall: '#e4d9c5' },
   bank: { bounds: BANK_BOUNDS, play: BANK_PLAY, build: buildBank, wall: '#d8d2c6' },
@@ -45,7 +45,7 @@ export function venueBlocks(id: VenueLocationId): Block[] {
 }
 export function venueLocation(id: VenueLocationId) {
   const v = VENUES[id], p = v.play, copy = (list: Point[]) => list.map((q) => ({ ...q }));
-  return { bounds: { ...v.bounds }, gate: { ...p.gate }, blocks: venueBlocks(id), doors: [] as { x: number; z: number; width: number }[], starts: copy(p.starts), keys: copy(p.keys), exits: copy(p.exits), patrol: copy(p.patrol), guards: copy(p.guards), enemySpawns: copy(p.enemySpawns), captives: copy(p.captives), supplyRows: [...p.supplyRows], supplyLanes: [...p.supplyLanes] };
+  return { bounds: { ...v.bounds }, gate: { ...p.gate }, blocks: venueBlocks(id), doors: [] as { x: number; z: number; width: number }[], starts: copy(p.starts), keys: copy(p.keys), exits: copy(p.exits), patrol: copy(p.patrol), guards: copy(p.guards), enemySpawns: copy(p.enemySpawns), captives: copy(p.captives), supplyRows: [...p.supplyRows], supplyLanes: [...p.supplyLanes], ...(p.helipad ? { helipad: { ...p.helipad } } : {}) };
 }
 /** The venue's art for Play (with the land beyond its walls). */
 export const venueArt = (id: VenueLocationId) => VENUES[id].build({ compact: true });
