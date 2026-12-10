@@ -117,4 +117,4 @@ export function createMission(settings:MissionSettings=defaultMission(),suggestF
  if(course)for(let i=1;i<course.route.length;i++)if(!clearPath(course.route[i-1],course.route[i],open,r))placementError(`road checkpoint ${i}`,`segment from (${course.route[i-1].x.toFixed(1)}, ${course.route[i-1].z.toFixed(1)}) to (${course.route[i].x.toFixed(1)}, ${course.route[i].z.toFixed(1)}) crosses a solid`);
  return world;
 }
-export const solidVolumes=(world:MissionWorld,door:number):Volume[]=>[...world.blocks.map(b=>({...rectOf(b),h:b.h,...(b.baseY?{baseY:b.baseY}:{}),id:b.id,climbable:b.kind!=='wall'})),{...obstacles(door,[],world.gate,world.gateWidth)[0],h:2.3,id:'gate',climbable:false}];
+export const solidVolumes=(world:MissionWorld,door:number):Volume[]=>[...world.blocks.map(b=>({...rectOf(b),h:b.h,...(b.baseY?{baseY:b.baseY}:{}),id:b.id,climbable:b.kind!=='wall'&&b.kind!=='water'})),{...obstacles(door,[],world.gate,world.gateWidth)[0],h:2.3,id:'gate',climbable:false}];

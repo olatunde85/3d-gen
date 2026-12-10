@@ -1,6 +1,6 @@
 /** Escape depot geometry in metres. Rendering, movement and navigation share these bounds. */
 export interface Point {x:number;z:number}
-export interface Block {id:string;x:number;z:number;w:number;d:number;h:number;baseY?:number;kind:'wall'|'container'|'crate'|'building';color:string}
+export interface Block {id:string;x:number;z:number;w:number;d:number;h:number;baseY?:number;kind:'wall'|'container'|'crate'|'building'|'water';color:string}
 export const WORLD={minX:-15,maxX:15,minZ:-18,maxZ:16};
 export const START:Point={x:-10,z:11},KEY:Point={x:-10,z:-1.5},DOOR:Point={x:0,z:-6},EXIT:Point={x:10,z:-14};
 export const PATROL:Point[]=[{x:2,z:-10},{x:11,z:-8.5},{x:2,z:-15}];
