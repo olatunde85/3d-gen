@@ -30,15 +30,15 @@ export const vehicleName=(id:VehicleId,style:Pick<VehicleStyle,'body'|'model'>)=
 export const importedModel=(id:VehicleId,style:Pick<VehicleStyle,'model'>|undefined)=>{const m=propModel(style?.model);return m&&m.manifest.base===id?m:undefined;};
 export const VEHICLE_FINISHES=['matte','satin','gloss']as const;
 export const VEHICLE_VARIANTS=['classic','sport']as const;
-export const VEHICLE_LIVERIES=['none','stripes','racing','police','taxi']as const;
-export const VEHICLE_LIVERY_LABELS:Record<typeof VEHICLE_LIVERIES[number],string>={none:'Plain',stripes:'Stripes',racing:'Race car',police:'Police',taxi:'Taxi'};
+export const VEHICLE_LIVERIES=['none','stripes','racing','police','taxi','ambulance']as const;
+export const VEHICLE_LIVERY_LABELS:Record<typeof VEHICLE_LIVERIES[number],string>={none:'Plain',stripes:'Stripes',racing:'Race car',police:'Police',taxi:'Taxi',ambulance:'Ambulance'};
 /** Painted designs a vehicle can carry: closed cars take every design, the go-kart its race number. */
 export function liveriesFor(id:VehicleId,style:Pick<VehicleStyle,'body'>):readonly typeof VEHICLE_LIVERIES[number][]{
  const body=bodyFor(id,style);
  if(body==='saloon'||body==='muscle'||!body&&(id==='sports_car'||id==='suv'||id==='pickup'))return VEHICLE_LIVERIES;
  return body==='kart'?['none','racing']:[];
 }
-/** `livery` adds painted designs (racing stripes, a race number, police or taxi colours); `number` is the race number; `body` swaps in another body for the same rider (see VEHICLE_BODIES). */
+/** `livery` adds painted designs (racing stripes, a race number, police, taxi or ambulance colours); `number` is the race number; `body` swaps in another body for the same rider (see VEHICLE_BODIES). */
 export interface VehicleStyle{color:string;accentColor:string;seatColor:string;finish:typeof VEHICLE_FINISHES[number];variant:typeof VEHICLE_VARIANTS[number];livery?:typeof VEHICLE_LIVERIES[number];number?:number;body?:VehicleBody;deliveryBox?:boolean;/** An imported prop standing in for this vehicle (its ID, author/prop): built from it when it's loaded. */model?:string}
 export const DEFAULT_VEHICLE_STYLE:VehicleStyle={color:'#8a5535',accentColor:'#c7b293',seatColor:'#292827',finish:'satin',variant:'classic'};
 /** Factory paint for a newly chosen modern model; preserve colours the user has edited. */

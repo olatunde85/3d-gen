@@ -93,7 +93,7 @@ export function buildCoveredCar(k:VehicleKit,variant?:'saloon'|'muscle'){
   const top=bodyTopAt(1.35*s);k.box(v(cx,top+.05*s,z+1.35*s),v(.62*s,.1*s,.7*s),k.style.variant==='sport'?k.dark:k.paint);k.box(v(cx,top+.06*s,z+1.71*s),v(.5*s,.06*s,.02*s),k.dark);
   const lip=bodyTopAt(endR+.12*s);k.box(v(cx,lip+.05*s,z+endR+.1*s),v(width*.88,.05*s,.22*s),k.paint).rotation.x=.18;
  }
- // Painted designs: twin stripes, a race number on each door, or police and taxi equipment.
+ // Painted designs: twin stripes, a race number on each door, or police, taxi and ambulance equipment.
  const livery=k.style.livery;
  if(livery==='stripes'||livery==='racing'){
   const stripe=new T.MeshStandardMaterial({name:'Vehicle stripes',color:livery==='racing'?k.style.accentColor:'#f1f1ec',roughness:.3,metalness:.15}),bands=[[.40,.47],[.53,.60]];
@@ -101,7 +101,7 @@ export function buildCoveredCar(k:VehicleKit,variant?:'saloon'|'muscle'){
   else for(const [u0,u1]of bands)k.box(v(cx+(u0+u1-1)*.55*s,belt+.066*s,z+1.21*s),v((u1-u0)*1.1*s,.006*s,.66*s),stripe);
   for(const [u0,u1]of bands)surface(k,20,3,(t,u)=>roofPoint(t,u0+(u1-u0)*u).add(v(0,.005*s,0)),stripe,true);
  }
- if(livery==='racing'||livery==='police'||livery==='taxi'){
+ if(livery==='racing'||livery==='police'||livery==='taxi'||livery==='ambulance'){
   const white=new T.MeshStandardMaterial({name:'Vehicle roundel',color:'#f4f4f0',roughness:.4}),ink=new T.MeshStandardMaterial({name:'Vehicle number',color:'#16181b',roughness:.4});
   const doorZ=(suv?.12:.23)*s,doorY=(belt+bottom)/2+.03*s;
   for(const side of [-1,1]){
@@ -110,13 +110,15 @@ export function buildCoveredCar(k:VehicleKit,variant?:'saloon'|'muscle'){
     const roundel=k.mesh(new T.CircleGeometry(.2*s,32),white);roundel.position.set(x,doorY,z+doorZ);roundel.rotation.y=side*Math.PI/2;
     const number=raceNumber(k,k.style.number??7,.2*s,ink);number.position.set(x+side*.006*s,doorY,z+doorZ);number.rotation.y=side*Math.PI/2;k.group.add(number);
    }else{
-    // A band along the doors: blue on police cars, black and white checks on taxis.
-    const band=livery==='police'?new T.MeshStandardMaterial({name:'Vehicle band',color:'#1c3f8f',roughness:.35}):ink;
+    // A band along the doors: blue on police cars, red on ambulances, black and white checks on taxis.
+    const band=livery==='police'?new T.MeshStandardMaterial({name:'Vehicle band',color:'#1c3f8f',roughness:.35}):livery==='ambulance'?new T.MeshStandardMaterial({name:'Vehicle band',color:'#c8202a',roughness:.35}):ink;
+    // An ambulance also carries a red cross behind the doors.
+    if(livery==='ambulance')for(const [w,h]of [[.11,.34],[.34,.11]]){const cross=k.box(v(x,doorY+.28*s,z+doorZ-.75*s),v(.012*s,h*s,w*s),band);cross.castShadow=false;}
     for(let i=0;i<(livery==='taxi'?12:1);i++){const len=livery==='taxi'?.14*s:1.5*s,zz=livery==='taxi'?(i-5.5)*.14*s:-.15*s,box=k.box(v(x,doorY+(livery==='taxi'&&i%2?.07*s:0),z+zz),v(.012*s,livery==='taxi'?.07*s:.16*s,len),livery==='taxi'&&i%2?white:band);box.castShadow=false;}
    }
   }
   const top=roofPoint(.5,.5);
-  if(livery==='police'){
+  if(livery==='police'||livery==='ambulance'){
    k.box(v(top.x,top.y+.045*s,top.z),v(.95*s,.07*s,.22*s),k.dark);
    for(const side of [-1,1])k.box(v(top.x+side*.24*s,top.y+.1*s,top.z),v(.42*s,.07*s,.2*s),new T.MeshStandardMaterial({name:side<0?'Vehicle beacon red':'Vehicle beacon blue',color:side<0?'#e0262f':'#2a5be8',emissive:side<0?'#c0141c':'#1c46d8',emissiveIntensity:.9,roughness:.2}));
   }
