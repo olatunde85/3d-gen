@@ -7,6 +7,8 @@ import {KITCHEN,KITCHEN_COLOR} from './food-delivery';
 export interface CitySettings {/** Off: each chapter leads straight to the next, without the city between. */freeRoam:boolean;size:'local'|'district'|'vast';pedestrians:0|2|4|8;traffic:0|4|8|12;movingTraffic:0|4|8|12;police:boolean;repairShop:boolean;gunShop:boolean;/** Marked street races around the district's roads, paid by finishing place. */races:boolean;/** A hospital with an ambulance for timed paramedic shifts. */paramedic:boolean;/** A restaurant with a delivery bike for timed food delivery rounds. */foodDelivery:boolean;pedestrianFights:boolean;pedestrianHostility:'peaceful'|'retaliate'|'mixed'|'hostile';weaponSwitch:boolean;radio:boolean;radioCountry:string}
 export const defaultCity=():CitySettings=>({freeRoam:true,size:'vast',pedestrians:2,traffic:8,movingTraffic:8,police:true,repairShop:true,gunShop:true,races:true,paramedic:true,foodDelivery:true,pedestrianFights:false,pedestrianHostility:'retaliate',weaponSwitch:true,radio:false,radioCountry:'NG'});
 export const cityExtent=(settings:CitySettings)=>({local:60,district:150,vast:300}[settings.size]);
+/** The waterfront basin across the south end of a vast district: open water for boats, solid to people and cars. */
+export const cityWater=(settings:CitySettings)=>settings.size==='vast'?{minX:-cityExtent(settings)/2,maxX:cityExtent(settings)/2,minZ:cityExtent(settings)-64,maxZ:cityExtent(settings)}:undefined;
 export const CITY_SHOPS={repair:{x:-23,z:32,front:-19.8,side:-1},gun:{x:23,z:32,front:19.8,side:1}} as const;
 export const cityPedestrianPosition=(index:number,time:number,extent=300,count=2)=>{const rows=Math.ceil(count/2),base=Math.min(42,extent*.35),stride=Math.min(57,(extent-base-12)/Math.max(1,rows-1)),sway=Math.min(7,stride*.2);return {x:index%2?18:-18,z:(index%2?-1:1)*(base+Math.floor(index/2)*stride)+Math.sin(time*.22+index*2.1)*sway,yaw:Math.cos(time*.22+index*2.1)>0?0:Math.PI};};
 export function parseCity(raw:unknown):CitySettings {
@@ -38,6 +40,8 @@ export function extendCity(world:MissionWorld,settings:CitySettings){
    ...(id==='gun'?[['counter',side*26.2,z,.72,5,.95,0],['keeper',side*27.5,z,.6,.6,1.8,0]]:[['bench',side*28.85,35.6,1,2.6,.95,0],['keeper',side*28.3,28.3,.6,.6,1.8,0]]) as [string,number,number,number,number,number,number][],
   ] as const)blocks.push({id:`shop-${id}-${part}`,x:bx,z:bz,w,d,h,baseY,kind:'wall',color});
  }
+ // A vast district ends at the waterfront: the blocks by the water give way to a quay and open water.
+ const water=cityWater(settings);if(water){for(let i=blocks.length-1;i>=0;i--)if(blocks[i].id.startsWith('city-block-')&&blocks[i].z+blocks[i].d/2>water.minZ-6)blocks.splice(i,1);blocks.push({id:'city-water',x:(water.minX+water.maxX)/2,z:(water.minZ+water.maxZ)/2,w:water.maxX-water.minX,d:water.maxZ-water.minZ,h:2.4,kind:'water',color:'#2f6f86'});}
  world.blocks=world.blocks.filter(block=>!['west','east','north','south'].includes(block.id)).concat(blocks);
  world.bounds={minX:-extent/2,maxX:extent/2,minZ:-extent,maxZ:extent};
  world.exit={x:0,z:-extent+14};world.id+=`-city-${settings.size}-${settings.pedestrians}-${settings.traffic}-${settings.movingTraffic}-${settings.police}`;

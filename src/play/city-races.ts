@@ -8,12 +8,15 @@ import {driveStep,topSpeed,type CarFit,type CarPose,type CarState,type DriveVehi
 import {sample,type TrafficLoop} from './traffic';
 import {distance,type Point,type Rect} from './world';
 
-export interface CityRace {id:string;name:string;loop:number;laps:number;prizes:readonly [number,number];start:CarPose;startS:number;checkpoints:Point[]}
+/** A street race runs on traffic loop `loop`; a water race (boat) carries its own buoy course. */
+export interface CityRace {id:string;name:string;loop:number;course?:TrafficLoop;boat?:boolean;laps:number;prizes:readonly [number,number];start:CarPose;startS:number;checkpoints:Point[]}
 export interface RaceRival {car:CarState;settings:DrivingSettings;s:number;skill:number;finished?:number}
 export interface RaceRun {race:CityRace;countdown:number;elapsed:number;index:number;rivals:RaceRival[];away:number}
 export interface RaceResult {race:CityRace;place:number;time:number;prize:number;best:boolean}
 /** The rival's car: one head-to-head opponent per race. */
 export const RIVAL_CARS:readonly {model:DriveVehicle;color:string;skill:number}[]=[{model:'sports_car',color:'#a83d38',skill:2.25}];
+/** The rival on the water. */
+export const RIVAL_BOAT={model:'motorboat' as const,color:'#2d6f9a',skill:1};
 export const RACE_CHECKPOINT=7;
 export const RACE_SPACING=32;const SPACING=RACE_SPACING,COUNTDOWN=3;
 const SPECS=[{id:'block-sprint',name:'Block Sprint',laps:2,prizes:[300,100]},{id:'avenue-circuit',name:'Avenue Circuit',laps:3,prizes:[500,150]},{id:'district-loop',name:'District Loop',laps:2,prizes:[800,250]}] as const;
@@ -34,9 +37,24 @@ export function planCityRaces(loops:readonly TrafficLoop[]):CityRace[]{
  });
 }
 
+/** The waterway's race: laps of a buoy oval in the basin, long straights joined by two wide turns, starting off the quay. */
+export function planWaterRace(water:Rect):CityRace{
+ const cz=(water.minZ+water.maxZ)/2,r=Math.min(17,(water.maxZ-water.minZ)/2-12),half=Math.min(70,(water.maxX-water.minX)/2-r-14),points:Point[]=[],limit:number[]=[];
+ // Out along the quay side heading east, round the far turn, back along the open side, round the near turn.
+ for(let x=-half;x<half;x+=1){points.push({x,z:cz-r});limit.push(40);}
+ for(let a=0;a<Math.PI;a+=1/r){points.push({x:half+Math.sin(a)*r,z:cz-Math.cos(a)*r});limit.push(15);}
+ for(let x=half;x>-half;x-=1){points.push({x,z:cz+r});limit.push(40);}
+ for(let a=0;a<Math.PI;a+=1/r){points.push({x:-half-Math.sin(a)*r,z:cz+Math.cos(a)*r});limit.push(15);}
+ const at=[0];for(let i=1;i<points.length;i++)at.push(at[i-1]+distance(points[i-1],points[i]));
+ const course:TrafficLoop={points,at,length:at[at.length-1]+distance(points[points.length-1],points[0]),limit,crossings:[]},laps=3,startS=half*.6;
+ const total=course.length*laps,checkpoints:Point[]=[];for(let s=SPACING;s<total-SPACING/2;s+=SPACING){const p=sample(course,startS+s);checkpoints.push({x:p.x,z:p.z});}
+ const start=sample(course,startS);checkpoints.push({x:start.x,z:start.z});
+ return {id:'harbour-dash',name:'Harbour Dash',loop:-1,course,boat:true,laps,prizes:[600,200],start:{x:start.x,z:start.z,yaw:start.yaw},startS,checkpoints};
+}
+
 /** Rivals line up ahead of the player, staggered across both lanes of the street, so the player starts from the back of the grid and can see the field. */
 export function gridRivals(race:CityRace,loop:TrafficLoop,fits:readonly CarFit[]):RaceRival[]{
- return fits.map((fit,i)=>{const look=RIVAL_CARS[i%RIVAL_CARS.length],s=race.startS+7+i*7,p=sample(loop,s),across=i%2?0:4.4;
+ return fits.map((fit,i)=>{const look=race.boat?RIVAL_BOAT:RIVAL_CARS[i%RIVAL_CARS.length],s=race.startS+7+i*7,p=sample(loop,s),across=i%2?0:4.4;
   return {car:{x:p.x+Math.cos(p.yaw)*across,z:p.z-Math.sin(p.yaw)*across,yaw:p.yaw,speed:0,steer:0,distance:0,phase:'driving',time:0,blocked:0,fit},settings:{model:look.model,color:look.color,pace:'fast'},s,skill:look.skill};});
 }
 

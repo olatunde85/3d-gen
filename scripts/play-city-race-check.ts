@@ -30,7 +30,7 @@ for(const size of ['district','vast']as const){
  const grid=g.raceRun!.rivals.map(r=>({x:r.car.x,z:r.car.z}));for(let i=0;i<60;i++)g.update(1/60,{...idle,brake:true});const held=g.raceRun!.rivals.every((r,k)=>distance(r.car,grid[k])<.01);assert.ok(held,'rivals hold for the countdown');for(let i=0;i<150;i++)g.update(1/60,{...idle,brake:true});
  const run=g.raceRun!;for(const [k,p]of race.checkpoints.entries()){if(!g.raceRun)break;Object.assign(g.car!,p,{speed:0});g.update(1/60,idle);if(k<race.checkpoints.length-1)assert.equal(run.index,k+1,'each checkpoint counts');}
  assert.ok(!g.raceRun&&g.raceResult,'crossing the last checkpoint finishes the race');assert.equal(g.raceResult!.place,1,'beating the rival home is first place');assert.equal(g.cash,race.prizes[0],'first place pays the top prize');assert.ok(g.raceBests[race.id]>0,'a best time is kept');
- assert.equal(g.cityRaces.length,races.length);Object.assign(g.car!,race.start,{speed:0});assert.equal(g.cityRaceReady?.id,race.id,'the race can be run again');
+ assert.equal(g.cityRaces.filter(r=>!r.boat).length,races.length,'every street race is offered');Object.assign(g.car!,race.start,{speed:0});assert.equal(g.cityRaceReady?.id,race.id,'the race can be run again');
  console.log(`OK ${size}: start, countdown, checkpoints, prize $${g.cash} and rerun`);
 }
 console.log('City race contracts passed.');

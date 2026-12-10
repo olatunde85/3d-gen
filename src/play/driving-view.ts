@@ -43,7 +43,7 @@ export class DrivingView {
  autoFeel=true;
  /** `style` adds paint designs beyond the portable settings, such as race numbers. */
  constructor(readonly actor:GameActor,readonly settings:DrivingSettings,radius:number,readonly passengerRadius=radius,style:Partial<VehicleStyle>={}){
-  this.settings={...settings};this.feel=new VehicleFeel(settings.model==='motorcycle'||settings.model==='scooter');
+  this.settings={...settings};this.feel=new VehicleFeel(settings.model==='motorcycle'||settings.model==='scooter',settings.model==='motorboat');
   const model=settings.model??'pickup',base=driveBase(model),body=(VEHICLE_BODIES as readonly string[]).includes(model)?model as VehicleBody:undefined;this.vehicle=new Vehicle(base,actor.render.character.rig!,actor.render.animator,clipById.get(VEHICLE_CLIP[base])!,{...vehicleStyleForChoice(base,DEFAULT_VEHICLE_STYLE),color:settings.color,...style},{body});this.vehicle.filmMotion=true;if(actor.render.character.params.weapon!=='none')this.vehicle.group.traverse(o=>{if(o.name.startsWith('Window_'))o.scale.y=.001;});
   this.fit=model==='pickup'?measurePickup(this.vehicle,actor.render.character.rig!,radius,passengerRadius):measureDriveVehicle(this.vehicle,actor.render.character.rig!,radius,model);
  }

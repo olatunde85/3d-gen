@@ -2,12 +2,13 @@ import {BODY_BASE,VEHICLE_BODIES,type VehicleBody} from '../core/props/vehicle-b
 /** Deterministic pickup dynamics and oriented collision, shared by preview and exports. */
 import type {VehicleSurface} from './vehicle-surfaces';
 import {blocked,clearPath,distance,type Point,type Rect} from './world';
-export type DriveBase='pickup'|'sports_car'|'suv'|'motorcycle';
+/** The motorboat is the city waterway's: it is never a project's vehicle choice, so it stays out of DRIVE_VEHICLES. */
+export type DriveBase='pickup'|'sports_car'|'suv'|'motorcycle'|'motorboat';
 /** Drivable vehicles: the four fitted bases and the bodies that borrow their rider posture and boarding. */
 export type DriveVehicle=DriveBase|VehicleBody;
 export const DRIVE_VEHICLES:readonly DriveVehicle[]=['pickup','sports_car','suv','motorcycle',...VEHICLE_BODIES];
 export const driveBase=(model:DriveVehicle='pickup'):DriveBase=>(BODY_BASE as Record<string,DriveBase>)[model]??model as DriveBase;
-export const DRIVE_NAMES:Record<DriveVehicle,string>={pickup:'pickup',sports_car:'sports car',suv:'SUV',motorcycle:'motorcycle',danfo:'danfo',van:'van',bus:'bus',truck:'truck',keke:'keke',quad:'quad bike',scooter:'scooter',kart:'go-kart',saloon:'saloon',muscle:'muscle car'};
+export const DRIVE_NAMES:Record<DriveVehicle,string>={pickup:'pickup',sports_car:'sports car',suv:'SUV',motorcycle:'motorcycle',danfo:'danfo',van:'van',bus:'bus',truck:'truck',keke:'keke',quad:'quad bike',scooter:'scooter',kart:'go-kart',saloon:'saloon',muscle:'muscle car',motorboat:'speedboat'};
 export interface DrivingSettings {color:string;pace:'relaxed'|'standard'|'fast';model?:DriveVehicle;/** A city service vehicle's paint, such as the hospital's ambulance. Not part of project files. */livery?:'ambulance'|'delivery'}
 export const defaultDriving=():DrivingSettings=>({color:'#294c60',pace:'standard'});
 export function parseDriving(raw:unknown):DrivingSettings|undefined {
@@ -21,7 +22,7 @@ export const defaultCarFit=():CarFit=>({box:{minX:-1.75,maxX:.95,minZ:-2.8,maxZ:
 export interface CarPose extends Point {yaw:number}
 export interface CarState extends CarPose {speed:number;steer:number;distance:number;phase:'parked'|'boarding'|'driving'|'alighting';time:number;fit:CarFit;blocked:number;health?:number;damageCooldown?:number}
 export const DRIVE={boarding:1.05,alighting:1.05,reverse:14,acceleration:14,braking:25,wheelbase:3.47}as const;
-export const topSpeed=(settings:DrivingSettings)=>({relaxed:19,standard:27,fast:37}[settings.pace])*({pickup:1,sports_car:1.25,suv:.9,motorcycle:1.15,danfo:.85,van:.9,bus:.7,truck:.75,keke:.6,quad:.95,scooter:.8,kart:1,saloon:1.05,muscle:1.3}[settings.model??'pickup']);
+export const topSpeed=(settings:DrivingSettings)=>({relaxed:19,standard:27,fast:37}[settings.pace])*({pickup:1,sports_car:1.25,suv:.9,motorcycle:1.15,danfo:.85,van:.9,bus:.7,truck:.75,keke:.6,quad:.95,scooter:.8,kart:1,saloon:1.05,muscle:1.3,motorboat:.9}[settings.model??'pickup']);
 /** The visible pickup zone and success test use the same body-sized radius. */
 export const pickupExtractionRadius=(fit:CarFit)=>Math.max(4.2,(fit.box.maxZ-fit.box.minZ)/2+1.1,(fit.box.maxX-fit.box.minX)/2+1.1);
 export const pickupAtExtraction=(car:CarState,exit:Point)=>Math.hypot(car.x-exit.x,car.z-exit.z)<=pickupExtractionRadius(car.fit)&&Math.abs(car.speed)<=2.5;
@@ -57,11 +58,15 @@ export function driveStep(car:CarState,dt:number,throttle:number,steer:number,br
  // above 18 m/s lock and turn rate ease off, so fast cars carve steady arcs instead of snapping round. A two-wheeler
  // steers with its bars at walking pace but has to lean into a turn at speed, so its lock falls away sooner and the
  // turn builds as the lean comes in.
- const v=Math.abs(car.speed),twoWheel=car.fit.model==='motorcycle'||car.fit.model==='scooter';
- const lock=twoWheel?.5/(1+Math.max(0,v-4)/9):.46/(1+Math.max(0,v-18)/10),respond=twoWheel?6.5-3.5*Math.min(1,Math.max(0,(v-4)/12)):6-2.5*Math.min(1,Math.max(0,(v-12)/15));
+ // A boat answers its helm slowly and coasts when the throttle closes.
+ const v=Math.abs(car.speed),twoWheel=car.fit.model==='motorcycle'||car.fit.model==='scooter',boat=car.fit.model==='motorboat';
+ const lock=boat?.42:twoWheel?.5/(1+Math.max(0,v-4)/9):.46/(1+Math.max(0,v-18)/10),respond=boat?2.6:twoWheel?6.5-3.5*Math.min(1,Math.max(0,(v-4)/12)):6-2.5*Math.min(1,Math.max(0,(v-12)/15));
  car.steer+=(r*lock-car.steer)*(1-Math.exp(-dt*respond));
- const desired=brake?0:t>0?topSpeed(settings)*t:t<0?DRIVE.reverse*t:0,rate=brake||car.speed*desired<0?DRIVE.braking:t?DRIVE.acceleration:2;
+ const desired=brake?0:t>0?topSpeed(settings)*t:t<0?DRIVE.reverse*t:0,rate=brake||car.speed*desired<0?(boat?7:DRIVE.braking):t?(boat?9:DRIVE.acceleration):boat?1.2:2;
  car.speed+=Math.max(-rate*dt,Math.min(rate*dt,desired-car.speed));if(Math.abs(car.speed)<.01)car.speed=0;
  const yawRate=-car.speed/(DRIVE.wheelbase*car.fit.scale)*Math.tan(car.steer),yawCap=1.55-.45*Math.min(1,Math.max(0,(Math.abs(car.speed)-18)/9)),turn=Math.max(-yawCap,Math.min(yawCap,yawRate))*dt,travel=car.speed*dt,b=car.fit.box,radius=Math.hypot(Math.max(Math.abs(b.minX),Math.abs(b.maxX)),Math.max(Math.abs(b.minZ),Math.abs(b.maxZ))),steps=Math.max(1,Math.ceil((Math.abs(travel)+radius*Math.abs(turn))/.055));
- for(let i=0;i<steps;i++){const yaw=car.yaw+turn/steps,p={x:car.x+Math.sin(yaw)*travel/steps,z:car.z+Math.cos(yaw)*travel/steps,yaw};if(!carClear(p,car.fit,rects,bounds,people)){if(car.health!==undefined&&Math.abs(car.speed)>2.5&&car.damageCooldown===0){car.health=Math.max(0,car.health-Math.min(35,Math.ceil(Math.abs(car.speed)*3)));car.damageCooldown=.7;}car.speed=0;car.blocked=.55;break;}Object.assign(car,p);car.distance+=travel/steps;}
+ for(let i=0;i<steps;i++){const yaw=car.yaw+turn/steps;let p={x:car.x+Math.sin(yaw)*travel/steps,z:car.z+Math.cos(yaw)*travel/steps,yaw};
+  // A boat's hull fends off a quay it scrapes: it eases a few centimetres clear instead of stopping dead.
+  if(boat&&!carClear(p,car.fit,rects,bounds,people)){const off=[{x:0,z:.06},{x:0,z:-.06},{x:.06,z:0},{x:-.06,z:0}].map(o=>({...p,x:p.x+o.x,z:p.z+o.z})).find(q=>carClear(q,car.fit,rects,bounds,people));if(off){p=off;car.speed*=.985;}}
+  if(!carClear(p,car.fit,rects,bounds,people)){if(car.health!==undefined&&Math.abs(car.speed)>2.5&&car.damageCooldown===0){car.health=Math.max(0,car.health-Math.min(35,Math.ceil(Math.abs(car.speed)*3)));car.damageCooldown=.7;}car.speed=0;car.blocked=.55;break;}Object.assign(car,p);car.distance+=travel/steps;}
 }
