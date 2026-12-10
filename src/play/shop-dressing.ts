@@ -10,6 +10,7 @@ import {buildWeapon,type WeaponId} from '../core/props/weapons';
 import {SetBuilder} from '../studio/sets/builder';
 import {CITY_SHOPS} from './city';
 import {HOSPITAL} from './paramedic';
+import {KITCHEN} from './food-delivery';
 
 /** Where the shopkeepers stand, facing their door. */
 export const SHOPKEEPER_SPOTS={gun:{x:27.5,z:32,yaw:-Math.PI/2},repair:{x:-28.3,z:28.3,yaw:Math.PI*.62}} as const;
@@ -73,5 +74,16 @@ export function hospitalDressing(block:{x:number;z:number;w:number;d:number;h:nu
  const bay=HOSPITAL.bay;
  for(const [w,d,dx,dz]of [[3.4,.14,0,-3.3],[3.4,.14,0,3.3],[.14,6.6,-1.7,0],[.14,6.6,1.7,0]] as const)b.box([w,.012,d],[bay.x+dx,.009,bay.z+dz],'#f2f2ee',.6);
  b.box([.6,.012,2.2],[bay.x,.01,bay.z],'#c8202a',.6);b.box([2.2,.012,.6],[bay.x,.01,bay.z],'#c8202a',.6);
+ b.compact();return b.group;
+}
+
+/** Ara Kitchen's front on the avenue: a sign, a striped awning, a counter window and the marked bike bay. */
+export function kitchenDressing(block:{x:number;z:number;w:number;d:number;h:number}){
+ const b=new SetBuilder(),face=block.x-block.w/2,z=block.z;
+ const sign=b.label('ARA KITCHEN · DELIVERY',[face-.06,block.h-.9,z],7,'#fff4e0','#7a3b1d');sign.rotation.y=-Math.PI/2;
+ for(let i=0;i<8;i++)b.box([1.6,.08,.9],[face-.8,3.2,z-3.15+i*.9],i%2?'#f2efe6':'#c4452d',.6);
+ b.box([.08,1.2,3.2],[face-.05,1.6,z],'#3a4c55',.2,.3);b.box([.6,.9,3.4],[face-.3,.45,z],'#6b4a33',.7);
+ for(const dz of [-5,5])b.box([.08,2.5,1.4],[face-.05,1.25,z+dz],'#4d5b61',.4,.3);
+ const bay=KITCHEN.bay;for(const [w,d,dx,dz]of [[1.8,.12,0,-1.6],[1.8,.12,0,1.6],[.12,3.2,-.9,0],[.12,3.2,.9,0]] as const)b.box([w,.012,d],[bay.x+dx,.009,bay.z+dz],'#ffb347',.6);
  b.compact();return b.group;
 }

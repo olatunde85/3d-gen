@@ -20,12 +20,15 @@ export type ShiftEvent={kind:'loaded'|'delivered'|'complete'|'lost'|'abandoned';
 /** Pay for the next delivery: more for each patient already saved, plus whatever time is left. */
 export const patientPay=(served:number,patient:Patient)=>150+served*50+Math.max(0,Math.round(patient.limit-patient.elapsed))*2;
 
+/** A spot at the kerb beside one of the district's traffic lanes, a drive away from `from`, chosen by `seed`. */
+export function kerbCall(loops:readonly TrafficLoop[],seed:number,from:Point,near=55,far=240):{p:Point;yaw:number}{
+ const rand=(n:number)=>{const x=Math.sin(seed*12.9898+n*78.233)*43758.5453;return x-Math.floor(x);};
+ for(let k=0;k<24;k++){const loop=loops[Math.floor(rand(k)*loops.length)],q=sample(loop,rand(k+50)*loop.length),kerb={x:q.x-Math.cos(q.yaw)*3,z:q.z+Math.sin(q.yaw)*3},d=distance(kerb,from);if(d>near&&d<far)return {p:kerb,yaw:q.yaw};}
+ const loop=loops[0],q=sample(loop,loop.length/2);return {p:{x:q.x-Math.cos(q.yaw)*3,z:q.z+Math.sin(q.yaw)*3},yaw:q.yaw};
+}
 /** A call somewhere on the district's roads: at the kerb beside a traffic lane, not too near the hospital, chosen by `seed`. */
 export function callPatient(loops:readonly TrafficLoop[],served:number,seed:number,from:Point=HOSPITAL.bay):Patient{
- const rand=(n:number)=>{const x=Math.sin(seed*12.9898+n*78.233)*43758.5453;return x-Math.floor(x);};
- let best:{p:Point;yaw:number}|undefined;
- for(let k=0;k<24&&!best;k++){const loop=loops[Math.floor(rand(k)*loops.length)],q=sample(loop,rand(k+50)*loop.length),kerb={x:q.x-Math.cos(q.yaw)*3,z:q.z+Math.sin(q.yaw)*3},d=distance(kerb,from);if(d>55&&d<240)best={p:kerb,yaw:q.yaw};}
- if(!best){const loop=loops[0],q=sample(loop,loop.length/2);best={p:{x:q.x-Math.cos(q.yaw)*3,z:q.z+Math.sin(q.yaw)*3},yaw:q.yaw};}
+ const best=kerbCall(loops,seed,from);
  // Time for the drive out and back on the city grid, tighter as the shift goes on.
  const trip=(Math.abs(best.p.x-from.x)+Math.abs(best.p.z-from.z))*2,limit=Math.round(trip/(11+served)+22-served*2);
  return {at:best.p,yaw:best.yaw,limit,elapsed:0,picked:false,loading:0};
