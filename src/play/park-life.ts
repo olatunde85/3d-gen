@@ -16,7 +16,7 @@ interface Role {x:number;z:number;yaw:number;clip?:string;stroll?:{cx:number;cz:
 function roles(green:CityGreen,blocks:readonly Block[]):Role[]{
  const benches=blocks.filter(b=>b.id.startsWith(`${green.kind}-bench-`)&&Math.abs(b.x-green.x)<green.w/2&&Math.abs(b.z-green.z)<green.d/2);
  // A bench's back is on its +z side (or +x when it runs along z), so the sitter faces the other way.
- const seat=(b:Block,clip:string):Role=>{const alongX=b.w>b.d;return {x:b.x-(alongX?0:.36),z:b.z-(alongX?.36:0),yaw:alongX?Math.PI:-Math.PI/2,clip};};
+ const seat=(b:Block,clip:string):Role=>{const alongX=b.w>b.d;return {x:b.x-(alongX?0:.5),z:b.z-(alongX?.5:0),yaw:alongX?Math.PI:-Math.PI/2,clip};};
  const list:Role[]=benches.slice(0,2).map(b=>seat(b,'sit_idle'));
  if(green.kind==='park'){list.push({x:green.x,z:green.z,yaw:0,stroll:{cx:green.x,cz:green.z-.6,r:green.w/2-3,phase:0}});list.push({x:green.x-2.4,z:green.z+9.5,yaw:-Math.PI/2,clip:'phone_call'});}
  else{list.push({x:green.x-1.3,z:green.z+5.2,yaw:Math.PI/2,clip:'talk_gestures'},{x:green.x+1.3,z:green.z+5.2,yaw:-Math.PI/2,clip:'talk'});}
