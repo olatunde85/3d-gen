@@ -8,7 +8,7 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {MeshAssembler} from '../core/mesh';
 import {buildWeapon,type WeaponId} from '../core/props/weapons';
 import {SetBuilder} from '../studio/sets/builder';
-import {CITY_SHOPS} from './city';
+import {CITY_SHOPS,POLICE_STATION} from './city';
 import {HOSPITAL} from './paramedic';
 import {waterMaterial} from './water';
 import {KITCHEN} from './food-delivery';
@@ -75,6 +75,19 @@ export function hospitalDressing(block:{x:number;z:number;w:number;d:number;h:nu
  const bay=HOSPITAL.bay;
  for(const [w,d,dx,dz]of [[3.4,.14,0,-3.3],[3.4,.14,0,3.3],[.14,6.6,-1.7,0],[.14,6.6,1.7,0]] as const)b.box([w,.012,d],[bay.x+dx,.009,bay.z+dz],'#f2f2ee',.6);
  b.box([.6,.012,2.2],[bay.x,.01,bay.z],'#c8202a',.6);b.box([2.2,.012,.6],[bay.x,.01,bay.z],'#c8202a',.6);
+ b.compact();return b.group;
+}
+
+/** The police station's front on its car park: a lit sign, a blue band, glass doors under a canopy, and marked bays. */
+export function policeStationDressing(block:{x:number;z:number;w:number;d:number;h:number}){
+ const b=new SetBuilder(),face=block.x+block.w/2,z=block.z;
+ const sign=b.label('POLICE',[face+.07,block.h-1.5,z],7,'#ffffff','#1d3f73');sign.rotation.y=Math.PI/2;
+ for(const y of [3.05,block.h-.55])b.box([.06,.32,block.d],[face+.04,y,z],'#1d3f73',.4);
+ b.box([3,.16,6.4],[face+1.5,3.2,z],'#d6dbe0',.5);for(const dz of [-3,3])b.box([.14,3.2,.14],[face+2.85,1.6,z+dz],'#8d98a2',.4,.4);
+ b.box([.1,2.6,3.2],[face+.05,1.3,z],'#5b7a96',.2,.3);
+ // A blue lamp by the door, and the car park's bays.
+ b.box([.35,.35,.35],[face+.25,2.9,z+2.1],'#3b7bd9',.3);
+ for(const bay of POLICE_STATION.bays){for(const dx of [-1.6,1.6])b.box([.12,.012,5.4],[bay.x+dx,.009,bay.z],'#f2f2ee',.6);}
  b.compact();return b.group;
 }
 

@@ -100,7 +100,9 @@ function start(){if(storyView.playingFilm)return;if(campaignComplete)freshCampai
 function syncMusic(){if(!scene)return;pursuitSound.update(game.pursuitActive&&!paused&&game.status==='playing'&&game.enemies.some(e=>e.id===game.pursuit!.driver&&e.combat.health>0),game.pursuit?.car.speed??0,scene.combat.enabled&&project.mission.environment?.effects!==false&&Math.hypot((game.pursuit?.car.x??1000)-game.player.x,(game.pursuit?.car.z??1000)-game.player.z)<20);engineSound.update(!!game.car&&game.car.phase==='driving'&&!paused&&game.status==='playing',game.car?.speed??0,scene.combat.enabled&&project.mission.environment?.effects!==false);if(paused||game.status==='ready')scene.combat.silence();const radioActive=inHub&&game.city.radio&&game.car?.phase==='driving'&&!paused&&game.status==='playing'&&scene.combat.enabled;radio.setDriving(!!radioActive,game.city.radioCountry);$('car-radio').hidden=!radioActive;music.setMuted(!scene.combat.enabled);music.setPlaying(!loading&&!paused&&game.status==='playing'&&!radioActive);}
 /** City jobs and races each get a card, so a start, a payout or a finish cannot be missed. */
 function cityCard(event:{type:string;text:string}){const t=event.type,x=event.text,cash=/\$(\d+)/.exec(x)?.[0]??'';
- if(t==='city-race')showCard(x.split(' · ')[0].toUpperCase(),'Get ready…','info',2600);
+ if(t==='city-busted')showCard('BUSTED',x.split(' · ')[1]?.split('.')[0]??'','lost',4200);
+ else if(t==='city-wasted')showCard('WASTED',x.split(' · ')[1]?.replace(/\.$/,'')??'','lost',4200);
+ else if(t==='city-race')showCard(x.split(' · ')[0].toUpperCase(),'Get ready…','info',2600);
  else if(t==='city-race-go')showCard('GO!','','won',1200);
  else if(t==='city-race-finish'){const r=game.raceResult,place=r?.place??2;showCard(place===1?'YOU WIN!':`${['1ST','2ND','3RD'][place-1]??place+'TH'} PLACE`,`${r?.race.name??''}${r?.prize?` · +$${r.prize}`:''}${r?.best?' · best time':''}`,place===1?'won':'info',4200);}
  else if(t==='city-race-over')showCard('RACE ABANDONED','The ring is still there for another go','lost');
@@ -192,13 +194,15 @@ function renderWorldLabels(){const box=$('world-labels'),labels:{x:number;y:numb
  const me=game.player,far=(p:{x:number;z:number})=>Math.round(Math.hypot(p.x-me.x,p.z-me.z));
  if(inHub&&game.status==='playing'&&!paused){
   const run=game.raceRun,shift=game.shift,round=game.round;
+  // An officer closing on the player: how near the arrest is.
+  if(game.arrest>0){const at=game.vehicleBusy&&game.car?game.car:game.player;labels.push({x:at.x,y:2.6,z:at.z,text:`ARREST ${Math.round(game.arrest*100)}% · get away!`,kind:'rival'});}
   if(run){for(const r of run.rivals)labels.push({x:r.car.x,y:2.6,z:r.car.z,text:`RIVAL · ${far(r.car)} m`,kind:'rival'});const c=run.race.checkpoints[run.index];if(c)labels.push({x:c.x,y:4,z:c.z,text:`${run.index+1}/${run.race.checkpoints.length}`,kind:'race',pin:true});
    // 3 · 2 · 1 · GO! as the countdown runs.
    const n=Math.ceil(run.countdown);if(n!==lastCount){lastCount=n;if(n>0)showCard(String(n),run.race.name,'info',900);}}else lastCount=-1;
   if(shift){const p=shift.patient,to=p.picked?HOSPITAL.bay:p.at;labels.push({x:to.x,y:3,z:to.z,text:p.picked?`HOSPITAL BAY · ${far(to)} m`:`PATIENT · ${far(to)} m`,kind:'paramedic'});}
   if(round){const o=round.order,to=o.collected?o.to:KITCHEN.bay;labels.push({x:to.x,y:3,z:to.z,text:o.collected?`CUSTOMER · ${far(to)} m`:`KITCHEN · ${far(to)} m`,kind:'delivery'});}
   if(!run&&!shift&&!round){
-   for(const slot of game.hubFleet){if(slot.livery&&far(slot.car)<70)labels.push({x:slot.car.x,y:2.8,z:slot.car.z,text:slot.livery==='ambulance'?'PARAMEDIC JOB · get in the ambulance':'FOOD DELIVERY · ride the orange bike',kind:slot.livery==='ambulance'?'paramedic':'delivery'});}
+   for(const slot of game.hubFleet){if(slot.livery&&slot.livery!=='police'&&far(slot.car)<70)labels.push({x:slot.car.x,y:2.8,z:slot.car.z,text:slot.livery==='ambulance'?'PARAMEDIC JOB · get in the ambulance':'FOOD DELIVERY · ride the orange bike',kind:slot.livery==='ambulance'?'paramedic':'delivery'});}
    if(game.paramedicReady||game.deliveryReady)labels.push({x:game.car!.x,y:3,z:game.car!.z,text:'Press E to start the job',kind:game.paramedicReady?'paramedic':'delivery'});
    if(game.city.gunShop&&far(game.gunShop)<45)labels.push({x:game.gunShop.x,y:3.6,z:game.gunShop.z,text:'PAWN SHOP · walk in · guns and ammo',kind:'shop'});
    if(game.city.repairShop&&far(game.repairShop)<45)labels.push({x:game.repairShop.x,y:3.6,z:game.repairShop.z,text:'AUTO REPAIR · drive in · $100',kind:'shop'});
