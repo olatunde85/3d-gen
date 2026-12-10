@@ -51,7 +51,7 @@ await check('cycling only visits allowed views, remembers each view and enforces
 await check('perspective views tilt along a fixed-radius orbit, clamp above ground and remember separate elevations',()=>{
  for(const view of ['orbit','close']as const)for(const [width,height]of [[1280,790],[320,477],[844,306]]){
   const c=new PlayCamera();c.configure({...defaultCamera(),default:view},body);c.update(body,0,width/height,height);
-  const wide=width/height<.8?.9:width/height>1.8&&height<430?.65:1,offset=view==='close'?.5*wide:0,target=new T.Vector3(body.x+Math.cos(c.azimuth)*offset,body.y+(view==='close'?body.height*.65:.9),body.z-Math.sin(c.azimuth)*offset),radius=c.camera.position.distanceTo(target),initial=c.elevation;
+  const wide=width/height<.8?.9:width/height>1.8&&height<430?.65:1,offset=(view==='close'?.55:.3)*wide*(width/height<.8?.5:1),target=new T.Vector3(body.x+Math.cos(c.azimuth)*offset,body.y+body.height*.76,body.z-Math.sin(c.azimuth)*offset),radius=c.camera.position.distanceTo(target),initial=c.elevation;
   c.rotate(0,.2);c.update(body,0,width/height,height);assert.ok(c.elevation>initial);assert.ok(Math.abs(c.camera.position.distanceTo(target)-radius)<1e-8,'tilting never acts as zoom');
   const saved=c.elevation;c.setView(view==='orbit'?'close':'orbit',body);assert.notEqual(c.elevation,saved);c.setView(view,body);assert.equal(c.elevation,saved,'each view remembers its tilt');c.reset(body);assert.equal(c.elevation,saved,'retry preserves tilt');
   for(const delta of [-1000,1000]){c.rotate(0,delta);c.update(body,0,width/height,height);assert.equal(c.elevation,delta<0?CAMERA_TILT.min:CAMERA_TILT.max);assert.ok(c.camera.position.y>.1,'camera stays above ground');assert.ok(frame(c).every(Number.isFinite));assert.ok(Math.abs(c.camera.position.distanceTo(target)-radius)<1e-8);}
@@ -61,6 +61,19 @@ await check('perspective views tilt along a fixed-radius orbit, clamp above grou
 await check('rotation locks cover both axes while orthographic views keep their preset tilt',()=>{
  for(const view of CAMERA_VIEWS){const c=new PlayCamera();c.configure({...defaultCamera(),default:view.id,rotate:false},body);c.update(body,0,1.4,700);const before=frame(c),angle=c.azimuth,pitch=c.elevation;c.rotate(.4,.3);c.update(body,0,1.4,700);assert.equal(c.azimuth,angle);assert.equal(c.elevation,pitch);assert.deepEqual(frame(c),before);}
  for(const view of ['overhead','isometric']as const){const c=new PlayCamera();c.configure({...defaultCamera(),default:view},body);c.update(body,0,1.4,700);const pitch=c.elevation,before=frame(c);c.rotate(0,.4);c.update(body,0,1.4,700);assert.equal(c.elevation,pitch);assert.deepEqual(frame(c),before);c.rotate(.3,.5);assert.equal(c.elevation,pitch);assert.notEqual(c.azimuth,view==='overhead'?0:Math.PI/4,'horizontal rotation still works');}
+});
+await check('third person swings behind a run, holds after a manual turn, never spins round a run at the camera',()=>{
+ const run=(c:PlayCamera,b:MotorBody,dx:number,dz:number,seconds:number)=>{for(let t=0;t<seconds;t+=1/60){b.x+=dx/60;b.z+=dz/60;c.update(b,1/60,1.6,790);}};
+ const c=new PlayCamera(),b={...body};c.configure(defaultCamera(),b);const start=c.azimuth;run(c,b,4.5,0,4);assert.ok(Math.cos(c.azimuth-(Math.PI/2+Math.PI))>.9,'camera ends behind a run to the side');
+ const d=new PlayCamera(),e={...body};d.configure(defaultCamera(),e);d.rotate(.5);const turned=d.azimuth;run(d,e,4.5,0,1.5);assert.equal(d.azimuth,turned,'a manual turn is held');
+ const f=new PlayCamera(),g={...body};f.configure(defaultCamera(),g);const before=f.azimuth;run(f,g,-Math.sin(before)*4.5,-Math.cos(before)*4.5,2);assert.ok(Math.abs(f.azimuth-before)<1e-9,'running at the camera does not spin it');assert.ok(Number.isFinite(start));
+});
+await check('aiming comes in over the shoulder and walls pull the camera in rather than letting it pass through',()=>{
+ const c=new PlayCamera(),b={...body};c.configure(defaultCamera(),b);c.update(b,0,1.6,790);const target=new T.Vector3(b.x,b.y+b.height*.76,b.z),far=c.camera.position.distanceTo(target);
+ for(let i=0;i<60;i++)c.update(b,1/60,1.6,790,undefined,{aiming:true});const near=c.camera.position.distanceTo(target);assert.ok(near<far*.85,'aiming is closer');assert.ok(c.camera.position.clone().sub(target).dot(new T.Vector3(Math.cos(c.azimuth),0,-Math.sin(c.azimuth)))>.4,'aiming sits over the right shoulder');
+ for(let i=0;i<120;i++)c.update(b,1/60,1.6,790);assert.ok(Math.abs(c.camera.position.distanceTo(target)-far)<.2,'releasing aim returns');
+ const wall={id:'w',x:b.x+Math.sin(c.azimuth)*2.5,z:b.z+Math.cos(c.azimuth)*2.5,w:8,d:.4,h:4,kind:'wall'as const,color:'#888'};const w=new PlayCamera();w.configure(defaultCamera(),b);
+ for(let i=0;i<30;i++)w.update(b,1/60,1.6,790,undefined,{blocks:[wall]});const p=w.camera.position,inside=Math.abs(p.x-wall.x)<wall.w/2+.3&&Math.abs(p.z-wall.z)<wall.d/2+.3;assert.ok(!inside,'camera is never inside the wall');assert.ok(Math.hypot(p.x-b.x,p.z-b.z)<2.5,'camera stays on the character’s side of the wall');
 });
 class FakeAudio {
  src='';loop=false;preload='';volume=1;currentTime=0;plays=0;pauses=0;loads=0;paused=true;onerror:unknown=null;

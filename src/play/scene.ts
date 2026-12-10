@@ -144,7 +144,7 @@ export class GameScene {
   b.compact();this.worldGroup.add(b.group);
   if(venue)this.placeVenue(venue.group,world,original);
   if(dressing)this.placeVenue(dressing.group,world,world.blocks);
-  if(world.helipad){const pad=world.helipad;b.box([9,.018,11],[pad.x,.012,pad.z],'#6e7e76');b.label('H',[pad.x,.03,pad.z],3,'#d6e5c4','#6e7e76');}
+  if(world.helipad){const pad=world.helipad;const across=Math.abs(Math.sin(pad.yaw))>.7;b.box(across?[11,.018,9]:[9,.018,11],[pad.x,.012,pad.z],'#6e7e76');b.label('H',[pad.x,.03,pad.z],3,'#d6e5c4','#6e7e76');}
   const sign=new SetBuilder();sign.label(world.hub?'NEXT MISSION':'EXTRACTION',[world.exit.x,2.1,world.exit.z-1.8],3,'#c7ffe8','#276354');this.worldGroup.add(sign.group);this.scene.add(this.worldGroup);this.worldGroup.updateMatrixWorld(true);
  }
  /** A venue's sections join the world; walls, floors and roofs fade (each with its own materials) when they hide the player. */
@@ -206,7 +206,7 @@ export class GameScene {
  rotate(horizontal:number,vertical=0){this.views.rotate(horizontal,vertical);}
  dolly(delta:number){this.views.dolly(delta);}
  resetCamera(game:EscapeGame){this.views.reset(game.player);this.positionCamera(game,0);}
- private positionCamera(game:EscapeGame,dt:number){this.views.update(game.player,dt,this.size.w/Math.max(1,this.size.h),this.size.h,game.vehicleBusy?game.car:undefined);}
+ private positionCamera(game:EscapeGame,dt:number){this.views.update(game.player,dt,this.size.w/Math.max(1,this.size.h),this.size.h,game.vehicleBusy?game.car:undefined,{aiming:game.playerCombat.aiming,blocks:game.world.blocks});}
  projectPoint(p:Point3){const v=new T.Vector3(p.x,p.y,p.z).project(this.camera);return {x:(v.x+1)*this.size.w/2,y:(1-v.y)*this.size.h/2,visible:v.z<1&&v.z>-1&&Math.abs(v.x)<1.1&&Math.abs(v.y)<1.1};}
  pickGrenade(point:{x:number;y:number},game:EscapeGame):Point3 {
   const ray=new T.Raycaster();ray.setFromCamera(new T.Vector2(point.x,point.y),this.camera);
@@ -251,23 +251,63 @@ export class GameScene {
   for(const intersection of this.ray.intersectObjects(nearby,true)){let object=intersection.object;while(object.parent&&object.parent!==this.worldGroup)object=object.parent;hit.add(object);}
   for(const group of this.occluders){const goal=hit.has(group)?.18:1,old=Number(group.userData.fade);if(Math.abs(goal-old)<.006)continue;const opacity=old+(goal-old)*(1-Math.exp(-dt*12));group.userData.fade=opacity;group.traverse(o=>{if(o instanceof T.Mesh)for(const material of Array.isArray(o.material)?o.material:[o.material]){const base=material.userData.baseOpacity??=material.opacity,clear=material.userData.baseTransparent??=material.transparent,transparent=opacity<.99||clear;if(material.transparent!==transparent){material.transparent=transparent;material.needsUpdate=true;}material.opacity=base*opacity;material.depthWrite=!transparent;}});}
  }
+ /**
+  * The on-screen map turns with the camera, so up on the map is where the camera looks and the controls point. The
+  * player's arrow sits a little below the middle with more room ahead; the range widens with speed. The current
+  * goal, extraction and other places to go stay pinned to the edge, pointing the way, when they are off the map;
+  * passing things (traffic, enemies, pickups) only show when they are on it.
+  */
+ private mapRange=0;
  map(canvas:HTMLCanvasElement,game:EscapeGame){
-  const original=game.world.bounds,WORLD=game.hub?{minX:game.player.x-48,maxX:game.player.x+48,minZ:game.player.z-48,maxZ:game.player.z+48}:game.world.getaway?.course?{...original,minZ:Math.max(original.minZ,game.player.z-35),maxZ:Math.min(original.maxZ,game.player.z+35)}:original,g=canvas.getContext('2d')!,w=canvas.width,h=canvas.height,sx=w/(WORLD.maxX-WORLD.minX),sz=h/(WORLD.maxZ-WORLD.minZ),x=(n:number)=>(n-WORLD.minX)*sx,z=(n:number)=>(n-WORLD.minZ)*sz;
-  g.clearRect(0,0,w,h);g.fillStyle='#172b32';g.fillRect(0,0,w,h);g.fillStyle='#687b7c';for(const b of game.world.blocks)g.fillRect(x(b.x-b.w/2),z(b.z-b.d/2),b.w*sx,b.d*sz);
-  g.strokeStyle=game.opening?'#74dfba':'#e6b262';g.lineWidth=3;g.beginPath();const gate=game.world.gate;g.moveTo(x(gate.x-game.world.gateWidth/2),z(gate.z));g.lineTo(x(gate.x-game.world.gateWidth/2+game.world.gateWidth*Math.cos(game.door*Math.PI/2)),z(gate.z-game.world.gateWidth*Math.sin(game.door*Math.PI/2)));g.stroke();
-  const dot=(p:{x:number;z:number},color:string,r:number)=>{g.fillStyle=color;g.beginPath();g.arc(Math.max(r,Math.min(w-r,x(p.x))),Math.max(r,Math.min(h-r,z(p.z))),r,0,Math.PI*2);g.fill();};
-  if(game.currentStep)dot(game.currentStep.position,'#f0ca70',4);
-  for(const job of game.sideQuests){if(job.status==='available')dot(job.start,'#82e0dc',4);else if(job.status==='active')dot(job.id==='bounty'?(job.index?job.start:game.bountyTarget):job.checkpoints[job.index],'#82e0dc',5);}
-  if(game.raceActive&&game.raceCar)dot(game.raceCar.car,'#e77263',5);if(game.hub)for(const slot of game.hubFleet)dot(slot.car,'#8db6cf',4);if(game.hub)for(const car of game.traffic)dot(car,'#c9c4b8',3);
-  if(game.hub&&game.city.repairShop)dot(game.repairShop,'#e8a66f',4);if(game.hub&&game.city.gunShop)dot(game.gunShop,'#d5aeec',4);
-  if(game.world.cargo&&!game.hasCargo)dotCargo();
-  function dotCargo(){g.fillStyle='#d3a8e2';g.fillRect(x(game.world.cargo!.position.x)-3,z(game.world.cargo!.position.z)-3,6,6);}
-  if(game.routeTarget){g.strokeStyle='#e3c66e';g.lineWidth=2;g.beginPath();g.arc(x(game.routeTarget.x),Math.max(7,Math.min(h-7,z(game.routeTarget.z))),5,0,Math.PI*2);g.stroke();}
-  if(game.checkpoint){g.strokeStyle='#91d5f0';g.lineWidth=2;g.beginPath();g.arc(x(game.checkpoint.spawn.x),z(game.checkpoint.spawn.z),6,0,Math.PI*2);g.stroke();}
-  if((game.mission.story==='escape'||game.mission.story==='getaway')&&!game.hasKey)dot(game.world.key,'#e9bf62',3);dot(game.world.helipad??game.world.boat??game.world.exit,game.extractionReady?'#74dfba':'#738086',4);for(const enemy of game.enemies)dot(enemy,enemy.combat.health<=0?'#738086':enemy.mode==='chase'?'#ff8770':'#e2a76a',enemy.combat.health<=0?2:4);
-  for(const p of game.pickups)if(!game.collected.has(p.id))dot(p,p.kind==='health'?'#e0f2c8':p.kind==='ammo'?'#c9ae67':'#edf4f1',2.5);
-  if(game.companion){const c=game.companion;dot(c,c.combat.health>0?'#87d8ed':'#738086',5);g.fillStyle='#173842';g.font='bold 7px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('C',x(c.x),z(c.z));}
-  if(game.car)dot(game.car,'#87d8ed',5);
-  dot(game.player,'#f7f5e6',4);
+  const g=canvas.getContext('2d')!,w=canvas.width,h=canvas.height,me=game.vehicleBusy&&game.car?game.car:game.player,moving=game.vehicleBusy&&game.car?Math.abs(game.car.speed):0;
+  const base=game.hub?55:Math.min(30,Math.max(18,Math.hypot(game.world.bounds.maxX-game.world.bounds.minX,game.world.bounds.maxZ-game.world.bounds.minZ)*.32)),want=base*(1+Math.min(1,moving/22)*.9);
+  this.mapRange=this.mapRange?this.mapRange+(want-this.mapRange)*.15:want;
+  const az=this.views.azimuth,s=Math.sin(az),c=Math.cos(az),scale=(w/2)/this.mapRange,cx=w/2,cy=h*.6;
+  const at=(p:{x:number;z:number})=>{const dx=p.x-me.x,dz=p.z-me.z;return {x:cx+(dx*c-dz*s)*scale,y:cy-(-dx*s-dz*c)*scale};};
+  const inset=7,inside=(q:{x:number;y:number},m=0)=>q.x>=m&&q.x<=w-m&&q.y>=m&&q.y<=h-m;
+  g.save();g.clearRect(0,0,w,h);g.beginPath();g.roundRect(0,0,w,h,10);g.clip();g.fillStyle='#2b3c42';g.fillRect(0,0,w,h);
+  // Outside the playable area is darker, so the edges of the level read at a glance.
+  const B=game.world.bounds;if(!game.hub){g.fillStyle='#172b32';g.fillRect(0,0,w,h);const k=[at({x:B.minX,z:B.minZ}),at({x:B.maxX,z:B.minZ}),at({x:B.maxX,z:B.maxZ}),at({x:B.minX,z:B.maxZ})];g.fillStyle='#2b3c42';g.beginPath();k.forEach((q,i)=>i?g.lineTo(q.x,q.y):g.moveTo(q.x,q.y));g.closePath();g.fill();}
+  // The city's streets, lighter than the plots between them, so the way to drive reads like a road map.
+  if(game.hub){const B2=game.world.bounds;g.fillStyle='#172b32';g.fillRect(0,0,w,h);const k=[at({x:B2.minX,z:B2.minZ}),at({x:B2.maxX,z:B2.minZ}),at({x:B2.maxX,z:B2.maxZ}),at({x:B2.minX,z:B2.maxZ})];g.fillStyle='#22343a';g.beginPath();k.forEach((q,i)=>i?g.lineTo(q.x,q.y):g.moveTo(q.x,q.y));g.closePath();g.fill();
+   g.strokeStyle='#4a5c61';g.lineJoin='round';g.lineCap='round';g.lineWidth=Math.max(2,5.6*scale);
+   for(const loop of game.trafficPaths){const n=loop.points.length;g.beginPath();for(let i=0;i<=n;i+=3){const q=at(loop.points[i%n]);i?g.lineTo(q.x,q.y):g.moveTo(q.x,q.y);}g.closePath();g.stroke();}
+   g.fillStyle='#4a5c61';for(const loop of game.trafficPaths)for(const c of loop.crossings){const k=[at({x:c.x-7,z:c.z-7}),at({x:c.x+7,z:c.z-7}),at({x:c.x+7,z:c.z+7}),at({x:c.x-7,z:c.z+7})];g.beginPath();k.forEach((q,i)=>i?g.lineTo(q.x,q.y):g.moveTo(q.x,q.y));g.closePath();g.fill();}}
+  const reach=this.mapRange*1.6;g.fillStyle='#687b7c';
+  for(const b of game.world.blocks){if(Math.abs(b.x-me.x)>reach+b.w&&Math.abs(b.z-me.z)>reach+b.d||Math.hypot(b.x-me.x,b.z-me.z)>reach+Math.hypot(b.w,b.d))continue;const k=[at({x:b.x-b.w/2,z:b.z-b.d/2}),at({x:b.x+b.w/2,z:b.z-b.d/2}),at({x:b.x+b.w/2,z:b.z+b.d/2}),at({x:b.x-b.w/2,z:b.z+b.d/2})];g.beginPath();k.forEach((q,i)=>i?g.lineTo(q.x,q.y):g.moveTo(q.x,q.y));g.closePath();g.fill();}
+  const gate=game.world.gate,hinge=at({x:gate.x-game.world.gateWidth/2,z:gate.z}),leaf=at({x:gate.x-game.world.gateWidth/2+game.world.gateWidth*Math.cos(game.door*Math.PI/2),z:gate.z-game.world.gateWidth*Math.sin(game.door*Math.PI/2)});
+  g.strokeStyle=game.opening?'#74dfba':'#e6b262';g.lineWidth=3;g.beginPath();g.moveTo(hinge.x,hinge.y);g.lineTo(leaf.x,leaf.y);g.stroke();
+  // North on the rim, under the markers so a goal in that direction stays readable.
+  const dirX=s,dirY=-c,t=Math.min((dirX>0?w-9-cx:cx-9)/Math.max(1e-6,Math.abs(dirX)),(dirY>0?h-9-cy:cy-9)/Math.max(1e-6,Math.abs(dirY)));
+  g.fillStyle='#aec4b7';g.font='bold 9px ui-monospace,monospace';g.textAlign='center';g.textBaseline='middle';g.fillText('N',cx+dirX*t,cy+dirY*t);
+  // A marker on the map, or for places worth going to, a pointer on the edge in their direction.
+  const mark=(p:{x:number;z:number},color:string,r:number,pin=false,square=false)=>{
+   const q=at(p);if(inside(q,r)){g.fillStyle=color;g.beginPath();if(square)g.rect(q.x-r,q.y-r,r*2,r*2);else g.arc(q.x,q.y,r,0,Math.PI*2);g.fill();return;}
+   if(!pin)return;const dx=q.x-cx,dy=q.y-cy,t=Math.min((dx>0?w-inset-cx:cx-inset)/Math.max(1e-6,Math.abs(dx)),(dy>0?h-inset-cy:cy-inset)/Math.max(1e-6,Math.abs(dy))),ex=cx+dx*t,ey=cy+dy*t,a=Math.atan2(dy,dx);
+   g.fillStyle=color;g.beginPath();g.moveTo(ex+Math.cos(a)*6,ey+Math.sin(a)*6);g.lineTo(ex+Math.cos(a+2.4)*5,ey+Math.sin(a+2.4)*5);g.lineTo(ex+Math.cos(a-2.4)*5,ey+Math.sin(a-2.4)*5);g.closePath();g.fill();
+  };
+  if(game.hub)for(const car of game.traffic)mark(car,'#c9c4b8',2.5);
+  if(game.hub)for(const slot of game.hubFleet)mark(slot.car,'#8db6cf',3.5);
+  for(const p of game.pickups)if(!game.collected.has(p.id))mark(p,p.kind==='health'?'#e0f2c8':p.kind==='ammo'?'#c9ae67':'#edf4f1',2.5,false,true);
+  if(game.checkpoint){const q=at(game.checkpoint.spawn);if(inside(q)){g.strokeStyle='#91d5f0';g.lineWidth=2;g.beginPath();g.arc(q.x,q.y,6,0,Math.PI*2);g.stroke();}}
+  if(game.hub&&game.city.repairShop)mark(game.repairShop,'#e8a66f',4,true);
+  if(game.hub&&game.city.gunShop)mark(game.gunShop,'#d5aeec',4,true);
+  for(const job of game.sideQuests){if(job.status==='available')mark(job.start,'#82e0dc',4,true);else if(job.status==='active')mark(job.id==='bounty'?(job.index?job.start:game.bountyTarget):job.checkpoints[job.index],'#82e0dc',5,true);}
+  if(game.raceActive&&game.raceCar)mark(game.raceCar.car,'#e77263',5,true);
+  if(game.world.cargo&&!game.hasCargo)mark(game.world.cargo.position,'#d3a8e2',3.5,true,true);
+  const needsKey=(game.mission.story==='escape'||game.mission.story==='getaway')&&!game.hasKey;if(needsKey)mark(game.world.key,'#e9bf62',3.5,true);
+  const exit=game.world.helipad??game.world.boat??game.world.exit;mark(exit,game.extractionReady||game.hub?'#74dfba':'#738086',4.5,game.extractionReady||game.hub);
+  if(game.currentStep)mark(game.currentStep.position,'#f0ca70',4.5,true);
+  if(game.routeTarget){const q=at(game.routeTarget);if(inside(q,7)){g.strokeStyle='#e3c66e';g.lineWidth=2;g.beginPath();g.arc(q.x,q.y,5,0,Math.PI*2);g.stroke();}else mark(game.routeTarget,'#e3c66e',5,true);}
+  for(const enemy of game.enemies){if(enemy.combat.health<=0)continue;mark(enemy,enemy.mode==='chase'?'#ff8770':'#e2a76a',3.5);}
+  if(game.companion&&!game.companion.riding){const q=at(game.companion);mark(game.companion,game.companion.combat.health>0?'#87d8ed':'#738086',4.5,true);if(inside(q,4.5)){g.fillStyle='#173842';g.font='bold 7px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText('C',q.x,q.y+.5);}}
+  if(game.car&&!game.vehicleBusy)mark(game.car,'#87d8ed',4.5,true);
+  // The player as an arrow pointing the way they face.
+  const yaw=me.yaw,fx=Math.sin(yaw),fz=Math.cos(yaw),a=Math.atan2(-(-fx*s-fz*c),fx*c-fz*s);
+  g.translate(cx,cy);g.rotate(a);g.fillStyle='#f7f5e6';g.strokeStyle='#183038';g.lineWidth=1.5;g.beginPath();g.moveTo(7,0);g.lineTo(-5,5);g.lineTo(-2.5,0);g.lineTo(-5,-5);g.closePath();g.stroke();g.fill();
+  g.restore();
+  // The label names the place and how far the current goal is.
+  const goal=game.routeTarget??game.currentStep?.position??(needsKey?game.world.key:game.world.cargo&&!game.hasCargo?game.world.cargo.position:game.extractionReady||game.hub?exit:undefined),label=canvas.nextElementSibling as HTMLElement|null;
+  if(label){const name=label.dataset.place??label.textContent??'';label.textContent=goal?`${name} · ${Math.round(Math.hypot(goal.x-me.x,goal.z-me.z))} M`:name;}
  }
 }

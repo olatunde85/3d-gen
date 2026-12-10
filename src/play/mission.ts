@@ -64,7 +64,10 @@ export function createMission(settings:MissionSettings=defaultMission(),suggestF
  // addition outside the central extraction lane and verified staging anchors.
  const pack=Math.floor(settings.variation/3);if(pack){const wide=military,x=wide?7:5;for(const [i,z]of (pack===1?[10]:pack===2?[2,12]:[4,11]).entries())blocks.push({id:`variant-cover-${pack}-${i}`,x:i%2?-x:x,z,w:pack===3?2.4:1.8,d:.65,h:pack===2?.65:1.1,kind:'crate',color:wide?'#8d937c':'#998168'});}
  let helipad:SpawnPoint|undefined;
- if(extractionMode(settings)==='helicopter'){const old=location.bounds.maxZ;helipad={x:0,z:old+7,yaw:0};location.bounds={...location.bounds,maxZ:old+14};for(const b of blocks){if(b.id==='south')b.z=location.bounds.maxZ;if(b.id==='west'||b.id==='east'){const min=b.z-b.d/2;b.d=location.bounds.maxZ-min;b.z=min+b.d/2;}}}
+ const ownPad='helipad' in location?(location as {helipad?:SpawnPoint}).helipad:undefined;
+ // A venue with its own landing spot keeps its bounds; elsewhere the pad goes just beyond the south wall.
+ if(extractionMode(settings)==='helicopter'&&ownPad)helipad={...ownPad};
+ else if(extractionMode(settings)==='helicopter'){const old=location.bounds.maxZ;helipad={x:0,z:old+7,yaw:0};location.bounds={...location.bounds,maxZ:old+14};for(const b of blocks){if(b.id==='south')b.z=location.bounds.maxZ;if(b.id==='west'||b.id==='east'){const min=b.z-b.d/2;b.d=location.bounds.maxZ-min;b.z=min+b.d/2;}}}
  // At the harbour a boat can wait at the pier: the bounds reach out over it, with the sea either side solid.
  let boat:SpawnPoint|undefined;
  if(extractionMode(settings)==='boat'){if(location.id!=='harbour')throw Error('Boat extraction needs the harbour.');const minZ=HARBOUR_BOAT.minZ;boat={x:HARBOUR_BOAT.x,z:HARBOUR_BOAT.z,yaw:HARBOUR_BOAT.yaw};location.bounds={...location.bounds,minZ};for(const b of blocks){if(b.id==='north')b.z=minZ;if(b.id==='west'||b.id==='east'){const max=b.z+b.d/2;b.d=max-minZ;b.z=minZ+b.d/2;}}blocks.push(...harbourWater());}

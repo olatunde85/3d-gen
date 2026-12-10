@@ -570,4 +570,6 @@ export const BANK_PLAY = {
   captives: [{ x: -21, z: -28.2 }, { x: 21, z: -29.5 }, { x: -12.5, z: -22 }],
   supplyRows: [-10, -22, -31, 2, 7, -16, -28],
   supplyLanes: [-12, 12, 6, -6, 20, -20],
+  // A helicopter lands in the main street, lengthways between the crossing's bollards and the parked cars, door towards the bank.
+  helipad: { x: 1, z: 15, yaw: Math.PI / 2 },
 };
