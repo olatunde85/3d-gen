@@ -7,6 +7,7 @@ import {KITCHEN,KITCHEN_COLOR} from './food-delivery';
 /** City service vehicles: the ambulance's paint, or the delivery bike's box. */
 const serviceStyle=(livery?:'ambulance'|'delivery')=>livery==='ambulance'?{livery:'ambulance' as const}:livery==='delivery'?{deliveryBox:true,accentColor:'#26343e'}:{};
 import {animateWater} from './water';
+import {cityGreens,isGreenBlock} from './city-greens';
 import {waterfront,kitchenDressing,hospitalDressing,gunShopDressing,repairShopDressing,SHOPKEEPER_SPOTS} from './shop-dressing';
 import {AtmosphereView} from './atmosphere';
 import {carPoint,passengerStand,pickupExtractionRadius,type DriveVehicle} from './driving';
@@ -86,6 +87,7 @@ export class GameScene {
    if(plot&&shared){plots.set(plot,shared);shared.minX=Math.min(shared.minX,block.x-block.w/2);shared.maxX=Math.max(shared.maxX,block.x+block.w/2);shared.minZ=Math.min(shared.minZ,block.z-block.d/2);shared.maxZ=Math.max(shared.maxZ,block.z+block.d/2);}
    if(block.id.startsWith('objective-terminal-')){this.addTerminal(block);continue;}
    if(block.kind==='water'){this.worldGroup.add(waterfront(block));continue;}
+   if(isGreenBlock(block.id))continue;
    if(dressing?.drawn.has(block.id)||/^shop-(gun|repair)-(counter|bench|keeper)$/.test(block.id))continue;
    if(venue){
     if(isVenueBlock(world.location,block.id)||block.id.startsWith('partition-'))continue;
@@ -127,6 +129,7 @@ export class GameScene {
    if(plot)continue;
    c.compact();c.group.userData.fade=1;c.group.userData.blockId=block.id;c.group.userData.bounds={x:block.x,z:block.z,r:Math.hypot(block.w,block.d)*.6};this.occluders.push(c.group);this.worldGroup.add(c.group);
   }
+  if(world.greens?.length)this.worldGroup.add(cityGreens(world.greens,world.blocks));
   for(const [id,{c,minX,maxX,minZ,maxZ}] of plots){c.compact();c.group.userData.fade=1;c.group.userData.blockId=id;c.group.userData.bounds={x:(minX+maxX)/2,z:(minZ+maxZ)/2,r:Math.hypot(maxX-minX,maxZ-minZ)*.6};this.occluders.push(c.group);this.worldGroup.add(c.group);}
   for(const [id,shop,label,color] of [['repair',CITY_SHOPS.repair,'ARA / VEHICLE REPAIR','#d9935d'],['gun',CITY_SHOPS.gun,'ARA / GUN PAWN','#b98ac9']] as const){if(!world.blocks.some(block=>block.id===`shop-${id}-roof`))continue;const facade=new SetBuilder(),side=shop.side;facade.box([9.6,.06,10],[side*24.7,.035,32],id==='repair'?'#726e66':'#555d61');facade.box([.1,.16,4],[shop.front,2.51,32],color);const sign=facade.label(label,[shop.front-side*.09,2.84,32],4.3,'#fff8eb','#243a3d');sign.rotation.y=side<0?Math.PI/2:-Math.PI/2;const big=facade.label(id==='gun'?'PAWN SHOP':'AUTO REPAIR',[shop.front-side*.12,4.6,32],8.6,'#ffffff',color);big.rotation.y=sign.rotation.y;this.worldGroup.add(facade.group,id==='gun'?gunShopDressing():repairShopDressing());const material=new T.MeshStandardMaterial({color:id==='repair'?'#9b6e4b':'#5b5064',metalness:.2,roughness:.55}),panel=(z:number)=>{const mesh=new T.Mesh(new T.BoxGeometry(.09,2.35,1.75),material);mesh.position.set(shop.front,1.175,z);mesh.castShadow=true;this.worldGroup.add(mesh);return mesh;};this.shopDoors.push({left:panel(31.1),right:panel(32.9),x:shop.front,z:32,open:0});}
   {const hospital=world.blocks.find(block=>block.id===HOSPITAL.blockId&&block.color===HOSPITAL_COLOR);if(hospital)this.worldGroup.add(hospitalDressing(hospital));const kitchen=world.blocks.find(block=>block.id===KITCHEN.blockId&&block.color===KITCHEN_COLOR);if(kitchen)this.worldGroup.add(kitchenDressing(kitchen));}
@@ -333,7 +336,8 @@ export class GameScene {
    for(const loop of game.trafficPaths){const n=loop.points.length;g.beginPath();for(let i=0;i<=n;i+=3){const q=at(loop.points[i%n]);i?g.lineTo(q.x,q.y):g.moveTo(q.x,q.y);}g.closePath();g.stroke();}
    g.fillStyle='#4a5c61';for(const loop of game.trafficPaths)for(const c of loop.crossings){const k=[at({x:c.x-7,z:c.z-7}),at({x:c.x+7,z:c.z-7}),at({x:c.x+7,z:c.z+7}),at({x:c.x-7,z:c.z+7})];g.beginPath();k.forEach((q,i)=>i?g.lineTo(q.x,q.y):g.moveTo(q.x,q.y));g.closePath();g.fill();}}
   const reach=this.mapRange*1.6;g.fillStyle='#687b7c';
-  const blockFill=g.fillStyle;for(const b of game.world.blocks){g.fillStyle=b.kind==='water'?'#2f6f8f':blockFill;if(Math.abs(b.x-me.x)>reach+b.w&&Math.abs(b.z-me.z)>reach+b.d||Math.hypot(b.x-me.x,b.z-me.z)>reach+Math.hypot(b.w,b.d))continue;const k=[at({x:b.x-b.w/2,z:b.z-b.d/2}),at({x:b.x+b.w/2,z:b.z-b.d/2}),at({x:b.x+b.w/2,z:b.z+b.d/2}),at({x:b.x-b.w/2,z:b.z+b.d/2})];g.beginPath();k.forEach((q,i)=>i?g.lineTo(q.x,q.y):g.moveTo(q.x,q.y));g.closePath();g.fill();}
+  for(const green of game.world.greens??[]){const k=[at({x:green.x-green.w/2,z:green.z-green.d/2}),at({x:green.x+green.w/2,z:green.z-green.d/2}),at({x:green.x+green.w/2,z:green.z+green.d/2}),at({x:green.x-green.w/2,z:green.z+green.d/2})];g.fillStyle=green.kind==='park'?'#3f6b45':'#56666a';g.beginPath();k.forEach((q,i)=>i?g.lineTo(q.x,q.y):g.moveTo(q.x,q.y));g.closePath();g.fill();}
+  const blockFill='#687b7c';for(const b of game.world.blocks){if(isGreenBlock(b.id))continue;g.fillStyle=b.kind==='water'?'#2f6f8f':blockFill;if(Math.abs(b.x-me.x)>reach+b.w&&Math.abs(b.z-me.z)>reach+b.d||Math.hypot(b.x-me.x,b.z-me.z)>reach+Math.hypot(b.w,b.d))continue;const k=[at({x:b.x-b.w/2,z:b.z-b.d/2}),at({x:b.x+b.w/2,z:b.z-b.d/2}),at({x:b.x+b.w/2,z:b.z+b.d/2}),at({x:b.x-b.w/2,z:b.z+b.d/2})];g.beginPath();k.forEach((q,i)=>i?g.lineTo(q.x,q.y):g.moveTo(q.x,q.y));g.closePath();g.fill();}
   const gate=game.world.gate,hinge=at({x:gate.x-game.world.gateWidth/2,z:gate.z}),leaf=at({x:gate.x-game.world.gateWidth/2+game.world.gateWidth*Math.cos(game.door*Math.PI/2),z:gate.z-game.world.gateWidth*Math.sin(game.door*Math.PI/2)});
   g.strokeStyle=game.opening?'#74dfba':'#e6b262';g.lineWidth=3;g.beginPath();g.moveTo(hinge.x,hinge.y);g.lineTo(leaf.x,leaf.y);g.stroke();
   // North on the rim, under the markers so a goal in that direction stays readable.

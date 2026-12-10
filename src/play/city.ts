@@ -27,16 +27,38 @@ export function parseCity(raw:unknown):CitySettings {
 const PALETTE=['#8a959a','#a6aca9','#78878c','#9e988f','#6a7a7f','#b09a85','#8d7f71','#a9a291','#71817a','#c0b5a2','#7f8794','#9b8a7c'];
 const STREET=8,ALLEY=3,FLOOR=3.2;
 /** A deterministic 0..1 per plot and salt, so the city is the same on every load. */
+/** A plot's buildable rectangle (positive quadrant): pavement from each street, the central avenues kept wide. */
+const plotRect=(ix:number,iz:number,extent:number)=>{const cx=39+ix*52,cz=39+iz*52;return [ix===0?24:cx-26+STREET,Math.min(cx+26-STREET,extent/2-2),iz===0?24:cz-26+STREET,Math.min(cz+26-STREET,extent-2)];};
 const hash=(...n:number[])=>{const x=Math.sin(n.reduce((a,v,i)=>a+v*[12.9898,78.233,37.719,4.581,91.17][i%5],0))*43758.5453;return x-Math.floor(x);};
+/** An open plot in the city: a park or a plaza. Its trees, benches and fountain are solid; the ground is drawn only. */
+export interface CityGreen {id:string;kind:'park'|'plaza';x:number;z:number;w:number;d:number}
+/**
+ * Every fifth plot is left open: a park (lawn, crossing paths, trees, benches) or a plaza (paving, a fountain, trees in
+ * planters, benches round the fountain). Its solid parts are ordinary blocks with ids under park- and plaza-.
+ */
+function openPlot(id:string,sx:number,sz:number,ix:number,iz:number,extent:number):{green:CityGreen;blocks:Block[]}{
+ const [a,b,c,d]=plotRect(ix,iz,extent),x=sx*(a+b)/2,z=sz*(c+d)/2,w=b-a,dd=d-c,kind=hash(ix,iz,sx,sz,40)<.55?'park':'plaza',blocks:Block[]=[];
+ const solid=(part:string,bx:number,bz:number,bw:number,bd:number,h:number)=>blocks.push({id:`${kind}-${part}-${id}-${blocks.length}`,x:bx,z:bz,w:bw,d:bd,h,kind:'wall',color:'#6b5b47'});
+ const bench=(bx:number,bz:number,alongX:boolean)=>solid('bench',bx,bz,alongX?1.8:.6,alongX?.6:1.8,.5);
+ if(kind==='park'){
+  // Trees on a loose grid, clear of the two paths that cross the middle.
+  for(let gx=a+4;gx<=b-4;gx+=7.5)for(let gz=c+4;gz<=d-4;gz+=7.5){const tx=gx+(hash(gx,gz,sx,sz,41)-.5)*2.4,tz=gz+(hash(gx,gz,sx,sz,42)-.5)*2.4;
+   if(Math.abs(tx-(a+b)/2)<3.2||Math.abs(tz-(c+d)/2)<3.2)continue;solid('tree',sx*tx,sz*tz,.5,.5,3);}
+  for(const k of [-1,1]){bench(x+k*6.5,z+2.6,true);bench(x+2.6,z+k*6.5,false);}
+ }else{
+  solid('fountain',x,z,6.4,6.4,.8);
+  for(const [kx,kz] of [[-1,-1],[1,-1],[-1,1],[1,1]])solid('planter',x+kx*(w/2-4),z+kz*(dd/2-4),2.2,2.2,.55);
+  for(const k of [-1,1]){bench(x+k*6.2,z,false);bench(x,z+k*6.2,true);}
+ }
+ return {green:{id:`${kind}-${id}`,kind,x,z,w,d:dd},blocks};
+}
 /**
  * One city plot, filled out to the pavement with two to four buildings and narrow alleys between them, so streets are
  * lined rather than open paving. Taller towards the middle of the district, lower out at the edges and the harbour.
  * The two plots that hold the auto repair and pawn shop keep their shop corner clear.
  */
 function plotBuildings(id:string,sx:number,sz:number,ix:number,iz:number,extent:number,shop:boolean):Block[]{
- const cx=39+ix*52,cz=39+iz*52;
- // The plot's buildable rectangle (positive quadrant): pavement from each street, the central avenues kept wide.
- let x0=ix===0?24:cx-26+STREET,x1=Math.min(cx+26-STREET,extent/2-2),z0=iz===0?24:cz-26+STREET,z1=Math.min(cz+26-STREET,extent-2);
+ let [x0,x1,z0,z1]=plotRect(ix,iz,extent);
  const parts:[number,number,number,number][]=[];
  if(shop){x0=32;parts.push([x0,x1,z0,(z0+z1)/2-ALLEY/2],[x0,x1,(z0+z1)/2+ALLEY/2,z1],[20,30,41,z1]);}
  else{const w=x1-x0,d=z1-z0,mx=x0+w*(.42+hash(ix,iz,sx,sz,1)*.16),mz=z0+d*(.42+hash(ix,iz,sx,sz,2)*.16),kind=Math.floor(hash(ix,iz,sx,sz,3)*4);
@@ -44,14 +66,15 @@ function plotBuildings(id:string,sx:number,sz:number,ix:number,iz:number,extent:
   else if(kind===2)parts.push([x0,mx-ALLEY/2,z0,z1],[mx+ALLEY/2,x1,z0,z1]);
   else if(kind===3)parts.push([x0,x1,z0,mz-ALLEY/2],[x0,mx-ALLEY/2,mz+ALLEY/2,z1],[mx+ALLEY/2,x1,mz+ALLEY/2,z1]);
   else parts.push([x0,mx-ALLEY/2,z0,mz-ALLEY/2],[mx+ALLEY/2,x1,z0,mz-ALLEY/2],[x0,mx-ALLEY/2,mz+ALLEY/2,z1],[mx+ALLEY/2,x1,mz+ALLEY/2,z1]);}
- const centre=Math.max(0,1-Math.hypot(cx,cz*.55)/170);
+ const centre=Math.max(0,1-Math.hypot(39+ix*52,(39+iz*52)*.55)/170);
  return parts.map(([a,b,c,d],k)=>{const floors=shop?2:Math.max(2,Math.min(9,2+Math.round(centre*5+hash(ix,iz,sx,sz,10+k)*2.6)));
   return {id:`${id}-${k}`,x:sx*(a+b)/2,z:sz*(c+d)/2,w:b-a,d:d-c,h:floors*FLOOR+.4,kind:'building' as const,color:PALETTE[Math.floor(hash(ix,iz,sx,sz,20+k)*PALETTE.length)]};});
 }
 export function extendCity(world:MissionWorld,settings:CitySettings){
- const extent=cityExtent(settings),blocks:Block[]=[];
+ const extent=cityExtent(settings),blocks:Block[]=[],greens:CityGreen[]=[];
  for(const sx of [-1,1])for(const sz of [-1,1])for(let ix=0;39+ix*52<extent/2-18;ix++)for(let iz=0;39+iz*52<extent-18;iz++){
-  const x=sx*(39+ix*52),z=sz*(39+iz*52),id=`city-block-${sx<0?'w':'e'}${ix}-${sz<0?'n':'s'}${iz}`;if((ix+iz)%5===4)continue;
+  const x=sx*(39+ix*52),z=sz*(39+iz*52),id=`city-block-${sx<0?'w':'e'}${ix}-${sz<0?'n':'s'}${iz}`;
+  if((ix+iz)%5===4){const water=cityWater(settings);if(water&&sz>0&&plotRect(ix,iz,extent)[3]>water.minZ-6)continue;const open=openPlot(id,sx,sz,ix,iz,extent);greens.push(open.green);blocks.push(...open.blocks);continue;}
   const hospital=settings.paramedic&&id===HOSPITAL.blockId,kitchen=settings.foodDelivery&&id===KITCHEN.blockId;
   if(hospital||kitchen){blocks.push({id,x,z,w:24+(ix+iz)%3*2,d:26+(ix*2+iz)%3*2,h:hospital?11:5,kind:'building',color:hospital?HOSPITAL_COLOR:KITCHEN_COLOR});continue;}
   const shop=sz===1&&ix===0&&iz===0&&(sx<0?settings.repairShop:settings.gunShop);
@@ -69,6 +92,6 @@ export function extendCity(world:MissionWorld,settings:CitySettings){
  // A vast district ends at the waterfront: the blocks by the water give way to a quay and open water.
  const water=cityWater(settings);if(water){for(let i=blocks.length-1;i>=0;i--)if(blocks[i].id.startsWith('city-block-')&&blocks[i].z+blocks[i].d/2>water.minZ-6)blocks.splice(i,1);blocks.push({id:'city-water',x:(water.minX+water.maxX)/2,z:(water.minZ+water.maxZ)/2,w:water.maxX-water.minX,d:water.maxZ-water.minZ,h:2.4,kind:'water',color:'#2f6f86'});}
  world.blocks=world.blocks.filter(block=>!['west','east','north','south'].includes(block.id)).concat(blocks);
- world.bounds={minX:-extent/2,maxX:extent/2,minZ:-extent,maxZ:extent};
+ world.bounds={minX:-extent/2,maxX:extent/2,minZ:-extent,maxZ:extent};world.greens=greens;
  world.exit={x:0,z:-extent+14};world.id+=`-city-${settings.size}-${settings.pedestrians}-${settings.traffic}-${settings.movingTraffic}-${settings.police}`;
 }
