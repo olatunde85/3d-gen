@@ -8,7 +8,7 @@ export type DriveVehicle=DriveBase|VehicleBody;
 export const DRIVE_VEHICLES:readonly DriveVehicle[]=['pickup','sports_car','suv','motorcycle',...VEHICLE_BODIES];
 export const driveBase=(model:DriveVehicle='pickup'):DriveBase=>(BODY_BASE as Record<string,DriveBase>)[model]??model as DriveBase;
 export const DRIVE_NAMES:Record<DriveVehicle,string>={pickup:'pickup',sports_car:'sports car',suv:'SUV',motorcycle:'motorcycle',danfo:'danfo',van:'van',bus:'bus',truck:'truck',keke:'keke',quad:'quad bike',scooter:'scooter',kart:'go-kart',saloon:'saloon',muscle:'muscle car'};
-export interface DrivingSettings {color:string;pace:'relaxed'|'standard'|'fast';model?:DriveVehicle}
+export interface DrivingSettings {color:string;pace:'relaxed'|'standard'|'fast';model?:DriveVehicle;/** A city service vehicle's paint, such as the hospital's ambulance. Not part of project files. */livery?:'ambulance'}
 export const defaultDriving=():DrivingSettings=>({color:'#294c60',pace:'standard'});
 export function parseDriving(raw:unknown):DrivingSettings|undefined {
  if(raw===undefined)return undefined;if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Use valid pickup settings.');

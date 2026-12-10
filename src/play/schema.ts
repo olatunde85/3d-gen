@@ -136,7 +136,7 @@ export function playSchema(catalog:Catalog){
    freeRoam:flag('Between chapters the player drives through the city to the next mission marker. Off: each chapter leads straight to the next. Default on.'),
    size:choice(['local','district','vast'],'Vast is 300 m wide by 600 m long.'),
    pedestrians:choice([0,2,4]),traffic:choice([0,4,8],'Parked vehicles.'),movingTraffic:choice([0,4,8],'Moving cars on the side streets.'),
-   police:flag(),repairShop:flag(),gunShop:flag(),races:flag('Marked street races around the district roads, paid by finishing place. Default on.'),pedestrianFights:flag(),
+   police:flag(),repairShop:flag(),gunShop:flag(),races:flag('Marked street races around the district roads, paid by finishing place. Default on.'),paramedic:flag('A hospital with an ambulance for timed paramedic shifts: pick up injured people around the district and bring them to the hospital bay. Default on.'),pedestrianFights:flag(),
    pedestrianHostility:choice(['peaceful','retaliate','mixed','hostile']),weaponSwitch:flag(),
    radio:flag('Streams radio while driving; needs internet.'),radioCountry:{type:'string',pattern:'^[A-Z]{2}$',description:'Two-letter country code for radio stations.'},
   },{description:'The city district between chapters, shared by the whole game.'}),

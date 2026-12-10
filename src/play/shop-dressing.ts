@@ -9,6 +9,7 @@ import {MeshAssembler} from '../core/mesh';
 import {buildWeapon,type WeaponId} from '../core/props/weapons';
 import {SetBuilder} from '../studio/sets/builder';
 import {CITY_SHOPS} from './city';
+import {HOSPITAL} from './paramedic';
 
 /** Where the shopkeepers stand, facing their door. */
 export const SHOPKEEPER_SPOTS={gun:{x:27.5,z:32,yaw:-Math.PI/2},repair:{x:-28.3,z:28.3,yaw:Math.PI*.62}} as const;
@@ -59,5 +60,18 @@ export function repairShopDressing(){
  for(const [x,z,n]of [[side*21.6,27.7,4],[side*22.5,27.7,3]] as const)for(let i=0;i<n;i++){b.cylinder(.34,.2,[x,.11+i*.235,z],'#202224');b.cylinder(.2,.205,[x,.11+i*.235,z],'#55595c');}
  b.box([.55,1.5,.55],[side*28.9,.75,27.6],'#c4462f',.5,.3);
  b.label('SERVICE BAY',[back-side*.05,2.95,32],2.6,'#fff1dc','#3b2a22').rotation.y=side<0?Math.PI/2:-Math.PI/2;
+ b.compact();return b.group;
+}
+
+/** The hospital's front on the avenue: a sign, red crosses, a canopy over the entrance and the marked ambulance bay. */
+export function hospitalDressing(block:{x:number;z:number;w:number;d:number;h:number}){
+ const b=new SetBuilder(),face=block.x+block.w/2,z=block.z;
+ const sign=b.label('ARA GENERAL HOSPITAL',[face+.06,block.h-1.4,z],9,'#ffffff','#b71c25');sign.rotation.y=Math.PI/2;
+ for(const dz of [-9,9]){b.box([.08,2.4,.7],[face+.05,block.h-1.6,z+dz],'#c8202a',.4);b.box([.08,.7,2.4],[face+.05,block.h-1.6,z+dz],'#c8202a',.4);}
+ b.box([3.2,.18,7],[face+1.6,3.3,z],'#d9dde0',.5);for(const dz of [-3.3,3.3])b.box([.16,3.3,.16],[face+3.05,1.65,z+dz],'#9aa3a8',.4,.4);
+ b.box([.1,2.6,3],[face+.05,1.3,z],'#6f8f9c',.2,.3);
+ const bay=HOSPITAL.bay;
+ for(const [w,d,dx,dz]of [[3.4,.14,0,-3.3],[3.4,.14,0,3.3],[.14,6.6,-1.7,0],[.14,6.6,1.7,0]] as const)b.box([w,.012,d],[bay.x+dx,.009,bay.z+dz],'#f2f2ee',.6);
+ b.box([.6,.012,2.2],[bay.x,.01,bay.z],'#c8202a',.6);b.box([2.2,.012,.6],[bay.x,.01,bay.z],'#c8202a',.6);
  b.compact();return b.group;
 }
