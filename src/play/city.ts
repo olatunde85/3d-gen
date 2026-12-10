@@ -4,6 +4,9 @@ import type {Block} from './world';
 
 import {HOSPITAL,HOSPITAL_COLOR} from './paramedic';
 import {KITCHEN,KITCHEN_COLOR} from './food-delivery';
+import {TAXI_RANK} from './taxi';
+import type {CarPose} from './driving';
+import type {Point} from './world';
 export interface CitySettings {/** Off: each chapter leads straight to the next, without the city between. */freeRoam:boolean;size:'local'|'district'|'vast';pedestrians:0|2|4|8;traffic:0|4|8|12;movingTraffic:0|4|8|12;police:boolean;repairShop:boolean;gunShop:boolean;/** Marked street races around the district's roads, paid by finishing place. */races:boolean;/** A hospital with an ambulance for timed paramedic shifts. */paramedic:boolean;/** A restaurant with a delivery bike for timed food delivery rounds. */foodDelivery:boolean;pedestrianFights:boolean;pedestrianHostility:'peaceful'|'retaliate'|'mixed'|'hostile';weaponSwitch:boolean;radio:boolean;radioCountry:string}
 export const defaultCity=():CitySettings=>({freeRoam:true,size:'vast',pedestrians:2,traffic:8,movingTraffic:8,police:true,repairShop:true,gunShop:true,races:true,paramedic:true,foodDelivery:true,pedestrianFights:false,pedestrianHostility:'retaliate',weaponSwitch:true,radio:false,radioCountry:'NG'});
 export const cityExtent=(settings:CitySettings)=>({local:60,district:150,vast:300}[settings.size]);
@@ -15,6 +18,21 @@ export const cityWater=(settings:CitySettings)=>settings.size==='vast'?{minX:-ci
  * released from its door.
  */
 export const POLICE_STATION={plot:'city-block-w1-s1',x:-99,z:91,w:20,d:32,door:{x:-87.4,z:91,yaw:Math.PI/2},bays:[{x:-80,z:82,yaw:0},{x:-80,z:100,yaw:0},{x:-80,z:91,yaw:0}],sign:{x:-88.9,z:91}} as const;
+export interface CityStation {plot:string;x:number;z:number;w:number;d:number;door:CarPose;bays:CarPose[];sign:Point}
+/**
+ * Where the hospital, the police station and the taxi rank stand. In the bigger districts they sit out in the city, so
+ * each is a trip of its own and the centre is not crowded; the small district keeps them near the start. The small
+ * district has no plot for a police station: its police cars park by the street and an arrest ends at the start.
+ */
+export function cityLandmarks(settings:CitySettings){
+ const ring=settings.size==='vast'?2:settings.size==='district'?1:0,dz=-52*ring,tz=ring?136:0;
+ const hospital={x:HOSPITAL.x,z:HOSPITAL.z+dz,blockId:`city-block-w0-n${ring}`,bay:{...HOSPITAL.bay,z:HOSPITAL.bay.z+dz},bays:HOSPITAL.bays.map(b=>({...b,z:b.z+dz}))};
+ const shift=(dx:number,plot:string):CityStation=>({plot,x:POLICE_STATION.x+dx,z:POLICE_STATION.z,w:POLICE_STATION.w,d:POLICE_STATION.d,door:{...POLICE_STATION.door,x:POLICE_STATION.door.x+dx},bays:POLICE_STATION.bays.map(b=>({...b,x:b.x+dx})),sign:{...POLICE_STATION.sign,x:POLICE_STATION.sign.x+dx}});
+ const police=!settings.police?undefined:settings.size==='vast'?shift(0,POLICE_STATION.plot):settings.size==='district'?shift(58.5,'city-block-w0-s1'):undefined;
+ const taxi={bay:{...TAXI_RANK.bay,z:TAXI_RANK.bay.z+tz},bays:TAXI_RANK.bays.map(b=>({...b,z:b.z+tz}))};
+ return {hospital,police,taxi};
+}
+export type CityLandmarks=ReturnType<typeof cityLandmarks>;
 export const CITY_SHOPS={repair:{x:-23,z:32,front:-19.8,side:-1},gun:{x:23,z:32,front:19.8,side:1}} as const;
 export const cityPedestrianPosition=(index:number,time:number,extent=300,count=2)=>{const rows=Math.ceil(count/2),base=Math.min(42,extent*.35),stride=Math.min(57,(extent-base-12)/Math.max(1,rows-1)),sway=Math.min(7,stride*.2);return {x:index%2?18:-18,z:(index%2?-1:1)*(base+Math.floor(index/2)*stride)+Math.sin(time*.22+index*2.1)*sway,yaw:Math.cos(time*.22+index*2.1)>0?0:Math.PI};};
 export function parseCity(raw:unknown):CitySettings {
@@ -77,14 +95,14 @@ function plotBuildings(id:string,sx:number,sz:number,ix:number,iz:number,extent:
   return {id:`${id}-${k}`,x:sx*(a+b)/2,z:sz*(c+d)/2,w:b-a,d:d-c,h:floors*FLOOR+.4,kind:'building' as const,color:PALETTE[Math.floor(hash(ix,iz,sx,sz,20+k)*PALETTE.length)]};});
 }
 export function extendCity(world:MissionWorld,settings:CitySettings){
- const extent=cityExtent(settings),blocks:Block[]=[],greens:CityGreen[]=[];
+ const extent=cityExtent(settings),blocks:Block[]=[],greens:CityGreen[]=[],marks=cityLandmarks(settings);
  for(const sx of [-1,1])for(const sz of [-1,1])for(let ix=0;39+ix*52<extent/2-18;ix++)for(let iz=0;39+iz*52<extent-18;iz++){
   const x=sx*(39+ix*52),z=sz*(39+iz*52),id=`city-block-${sx<0?'w':'e'}${ix}-${sz<0?'n':'s'}${iz}`;
   if((ix+iz)%5===4){const water=cityWater(settings);if(water&&sz>0&&plotRect(ix,iz,extent)[3]>water.minZ-6)continue;const open=openPlot(id,sx,sz,ix,iz,extent);greens.push(open.green);blocks.push(...open.blocks);continue;}
-  const hospital=settings.paramedic&&id===HOSPITAL.blockId,kitchen=settings.foodDelivery&&id===KITCHEN.blockId;
-  if(hospital||kitchen){blocks.push({id,x,z,w:24+(ix+iz)%3*2,d:26+(ix*2+iz)%3*2,h:hospital?11:5,kind:'building',color:hospital?HOSPITAL_COLOR:KITCHEN_COLOR});continue;}
+  const hospital=settings.paramedic&&id===marks.hospital.blockId,kitchen=settings.foodDelivery&&id===KITCHEN.blockId;
+  if(hospital||kitchen){blocks.push({id,x,z,w:hospital?24:24+(ix+iz)%3*2,d:26+(ix*2+iz)%3*2,h:hospital?11:5,kind:'building',color:hospital?HOSPITAL_COLOR:KITCHEN_COLOR});continue;}
   const shop=sz===1&&ix===0&&iz===0&&(sx<0?settings.repairShop:settings.gunShop);
-  if(settings.police&&id===POLICE_STATION.plot){blocks.push({id:`${id}-0`,x:POLICE_STATION.x,z:POLICE_STATION.z,w:POLICE_STATION.w,d:POLICE_STATION.d,h:9.9,kind:'building',color:'#4d6a86'});continue;}
+  if(settings.police&&id===marks.police?.plot){const st=marks.police;blocks.push({id:`${id}-0`,x:st.x,z:st.z,w:st.w,d:st.d,h:9.9,kind:'building',color:'#4d6a86'});continue;}
   blocks.push(...plotBuildings(id,sx,sz,ix,iz,extent,shop));
  }
  for(const [id,enabled,side] of [['repair',settings.repairShop,-1],['gun',settings.gunShop,1]] as const){if(!enabled)continue;const x=side*24.7,z=32,color=id==='repair'?'#7d6658':'#556d70';

@@ -8,8 +8,7 @@ import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {MeshAssembler} from '../core/mesh';
 import {buildWeapon,type WeaponId} from '../core/props/weapons';
 import {SetBuilder} from '../studio/sets/builder';
-import {CITY_SHOPS,POLICE_STATION} from './city';
-import {HOSPITAL} from './paramedic';
+import {CITY_SHOPS} from './city';
 import {waterMaterial} from './water';
 import {KITCHEN} from './food-delivery';
 
@@ -72,7 +71,7 @@ export function hospitalDressing(block:{x:number;z:number;w:number;d:number;h:nu
  for(const dz of [-9,9]){b.box([.08,2.4,.7],[face+.05,block.h-1.6,z+dz],'#c8202a',.4);b.box([.08,.7,2.4],[face+.05,block.h-1.6,z+dz],'#c8202a',.4);}
  b.box([3.2,.18,7],[face+1.6,3.3,z],'#d9dde0',.5);for(const dz of [-3.3,3.3])b.box([.16,3.3,.16],[face+3.05,1.65,z+dz],'#9aa3a8',.4,.4);
  b.box([.1,2.6,3],[face+.05,1.3,z],'#6f8f9c',.2,.3);
- const bay=HOSPITAL.bay;
+ const bay={x:face+5.5,z};
  for(const [w,d,dx,dz]of [[3.4,.14,0,-3.3],[3.4,.14,0,3.3],[.14,6.6,-1.7,0],[.14,6.6,1.7,0]] as const)b.box([w,.012,d],[bay.x+dx,.009,bay.z+dz],'#f2f2ee',.6);
  b.box([.6,.012,2.2],[bay.x,.01,bay.z],'#c8202a',.6);b.box([2.2,.012,.6],[bay.x,.01,bay.z],'#c8202a',.6);
  b.compact();return b.group;
@@ -87,7 +86,7 @@ export function policeStationDressing(block:{x:number;z:number;w:number;d:number
  b.box([.1,2.6,3.2],[face+.05,1.3,z],'#5b7a96',.2,.3);
  // A blue lamp by the door, and the car park's bays.
  b.box([.35,.35,.35],[face+.25,2.9,z+2.1],'#3b7bd9',.3);
- for(const bay of POLICE_STATION.bays){for(const dx of [-1.6,1.6])b.box([.12,.012,5.4],[bay.x+dx,.009,bay.z],'#f2f2ee',.6);}
+ for(const bay of [-9,9,0].map(dz=>({x:face+9,z:z+dz}))){for(const dx of [-1.6,1.6])b.box([.12,.012,5.4],[bay.x+dx,.009,bay.z],'#f2f2ee',.6);}
  b.compact();return b.group;
 }
 
