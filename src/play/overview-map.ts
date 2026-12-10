@@ -4,11 +4,9 @@
  * distance, so the map itself carries no text to crowd it. Moving traffic stays off; only things you can use show.
  */
 import type {EscapeGame} from './runtime';
-import {cityWater,POLICE_STATION} from './city';
-import {HOSPITAL} from './paramedic';
+import {cityWater} from './city';
 import {KITCHEN} from './food-delivery';
 import {stepLabel} from './objectives';
-import {TAXI_RANK} from './taxi';
 import {isGreenBlock} from './city-greens';
 
 interface Place {at:{x:number;z:number};glyph:string;color:string;name:string;ring?:boolean}
@@ -20,16 +18,16 @@ function places(game:EscapeGame):Place[]{
  const list:Place[]=[],exit=game.world.helipad??game.world.boat??game.world.exit;
  if(game.hub){
   const shift=game.shift,round=game.round,run=game.raceRun;
-  if(shift)list.push({at:shift.patient.picked?HOSPITAL.bay:shift.patient.at,glyph:'!',color:'#ff5a5f',name:shift.patient.picked?'Take the patient to hospital':'Patient waiting'});
+  if(shift)list.push({at:shift.patient.picked?game.landmarks.hospital.bay:shift.patient.at,glyph:'!',color:'#ff5a5f',name:shift.patient.picked?'Take the patient to hospital':'Patient waiting'});
   if(game.taxi){const f=game.taxi.fare;list.push({at:f.picked?f.to.at:f.from.at,glyph:'!',color:'#e0b020',name:f.picked?`Drop-off · ${f.to.name}`:`Passenger at ${f.from.name}`});}
   if(round)list.push({at:round.order.collected?round.order.to:KITCHEN.bay,glyph:'!',color:'#ffa94d',name:round.order.collected?'Customer':'Collect the order'});
   if(run){const c=run.race.checkpoints[run.index];if(c)list.push({at:c,glyph:'!',color:'#f2c94c',name:`Next gate · ${run.index+1}/${run.race.checkpoints.length}`});}
   list.push({at:exit,glyph:'M',color:'#3fcf9a',name:'Next mission'});
-  if(game.city.paramedic)list.push({at:HOSPITAL.bay,glyph:'H',color:'#e5484d',name:'Hospital · paramedic jobs'});
+  if(game.city.paramedic)list.push({at:game.landmarks.hospital.bay,glyph:'H',color:'#e5484d',name:'Hospital · paramedic jobs'});
   if(game.city.foodDelivery)list.push({at:KITCHEN.bay,glyph:'F',color:'#f08c2e',name:'Kitchen · food delivery'});
   if(game.city.gunShop)list.push({at:game.gunShop,glyph:'G',color:'#a374c4',name:'Pawn shop · guns'});
-  if(!game.taxi&&!round&&!shift&&!run)list.push({at:TAXI_RANK.bay,glyph:'T',color:'#d9a92b',name:'Taxi rank · taxi jobs'});
-  if(game.city.police)list.push({at:POLICE_STATION.door,glyph:'P',color:'#2f6fd0',name:'Police station'});
+  if(!game.taxi&&!round&&!shift&&!run)list.push({at:game.landmarks.taxi.bay,glyph:'T',color:'#d9a92b',name:'Taxi rank · taxi jobs'});
+  if(game.city.police&&game.landmarks.police)list.push({at:game.landmarks.police.door,glyph:'P',color:'#2f6fd0',name:'Police station'});
   if(game.city.repairShop)list.push({at:game.repairShop,glyph:'R',color:'#c98a55',name:'Auto repair'});
   if(!run)game.cityRaces.forEach((race,i)=>list.push({at:race.start,glyph:String(i+1),color:'#d9a92b',name:`${race.name} · $${race.prizes[0]}`}));
   for(const job of game.sideQuests)if(job.status==='available')list.push({at:job.start,glyph:'J',color:'#3fb6b0',name:'Side job'});

@@ -37,7 +37,7 @@ export function callPatient(loops:readonly TrafficLoop[],served:number,seed:numb
 }
 
 /** One step of a shift. `ambulance` is the ambulance while the player drives it. */
-export function shiftStep(shift:Shift,dt:number,ambulance:(Point&{speed:number})|undefined):ShiftEvent|undefined{
+export function shiftStep(shift:Shift,dt:number,ambulance:(Point&{speed:number})|undefined,bay:Point=HOSPITAL.bay):ShiftEvent|undefined{
  const patient=shift.patient;
  if(!ambulance){shift.away+=dt;if(shift.away>20)return {kind:'abandoned'};}else shift.away=0;
  patient.elapsed+=dt;
@@ -45,5 +45,5 @@ export function shiftStep(shift:Shift,dt:number,ambulance:(Point&{speed:number})
  if(!ambulance)return;
  const slow=Math.abs(ambulance.speed)<1.5;
  if(!patient.picked){if(slow&&distance(ambulance,patient.at)<PATIENT_REACH){patient.loading+=dt;if(patient.loading>=LOAD_SECONDS){patient.picked=true;return {kind:'loaded'};}}else patient.loading=0;return;}
- if(slow&&distance(ambulance,HOSPITAL.bay)<BAY_REACH){const pay=patientPay(shift.served,patient);shift.served++;shift.earned+=pay;return {kind:shift.served>=SHIFT_PATIENTS?'complete':'delivered',pay};}
+ if(slow&&distance(ambulance,bay)<BAY_REACH){const pay=patientPay(shift.served,patient);shift.served++;shift.earned+=pay;return {kind:shift.served>=SHIFT_PATIENTS?'complete':'delivered',pay};}
 }

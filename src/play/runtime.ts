@@ -22,10 +22,10 @@ import {type CityLivery,carLocal,carPoint,defaultDriving,defaultCarFit,pickupAtE
 import {trafficLoops,placeTraffic,trafficStep,trafficRects,type TrafficCar,type TrafficLoop} from './traffic';
 import {planCityRaces,planWaterRace,gridRivals,raceStep,startRun,type CityRace,type RaceRun,type RaceResult} from './city-races';
 import {KITCHEN,takeOrder,roundStep,SHIFT_ORDERS,type Round} from './food-delivery';
-import {TAXI_RANK,SHIFT_FARES,nextFare,taxiStep,type TaxiShift} from './taxi';
+import {SHIFT_FARES,nextFare,taxiStep,type TaxiShift} from './taxi';
 import {cityPlaces,type CityPlace} from './city-places';
-import {HOSPITAL,callPatient,shiftStep,SHIFT_PATIENTS,type Shift} from './paramedic';
-import {defaultCity,extendCity,cityExtent,cityWater,cityPedestrianPosition,CITY_SHOPS,POLICE_STATION,type CitySettings} from './city';
+import {callPatient,shiftStep,SHIFT_PATIENTS,type Shift} from './paramedic';
+import {defaultCity,extendCity,cityExtent,cityWater,cityPedestrianPosition,CITY_SHOPS,cityLandmarks,type CityLandmarks,type CitySettings} from './city';
 import {canBoardPassenger,beginPassenger,stepPassenger} from './passenger';
 export const INTERACTIONS={cargo:{clip:'use_press',duration:1.65,contact:.85},key:{clip:'use_press',duration:1.65,contact:.85},door:{clip:'open_door',duration:2.1,contact:.9},rescue:{clip:'use_press',duration:1.65,contact:.85}}as const;
 export type Body=MotorBody;
@@ -62,6 +62,8 @@ export class EscapeGame {
  /** The taxi shift under way, if any, and the named places fares run between. */
  taxi?:TaxiShift;private taxiSeed=1;private placesCache?:{world:object;list:CityPlace[]};
  get places():CityPlace[]{if(!this.hub)return [];if(this.placesCache?.world!==this.world)this.placesCache={world:this.world,list:cityPlaces(this.world,this.city)};return this.placesCache.list;}
+ /** Where the hospital, police station and taxi rank stand in this district. */
+ get landmarks(){return this.landmarkCache??=cityLandmarks(this.city);}private landmarkCache?:CityLandmarks;
  get inTaxi(){return this.vehicleSettings.livery==='taxi'&&this.car?.phase==='driving';}
  get taxiReady(){return this.hub&&!this.taxi&&!this.round&&!this.shift&&!this.raceRun&&this.status==='playing'&&this.inTaxi&&Math.abs(this.car!.speed)<.7&&this.places.length>1;}
  get onDeliveryBike(){return this.vehicleSettings.livery==='delivery'&&this.car?.phase==='driving';}
@@ -162,7 +164,7 @@ export class EscapeGame {
   if(this.vehicleBusy&&this.car)Object.assign(this.car,{phase:'parked',speed:0,steer:0});
   if(this.raceRun){this.raceRun=undefined;this.reopenRoads();}this.shift=undefined;this.round=undefined;this.taxi=undefined;
   this.hubHeat=0;this.arrest=0;this.policeResponse();
-  const rects=missionObstacles(this.world,1),spots=how==='busted'?[POLICE_STATION.door]:[{x:-23.5,z:-31,yaw:Math.PI/2},{...HOSPITAL.bay}],spot=spots.find(p=>!blocked(p,this.player.radius,rects))??spots[0];
+  const rects=missionObstacles(this.world,1),h=this.landmarks.hospital.bay,spots=how==='busted'?[this.landmarks.police?.door??{...this.world.start,yaw:0}]:[{x:h.x-2,z:h.z+8,yaw:Math.PI/2},{...h}],spot=spots.find(p=>!blocked(p,this.player.radius,rects))??spots[0];
   Object.assign(this.player,{x:spot.x,z:spot.z,y:0,vy:0,yaw:spot.yaw,speed:0,grounded:true,airTime:0,landing:0});this.velocity={x:0,z:0};
   if(how==='wasted'){const c=this.playerCombat;c.health=c.maxHealth;c.deathFloor=undefined;}
   this.emit(how==='busted'?'city-busted':'city-wasted',how==='busted'?`Busted · fined $${charge}. Released at the police station.`:`Wasted · hospital bill $${charge}.`);
@@ -255,7 +257,7 @@ export class EscapeGame {
   // Bays sit beside the blocks, clear of the cross streets that traffic uses.
   for(let k=0;39+k*52<extent-12;k++)for(const z of [31+k*52,47+k*52])for(const sign of [-1,1])for(const x of [-9,9])outer.push({x,z:z*sign});
   const points=[...core.slice(0,3),...outer,...core.slice(3)],rects=missionObstacles(this.world,1),parked=[carObstacle(this.car)];this.hubFleet=[];
-  for(const item of vehicles){const boat=item.model==='motorboat',area=boat?this.boatArea:undefined;if(boat&&!area)continue;const at=(boat?[0,-24,24,-48,48].map(x=>({x,z:area!.bounds.minZ+.2+item.fit.box.maxX+.05,yaw:Math.PI/2})):item.livery==='police'?[...POLICE_STATION.bays]:item.livery==='taxi'?[...TAXI_RANK.bays]:item.livery==='ambulance'?[...HOSPITAL.bays]:item.livery==='delivery'?[...KITCHEN.bays]:points.map(p=>({...p,yaw:Math.PI}))).find(p=>{const car={...p,speed:0,steer:0,distance:0,phase:'parked' as const,time:0,blocked:0,fit:item.fit,health:100},stand=driverStand(car),obstacles=[...rects,...parked];return distance(p,this.world.start)>5&&carClear(p,item.fit,area?[...area.rects,...parked]:obstacles,area?.bounds??this.world.bounds)&&!blocked(stand,this.player.radius,obstacles)&&(distance(p,this.world.start)>40||!!route(this.world.start,stand,obstacles,this.player.radius,this.world.bounds).length);});if(!at)throw Error(`city hub: ${DRIVE_NAMES[item.model]} needs a reachable parking bay in ${this.world.location}.`);const car:CarState={...at,speed:0,steer:0,distance:0,phase:'parked',time:0,blocked:0,fit:item.fit,health:100};this.hubFleet.push({id:`hub-car-${++this.hubFleetSerial}`,model:item.model,color:item.color,...(item.livery?{livery:item.livery}:{}),car});parked.push(carObstacle(car));}
+  for(const item of vehicles){const boat=item.model==='motorboat',area=boat?this.boatArea:undefined;if(boat&&!area)continue;const at=(boat?[0,-24,24,-48,48].map(x=>({x,z:area!.bounds.minZ+.2+item.fit.box.maxX+.05,yaw:Math.PI/2})):item.livery==='police'&&this.landmarks.police?[...this.landmarks.police.bays]:item.livery==='taxi'?[...this.landmarks.taxi.bays]:item.livery==='ambulance'?[...this.landmarks.hospital.bays]:item.livery==='delivery'?[...KITCHEN.bays]:points.map(p=>({...p,yaw:Math.PI}))).find(p=>{const car={...p,speed:0,steer:0,distance:0,phase:'parked' as const,time:0,blocked:0,fit:item.fit,health:100},stand=driverStand(car),obstacles=[...rects,...parked];return distance(p,this.world.start)>5&&carClear(p,item.fit,area?[...area.rects,...parked]:obstacles,area?.bounds??this.world.bounds)&&!blocked(stand,this.player.radius,obstacles)&&(distance(p,this.world.start)>40||!!route(this.world.start,stand,obstacles,this.player.radius,this.world.bounds).length);});if(!at)throw Error(`city hub: ${DRIVE_NAMES[item.model]} needs a reachable parking bay in ${this.world.location}.`);const car:CarState={...at,speed:0,steer:0,distance:0,phase:'parked',time:0,blocked:0,fit:item.fit,health:100};this.hubFleet.push({id:`hub-car-${++this.hubFleetSerial}`,model:item.model,color:item.color,...(item.livery?{livery:item.livery}:{}),car});parked.push(carObstacle(car));}
   this.hubFleetVersion++;
  }
  get nearAir(){return !!this.air&&this.player.grounded&&this.player.y<.15&&distance(this.player,airStand(this.air))<1.65;}
@@ -435,10 +437,10 @@ export class EscapeGame {
  /** Where the last taxi passenger got out, for a moment, so they can be seen walking off. */
  lastFareDrop?:{place:CityPlace;time:number};
  private paramedicStep(dt:number){
-  const shift=this.shift;if(!shift)return;const event=shiftStep(shift,dt,this.inAmbulance?this.car:undefined);if(!event)return;
+  const shift=this.shift;if(!shift)return;const event=shiftStep(shift,dt,this.inAmbulance?this.car:undefined,this.landmarks.hospital.bay);if(!event)return;
   if(event.kind==='loaded'){this.emit('paramedic-loaded',`Patient aboard. Get them to the hospital bay · ${Math.max(0,Math.ceil(shift.patient.limit-shift.patient.elapsed))}s left.`);return;}
   if(event.pay)this.streetCash+=event.pay;
-  if(event.kind==='delivered'){shift.patient=callPatient(this.trafficPaths,shift.served,this.shiftSeed++,HOSPITAL.bay,this.places);this.emit('paramedic-call',`Patient saved · $${event.pay}. Next call: patient ${shift.served+1} of ${SHIFT_PATIENTS}, ${shift.patient.limit}s.`);return;}
+  if(event.kind==='delivered'){shift.patient=callPatient(this.trafficPaths,shift.served,this.shiftSeed++,this.landmarks.hospital.bay,this.places);this.emit('paramedic-call',`Patient saved · $${event.pay}. Next call: patient ${shift.served+1} of ${SHIFT_PATIENTS}, ${shift.patient.limit}s.`);return;}
   this.shift=undefined;
   this.emit('paramedic-end',event.kind==='complete'?`Shift complete · ${SHIFT_PATIENTS} patients saved · $${shift.earned} earned.`:event.kind==='lost'?`The patient didn't make it. Shift over · ${shift.served} saved · $${shift.earned} earned.`:`Shift abandoned · ${shift.served} saved · $${shift.earned} earned.`);
  }
@@ -492,7 +494,7 @@ export class EscapeGame {
    if(this.hubMissionReady){this.hubLaunch=true;this.car!.speed=0;this.emit('hub-mission','Mission marker reached. Starting the next chapter.');}
    else if(this.deliveryReady){this.round={delivered:0,earned:0,away:0,order:takeOrder(this.trafficPaths,0,this.roundSeed++,this.places)};this.round.order.collected=true;this.emit('delivery-order',`Delivery round started. Order 1 of ${SHIFT_ORDERS} is in the box: ${this.round.order.limit}s to the door.`);}
    else if(this.taxiReady){this.taxi={served:0,earned:0,away:0,fare:nextFare(this.places,this.car!,0,this.taxiSeed++)};this.emit('taxi-call',`Taxi shift started. Fare 1 of ${SHIFT_FARES} is waiting at ${this.taxi.fare.from.name}.`);}
-   else if(this.paramedicReady){this.shift={served:0,earned:0,away:0,patient:callPatient(this.trafficPaths,0,this.shiftSeed++,HOSPITAL.bay,this.places)};this.emit('paramedic-call',`Paramedic shift started. Patient 1 of ${SHIFT_PATIENTS}: reach them within ${this.shift.patient.limit}s, there and back.`);}
+   else if(this.paramedicReady){this.shift={served:0,earned:0,away:0,patient:callPatient(this.trafficPaths,0,this.shiftSeed++,this.landmarks.hospital.bay,this.places)};this.emit('paramedic-call',`Paramedic shift started. Patient 1 of ${SHIFT_PATIENTS}: reach them within ${this.shift.patient.limit}s, there and back.`);}
    else if(this.cityRaceReady)this.startCityRace(this.cityRaceReady);
    else if(this.raceReady){const quest=this.raceReady;quest.status='active';quest.elapsed=0;quest.index=0;if(this.raceCar&&this.raceStart){Object.assign(this.raceCar.car,this.raceStart,{speed:0,steer:0,distance:0,blocked:0});this.raceCar.path=[];this.raceCar.replan=0;this.raceIndex=0;}this.emit('side-quest',`Street race started · ${quest.limit}s to finish the road course.`);}
    else if(this.air&&(this.airBusy||this.nearAir&&this.extractionReady)){this.air.phase=this.air.phase==='seated'?'alighting':'approach';this.air.time=0;this.air.approach=undefined;}
