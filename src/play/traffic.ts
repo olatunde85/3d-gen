@@ -44,7 +44,7 @@ function buildLoop(x0:number,x1:number,z0:number,z1:number):TrafficLoop{
  const limit=points.map((_,i)=>{let turn=0;for(let k=0;k<14;k++){const d=heading(i+k+1)-heading(i+k);turn+=Math.abs(Math.atan2(Math.sin(d),Math.cos(d)));}return turn>.5?Math.max(5,CRUISE-turn*6):CRUISE;});
  return {points,at,length,limit,crossings:corners};
 }
-function sample(loop:TrafficLoop,s:number){
+export function sample(loop:TrafficLoop,s:number){
  const L=loop.length;s=((s%L)+L)%L;let lo=0,hi=loop.at.length-1;while(lo<hi){const mid=(lo+hi+1)>>1;if(loop.at[mid]<=s)lo=mid;else hi=mid-1;}
  const a=loop.points[lo],b=loop.points[(lo+1)%loop.points.length],span=(lo+1<loop.at.length?loop.at[lo+1]:L)-loop.at[lo],t=span>0?(s-loop.at[lo])/span:0;
  return {x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,yaw:Math.atan2(b.x-a.x,b.z-a.z),limit:loop.limit[lo]};
