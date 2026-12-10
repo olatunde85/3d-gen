@@ -1,22 +1,22 @@
 /**
  * Street races around the free-roam city. Each race runs laps of one of the district's traffic loops, so the course
- * is the real asphalt the traffic already drives, checked against the solid city. Rivals follow the same lane with the
- * ordinary vehicle motor (no path search), slowing for corners, so a race costs about as much as two traffic cars.
- * Prize money goes by finishing place; a race can be run again for a better time.
+ * is the real asphalt the traffic already drives, checked against the solid city. The rival follows the same lane with the
+ * ordinary vehicle motor (no path search), slowing for corners, so a race costs about as much as one traffic car.
+ * The winner takes the top prize and second place a smaller one; a race can be run again for a better time.
  */
 import {driveStep,topSpeed,type CarFit,type CarPose,type CarState,type DriveVehicle,type DrivingSettings} from './driving';
 import {sample,type TrafficLoop} from './traffic';
 import {distance,type Point,type Rect} from './world';
 
-export interface CityRace {id:string;name:string;loop:number;laps:number;prizes:readonly [number,number,number];start:CarPose;startS:number;checkpoints:Point[]}
+export interface CityRace {id:string;name:string;loop:number;laps:number;prizes:readonly [number,number];start:CarPose;startS:number;checkpoints:Point[]}
 export interface RaceRival {car:CarState;settings:DrivingSettings;s:number;skill:number;finished?:number}
 export interface RaceRun {race:CityRace;countdown:number;elapsed:number;index:number;rivals:RaceRival[];away:number}
 export interface RaceResult {race:CityRace;place:number;time:number;prize:number;best:boolean}
-/** The rivals' cars, in grid order. */
-export const RIVAL_CARS:readonly {model:DriveVehicle;color:string;skill:number}[]=[{model:'sports_car',color:'#a83d38',skill:2.3},{model:'muscle',color:'#2f5d8a',skill:2.15}];
+/** The rival's car: one head-to-head opponent per race. */
+export const RIVAL_CARS:readonly {model:DriveVehicle;color:string;skill:number}[]=[{model:'sports_car',color:'#a83d38',skill:2.25}];
 export const RACE_CHECKPOINT=7;
 export const RACE_SPACING=32;const SPACING=RACE_SPACING,COUNTDOWN=3;
-const SPECS=[{id:'block-sprint',name:'Block Sprint',laps:2,prizes:[300,120,40]},{id:'avenue-circuit',name:'Avenue Circuit',laps:3,prizes:[500,200,70]},{id:'district-loop',name:'District Loop',laps:2,prizes:[800,320,110]}] as const;
+const SPECS=[{id:'block-sprint',name:'Block Sprint',laps:2,prizes:[300,100]},{id:'avenue-circuit',name:'Avenue Circuit',laps:3,prizes:[500,150]},{id:'district-loop',name:'District Loop',laps:2,prizes:[800,250]}] as const;
 const wrap=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
 
 /** Up to three races, each on its own loop near the middle of the district: a short sprint, a longer circuit and the widest loop. */
