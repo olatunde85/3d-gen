@@ -19,6 +19,8 @@ export const RIVAL_CARS:readonly {model:DriveVehicle;color:string;skill:number}[
 /** The rival on the water. */
 export const RIVAL_BOAT={model:'motorboat' as const,color:'#2d6f9a',skill:1};
 export const RACE_CHECKPOINT=7;
+/** A gate counts within this distance of its centre, or once the car is past it heading on, so a wide line through a turn still scores. */
+const GATE_REACH=11,GATE_PASS=18,CORNER_CLEAR=22;
 export const RACE_SPACING=32;const COUNTDOWN=3;
 const SPECS=[{id:'block-sprint',name:'Block Sprint',laps:2,prizes:[300,100]},{id:'avenue-circuit',name:'Avenue Circuit',laps:3,prizes:[500,150]},{id:'district-loop',name:'District Loop',laps:2,prizes:[800,250]}] as const;
 const wrap=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
@@ -44,7 +46,9 @@ export function planCityRaces(halfWidth:number,halfDepth:number,solids:readonly 
 /** Start and checkpoints round a course, about `spacing` apart, the last back on the start line. */
 function gates(course:TrafficLoop,startS:number,laps:number,spacing:number){
  const total=course.length*laps,n=Math.max(2,Math.round(course.length/spacing)),step=course.length/n,checkpoints:Point[]=[];
- for(let s=step;s<total-step/2;s+=step){const p=sample(course,startS+s);checkpoints.push({x:p.x,z:p.z});}
+ // A gate never sits in a corner: one that would is moved on to the straight after it, where the camera already faces it.
+ const clear=(s:number)=>{for(let k=0;k<step*.45;k+=2){const p=sample(course,s+k);if(course.crossings.every(c=>distance(p,c)>=CORNER_CLEAR))return p;}return sample(course,s);};
+ for(let s=step;s<total-step/2;s+=step){const p=clear(startS+s);checkpoints.push({x:p.x,z:p.z});}
  const start=sample(course,startS);checkpoints.push({x:start.x,z:start.z});
  return {start:{x:start.x,z:start.z,yaw:start.yaw},startS,checkpoints};
 }
@@ -87,7 +91,8 @@ export function raceStep(run:RaceRun,loop:TrafficLoop,dt:number,player:CarPose|u
  for(const r of run.rivals){if(r.finished!==undefined){r.car.speed=Math.max(0,r.car.speed-dt*8);continue;}rivalStep(r,loop,dt,rects,bounds,people);if(r.s-run.race.startS>=total)r.finished=run.elapsed;}
  if(!player){run.away+=dt;return run.away>4?'abandoned':undefined;}
  const target=run.race.checkpoints[run.index];
- if(distance(player,target)<=RACE_CHECKPOINT){run.index++;run.away=0;if(run.index===run.race.checkpoints.length){const place=1+run.rivals.filter(r=>r.finished!==undefined).length,prize=run.race.prizes[place-1]??0;return {race:run.race,place,time:run.elapsed,prize,best:best===undefined||run.elapsed<best};}}
+ const next=run.race.checkpoints[run.index+1]??run.race.checkpoints[0],dx=next.x-target.x,dz=next.z-target.z,past=((player.x-target.x)*dx+(player.z-target.z)*dz)/(Math.hypot(dx,dz)||1);
+ if(distance(player,target)<=GATE_REACH||distance(player,target)<=GATE_PASS&&past>0){run.index++;run.away=0;if(run.index===run.race.checkpoints.length){const place=1+run.rivals.filter(r=>r.finished!==undefined).length,prize=run.race.prizes[place-1]??0;return {race:run.race,place,time:run.elapsed,prize,best:best===undefined||run.elapsed<best};}}
  // Wandering far off the course, or still out there long after every rival is home, ends the race.
  run.away=distance(player,target)>90?run.away+dt:0;
  const lastHome=Math.max(...run.rivals.map(r=>r.finished??Infinity));
