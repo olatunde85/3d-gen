@@ -4,7 +4,7 @@
  * distance, so the map itself carries no text to crowd it. Moving traffic stays off; only things you can use show.
  */
 import type {EscapeGame} from './runtime';
-import {cityWater} from './city';
+import {cityWater,POLICE_STATION} from './city';
 import {HOSPITAL} from './paramedic';
 import {KITCHEN} from './food-delivery';
 import {stepLabel} from './objectives';
@@ -26,6 +26,7 @@ function places(game:EscapeGame):Place[]{
   if(game.city.paramedic)list.push({at:HOSPITAL.bay,glyph:'H',color:'#e5484d',name:'Hospital · paramedic jobs'});
   if(game.city.foodDelivery)list.push({at:KITCHEN.bay,glyph:'F',color:'#f08c2e',name:'Kitchen · food delivery'});
   if(game.city.gunShop)list.push({at:game.gunShop,glyph:'G',color:'#a374c4',name:'Pawn shop · guns'});
+  if(game.city.police)list.push({at:POLICE_STATION.door,glyph:'P',color:'#2f6fd0',name:'Police station'});
   if(game.city.repairShop)list.push({at:game.repairShop,glyph:'R',color:'#c98a55',name:'Auto repair'});
   if(!run)game.cityRaces.forEach((race,i)=>list.push({at:race.start,glyph:String(i+1),color:'#d9a92b',name:`${race.name} · $${race.prizes[0]}`}));
   for(const job of game.sideQuests)if(job.status==='available')list.push({at:job.start,glyph:'J',color:'#3fb6b0',name:'Side job'});

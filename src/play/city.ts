@@ -9,6 +9,12 @@ export const defaultCity=():CitySettings=>({freeRoam:true,size:'vast',pedestrian
 export const cityExtent=(settings:CitySettings)=>({local:60,district:150,vast:300}[settings.size]);
 /** The waterfront basin across the south end of a vast district: open water for boats, solid to people and cars. */
 export const cityWater=(settings:CitySettings)=>settings.size==='vast'?{minX:-cityExtent(settings)/2,maxX:cityExtent(settings)/2,minZ:cityExtent(settings)-64,maxZ:cityExtent(settings)}:undefined;
+/**
+ * The police station: a plot west of the avenue, south of the start. The station building takes the back of the plot;
+ * its front is a car park with two patrol cars, which a player can steal (at a price in heat). Busted players are
+ * released from its door.
+ */
+export const POLICE_STATION={plot:'city-block-w1-s1',x:-99,z:91,w:20,d:32,door:{x:-87.4,z:91,yaw:Math.PI/2},bays:[{x:-80,z:82,yaw:0},{x:-80,z:100,yaw:0},{x:-80,z:91,yaw:0}],sign:{x:-88.9,z:91}} as const;
 export const CITY_SHOPS={repair:{x:-23,z:32,front:-19.8,side:-1},gun:{x:23,z:32,front:19.8,side:1}} as const;
 export const cityPedestrianPosition=(index:number,time:number,extent=300,count=2)=>{const rows=Math.ceil(count/2),base=Math.min(42,extent*.35),stride=Math.min(57,(extent-base-12)/Math.max(1,rows-1)),sway=Math.min(7,stride*.2);return {x:index%2?18:-18,z:(index%2?-1:1)*(base+Math.floor(index/2)*stride)+Math.sin(time*.22+index*2.1)*sway,yaw:Math.cos(time*.22+index*2.1)>0?0:Math.PI};};
 export function parseCity(raw:unknown):CitySettings {
@@ -78,6 +84,7 @@ export function extendCity(world:MissionWorld,settings:CitySettings){
   const hospital=settings.paramedic&&id===HOSPITAL.blockId,kitchen=settings.foodDelivery&&id===KITCHEN.blockId;
   if(hospital||kitchen){blocks.push({id,x,z,w:24+(ix+iz)%3*2,d:26+(ix*2+iz)%3*2,h:hospital?11:5,kind:'building',color:hospital?HOSPITAL_COLOR:KITCHEN_COLOR});continue;}
   const shop=sz===1&&ix===0&&iz===0&&(sx<0?settings.repairShop:settings.gunShop);
+  if(settings.police&&id===POLICE_STATION.plot){blocks.push({id:`${id}-0`,x:POLICE_STATION.x,z:POLICE_STATION.z,w:POLICE_STATION.w,d:POLICE_STATION.d,h:9.9,kind:'building',color:'#4d6a86'});continue;}
   blocks.push(...plotBuildings(id,sx,sz,ix,iz,extent,shop));
  }
  for(const [id,enabled,side] of [['repair',settings.repairShop,-1],['gun',settings.gunShop,1]] as const){if(!enabled)continue;const x=side*24.7,z=32,color=id==='repair'?'#7d6658':'#556d70';
