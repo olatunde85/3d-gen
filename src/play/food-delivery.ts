@@ -18,8 +18,8 @@ export type RoundEvent={kind:'collected'|'delivered'|'complete'|'late'|'abandone
 
 export const orderPay=(order:Order)=>60+Math.max(0,Math.round(order.limit-order.elapsed))*3;
 /** The next order: a door a ride away from the kitchen, timed for the trip there with a little in hand. */
-export function takeOrder(loops:readonly TrafficLoop[],delivered:number,seed:number):Order{
- const spot=kerbCall(loops,seed,KITCHEN.bay,40,200),trip=Math.abs(spot.p.x-KITCHEN.bay.x)+Math.abs(spot.p.z-KITCHEN.bay.z);
+export function takeOrder(loops:readonly TrafficLoop[],delivered:number,seed:number,places:readonly {at:Point;yaw:number}[]=[]):Order{
+ const spot=kerbCall(loops,seed,KITCHEN.bay,40,200,places),trip=Math.abs(spot.p.x-KITCHEN.bay.x)+Math.abs(spot.p.z-KITCHEN.bay.z);
  return {to:spot.p,yaw:spot.yaw,limit:Math.round(trip/(10+delivered*.5)+28-delivered*2),elapsed:0,collected:false,handoff:0};
 }
 /** One step of a round. `bike` is the delivery bike while the player rides it. The clock starts at the counter. */
