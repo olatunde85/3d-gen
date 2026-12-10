@@ -178,11 +178,11 @@ function renderResults(){
 }
 /** Floating labels over the city: where each job starts, the goal of the current job, race starts and the rival. */
 let lastCount=-1;
-function renderWorldLabels(){const box=$('world-labels'),labels:{x:number;y:number;z:number;text:string;kind:string}[]=[];
+function renderWorldLabels(){const box=$('world-labels'),labels:{x:number;y:number;z:number;text:string;kind:string;pin?:boolean}[]=[];
  const me=game.player,far=(p:{x:number;z:number})=>Math.round(Math.hypot(p.x-me.x,p.z-me.z));
  if(inHub&&game.status==='playing'&&!paused){
   const run=game.raceRun,shift=game.shift,round=game.round;
-  if(run){for(const r of run.rivals)labels.push({x:r.car.x,y:2.6,z:r.car.z,text:`RIVAL · ${far(r.car)} m`,kind:'rival'});const c=run.race.checkpoints[run.index];if(c)labels.push({x:c.x,y:4,z:c.z,text:`${run.index+1}/${run.race.checkpoints.length}`,kind:'race'});
+  if(run){for(const r of run.rivals)labels.push({x:r.car.x,y:2.6,z:r.car.z,text:`RIVAL · ${far(r.car)} m`,kind:'rival'});const c=run.race.checkpoints[run.index];if(c)labels.push({x:c.x,y:4,z:c.z,text:`${run.index+1}/${run.race.checkpoints.length}`,kind:'race',pin:true});
    // 3 · 2 · 1 · GO! as the countdown runs.
    const n=Math.ceil(run.countdown);if(n!==lastCount){lastCount=n;if(n>0)showCard(String(n),run.race.name,'info',900);}}else lastCount=-1;
   if(shift){const p=shift.patient,to=p.picked?HOSPITAL.bay:p.at;labels.push({x:to.x,y:3,z:to.z,text:p.picked?`HOSPITAL BAY · ${far(to)} m`:`PATIENT · ${far(to)} m`,kind:'paramedic'});}
@@ -196,7 +196,11 @@ function renderWorldLabels(){const box=$('world-labels'),labels:{x:number;y:numb
   }
  }
  while(box.children.length<labels.length)box.append(document.createElement('span'));
- for(const [i,el]of [...box.children].entries()){const l=labels[i],span=el as HTMLElement;if(!l){span.hidden=true;continue;}const p=scene.projectPoint(l);span.hidden=!p.visible;span.style.left=`${p.x}px`;span.style.top=`${p.y}px`;if(span.textContent!==l.text)span.textContent=l.text;span.className=l.kind;}
+ for(const [i,el]of [...box.children].entries()){const l=labels[i],span=el as HTMLElement;if(!l){span.hidden=true;continue;}const p=scene.projectPoint(l);let text=l.text,x=p.x,y=p.y;
+  // The next race gate stays on screen: off to one side or behind, it rides the edge with an arrow pointing the way.
+  if(l.pin&&!p.visible){let nx=p.behind?-p.nx:p.nx,ny=p.behind?-Math.abs(p.ny)-1:p.ny;const k=.86/Math.max(Math.abs(nx),Math.abs(ny),1e-3);nx*=k;ny*=k;x=(nx+1)*p.w/2;y=(1-ny)*p.h/2+16;
+   const a=Math.atan2(ny,nx),arrows=['→','↗','↑','↖','←','↙','↓','↘'];text=`${arrows[(Math.round(a/(Math.PI/4))+8)%8]} ${l.text}`;}
+  span.hidden=!p.visible&&!l.pin;span.style.left=`${x}px`;span.style.top=`${y}px`;if(span.textContent!==text)span.textContent=text;span.className=l.kind;}
 }
 function renderCompanionMarker(){
  const c=game.companion,marker=$('companion-marker');if(game.air){const p=scene.projectPoint({x:game.air.x,y:game.air.y+3,z:game.air.z});marker.hidden=game.airBusy||paused||game.status!=='playing'||!p.visible;marker.style.left=`${p.x}px`;marker.style.top=`${p.y}px`;marker.textContent=game.air.kind==='boat'?(game.extractionReady?'Boat · board from the pier':'Boat · finish the objectives'):game.extractionReady?'Helicopter · board at the right door':'Helicopter · finish the objectives';return;}if(game.car&&(!c||c.rescued&&(game.vehicleBusy||!c.waiting&&c.state!=='blocked'&&c.state!=='ground'&&Math.hypot(c.x-game.player.x,c.z-game.player.z)<6))){const p=scene.projectPoint({x:game.car.x,y:game.car.fit.height+.4,z:game.car.z});marker.hidden=game.vehicleBusy||game.player.y>.15||paused||game.status!=='playing'||!p.visible;marker.style.left=`${p.x}px`;marker.style.top=`${p.y}px`;marker.textContent=game.hasKey?c?'Pickup · board together':`${(game.vehicleSettings.model??'pickup').replace('_',' ')} · ${game.vehicleSettings.model==='motorcycle'?'board from either side':'driver’s door'}`:game.mission.story==='clear'?'Pickup · clear the squad':'Pickup · find the keys';return;}marker.hidden=!c||paused||game.status==='ready'||game.status==='caught'||game.status==='won'||c.combat.health<=0;

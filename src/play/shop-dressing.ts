@@ -10,6 +10,7 @@ import {buildWeapon,type WeaponId} from '../core/props/weapons';
 import {SetBuilder} from '../studio/sets/builder';
 import {CITY_SHOPS} from './city';
 import {HOSPITAL} from './paramedic';
+import {waterMaterial} from './water';
 import {KITCHEN} from './food-delivery';
 
 /** Where the shopkeepers stand, facing their door. */
@@ -91,7 +92,7 @@ export function kitchenDressing(block:{x:number;z:number;w:number;d:number;h:num
 /** The basin: one water surface over the block, and a paved quay edge with mooring bollards. */
 export function waterfront(block:{x:number;z:number;w:number;d:number}){
  const group=new T.Group(),minZ=block.z-block.d/2;
- const water=new T.Mesh(new T.PlaneGeometry(block.w,block.d).rotateX(-Math.PI/2),new T.MeshStandardMaterial({color:'#2f6f86',roughness:.18,metalness:.25,transparent:true,opacity:.92}));water.position.set(block.x,.03,block.z);water.receiveShadow=true;group.add(water);
+ const water=new T.Mesh(new T.PlaneGeometry(block.w,block.d,Math.ceil(block.w/2),Math.ceil(block.d/2)).rotateX(-Math.PI/2),waterMaterial(minZ));water.position.set(block.x,.05,block.z);group.add(water);
  const b=new SetBuilder();b.box([block.w,.12,1.6],[block.x,.06,minZ-.8],'#9a978e',.85);
  for(let x=block.x-block.w/2+6;x<block.x+block.w/2-3;x+=12){b.cylinder(.16,.5,[x,.37,minZ-.35],'#2f3336');}
  

@@ -72,8 +72,8 @@ export class GameActor {
  }
  private updateVehicle(car:CarState,time:number,combat?:Combatant){
   this.wasDriving=true;this.heldGrenade.visible=false;const model=driveBase(car.fit.model),ride=VEHICLE_CLIP[model],transition=car.phase==='boarding'||car.phase==='alighting',clip=clipById.get(car.phase==='boarding'?`board_${model}`:car.phase==='alighting'?`alight_${model}`:ride)!,lift=vehicleLift(model,this.render.scale),scale=boardingScale(this.render.character.rig!);
-  // A rider keeps both hands on the bars and draws the gun only to aim or fire; in a car the gun rests in hand.
-  const drawn=!!combat&&isGun(combat.weapon)&&(model!=='motorcycle'||combat.aiming||combat.fireAge<.6);
+  // A rider (or a boat's helm) keeps both hands on the controls and draws the gun only to aim or fire; in a car the gun rests in hand.
+  const drawn=!!combat&&isGun(combat.weapon)&&(model!=='motorcycle'&&model!=='motorboat'||combat.aiming||combat.fireAge<.6);
   const base=transition?boardingFrame(this.render.animator,clip,car.time/(car.phase==='boarding'?DRIVE.boarding:DRIVE.alighting)*clip.duration,clipById.get('idle')!,clipById.get(ride)!,lift,ride,[car.fit.stand.x/scale,car.fit.stand.z/scale]):this.render.animator.frame(drivingClip(car.steer,model),0,{vehicleLift:lift,weaponPose:drawn?combat.fireAge<.22?'fire':combat.aiming?'aim':'hold':'hidden',// A rider without a drawn gun keeps both hands on the controls, so no aim direction is passed.
 ...(drawn?{weaponYaw:combat.aim?Math.atan2(Math.sin(Math.atan2(combat.aim.x-car.x,combat.aim.z-car.z)-car.yaw),Math.cos(Math.atan2(combat.aim.x-car.x,combat.aim.z-car.z)-car.yaw))*180/Math.PI:80,weaponPitch:combat.aiming?(combat.pitch??0)*180/Math.PI:0}:{}),rootMotion:false,vehicleMotion:false,faceTime:time});
   const socket=this.render.character.rig!.bones.findIndex(b=>b.name==='WeaponR');base.scale??=new Map();if(socket>=0&&(transition||!drawn))base.scale.set(socket,[0,0,0]);this.vehicleFrame=base;

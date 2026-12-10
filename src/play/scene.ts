@@ -6,6 +6,7 @@ import {HOSPITAL,HOSPITAL_COLOR,LOAD_SECONDS} from './paramedic';
 import {KITCHEN,KITCHEN_COLOR} from './food-delivery';
 /** City service vehicles: the ambulance's paint, or the delivery bike's box. */
 const serviceStyle=(livery?:'ambulance'|'delivery')=>livery==='ambulance'?{livery:'ambulance' as const}:livery==='delivery'?{deliveryBox:true,accentColor:'#26343e'}:{};
+import {animateWater} from './water';
 import {waterfront,kitchenDressing,hospitalDressing,gunShopDressing,repairShopDressing,SHOPKEEPER_SPOTS} from './shop-dressing';
 import {AtmosphereView} from './atmosphere';
 import {carPoint,passengerStand,pickupExtractionRadius,type DriveVehicle} from './driving';
@@ -42,7 +43,7 @@ export class GameScene {
  get azimuth(){return this.views.azimuth;}set azimuth(value:number){this.views.azimuth=value;}
  get zoom(){return this.views.zoom;}set zoom(value:number){this.views.zoom=value;}
  readonly atmosphere=new AtmosphereView();readonly combat=new CombatView();readonly grenades=new GrenadeView();
- readonly supplies=new PickupView();air?:AirView;overwatch?:AirView;pickup?:DrivingView;pursuitView?:DrivingView;pursuitActor?:GameActor;raceView?:DrivingView;raceActor?:GameActor;private hubFleetViews=new Map<string,DrivingView>();private traffic?:TrafficView;private trafficGame?:EscapeGame;private beacons?:T.MeshStandardMaterial[];private hubFleetVersion=-1;private hubPeople:GameActor[]=[];
+ readonly supplies=new PickupView();air?:AirView;overwatch?:AirView;pickup?:DrivingView;pursuitView?:DrivingView;pursuitActor?:GameActor;raceView?:DrivingView;raceActor?:GameActor;private hubFleetViews=new Map<string,DrivingView>();private traffic?:TrafficView;private trafficGame?:EscapeGame;private beacons?:T.MeshStandardMaterial[];private hubFleetVersion=-1;private waterClock=0;private hubPeople:GameActor[]=[];
  private door=new T.Group();private key=new T.Group();private exit:T.Mesh;private marker:T.Mesh;private defendZone:T.Mesh;private questMarker:T.Mesh;private repairMarker:T.Mesh;private gunShopMarker:T.Mesh;
  private companionRing:T.Mesh;private cargo=new T.Group();private parcel=new T.Group();private roadMarker:T.Mesh;private smoke=new T.Group();private sun:T.DirectionalLight;
  private terminals:{index:number;update:ReturnType<typeof liveTerminal>['update']}[]=[];
@@ -202,7 +203,7 @@ export class GameScene {
  private pixelRatio(){return Math.min(devicePixelRatio,(window as {araPixelRatioCap?:number}).araPixelRatioCap??1.25);}
  private resize(){const r=this.canvas.getBoundingClientRect(),ratio=this.pixelRatio();if(!r.width||!r.height||r.width===this.size.w&&r.height===this.size.h&&ratio===this.renderer.getPixelRatio())return;this.size={w:r.width,h:r.height};this.renderer.setPixelRatio(ratio);this.renderer.setSize(r.width,r.height,false);}
  configurePursuit(actor:GameActor,game:EscapeGame){if(!game.assaultCarEnabled)return;const police=game.hub&&game.city.police;if(!this.pursuitView||this.pursuitActor!==actor||(this.pursuitView.settings.model==='saloon')!==police){this.pursuitView?.dispose();this.pursuitActor=actor;this.beacons=undefined;this.pursuitView=police?new DrivingView(actor,{model:'saloon',color:'#f1f1ec',pace:'standard'},.38,.38,{livery:'police',accentColor:'#16181b'}):new DrivingView(actor,{color:'#6b5349',pace:'standard'},.38);this.scene.add(this.pursuitView.vehicle.group);}game.configurePursuit(this.pursuitView.fit);}
- private rivals:{view:DrivingView;actor:GameActor;boat?:boolean}[]=[];private patient?:GameActor;private customer?:GameActor;private patientCombat=makeCombatant({...defaultLoadout(),health:100});private patientSerial?:object;private orderRing=new T.Mesh(new T.RingGeometry(1.6,1.95,48).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:'#ffa94d',transparent:true,opacity:.8,side:T.DoubleSide,depthWrite:false}));private patientRing=new T.Mesh(new T.RingGeometry(2.2,2.6,48).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:'#ff5a5f',transparent:true,opacity:.8,side:T.DoubleSide,depthWrite:false}));
+ private rivals:{view:DrivingView;actor:GameActor;boat?:boolean}[]=[];private patient?:GameActor;private customer?:GameActor;private served?:{order:object;x:number;z:number;yaw:number;age:number};private patientCombat=makeCombatant({...defaultLoadout(),health:100});private patientSerial?:object;private orderRing=new T.Mesh(new T.RingGeometry(1.6,1.95,48).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:'#ffa94d',transparent:true,opacity:.8,side:T.DoubleSide,depthWrite:false}));private patientRing=new T.Mesh(new T.RingGeometry(2.2,2.6,48).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:'#ff5a5f',transparent:true,opacity:.8,side:T.DoubleSide,depthWrite:false}));
  private raceStarts:T.Mesh[]=[];/** The checkpoint to reach, with a tall light column seen over the rooftops, and the one after it, dimmer, so the turn can be planned. */
  private raceGates=[raceGateMarker(1),raceGateMarker(.5),raceGateMarker(.3)];
  /** City street races: the rival's car, driven by a clone of one of the city's people, and the start and checkpoint rings. */
@@ -237,7 +238,7 @@ export class GameScene {
  dolly(delta:number){this.views.dolly(delta);}
  resetCamera(game:EscapeGame){this.views.reset(game.player);this.positionCamera(game,0);}
  private positionCamera(game:EscapeGame,dt:number){this.views.update(game.player,dt,this.size.w/Math.max(1,this.size.h),this.size.h,game.vehicleBusy?game.car:undefined,{aiming:game.playerCombat.aiming,blocks:game.world.blocks});}
- projectPoint(p:Point3){const v=new T.Vector3(p.x,p.y,p.z).project(this.camera);return {x:(v.x+1)*this.size.w/2,y:(1-v.y)*this.size.h/2,visible:v.z<1&&v.z>-1&&Math.abs(v.x)<1.1&&Math.abs(v.y)<1.1};}
+ projectPoint(p:Point3){const v=new T.Vector3(p.x,p.y,p.z).project(this.camera);return {x:(v.x+1)*this.size.w/2,y:(1-v.y)*this.size.h/2,visible:v.z<1&&v.z>-1&&Math.abs(v.x)<1.1&&Math.abs(v.y)<1.1,nx:v.x,ny:v.y,behind:v.z>1,w:this.size.w,h:this.size.h};}
  pickGrenade(point:{x:number;y:number},game:EscapeGame):Point3 {
   const ray=new T.Raycaster();ray.setFromCamera(new T.Vector2(point.x,point.y),this.camera);
   let hit=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),new T.Vector3()),distance=hit?hit.distanceTo(ray.ray.origin):Infinity;
@@ -263,6 +264,7 @@ export class GameScene {
   this.defendZone.visible=game.currentStep?.step.type==='defend';if(this.defendZone.visible)this.defendZone.position.set(game.currentStep!.position.x,.019,game.currentStep!.position.z);
   const side=game.sideQuestMarker;this.questMarker.visible=!!side;if(side)this.questMarker.position.set(side.point.x,.03,side.point.z);
   this.repairMarker.visible=game.hub&&game.city.repairShop;this.gunShopMarker.visible=game.hub&&game.city.gunShop;
+  if(!paused)animateWater(this.waterClock+=dt,this.sun,this.scene.background instanceof T.Color?this.scene.background:undefined);
   this.key.rotation.y=game.time*1.1;this.key.position.y=1.2+Math.sin(game.time*2)*.09;
   const delivery=game.sideQuests.find(q=>q.id==='delivery');this.parcel.visible=delivery?.status==='available';if(delivery?.status==='available'){this.parcel.position.set(delivery.start.x,.2,delivery.start.z);this.parcel.rotation.y=0;}
   this.exit.visible=game.mission.story==='clear'||(game.companion?game.companion.rescued:game.hasKey);(this.exit.material as T.MeshBasicMaterial).color.set(game.hub&&game.hubHeat?'#c8b08a':game.extractionReady?'#57d7b1':'#a5ac9b');(this.exit.material as T.MeshBasicMaterial).opacity=.45+Math.sin(game.time*2)*.2;
@@ -281,7 +283,13 @@ export class GameScene {
     const near=car&&Math.hypot(car.x-p.at.x,car.z-p.at.z)<40;this.patient.idleClip=near&&!walking?'wave':undefined;
     this.patient.update({...game.player,x,z,y:0,vy:0,height:this.patient.render.height,animationScale:this.patient.render.scale,grounded:true,airTime:0,landing:0,yaw:walking?Math.atan2(door.x-p.at.x,door.z-p.at.z):car?Math.atan2(car.x-p.at.x,car.z-p.at.z):p.yaw,speed:walking?1.3:0,crouch:0},paused?0:dt,game.time,undefined,false,undefined,c);}}
    // The customer waits at their door for the order, waving as the bike pulls up.
-   if(this.customer){const o=game.round?.order,show=!!o&&o.collected;this.customer.render.group.visible=show;if(show){const near=Math.hypot(game.player.x-o.to.x,game.player.z-o.to.z)<30;this.customer.idleClip=near?'wave':'phone_call';this.customer.update({...game.player,x:o.to.x,z:o.to.z,y:0,vy:0,height:this.customer.render.height,animationScale:this.customer.render.scale,grounded:true,airTime:0,landing:0,yaw:near?Math.atan2(game.player.x-o.to.x,game.player.z-o.to.z):o.yaw,speed:0,crouch:0},paused?0:dt,game.time,undefined,false);}}
+   // Once the food is handed over the customer strolls off along the pavement, then goes.
+   if(this.customer){const o=game.round?.order,show=!!o&&o.collected;if(this.served&&(show&&o!==this.served.order))this.served=undefined;
+    if(!show&&this.served&&this.served.age<5){const w=this.served,step=paused?0:dt;w.age+=step;w.x+=Math.sin(w.yaw)*1.3*step;w.z+=Math.cos(w.yaw)*1.3*step;this.customer.render.group.visible=true;this.customer.idleClip=undefined;
+     this.customer.update({...game.player,x:w.x,z:w.z,y:0,vy:0,height:this.customer.render.height,animationScale:this.customer.render.scale,grounded:true,airTime:0,landing:0,yaw:w.yaw,speed:1.3,crouch:0},step,game.time,undefined,false);}
+    else this.customer.render.group.visible=show;
+    if(show&&this.served?.order!==o)this.served={order:o,x:o.to.x,z:o.to.z,yaw:o.yaw+Math.PI/2,age:0};
+    if(show){const near=Math.hypot(game.player.x-o.to.x,game.player.z-o.to.z)<30;this.customer.idleClip=near?'wave':'phone_call';this.customer.update({...game.player,x:o.to.x,z:o.to.z,y:0,vy:0,height:this.customer.render.height,animationScale:this.customer.render.scale,grounded:true,airTime:0,landing:0,yaw:near?Math.atan2(game.player.x-o.to.x,game.player.z-o.to.z):o.yaw,speed:0,crouch:0},paused?0:dt,game.time,undefined,false);}}
    const round=game.round;this.orderRing.visible=!!round;if(round){const at=round.order.collected?round.order.to:KITCHEN.bay;this.orderRing.position.set(at.x,.035,at.z);(this.orderRing.material as T.MeshBasicMaterial).opacity=.5+Math.sin(game.time*5)*.3;}
    this.patientRing.visible=!!shift;if(shift){const at=shift.patient.picked?HOSPITAL.bay:shift.patient.at;this.patientRing.position.set(at.x,.035,at.z);(this.patientRing.material as T.MeshBasicMaterial).opacity=.5+Math.sin(game.time*5)*.3;}
    for(const m of this.raceStarts)m.visible=!run;const y=run?.race.boat?.08:.04;for(const [k,m]of this.raceGates.entries()){const gate=run?.race.checkpoints[run.index+k];m.visible=!!gate;if(gate)m.position.set(gate.x,y,gate.z);}}
