@@ -48,7 +48,7 @@ nav>a{font-size:12px;color:var(--muted)}
 .meter{height:3px;background:#73807135;border-radius:3px;margin-top:6px;overflow:hidden}
 .meter i{display:block;height:100%;width:0;background:#bb8244;transition:width .1s}
 #guard-status[data-mode=chase] .meter i{background:#ffa378}
-.map-wrap{position:absolute;right:24px;bottom:24px;padding:8px;background:#183038e8;border:1px solid #63766c;border-radius:9px;box-shadow:0 10px 30px #20333224;pointer-events:none}
+.map-wrap{position:absolute;right:24px;bottom:24px;padding:8px;background:#183038e8;border:1px solid #63766c;border-radius:9px;box-shadow:0 10px 30px #20333224;cursor:zoom-in}
 #map{display:block;width:145px;height:auto}
 .map-wrap>span{display:block;text-align:center;font:8px ui-monospace,monospace;letter-spacing:1px;color:#aec4b7;margin-top:6px}
 #terminal-screen{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);width:min(620px,78vw);padding:14px 14px 18px;border-radius:14px;background:linear-gradient(#2b3236,#161b1e);box-shadow:0 0 0 1px #0007,0 24px 70px #0009,inset 0 1px 0 #ffffff1f;pointer-events:none;animation:terminal-on .18s ease-out}
@@ -512,3 +512,8 @@ dialog.publish h2{margin:0;font-family:-apple-system,BlinkMacSystemFont,'SF Pro 
 #gun-shop{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:25;width:min(320px,86vw);padding:16px 18px;background:#172b32f0;border:1px solid #91afac;border-radius:12px;box-shadow:0 12px 40px #0008;color:#f5f4ec;display:flex;flex-direction:column;gap:8px}#gun-shop[hidden]{display:none}#gun-shop h3{margin:0;font:900 18px/1.1 system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase}#gun-shop p{margin:0;font-size:12px}#gun-shop button{border:0;border-radius:6px;background:#dce6df;color:#25403d;padding:10px 12px;font:700 13px system-ui,sans-serif;text-align:left;cursor:pointer}#gun-shop button:disabled{opacity:.5;cursor:default}#gun-shop .shop-keys{opacity:.7;font-size:11px}
 #world-labels{position:absolute;inset:0;pointer-events:none;z-index:8;overflow:hidden}#world-labels span{position:absolute;transform:translate(-50%,-100%);padding:4px 9px;border-radius:999px;font:800 12px/1.2 system-ui,sans-serif;letter-spacing:.03em;white-space:nowrap;color:#fff;background:#172b32d9;border:2px solid #f2c94c;box-shadow:0 3px 12px #0006}#world-labels span[hidden]{display:none}#world-labels .rival{border-color:#e2483d;background:#5a1b1bd9}#world-labels .paramedic{border-color:#ff5a5f}#world-labels .delivery{border-color:#ffa94d}
 #world-labels .shop{border-color:#b98ac9}
+
+/* The open map sits over the middle of the game, above the HUD. */
+body[data-map-open=true] .map-wrap{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);z-index:40;padding:12px;cursor:zoom-out;box-shadow:0 20px 80px #000a}
+body[data-map-open=true] .map-wrap>span{display:none}
+body[data-map-open=true] .map-wrap{padding:0;overflow:hidden;border-radius:12px}
