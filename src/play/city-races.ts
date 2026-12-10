@@ -5,7 +5,8 @@
  * The winner takes the top prize and second place a smaller one; a race can be run again for a better time.
  */
 import {driveStep,topSpeed,type CarFit,type CarPose,type CarState,type DriveVehicle,type DrivingSettings} from './driving';
-import {sample,type TrafficLoop} from './traffic';
+import {sample,buildLoop,streetLines,type TrafficLoop} from './traffic';
+import {blocked} from './world';
 import {distance,type Point,type Rect} from './world';
 
 /** A street race runs on traffic loop `loop`; a water race (boat) carries its own buoy course. */
@@ -18,23 +19,34 @@ export const RIVAL_CARS:readonly {model:DriveVehicle;color:string;skill:number}[
 /** The rival on the water. */
 export const RIVAL_BOAT={model:'motorboat' as const,color:'#2d6f9a',skill:1};
 export const RACE_CHECKPOINT=7;
-export const RACE_SPACING=32;const SPACING=RACE_SPACING,COUNTDOWN=3;
+export const RACE_SPACING=32;const COUNTDOWN=3;
 const SPECS=[{id:'block-sprint',name:'Block Sprint',laps:2,prizes:[300,100]},{id:'avenue-circuit',name:'Avenue Circuit',laps:3,prizes:[500,150]},{id:'district-loop',name:'District Loop',laps:2,prizes:[800,250]}] as const;
 const wrap=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
 
-/** Up to three races, each on its own loop near the middle of the district: a short sprint, a longer circuit and the widest loop. */
-export function planCityRaces(loops:readonly TrafficLoop[]):CityRace[]{
- if(!loops.length)return [];
- // The three loops nearest the middle of the district, shortest course first.
- const chosen=loops.slice(0,3).map((_,i)=>i).sort((a,b)=>loops[a].length-loops[b].length);
- return chosen.map((index,k)=>{
-  const loop=loops[index],spec=SPECS[k];
-  // Start in the middle of the longest straight: the point furthest from every corner.
-  let startS=0,far=-1;for(let i=0;i<loop.points.length;i+=2){const p=loop.points[i],gap=Math.min(...loop.crossings.map(c=>distance(p,c)));if(gap>far){far=gap;startS=loop.at[i];}}
-  const total=loop.length*spec.laps,checkpoints:Point[]=[];for(let s=SPACING;s<total-SPACING/2;s+=SPACING){const p=sample(loop,startS+s);checkpoints.push({x:p.x,z:p.z});}
-  const start=sample(loop,startS);checkpoints.push({x:start.x,z:start.z});
-  return {id:spec.id,name:spec.name,loop:index,laps:spec.laps,prizes:spec.prizes,start:{x:start.x,z:start.z,yaw:start.yaw},startS,checkpoints};
+/**
+ * Up to three races, each round a big rectangle of the district's streets: a few blocks on a side, so the course is long
+ * straights and four corners rather than a turn at every block. Courses near the middle come first: a shorter sprint,
+ * a medium circuit and the longest loop. Checkpoints sit about every 60 m.
+ */
+export function planCityRaces(halfWidth:number,halfDepth:number,solids:readonly Rect[]):CityRace[]{
+ const {xs,zs}=streetLines(halfWidth,halfDepth),candidates:{course:TrafficLoop;centre:number}[]=[];
+ for(let a=0;a<xs.length;a++)for(let b=a+1;b<xs.length;b++)for(let c=0;c<zs.length;c++)for(let d=c+1;d<zs.length;d++){
+  const w=xs[b]-xs[a],h=zs[d]-zs[c];if(Math.min(w,h)<100||Math.max(w,h)>260)continue;
+  const course=buildLoop(xs[a],xs[b],zs[c],zs[d]);if(course.points.every((p,i)=>i%3||!blocked(p,1.6,solids)))candidates.push({course,centre:Math.hypot((xs[a]+xs[b])/2,(zs[c]+zs[d])/2)});
+ }
+ const near=candidates.sort((a,b)=>a.centre-b.centre).slice(0,10).sort((a,b)=>a.course.length-b.course.length);
+ const chosen=near.length<3?near:[near[0],near[Math.floor(near.length/2)],near[near.length-1]];
+ return chosen.map(({course},k)=>{const spec=SPECS[k];
+  let startS=0,far=-1;for(let i=0;i<course.points.length;i+=2){const p=course.points[i],gap=Math.min(...course.crossings.map(c=>distance(p,c)));if(gap>far){far=gap;startS=course.at[i];}}
+  return {id:spec.id,name:spec.name,loop:-1,course,laps:spec.laps,prizes:spec.prizes,...gates(course,startS,spec.laps,60)};
  });
+}
+/** Start and checkpoints round a course, about `spacing` apart, the last back on the start line. */
+function gates(course:TrafficLoop,startS:number,laps:number,spacing:number){
+ const total=course.length*laps,n=Math.max(2,Math.round(course.length/spacing)),step=course.length/n,checkpoints:Point[]=[];
+ for(let s=step;s<total-step/2;s+=step){const p=sample(course,startS+s);checkpoints.push({x:p.x,z:p.z});}
+ const start=sample(course,startS);checkpoints.push({x:start.x,z:start.z});
+ return {start:{x:start.x,z:start.z,yaw:start.yaw},startS,checkpoints};
 }
 
 /** The waterway's race: laps of a buoy oval in the basin, long straights joined by two wide turns, starting off the quay. */
@@ -46,10 +58,9 @@ export function planWaterRace(water:Rect):CityRace{
  for(let x=half;x>-half;x-=1){points.push({x,z:cz+r});limit.push(40);}
  for(let a=0;a<Math.PI;a+=1/r){points.push({x:-half-Math.sin(a)*r,z:cz+Math.cos(a)*r});limit.push(15);}
  const at=[0];for(let i=1;i<points.length;i++)at.push(at[i-1]+distance(points[i-1],points[i]));
- const course:TrafficLoop={points,at,length:at[at.length-1]+distance(points[points.length-1],points[0]),limit,crossings:[]},laps=3,startS=half*.6;
- const total=course.length*laps,checkpoints:Point[]=[];for(let s=SPACING;s<total-SPACING/2;s+=SPACING){const p=sample(course,startS+s);checkpoints.push({x:p.x,z:p.z});}
- const start=sample(course,startS);checkpoints.push({x:start.x,z:start.z});
- return {id:'harbour-dash',name:'Harbour Dash',loop:-1,course,boat:true,laps,prizes:[600,200],start:{x:start.x,z:start.z,yaw:start.yaw},startS,checkpoints};
+ const course:TrafficLoop={points,at,length:at[at.length-1]+distance(points[points.length-1],points[0]),limit,crossings:[]},laps=3;
+ // Four buoys a lap: the end of each straight and the far side of each turn.
+ return {id:'harbour-dash',name:'Harbour Dash',loop:-1,course,boat:true,laps,prizes:[600,200],...gates(course,half*.6,laps,course.length/4)};
 }
 
 /** Rivals line up ahead of the player, staggered across both lanes of the street, so the player starts from the back of the grid and can see the field. */

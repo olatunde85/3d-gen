@@ -12,7 +12,7 @@ import {distance,type Point} from './world';
 export const HOSPITAL={x:-39,z:-39,blockId:'city-block-w0-n0',bay:{x:-21.5,z:-39,yaw:Math.PI} as CarPose,bays:[{x:-21.5,z:-39,yaw:Math.PI},{x:-21.5,z:-44,yaw:Math.PI},{x:-21.5,z:-34,yaw:Math.PI}] as CarPose[]} as const;
 /** The hospital block's wall colour, which also marks it as the hospital in a built world. */
 export const HOSPITAL_COLOR='#e7e3da';
-export const SHIFT_PATIENTS=5,LOAD_SECONDS=1.6,PATIENT_REACH=6,BAY_REACH=7;
+export const SHIFT_PATIENTS=5,LOAD_SECONDS=2.6,PATIENT_REACH=6,BAY_REACH=7;
 export interface Patient {at:Point;yaw:number;limit:number;elapsed:number;picked:boolean;loading:number}
 export interface Shift {served:number;earned:number;patient:Patient;away:number}
 export type ShiftEvent={kind:'loaded'|'delivered'|'complete'|'lost'|'abandoned';pay?:number};

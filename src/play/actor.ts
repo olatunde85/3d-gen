@@ -24,7 +24,7 @@ import {hitReactionFrame} from './hit-reaction';
 import {pickupPassengerFrame,type PassengerPose} from './passenger-view';
 import type {CompanionState} from './companion';
 export class GameActor {
- readonly render:StudioActor;private blood:GameBlood;private heldGrenade=grenadeProp();
+ readonly render:StudioActor;readonly blood:GameBlood;private heldGrenade=grenadeProp();
  passengerFit?:PassengerPose;vehicleFrame?:Frame;private wasDriving=false;
  readonly grenadeRelease:{x:number;y:number;z:number};
  private lastHealth=Infinity;private phase=0;private pose?:Frame;private traversal?:Traversal;private fitted?:ReturnType<typeof traversalClip>;private equipTime=0;
@@ -39,6 +39,8 @@ export class GameActor {
  reset(body:Body,time:number,combat?:Combatant){this.blood.reset(combat?.health??100);this.wasDriving=false;this.vehicleFrame=undefined;this.phase=0;this.pose=undefined;this.traversal=undefined;this.fitted=undefined;this.previous=undefined;this.equipTime=0;this.movementYaw=body.yaw;this.deathTime=combat&&combat.health<=0?2:0;this.update(body,1,time,undefined,false,undefined,combat);}
  /** Before the chapter starts the hero looks around; on a win they dance instead of cheering. */
  waiting=false;dance=false;
+ /** A standing clip in place of the plain idle, such as a wave. */
+ idleClip?:string;
  update(body:Body,dt:number,time:number,action?:EscapeGame['action'],won=false,traversal?:Traversal,combat?:Combatant,throwing?:GrenadeThrow,car?:CarState,passenger?:CompanionState['riding']){
   if(combat&&this.lastHealth===0&&combat.health>0)this.blood.reset(combat.health);if(combat)this.lastHealth=combat.health;
   const dead=!!combat&&combat.health<=0;if(dead){this.deathTime+=dt;this.defeatDuration=car?.phase!==undefined&&car.phase!=='parked'?1.1:defeatClip(combat.hitDirection,(body.crouch??0)>.05).duration;}else this.deathTime=0;
@@ -49,7 +51,7 @@ export class GameActor {
   if(this.previous&&Math.hypot(body.x-this.previous.x,body.z-this.previous.z)>.001)this.movementYaw=Math.atan2(body.x-this.previous.x,body.z-this.previous.z);this.previous={x:body.x,z:body.z};
   if(action?.approach)action=undefined;
   const active=!dead&&traversal&&!traversal.approach?traversal:undefined;if(active!==this.traversal){if(dead)this.pose=undefined;else if(this.traversal&&this.pose&&!active){const from=this.traversal.from,to=this.traversal.to,forward=(to.x-from.x)*this.traversal.normal.x+(to.z-from.z)*this.traversal.normal.z;for(const [i,p]of this.pose.rootPos)this.pose.rootPos.set(i,[p[0],p[1]-(to.y-from.y),p[2]-forward]);}this.traversal=active;this.fitted=active?traversalClip(active):undefined;}
-  const moving=body.speed>.08,id=dead?'death_backward':combat?.melee?'punch':throwing?'throw_grenade':action?INTERACTIONS[action.kind].clip:won?(this.dance?'dance_groove':'cheer'):!body.grounded?'jump_air':body.landing>0?'jump_land':moving?(traversal?.approach&&((traversal.from.x-body.x)*traversal.normal.x+(traversal.from.z-body.z)*traversal.normal.z)<0?'walk_back':body.speed>2.65?'run':'walk'):this.waiting&&!combat?.aiming?'look_around':'idle';
+  const moving=body.speed>.08,id=dead?'death_backward':combat?.melee?'punch':throwing?'throw_grenade':action?INTERACTIONS[action.kind].clip:won?(this.dance?'dance_groove':'cheer'):!body.grounded?'jump_air':body.landing>0?'jump_land':moving?(traversal?.approach&&((traversal.from.x-body.x)*traversal.normal.x+(traversal.from.z-body.z)*traversal.normal.z)<0?'walk_back':body.speed>2.65?'run':'walk'):this.idleClip??(this.waiting&&!combat?.aiming?'look_around':'idle');
   const busy=!!combat?.melee||!!action||!!throwing||!!traversal||!body.grounded||body.landing>0||won||dead,armed=!!combat&&isGun(combat.weapon);
   const relative=Math.atan2(Math.sin(this.movementYaw-body.yaw),Math.cos(this.movementYaw-body.yaw));
   const low=!busy&&(body.crouch??0)>.05,base=low?crouchLocomotion(moving):weaponLocomotion(combat?.weapon??'none',moving,body.speed,combat?.aiming??false,relative),clip=dead?defeatClip(combat.hitDirection,(body.crouch??0)>.05):!busy&&armed?combatClip(base,combat):low?base:this.fitted??clipById.get(id)!;
@@ -70,9 +72,11 @@ export class GameActor {
  }
  private updateVehicle(car:CarState,time:number,combat?:Combatant){
   this.wasDriving=true;this.heldGrenade.visible=false;const model=driveBase(car.fit.model),ride=VEHICLE_CLIP[model],transition=car.phase==='boarding'||car.phase==='alighting',clip=clipById.get(car.phase==='boarding'?`board_${model}`:car.phase==='alighting'?`alight_${model}`:ride)!,lift=vehicleLift(model,this.render.scale),scale=boardingScale(this.render.character.rig!);
-  const base=transition?boardingFrame(this.render.animator,clip,car.time/(car.phase==='boarding'?DRIVE.boarding:DRIVE.alighting)*clip.duration,clipById.get('idle')!,clipById.get(ride)!,lift,ride,[car.fit.stand.x/scale,car.fit.stand.z/scale]):this.render.animator.frame(drivingClip(car.steer,model),0,{vehicleLift:lift,weaponPose:combat&&isGun(combat.weapon)?combat.fireAge<.22?'fire':combat.aiming?'aim':'hold':'hidden',// A rider without a drawn gun keeps both hands on the controls, so no aim direction is passed.
-...(combat&&isGun(combat.weapon)?{weaponYaw:combat.aim?Math.atan2(Math.sin(Math.atan2(combat.aim.x-car.x,combat.aim.z-car.z)-car.yaw),Math.cos(Math.atan2(combat.aim.x-car.x,combat.aim.z-car.z)-car.yaw))*180/Math.PI:80,weaponPitch:combat.aiming?(combat.pitch??0)*180/Math.PI:0}:{}),rootMotion:false,vehicleMotion:false,faceTime:time});
-  const socket=this.render.character.rig!.bones.findIndex(b=>b.name==='WeaponR');base.scale??=new Map();if(socket>=0&&(transition||!combat||!isGun(combat.weapon)))base.scale.set(socket,[0,0,0]);this.vehicleFrame=base;
+  // A rider keeps both hands on the bars and draws the gun only to aim or fire; in a car the gun rests in hand.
+  const drawn=!!combat&&isGun(combat.weapon)&&(model!=='motorcycle'||combat.aiming||combat.fireAge<.6);
+  const base=transition?boardingFrame(this.render.animator,clip,car.time/(car.phase==='boarding'?DRIVE.boarding:DRIVE.alighting)*clip.duration,clipById.get('idle')!,clipById.get(ride)!,lift,ride,[car.fit.stand.x/scale,car.fit.stand.z/scale]):this.render.animator.frame(drivingClip(car.steer,model),0,{vehicleLift:lift,weaponPose:drawn?combat.fireAge<.22?'fire':combat.aiming?'aim':'hold':'hidden',// A rider without a drawn gun keeps both hands on the controls, so no aim direction is passed.
+...(drawn?{weaponYaw:combat.aim?Math.atan2(Math.sin(Math.atan2(combat.aim.x-car.x,combat.aim.z-car.z)-car.yaw),Math.cos(Math.atan2(combat.aim.x-car.x,combat.aim.z-car.z)-car.yaw))*180/Math.PI:80,weaponPitch:combat.aiming?(combat.pitch??0)*180/Math.PI:0}:{}),rootMotion:false,vehicleMotion:false,faceTime:time});
+  const socket=this.render.character.rig!.bones.findIndex(b=>b.name==='WeaponR');base.scale??=new Map();if(socket>=0&&(transition||!drawn))base.scale.set(socket,[0,0,0]);this.vehicleFrame=base;
   const f=combat?.health===0?seatedDefeatFrame(this.render.animator,base,this.deathTime):combat?hitReactionFrame(this.render.animator,base,combat,true):base,mesh=this.render.mesh;mesh.frustumCulled=false;
   f.rot.forEach((q,i)=>{mesh.skeleton.bones[i].quaternion.set(...q);mesh.skeleton.bones[i].scale.set(...(f.scale?.get(i)??[1,1,1]));});for(const [i,p]of f.rootPos)mesh.skeleton.bones[i].position.set(...p);f.morph?.forEach((v,i)=>{if(mesh.morphTargetInfluences)mesh.morphTargetInfluences[i]=v;});
   this.render.group.position.set(car.x,0,car.z);this.render.group.rotation.y=car.yaw;this.pose=undefined;
