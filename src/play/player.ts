@@ -3,6 +3,7 @@ import {RACE_SPACING} from './city-races';
 import {SHIFT_PATIENTS} from './paramedic';
 import {KITCHEN,SHIFT_ORDERS} from './food-delivery';
 import {SHIFT_FARES} from './taxi';
+import {RUN_PRIZE,runStart} from './park-run';
 import {StoryView} from './story-view';
 import {weaponProfile,isGun,strongerWeapon,type Equipment,type Gun} from './weapons';
 /** One player runtime shared by the creator preview and independent game downloads. */
@@ -115,6 +116,10 @@ function cityCard(event:{type:string;text:string}){const t=event.type,x=event.te
  else if(t==='taxi-boarded')showCard('PASSENGER ABOARD',x.split('. ')[1]?.split(' · ')[0]??'','info',2800);
  else if(t==='taxi-paid')showCard('FARE PAID',`+${cash} · next passenger on the map`,'won',2800);
  else if(t==='taxi-end'){const done=x.startsWith('Shift complete');showCard(done?'SHIFT COMPLETE':'SHIFT OVER',cash?`${cash} earned`:'',done?'won':'lost',4200);}
+ else if(t==='run-start')showCard('PARK RUN',`${game.parkRun?.limit??''}s · sprint to the green rings`,'info',2600);
+ else if(t==='run-gate')showCard(x.replace('.','').toUpperCase(),'Keep running','info',1100);
+ else if(t==='run-done')showCard(x.includes('new best')?'NEW BEST':'PARK RUN DONE',x.split(' · ').slice(1).join(' · ').replace(/\.$/,''),'won',3600);
+ else if(t==='run-end')showCard('TOO SLOW','Park run over · try again from the start mark','lost',3200);
  else if(t==='delivery-done')showCard('DELIVERED',`+${cash} · back to the kitchen`,'won',2800);
  else if(t==='delivery-end'){const done=x.startsWith('Round complete');showCard(done?'ROUND COMPLETE':'ROUND OVER',cash?`${cash} earned`:'',done?'won':'lost',4200);}
 }
@@ -207,7 +212,9 @@ function renderWorldLabels(){const box=$('world-labels'),labels:{x:number;y:numb
   if(shift){const p=shift.patient,to=p.picked?game.landmarks.hospital.bay:p.at;labels.push({x:to.x,y:3,z:to.z,text:p.picked?`HOSPITAL BAY · ${far(to)} m`:`PATIENT · ${far(to)} m`,kind:'paramedic'});}
   if(game.taxi){const f=game.taxi.fare,to=f.picked?f.to:f.from;labels.push({x:to.at.x,y:3,z:to.at.z,text:f.picked?`DROP-OFF · ${f.to.name} · ${far(to.at)} m`:`PASSENGER · ${far(to.at)} m`,kind:'taxi'});}
   if(round){const o=round.order,to=o.collected?o.to:KITCHEN.bay;labels.push({x:to.x,y:3,z:to.z,text:o.collected?`CUSTOMER · ${far(to)} m`:`KITCHEN · ${far(to)} m`,kind:'delivery'});}
-  if(!run&&!shift&&!round&&!game.taxi){
+  if(game.parkRun){const r=game.parkRun,to=r.points[r.next];labels.push({x:to.x,y:2.6,z:to.z,text:`CHECKPOINT ${r.next+1}/${r.points.length} · ${Math.max(0,Math.ceil(r.limit-r.elapsed))}s`,kind:'run'});}
+  if(!run&&!shift&&!round&&!game.taxi&&!game.parkRun){
+   for(const g of game.world.greens??[])if(g.kind==='park'){const at=runStart(g);if(far(at)<45)labels.push({x:at.x,y:2.4,z:at.z,text:game.parkRunReady===g?'Press E to start the run':`PARK RUN · on foot · $${RUN_PRIZE}+`,kind:'run'});}
    for(const slot of game.hubFleet){if(slot.livery&&slot.livery!=='police'&&far(slot.car)<70)labels.push({x:slot.car.x,y:2.8,z:slot.car.z,text:slot.livery==='ambulance'?'PARAMEDIC JOB · get in the ambulance':slot.livery==='taxi'?'TAXI JOB · get in the cab':'FOOD DELIVERY · ride the orange bike',kind:slot.livery==='ambulance'?'paramedic':slot.livery==='taxi'?'taxi':'delivery'});}
    if(game.paramedicReady||game.deliveryReady||game.taxiReady)labels.push({x:game.car!.x,y:3,z:game.car!.z,text:'Press E to start the job',kind:game.paramedicReady?'paramedic':game.taxiReady?'taxi':'delivery'});
    if(game.city.gunShop&&far(game.gunShop)<45)labels.push({x:game.gunShop.x,y:3.6,z:game.gunShop.z,text:'PAWN SHOP · walk in · guns and ammo',kind:'shop'});
