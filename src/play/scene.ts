@@ -80,7 +80,10 @@ export class GameScene {
   for(const child of this.door.children)child.visible=(child.name==='iron')===!!(venue||dressing);
   const military=world.location!=='depot',setMinZ=world.getaway?.course?.startZ??world.bounds.minZ,b=new SetBuilder('day','stone');if(!venue&&!dressing)b.floor(world.location==='desert-compound'?'#bdab83':world.location==='market-street'?'#a99a83':world.location==='urban-block'?'#777e82':military?'#9da08b':'#8b9290',Math.max(140,Math.abs(world.bounds.minZ)*2+30));
   // All solid world props use the very same dimensions as the gameplay colliders.
-  for(let block of world.blocks){const c=new SetBuilder();
+  // A city plot's buildings share one builder, so a whole plot costs a few draw calls and fades as one.
+  const plots=new Map<string,{c:SetBuilder;minX:number;maxX:number;minZ:number;maxZ:number}>();
+  for(let block of world.blocks){const plot=/^(city-block-[we]\d+-[ns]\d+)-\d+$/.exec(block.id)?.[1],shared=plot?plots.get(plot)??{c:new SetBuilder(),minX:Infinity,maxX:-Infinity,minZ:Infinity,maxZ:-Infinity}:undefined,c=shared?.c??new SetBuilder();
+   if(plot&&shared){plots.set(plot,shared);shared.minX=Math.min(shared.minX,block.x-block.w/2);shared.maxX=Math.max(shared.maxX,block.x+block.w/2);shared.minZ=Math.min(shared.minZ,block.z-block.d/2);shared.maxZ=Math.max(shared.maxZ,block.z+block.d/2);}
    if(block.id.startsWith('objective-terminal-')){this.addTerminal(block);continue;}
    if(block.kind==='water'){this.worldGroup.add(waterfront(block));continue;}
    if(dressing?.drawn.has(block.id)||/^shop-(gun|repair)-(counter|bench|keeper)$/.test(block.id))continue;
@@ -102,7 +105,10 @@ export class GameScene {
     c.label(block.id==='store-03'?'03 / FREIGHT':'ARA / LOGISTICS',[block.x,1.65,block.z+block.d/2+.035],Math.min(2.5,block.w-.4),'#e0ded1',block.color);
    }else if(block.id.startsWith('city-block-')){
     c.box([block.w,.18,block.d],[block.x,block.h-.09,block.z],'#57666c',.65);
-    for(const y of [2.5,5.2,7.9].filter(v=>v<block.h-1))for(const side of [-1,1])c.box([2.2,1.35,.025],[block.x+side*block.w*.27,y,block.z+block.d/2+.018],'#849aa1',.25,.3);
+    // A band of glass per floor on every side, and a darker shopfront at street level, so each block reads as a lived-in building.
+    for(const [nx,nz] of [[0,1],[0,-1],[1,0],[-1,0]]){const along=nz?block.w:block.d,fx=block.x+nx*(block.w/2+.02),fz=block.z+nz*(block.d/2+.02),size=(w:number,h:number):[number,number,number]=>nz?[w,h,.04]:[.04,h,w];
+     c.box(size(along-.8,2.2),[fx,1.25,fz],'#3e4a4f',.35,.2);
+     for(let y=4.6;y<block.h-1.2;y+=3.2)c.box(size(along-1.6,1.25),[fx,y,fz],'#8aa2aa',.22,.35);}
    }else if(block.kind==='building'){
     c.box([block.w,.18,block.d],[block.x,block.h-.09,block.z],world.location==='desert-compound'?'#aa8a64':world.location==='urban-block'?'#697175':'#46594d',.7);
     const front=block.z+block.d/2+.015;
@@ -118,8 +124,10 @@ export class GameScene {
    }else if(block.kind==='crate'&&block.h>.7&&!block.baseY){
     for(const y of [.12,block.h-.12])c.box([block.w+.02,.07,block.d+.02],[block.x,y,block.z],'#655037');
    }
+   if(plot)continue;
    c.compact();c.group.userData.fade=1;c.group.userData.blockId=block.id;c.group.userData.bounds={x:block.x,z:block.z,r:Math.hypot(block.w,block.d)*.6};this.occluders.push(c.group);this.worldGroup.add(c.group);
   }
+  for(const [id,{c,minX,maxX,minZ,maxZ}] of plots){c.compact();c.group.userData.fade=1;c.group.userData.blockId=id;c.group.userData.bounds={x:(minX+maxX)/2,z:(minZ+maxZ)/2,r:Math.hypot(maxX-minX,maxZ-minZ)*.6};this.occluders.push(c.group);this.worldGroup.add(c.group);}
   for(const [id,shop,label,color] of [['repair',CITY_SHOPS.repair,'ARA / VEHICLE REPAIR','#d9935d'],['gun',CITY_SHOPS.gun,'ARA / GUN PAWN','#b98ac9']] as const){if(!world.blocks.some(block=>block.id===`shop-${id}-roof`))continue;const facade=new SetBuilder(),side=shop.side;facade.box([9.6,.06,10],[side*24.7,.035,32],id==='repair'?'#726e66':'#555d61');facade.box([.1,.16,4],[shop.front,2.51,32],color);const sign=facade.label(label,[shop.front-side*.09,2.84,32],4.3,'#fff8eb','#243a3d');sign.rotation.y=side<0?Math.PI/2:-Math.PI/2;const big=facade.label(id==='gun'?'PAWN SHOP':'AUTO REPAIR',[shop.front-side*.12,4.6,32],8.6,'#ffffff',color);big.rotation.y=sign.rotation.y;this.worldGroup.add(facade.group,id==='gun'?gunShopDressing():repairShopDressing());const material=new T.MeshStandardMaterial({color:id==='repair'?'#9b6e4b':'#5b5064',metalness:.2,roughness:.55}),panel=(z:number)=>{const mesh=new T.Mesh(new T.BoxGeometry(.09,2.35,1.75),material);mesh.position.set(shop.front,1.175,z);mesh.castShadow=true;this.worldGroup.add(mesh);return mesh;};this.shopDoors.push({left:panel(31.1),right:panel(32.9),x:shop.front,z:32,open:0});}
   {const hospital=world.blocks.find(block=>block.id===HOSPITAL.blockId&&block.color===HOSPITAL_COLOR);if(hospital)this.worldGroup.add(hospitalDressing(hospital));const kitchen=world.blocks.find(block=>block.id===KITCHEN.blockId&&block.color===KITCHEN_COLOR);if(kitchen)this.worldGroup.add(kitchenDressing(kitchen));}
   for(const doorway of world.doors){const material=new T.MeshStandardMaterial({color:world.location==='urban-block'?'#51656d':'#806f58',metalness:.35,roughness:.48});const panel=(side:number)=>{const mesh=new T.Mesh(new T.BoxGeometry(doorway.width/2,2.25,.075),material);mesh.position.set(doorway.x+side*doorway.width/4,1.125,doorway.z+.06);mesh.castShadow=true;mesh.receiveShadow=true;this.worldGroup.add(mesh);return mesh;};this.interiorDoors.push({...doorway,left:panel(-1),right:panel(1),open:0});}

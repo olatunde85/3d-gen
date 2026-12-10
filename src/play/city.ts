@@ -24,12 +24,38 @@ export function parseCity(raw:unknown):CitySettings {
  for(const key of ['freeRoam','police','repairShop','gunShop','races','paramedic','foodDelivery','pedestrianFights','weaponSwitch','radio'] as const)if(typeof result[key]!=='boolean')throw Error(`City ${key} must be on or off.`);
  if(typeof result.radioCountry!=='string'||!/^[A-Z]{2}$/.test(result.radioCountry))throw Error('Radio country must be a two-letter country code.');return result as CitySettings;
 }
+const PALETTE=['#8a959a','#a6aca9','#78878c','#9e988f','#6a7a7f','#b09a85','#8d7f71','#a9a291','#71817a','#c0b5a2','#7f8794','#9b8a7c'];
+const STREET=8,ALLEY=3,FLOOR=3.2;
+/** A deterministic 0..1 per plot and salt, so the city is the same on every load. */
+const hash=(...n:number[])=>{const x=Math.sin(n.reduce((a,v,i)=>a+v*[12.9898,78.233,37.719,4.581,91.17][i%5],0))*43758.5453;return x-Math.floor(x);};
+/**
+ * One city plot, filled out to the pavement with two to four buildings and narrow alleys between them, so streets are
+ * lined rather than open paving. Taller towards the middle of the district, lower out at the edges and the harbour.
+ * The two plots that hold the auto repair and pawn shop keep their shop corner clear.
+ */
+function plotBuildings(id:string,sx:number,sz:number,ix:number,iz:number,extent:number,shop:boolean):Block[]{
+ const cx=39+ix*52,cz=39+iz*52;
+ // The plot's buildable rectangle (positive quadrant): pavement from each street, the central avenues kept wide.
+ let x0=ix===0?24:cx-26+STREET,x1=Math.min(cx+26-STREET,extent/2-2),z0=iz===0?24:cz-26+STREET,z1=Math.min(cz+26-STREET,extent-2);
+ const parts:[number,number,number,number][]=[];
+ if(shop){x0=32;parts.push([x0,x1,z0,(z0+z1)/2-ALLEY/2],[x0,x1,(z0+z1)/2+ALLEY/2,z1],[20,30,41,z1]);}
+ else{const w=x1-x0,d=z1-z0,mx=x0+w*(.42+hash(ix,iz,sx,sz,1)*.16),mz=z0+d*(.42+hash(ix,iz,sx,sz,2)*.16),kind=Math.floor(hash(ix,iz,sx,sz,3)*4);
+  if(w<28||kind===1)parts.push([x0,x1,z0,mz-ALLEY/2],[x0,x1,mz+ALLEY/2,z1]);
+  else if(kind===2)parts.push([x0,mx-ALLEY/2,z0,z1],[mx+ALLEY/2,x1,z0,z1]);
+  else if(kind===3)parts.push([x0,x1,z0,mz-ALLEY/2],[x0,mx-ALLEY/2,mz+ALLEY/2,z1],[mx+ALLEY/2,x1,mz+ALLEY/2,z1]);
+  else parts.push([x0,mx-ALLEY/2,z0,mz-ALLEY/2],[mx+ALLEY/2,x1,z0,mz-ALLEY/2],[x0,mx-ALLEY/2,mz+ALLEY/2,z1],[mx+ALLEY/2,x1,mz+ALLEY/2,z1]);}
+ const centre=Math.max(0,1-Math.hypot(cx,cz*.55)/170);
+ return parts.map(([a,b,c,d],k)=>{const floors=shop?2:Math.max(2,Math.min(9,2+Math.round(centre*5+hash(ix,iz,sx,sz,10+k)*2.6)));
+  return {id:`${id}-${k}`,x:sx*(a+b)/2,z:sz*(c+d)/2,w:b-a,d:d-c,h:floors*FLOOR+.4,kind:'building' as const,color:PALETTE[Math.floor(hash(ix,iz,sx,sz,20+k)*PALETTE.length)]};});
+}
 export function extendCity(world:MissionWorld,settings:CitySettings){
- const extent=cityExtent(settings),palette=['#879399','#a3aaa8','#77868b','#9c9790','#67777c'],blocks:Block[]=[];
+ const extent=cityExtent(settings),blocks:Block[]=[];
  for(const sx of [-1,1])for(const sz of [-1,1])for(let ix=0;39+ix*52<extent/2-18;ix++)for(let iz=0;39+iz*52<extent-18;iz++){
-  const x=sx*(39+ix*52),z=sz*(39+iz*52);if((ix+iz)%5===4||sz===1&&ix===0&&iz===0&&(sx<0?settings.repairShop:settings.gunShop))continue;
-  const id=`city-block-${sx<0?'w':'e'}${ix}-${sz<0?'n':'s'}${iz}`,hospital=settings.paramedic&&id===HOSPITAL.blockId,kitchen=settings.foodDelivery&&id===KITCHEN.blockId;
-  blocks.push({id,x,z,w:24+(ix+iz)%3*2,d:26+(ix*2+iz)%3*2,h:hospital?11:kitchen?5:5+(ix*3+iz*5)%5*2,kind:'building',color:hospital?HOSPITAL_COLOR:kitchen?KITCHEN_COLOR:palette[(ix+iz*2+(sx<0?1:0))%palette.length]});
+  const x=sx*(39+ix*52),z=sz*(39+iz*52),id=`city-block-${sx<0?'w':'e'}${ix}-${sz<0?'n':'s'}${iz}`;if((ix+iz)%5===4)continue;
+  const hospital=settings.paramedic&&id===HOSPITAL.blockId,kitchen=settings.foodDelivery&&id===KITCHEN.blockId;
+  if(hospital||kitchen){blocks.push({id,x,z,w:24+(ix+iz)%3*2,d:26+(ix*2+iz)%3*2,h:hospital?11:5,kind:'building',color:hospital?HOSPITAL_COLOR:KITCHEN_COLOR});continue;}
+  const shop=sz===1&&ix===0&&iz===0&&(sx<0?settings.repairShop:settings.gunShop);
+  blocks.push(...plotBuildings(id,sx,sz,ix,iz,extent,shop));
  }
  for(const [id,enabled,side] of [['repair',settings.repairShop,-1],['gun',settings.gunShop,1]] as const){if(!enabled)continue;const x=side*24.7,z=32,color=id==='repair'?'#7d6658':'#556d70';
   for(const [part,bx,bz,w,d,h,baseY] of [
