@@ -8,6 +8,7 @@ import {cityWater} from './city';
 import {HOSPITAL} from './paramedic';
 import {KITCHEN} from './food-delivery';
 import {stepLabel} from './objectives';
+import {isGreenBlock} from './city-greens';
 
 interface Place {at:{x:number;z:number};glyph:string;color:string;name:string;ring?:boolean}
 type Dot=[string,string,boolean];
@@ -55,7 +56,8 @@ export function drawOverviewMap(canvas:HTMLCanvasElement,game:EscapeGame,place:s
   for(const loop of game.trafficPaths){const n=loop.points.length;g.beginPath();for(let i=0;i<=n;i+=3){const q=at(loop.points[i%n]);i?g.lineTo(q.x,q.y):g.moveTo(q.x,q.y);}g.closePath();g.stroke();}
   g.fillStyle='#5f767b';for(const loop of game.trafficPaths)for(const c of loop.crossings){const q=at({x:c.x-6,z:c.z-6});g.fillRect(q.x,q.y,12*scale,12*scale);}
  }
- for(const b of game.world.blocks){const q=at({x:b.x-b.w/2,z:b.z-b.d/2});g.fillStyle=b.kind==='water'?'#2c6a88':game.hub?'#18282e':'#5f7375';g.fillRect(q.x,q.y,b.w*scale,b.d*scale);}
+ for(const green of game.world.greens??[]){const q=at({x:green.x-green.w/2,z:green.z-green.d/2});g.fillStyle=green.kind==='park'?'#3f6b45':'#56666a';g.fillRect(q.x,q.y,green.w*scale,green.d*scale);}
+ for(const b of game.world.blocks){if(isGreenBlock(b.id))continue;const q=at({x:b.x-b.w/2,z:b.z-b.d/2});g.fillStyle=b.kind==='water'?'#2c6a88':game.hub?'#18282e':'#5f7375';g.fillRect(q.x,q.y,b.w*scale,b.d*scale);}
  const water=game.hub?cityWater(game.city):undefined;
  if(water){const q=at({x:(water.minX+water.maxX)/2,z:(water.minZ+water.maxZ)/2});g.fillStyle='#9fd0e6';g.font=`italic 600 ${Math.round(13*u)}px system-ui,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText('Harbour',q.x,q.y);}
  // Small dots for things that come in numbers.
