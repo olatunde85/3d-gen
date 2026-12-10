@@ -8,6 +8,7 @@ import {KITCHEN,KITCHEN_COLOR} from './food-delivery';
 const serviceStyle=(livery?:'ambulance'|'delivery')=>livery==='ambulance'?{livery:'ambulance' as const}:livery==='delivery'?{deliveryBox:true,accentColor:'#26343e'}:{};
 import {animateWater} from './water';
 import {cityGreens,isGreenBlock} from './city-greens';
+import {ParkLife} from './park-life';
 import {waterfront,kitchenDressing,hospitalDressing,gunShopDressing,repairShopDressing,SHOPKEEPER_SPOTS} from './shop-dressing';
 import {AtmosphereView} from './atmosphere';
 import {carPoint,passengerStand,pickupExtractionRadius,type DriveVehicle} from './driving';
@@ -44,7 +45,7 @@ export class GameScene {
  get azimuth(){return this.views.azimuth;}set azimuth(value:number){this.views.azimuth=value;}
  get zoom(){return this.views.zoom;}set zoom(value:number){this.views.zoom=value;}
  readonly atmosphere=new AtmosphereView();readonly combat=new CombatView();readonly grenades=new GrenadeView();
- readonly supplies=new PickupView();air?:AirView;overwatch?:AirView;pickup?:DrivingView;pursuitView?:DrivingView;pursuitActor?:GameActor;raceView?:DrivingView;raceActor?:GameActor;private hubFleetViews=new Map<string,DrivingView>();private traffic?:TrafficView;private trafficGame?:EscapeGame;private beacons?:T.MeshStandardMaterial[];private hubFleetVersion=-1;private waterClock=0;private hubPeople:GameActor[]=[];
+ readonly supplies=new PickupView();air?:AirView;overwatch?:AirView;pickup?:DrivingView;pursuitView?:DrivingView;pursuitActor?:GameActor;raceView?:DrivingView;raceActor?:GameActor;private hubFleetViews=new Map<string,DrivingView>();private traffic?:TrafficView;private trafficGame?:EscapeGame;private beacons?:T.MeshStandardMaterial[];private hubFleetVersion=-1;private parkLife!:ParkLife;private waterClock=0;private hubPeople:GameActor[]=[];
  private door=new T.Group();private key=new T.Group();private exit:T.Mesh;private marker:T.Mesh;private defendZone:T.Mesh;private questMarker:T.Mesh;private repairMarker:T.Mesh;private gunShopMarker:T.Mesh;
  private companionRing:T.Mesh;private cargo=new T.Group();private parcel=new T.Group();private roadMarker:T.Mesh;private smoke=new T.Group();private sun:T.DirectionalLight;
  private terminals:{index:number;update:ReturnType<typeof liveTerminal>['update']}[]=[];
@@ -52,7 +53,7 @@ export class GameScene {
  private size={w:0,h:0};
  constructor(readonly canvas:HTMLCanvasElement){
   this.renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});this.renderer.setPixelRatio(this.pixelRatio());this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.12;
-  this.scene.background=new T.Color('#b6c2c6');this.scene.fog=new T.Fog('#b6c2c6',45,110);
+  this.parkLife=new ParkLife(this.scene);this.scene.background=new T.Color('#b6c2c6');this.scene.fog=new T.Fog('#b6c2c6',45,110);
   const pmrem=new T.PMREMGenerator(this.renderer),room=new RoomEnvironment(),environment=pmrem.fromScene(room,.04);this.scene.environment=environment.texture;this.scene.environmentIntensity=.5;room.dispose();pmrem.dispose();
   this.scene.add(this.atmosphere.group,this.smoke);for(let i=0;i<4;i++)this.smoke.add(new T.Mesh(new T.SphereGeometry(.38,8,6),new T.MeshBasicMaterial({color:'#4e5555',transparent:true,opacity:.3,depthWrite:false})));const sun=new T.DirectionalLight('#ffe2ad',3.1);sun.position.set(-12,22,10);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-26,right:26,top:26,bottom:-26,near:1,far:70});sun.shadow.normalBias=.025;this.sun=sun;this.scene.add(sun,sun.target);
   this.parcel.add(new T.Mesh(new T.BoxGeometry(.42,.32,.36),new T.MeshStandardMaterial({color:'#bd9361',roughness:.9})));this.parcel.add(new T.Mesh(new T.BoxGeometry(.06,.34,.38),new T.MeshStandardMaterial({color:'#e2c8a0',roughness:.85})));this.scene.add(this.parcel);
@@ -294,6 +295,7 @@ export class GameScene {
     const near=car&&Math.hypot(car.x-p.at.x,car.z-p.at.z)<40;this.patient.idleClip=near&&!walking?'wave':undefined;
     this.patient.update({...game.player,x,z,y:0,vy:0,height:this.patient.render.height,animationScale:this.patient.render.scale,grounded:true,airTime:0,landing:0,yaw:walking?Math.atan2(door.x-p.at.x,door.z-p.at.z):car?Math.atan2(car.x-p.at.x,car.z-p.at.z):p.yaw,speed:walking?1.3:0,crouch:0},paused?0:dt,game.time,undefined,false,undefined,c);}}
    // The customer waits at their door for the order, waving as the bike pulls up.
+   this.parkLife.update(game,this.hubPeople,paused?0:dt);
    // Once the food is handed over the customer strolls off along the pavement, then goes.
    if(this.customer){const o=game.round?.order,show=!!o&&o.collected;if(this.served&&(show&&o!==this.served.order))this.served=undefined;
     if(!show&&this.served&&this.served.age<5){const w=this.served,step=paused?0:dt;w.age+=step;w.x+=Math.sin(w.yaw)*1.3*step;w.z+=Math.cos(w.yaw)*1.3*step;this.customer.render.group.visible=true;this.customer.idleClip=undefined;
