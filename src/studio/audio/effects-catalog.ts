@@ -22,6 +22,8 @@ export const SOUND_EFFECTS=[
   {id:'cover-fire',name:'Cover fire',category:'Weapon',duration:2.4,file:'cover-fire.mp3',folder:'newer-sound-effects',source:'A_soldier_rises_from_#4-1794176687617.wav',description:'Gear rustle as a soldier rises, then two rifle shots 0.8 s and 1.05 s into the recording, with an outdoor tail.'},
   {id:'bullet-hit',name:'Bullet hit',category:'Impact',duration:.8065,file:'bullet-hit.mp3',folder:'newer-sound-effects',source:'A_bullet_strikes_a_b_#2-1794176573282.wav',description:'A bullet striking a body with a pained grunt, the impact 0.45 s into the recording.'},
   {id:'bullet-hit-fall',name:'Bullet hit and fall',category:'Impact',duration:1.76,file:'bullet-hit-fall.mp3',folder:'newer-sound-effects',source:'A_bullet_impact_and__#2-1794176488234.wav',description:'Near silence, then a bullet impact and heavy fall with gear rattling 1.25 s into the recording. Trim the start to place the hit.'},
+  {id:'police-siren',name:'Police siren',category:'Vehicle',duration:5,file:'police-siren.mp3',folder:'siren-sounds',source:'steady_volume_police_#1-1796934456764.wav',description:'A police siren wailing at a steady volume. Loops cleanly; repeat adjacent cues for a longer chase.'},
+  {id:'ambulance-siren',name:'Ambulance siren',category:'Vehicle',duration:10,file:'ambulance-siren.mp3',folder:'siren-sounds',source:'steady_volume_ambula_#3-1796935268619.wav',description:'An ambulance siren at a steady volume. Loops cleanly; use for an ambulance on a call.'},
 ] as const;
 export type SoundEffectId=typeof SOUND_EFFECTS[number]['id'];
 export const soundEffectById=(id:string)=>SOUND_EFFECTS.find(s=>s.id===id);

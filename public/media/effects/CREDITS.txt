@@ -93,3 +93,11 @@ Web file: heavy-rain.mp3
 Sandstorm
 Original: newest-sounds/SANDSTORM_#1-1794487280784.wav
 Web file: sandstorm.mp3
+
+Police siren
+Original: siren-sounds/steady_volume_police_#1-1796934456764.wav
+Web file: police-siren.mp3
+
+Ambulance siren
+Original: siren-sounds/steady_volume_ambula_#3-1796935268619.wav
+Web file: ambulance-siren.mp3
