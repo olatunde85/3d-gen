@@ -83,7 +83,7 @@ export class RaceView {
       flame.visible = false;view.vehicle.group.add(flame);
       this.scene.add(view.vehicle.group, actor.render.group);
       actor.render.mesh.castShadow = true;view.vehicle.group.traverse((o) => { if ((o as T.Mesh).isMesh) o.castShadow = true; });
-      const feel = new VehicleFeel();feel.headlights = this.sky.lamps;
+      const feel = new VehicleFeel(state.model === 'motorcycle' || state.model === 'scooter');feel.headlights = this.sky.lamps;
       this.cars.push({ state, actor, view, flame, car: this.carState(view, state), body: { x: state.x, z: state.z, yaw: state.yaw } as Body, feel });
     });
     if (ghostDriver) {

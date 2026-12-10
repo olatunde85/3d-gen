@@ -31,6 +31,8 @@ export function extendCity(world:MissionWorld,settings:CitySettings){
    ['back',side*29.6,z,.35,10.4,3.2,0],['north',x,26.8,10,.35,3.2,0],['south',x,37.2,10,.35,3.2,0],
    ['front-north',side*19.8,28.4,.35,3.2,3.2,0],['front-south',side*19.8,35.6,.35,3.2,3.2,0],
    ['lintel',side*19.8,z,.35,3.2,3.2,2.45],['roof',x,z,10,10.4,3.4,3.2],
+   // The counter and the workbench, and the shopkeeper's spot, so nobody walks or drives through them.
+   ...(id==='gun'?[['counter',side*26.2,z,.72,5,.95,0],['keeper',side*27.5,z,.6,.6,1.8,0]]:[['bench',side*28.85,35.6,1,2.6,.95,0],['keeper',side*28.3,28.3,.6,.6,1.8,0]]) as [string,number,number,number,number,number,number][],
   ] as const)blocks.push({id:`shop-${id}-${part}`,x:bx,z:bz,w,d,h,baseY,kind:'wall',color});
  }
  world.blocks=world.blocks.filter(block=>!['west','east','north','south'].includes(block.id)).concat(blocks);
