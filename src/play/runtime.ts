@@ -58,9 +58,9 @@ export class EscapeGame {
  /** The food delivery round under way, if any. */
  round?:Round;private roundSeed=1;
  get onDeliveryBike(){return this.vehicleSettings.livery==='delivery'&&this.car?.phase==='driving';}
- get deliveryReady(){return this.hub&&this.city.foodDelivery&&!this.round&&!this.shift&&!this.raceRun&&this.status==='playing'&&this.onDeliveryBike&&Math.abs(this.car!.speed)<.7&&distance(this.car!,KITCHEN.bay)<6;}
+ get deliveryReady(){return this.hub&&this.city.foodDelivery&&!this.round&&!this.shift&&!this.raceRun&&this.status==='playing'&&this.onDeliveryBike&&Math.abs(this.car!.speed)<.7;}
  get inAmbulance(){return this.vehicleSettings.livery==='ambulance'&&this.car?.phase==='driving';}
- get paramedicReady(){return this.hub&&this.city.paramedic&&!this.shift&&!this.round&&!this.raceRun&&this.status==='playing'&&this.inAmbulance&&Math.abs(this.car!.speed)<.7&&distance(this.car!,HOSPITAL.bay)<7;}
+ get paramedicReady(){return this.hub&&this.city.paramedic&&!this.shift&&!this.round&&!this.raceRun&&this.status==='playing'&&this.inAmbulance&&Math.abs(this.car!.speed)<.7;}
  get rivalCars(){return this.raceRun?this.raceRun.rivals.map(r=>r.car):[];}
  configureRivals(fits:readonly CarFit[],boat?:CarFit){this.rivalFits=[...fits];this.rivalBoatFit=boat;}private rivalBoatFit?:CarFit;
  /** A race's course: its own buoys on the water, or the traffic loop it shares on land. */
@@ -69,7 +69,7 @@ export class EscapeGame {
  configureTraffic(specs:readonly {model:DriveVehicle;color:string;livery?:'taxi';fit:CarFit}[]){
   if(!this.hub){this.traffic=[];return;}
   const solids=[...this.collisionRects,...this.hubFleet.map(slot=>carObstacle(slot.car)),...(this.car?[carObstacle(this.car)]:[])];
-  this.trafficPaths=trafficLoops(this.world.bounds.maxX,this.world.bounds.maxZ,solids);{const water=cityWater(this.city);this.cityRaces=this.city.races===false?[]:[...planCityRaces(this.trafficPaths),...(water?[planWaterRace(water)]:[])];}this.traffic=placeTraffic(this.trafficPaths,specs,this.world.start);
+  this.trafficPaths=trafficLoops(this.world.bounds.maxX,this.world.bounds.maxZ,solids);{const water=cityWater(this.city);this.cityRaces=this.city.races===false?[]:[...planCityRaces(this.world.bounds.maxX,this.world.bounds.maxZ,solids),...(water?[planWaterRace(water)]:[])];}this.traffic=placeTraffic(this.trafficPaths,specs,this.world.start);
  }
  private trafficTick(dt:number){
   if(!this.hub||!this.traffic.length||this.status!=='playing')return;
@@ -125,6 +125,8 @@ export class EscapeGame {
  private hubStaticRects?:ReturnType<typeof missionObstacles>;private hubStaticVolumes?:ReturnType<typeof solidVolumes>;
  /** Where a boat may go: the district's open water. Hulls keep a fixed .2 m inside any bounds, so these sit .2 m outside the water. */
  private get boatArea(){const water=this.hub?cityWater(this.city):undefined;if(!water)return;const inside=(r:Rect)=>r.minZ>=water.minZ-.01&&r.maxZ<=water.maxZ+.01&&r.minX>=water.minX-.01&&r.maxX<=water.maxX+.01;return {bounds:{minX:water.minX+.4,maxX:water.maxX-.4,minZ:water.minZ-.18,maxZ:water.maxZ-.4},rects:this.collisionRects.filter(r=>!inside(r))};}
+ /** Vehicles stay out of the pawn shop: a bar across its doorway stops them, while people walk in. */
+ private get shopDoorBars():Rect[]{return this.hub&&this.city.gunShop?[{minX:this.gunShop.front-.2,maxX:this.gunShop.front+.2,minZ:29.6,maxZ:34.4}]:[];}
  private get collisionRects(){return this.hub?this.hubStaticRects??=missionObstacles(this.world,1):missionObstacles(this.world,this.door);}
  private get collisionVolumes(){return this.hub?this.hubStaticVolumes??=solidVolumes(this.world,1):solidVolumes(this.world,this.door);}
  private velocity={x:0,z:0};private accumulator=0;
@@ -226,8 +228,10 @@ export class EscapeGame {
  }
  get nearAir(){return !!this.air&&this.player.grounded&&this.player.y<.15&&distance(this.player,airStand(this.air))<1.65;}
  readonly repairShop=CITY_SHOPS.repair;readonly gunShop=CITY_SHOPS.gun;
- get repairShopNear(){return this.hub&&this.city.repairShop&&!!this.car&&distance(this.car,this.repairShop)<2.5&&Math.abs(this.car.speed)<.7&&(this.car.phase==='driving'||distance(this.player,this.repairShop)<2.5);}
- get gunShopNear(){return this.hub&&this.city.gunShop&&!this.vehicleBusy&&this.player.grounded&&this.player.y<.1&&distance(this.player,this.gunShop)<2.5;}
+ /** Standing at a vehicle's door, E boards it, even inside a shop's ring. */
+ private get boardNear(){return !this.vehicleBusy&&(this.canBoardPickup||!!this.nearHubCar);}
+ get repairShopNear(){return this.hub&&this.city.repairShop&&!!this.car&&distance(this.car,this.repairShop)<2.5&&Math.abs(this.car.speed)<.7&&(this.car.phase==='driving'||distance(this.player,this.repairShop)<2.5&&!this.boardNear);}
+ get gunShopNear(){return this.hub&&this.city.gunShop&&!this.vehicleBusy&&this.player.grounded&&this.player.y<.1&&distance(this.player,this.gunShop)<2.5&&!this.boardNear;}
  configureAir(fit:AirFit){if(!this.air)return;this.air.fit=fit;
   // The harbour's boat ties up where its pilot boards from the same spot on the pier, whatever the hero's size.
   if(this.air.kind==='boat'&&this.world.boat){const p=fit.stand,x=HARBOUR_BOAT.standX-(Math.cos(this.air.yaw)*p.x+Math.sin(this.air.yaw)*p.z);this.world.boat={...this.world.boat,x};this.air.x=x;}
@@ -248,7 +252,7 @@ export class EscapeGame {
  private drive(dt:number,input:Input){
   const car=this.car!;this.velocity={x:0,z:0};this.player.speed=0;if(car.phase!=='driving'){this.playerCombat.aiming=false;this.playerCombat.reload=0;}
   if(car.phase==='driving'){
-   const healthBefore=car.health??100;const water=driveBase(this.vehicleSettings.model)==='motorboat'?this.boatArea:undefined;driveStep(car,dt,this.readyToDrive?input.throttle??0:0,this.readyToDrive?input.steer??0:0,!this.readyToDrive||!!input.brake,this.vehicleSettings,[...water?.rects??this.collisionRects,...this.rivalCars.map(carObstacle),...(this.raceActive&&this.raceCar?[carObstacle(this.raceCar.car)]:[]),...(this.pursuitActive?[carObstacle(this.pursuit!.car)]:[]),...(this.hub?this.hubFleet.map(slot=>carObstacle(slot.car)):[]),...trafficRects(this.traffic)].filter(r=>!carTouches(car,car.fit,r)||!r.obb),water?.bounds??this.world.bounds,[...this.enemies.filter(e=>e.combat.health>0),...(this.companion&&!this.companion.riding?[this.companion]:[])]);
+   const healthBefore=car.health??100;const water=driveBase(this.vehicleSettings.model)==='motorboat'?this.boatArea:undefined;driveStep(car,dt,this.readyToDrive?input.throttle??0:0,this.readyToDrive?input.steer??0:0,!this.readyToDrive||!!input.brake,this.vehicleSettings,[...water?.rects??this.collisionRects,...this.shopDoorBars,...this.rivalCars.map(carObstacle),...(this.raceActive&&this.raceCar?[carObstacle(this.raceCar.car)]:[]),...(this.pursuitActive?[carObstacle(this.pursuit!.car)]:[]),...(this.hub?this.hubFleet.map(slot=>carObstacle(slot.car)):[]),...trafficRects(this.traffic)].filter(r=>!carTouches(car,car.fit,r)||!r.obb),water?.bounds??this.world.bounds,[...this.enemies.filter(e=>e.combat.health>0),...(this.companion&&!this.companion.riding?[this.companion]:[])]);
    if(this.hub&&!this.raceRun&&(car.health??100)<healthBefore)this.raiseHeat();if(car.health===0){this.fail('vehicle-destroyed','The pickup is wrecked. Retry from the last checkpoint.');}
    Object.assign(this.player,{x:car.x,z:car.z,yaw:car.yaw});this.player.speed=Math.abs(car.speed);this.engineAlert-=dt;
    if(Math.abs(car.speed)>1&&this.engineAlert<=0){this.engineAlert=2;this.protection=0;for(const e of this.enemies)if(distance(e,car)<18)investigate(e,car);}
@@ -396,9 +400,13 @@ export class EscapeGame {
   const loop=this.raceCourse(race);this.raceResult=undefined;this.car!.speed=0;
   // The race loop is closed to traffic while the race runs: its cars carry on round the neighbouring blocks.
   const others=race.course?[]:this.trafficPaths.map((_,i)=>i).filter(i=>i!==race.loop);for(const [n,car] of this.traffic.entries())if(car.loop===race.loop&&others.length){car.loop=others[n%others.length];car.s=this.trafficPaths[car.loop].length*.5;car.speed=0;}
+  // The district's roads close for the race: traffic waits off the course until it is over.
+  if(!race.boat){this.raceTraffic=this.traffic;this.traffic=[];}
   this.raceRun=startRun(race,gridRivals(race,loop,race.boat?this.rivalBoatFit?[this.rivalBoatFit]:[]:this.rivalFits));
   this.emit('city-race',`${race.name} · ${race.laps} laps · $${race.prizes[0]} for the win. Get ready…`);
  }
+ private raceTraffic?:typeof this.traffic;
+ private reopenRoads(){if(this.raceTraffic){this.traffic=this.raceTraffic;this.raceTraffic=undefined;}}
  private cityRaceStep(dt:number){
   const run=this.raceRun;if(!run)return;const loop=this.raceCourse(run.race),water=run.race.boat?this.boatArea:undefined;
   if(run.countdown>0&&this.car)this.car.speed=0;
@@ -406,9 +414,9 @@ export class EscapeGame {
   const people=[...(this.vehicleBusy?[]:[this.player]),...this.pedestrians.map((p,i)=>p.combat.health>0?{...this.pedestrianPosition(i),radius:.35}:undefined).filter(p=>!!p)];
   const before=run.countdown,result=raceStep(run,loop,dt,driving,rects,water?.bounds??this.world.bounds,people,this.raceBests[run.race.id]);
   if(before>0&&run.countdown===0)this.emit('city-race-go','Go!');
-  if(result==='abandoned'){this.raceRun=undefined;this.emit('city-race-over',`${run.race.name} abandoned. The race marker is still there for another go.`);return;}
+  if(result==='abandoned'){this.raceRun=undefined;this.reopenRoads();this.emit('city-race-over',`${run.race.name} abandoned. The race marker is still there for another go.`);return;}
   if(!result)return;
-  this.raceRun=undefined;this.raceResult=result;this.streetCash+=result.prize;if(result.best)this.raceBests[run.race.id]=result.time;
+  this.raceRun=undefined;this.reopenRoads();this.raceResult=result;this.streetCash+=result.prize;if(result.best)this.raceBests[run.race.id]=result.time;
   const place=['1st','2nd','3rd'][result.place-1]??`${result.place}th`,time=`${Math.floor(result.time/60)}:${(result.time%60).toFixed(1).padStart(4,'0')}`;
   this.emit('city-race-finish',`${run.race.name}: ${place} in ${time}${result.best?' · best time':''}${result.prize?` · $${result.prize} earned`:''}.`);
  }

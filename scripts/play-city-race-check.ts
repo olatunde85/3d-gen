@@ -4,20 +4,19 @@ import {EscapeGame} from '../src/play/runtime';
 import {defaultMission,missionObstacles} from '../src/play/mission';
 import {defaultCity} from '../src/play/city';
 import {defaultCarFit,type CarFit} from '../src/play/driving';
-import {trafficLoops} from '../src/play/traffic';
 import {planCityRaces,gridRivals,raceStep,startRun,RACE_CHECKPOINT} from '../src/play/city-races';
 import {blocked,distance} from '../src/play/world';
 
 const fit:CarFit=defaultCarFit(),idle={x:0,z:0,sprint:false,interact:false};
 for(const size of ['district','vast']as const){
  const g=new EscapeGame({...defaultMission(),location:'urban-block',story:'getaway',extraction:'pickup'},undefined,undefined,100,undefined,undefined,true,{...defaultCity(),size});
- const solids=missionObstacles(g.world,1),loops=trafficLoops(g.world.bounds.maxX,g.world.bounds.maxZ,solids),races=planCityRaces(loops);
- assert.ok(races.length>=2,`${size} offers races`);assert.equal(new Set(races.map(r=>r.loop)).size,races.length,'each race has its own loop');
+ const solids=missionObstacles(g.world,1),races=planCityRaces(g.world.bounds.maxX,g.world.bounds.maxZ,solids);
+ assert.ok(races.length>=2,`${size} offers races`);assert.equal(new Set(races.map(r=>r.course!.length.toFixed(0))).size,races.length,'each race has its own course');for(const r of races){const corners=r.course!.limit.filter((l,i)=>l<11&&r.course!.limit[(i+1)%r.course!.limit.length]>=11).length;assert.ok(corners<=4,`${r.name} has four corners, not a turn every block (${corners})`);assert.ok(r.course!.length*r.laps/r.checkpoints.length>=55,`${r.name} checkpoints are well spaced (${r.checkpoints.length})`);}
  for(const race of races){
   assert.ok(race.checkpoints.every(p=>!blocked(p,1.6,solids)),`${race.name} checkpoints are on open road`);
   assert.ok(distance(race.checkpoints.at(-1)!,race.start)<.01,`${race.name} finishes at its start line`);
   // The rival alone laps the course without stalling, at a racing pace.
-  const loop=loops[race.loop],run=startRun(race,gridRivals(race,loop,[fit]));let stuck=0;
+  const loop=race.course!,run=startRun(race,gridRivals(race,loop,[fit]));let stuck=0;
   for(let i=0;i<60*400&&run.rivals.some(r=>r.finished===undefined);i++){raceStep(run,loop,1/60,undefined,solids,g.world.bounds,[]);run.away=0;if(run.countdown===0&&run.rivals.some(r=>r.finished===undefined&&Math.abs(r.car.speed)<.5))stuck+=1/60;else stuck=0;assert.ok(stuck<3,`${size} ${race.name}: a rival stalled at ${run.elapsed.toFixed(1)}s`);}
   assert.ok(run.rivals.every(r=>r.finished!==undefined),`${size} ${race.name}: the rival finishes`);
   const pace=loop.length*race.laps/run.rivals[0].finished!;assert.ok(pace>9&&pace<40,`${size} ${race.name}: rival pace ${pace.toFixed(1)} m/s is race-like`);

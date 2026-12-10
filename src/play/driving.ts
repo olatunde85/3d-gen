@@ -68,5 +68,5 @@ export function driveStep(car:CarState,dt:number,throttle:number,steer:number,br
  for(let i=0;i<steps;i++){const yaw=car.yaw+turn/steps;let p={x:car.x+Math.sin(yaw)*travel/steps,z:car.z+Math.cos(yaw)*travel/steps,yaw};
   // A boat's hull fends off a quay it scrapes: it eases a few centimetres clear instead of stopping dead.
   if(boat&&!carClear(p,car.fit,rects,bounds,people)){const off=[{x:0,z:.06},{x:0,z:-.06},{x:.06,z:0},{x:-.06,z:0}].map(o=>({...p,x:p.x+o.x,z:p.z+o.z})).find(q=>carClear(q,car.fit,rects,bounds,people));if(off){p=off;car.speed*=.985;}}
-  if(!carClear(p,car.fit,rects,bounds,people)){if(car.health!==undefined&&Math.abs(car.speed)>2.5&&car.damageCooldown===0){car.health=Math.max(0,car.health-Math.min(35,Math.ceil(Math.abs(car.speed)*3)));car.damageCooldown=.7;}car.speed=0;car.blocked=.55;break;}Object.assign(car,p);car.distance+=travel/steps;}
+  if(!carClear(p,car.fit,rects,bounds,people)){if(car.health!==undefined&&Math.abs(car.speed)>2.5&&car.damageCooldown===0){car.health=Math.max(0,car.health-Math.min(12,Math.ceil(Math.abs(car.speed))));car.damageCooldown=.7;}car.speed=0;car.blocked=.55;break;}Object.assign(car,p);car.distance+=travel/steps;}
 }

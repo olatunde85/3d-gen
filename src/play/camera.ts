@@ -11,6 +11,8 @@ const FOV=48,AIM_FOV=43,wrap=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
  * sit close behind the shoulder, swing gently behind a running character once the player stops turning the camera,
  * look a little ahead of the run, come in over the shoulder while aiming and pull in rather than pass through walls.
  */
+/** A chase camera looks down on the road from about 14 degrees, so the car and the street ahead both stay in view. */
+const DRIVE_TILT=14*Math.PI/180;
 export class PlayCamera {
  private perspective=new T.PerspectiveCamera(FOV,1,.1,180);
  private orthographic=new T.OrthographicCamera(-5,5,5,-5,.1,180);
@@ -66,7 +68,7 @@ export class PlayCamera {
   }
   // Follow closely across the ground and softly up and down, so jumps and steps don't bounce the view.
   const goal=this.follow(body),flat=ease(this.behind?10:7);this.center.x+=(goal.x-this.center.x)*flat;this.center.z+=(goal.z-this.center.z)*flat;this.center.y+=(goal.y-this.center.y)*ease(this.behind?5:7);if(this.center.distanceTo(goal)<1e-4)this.center.copy(goal);
-  const lead=this.behind&&!vehicle?Math.min(1,speed/4.5)*(1-this.aimBlend):0,want=new T.Vector3(this.pace.x,0,this.pace.z).multiplyScalar(speed>.3?lead*.9/Math.max(speed,1e-6):0);this.ahead.lerp(want,ease(3));if(this.ahead.distanceTo(want)<1e-3)this.ahead.copy(want);
+  const lead=this.behind&&!vehicle?Math.min(1,speed/4.5)*(1-this.aimBlend):0,want=vehicle&&this.behind?new T.Vector3(Math.sin(vehicle.yaw),0,Math.cos(vehicle.yaw)).multiplyScalar(Math.sign(vehicle.speed)*Math.min(5,Math.abs(vehicle.speed)*.18)):new T.Vector3(this.pace.x,0,this.pace.z).multiplyScalar(speed>.3?lead*.9/Math.max(speed,1e-6):0);this.ahead.lerp(want,ease(3));if(this.ahead.distanceTo(want)<1e-3)this.ahead.copy(want);
   const wide=aspect<.8?.9:aspect>1.8&&height<430?.65:1,d=this.zoom*wide,s=Math.sin(this.yawAngle),c=Math.cos(this.yawAngle),camera=this.camera;
   this.perspective.fov=FOV+(AIM_FOV-FOV)*this.aimBlend+5*this.sprintBlend*(1-this.aimBlend)+Math.min(8,Math.abs(vehicle?.speed??0)*.22)*this.vehicleBlend;this.perspective.aspect=aspect;this.perspective.updateProjectionMatrix();
   const half=d*(this.current==='overhead'?.9:.625);Object.assign(this.orthographic,{left:-half*aspect,right:half*aspect,top:half,bottom:-half});this.orthographic.updateProjectionMatrix();
@@ -79,7 +81,7 @@ export class PlayCamera {
    // Over the right shoulder: closer and further across while aiming; a car keeps the wider chase distance.
    const close=this.current==='close',foot=Math.max(close?3.2:4,d*(close?.4:.58))*(1-this.aimBlend*(close?.15:.3)),radius=foot+(d*1.25-foot)*this.vehicleBlend;
    const shoulder=((close?.55:.3)+(.7-(close?.55:.3))*this.aimBlend)*wide*(aspect<.8?.5:1)*(1-this.vehicleBlend);
-   const target=this.center.clone().add(this.ahead).add(new T.Vector3(c*shoulder,0,-s*shoulder)),horizontal=Math.cos(this.pitch),offset=new T.Vector3(s*horizontal,Math.sin(this.pitch),c*horizontal);
+   const target=this.center.clone().add(this.ahead).add(new T.Vector3(c*shoulder,0,-s*shoulder)),tilt=this.pitch+(Math.min(.5,Math.max(DRIVE_TILT,this.pitch))-this.pitch)*this.vehicleBlend,horizontal=Math.cos(tilt),offset=new T.Vector3(s*horizontal,Math.sin(tilt),c*horizontal);
    const reach=this.clearance(target,offset,radius,context.blocks);this.arm=Math.min(reach,this.arm===Infinity?reach:this.arm+(reach-this.arm)*ease(reach<this.arm?25:2.5));if(Math.abs(reach-this.arm)<1e-3)this.arm=reach;
    camera.position.copy(target).addScaledVector(offset,Math.min(radius,this.arm));camera.lookAt(target);
   }
@@ -90,7 +92,7 @@ export class PlayCamera {
   if(!blocks?.length)return radius;let near=radius;
   for(const b of blocks){
    const pad=.3,minX=b.x-b.w/2-pad,maxX=b.x+b.w/2+pad,minZ=b.z-b.d/2-pad,maxZ=b.z+b.d/2+pad,minY=(b.baseY??0)-pad,maxY=(b.baseY??0)+b.h+pad;
-   if(b.h<1||target.x>minX&&target.x<maxX&&target.z>minZ&&target.z<maxZ&&target.y>minY&&target.y<maxY)continue;
+   if(b.h<1||b.kind==='water'||target.x>minX&&target.x<maxX&&target.z>minZ&&target.z<maxZ&&target.y>minY&&target.y<maxY)continue;
    let enter=0,exit=near,hit=true;
    for(const [o,v,lo,hi]of [[target.x,direction.x,minX,maxX],[target.y,direction.y,minY,maxY],[target.z,direction.z,minZ,maxZ]]as const){
     if(Math.abs(v)<1e-9){if(o<lo||o>hi){hit=false;break;}continue;}

@@ -13,6 +13,8 @@ export type Mover=Point&{radius:number;moving?:boolean};
 
 const LANE=2.2,CRUISE=11,ACCEL=2.6,BRAKE=7.5,STEP=1;
 /** Road centre lines between the city's block columns and rows; see `extendCity`. */
+/** The district's street lines: avenues across (x) and streets along (z). */
+export function streetLines(halfWidth:number,halfDepth:number){return {xs:[65,117].filter(x=>x+6<halfWidth).flatMap(x=>[-x,x]).sort((a,b)=>a-b),zs:Array.from({length:6},(_,i)=>65+i*52).filter(z=>z+6<halfDepth).flatMap(z=>[-z,z]).sort((a,b)=>a-b)};}
 export function trafficLoops(halfWidth:number,halfDepth:number,solids:readonly Rect[]):TrafficLoop[]{
  const xs=[65,117].filter(x=>x+6<halfWidth).flatMap(x=>[-x,x]).sort((a,b)=>a-b),zs=Array.from({length:6},(_,i)=>65+i*52).filter(z=>z+6<halfDepth).flatMap(z=>[-z,z]).sort((a,b)=>a-b);
  const loops:TrafficLoop[]=[];
@@ -24,7 +26,7 @@ export function trafficLoops(halfWidth:number,halfDepth:number,solids:readonly R
  return loops.sort((a,b)=>(a as {centre?:number}).centre!-(b as {centre?:number}).centre!);
 }
 /** A rounded rectangle traced in the right-hand lane, sampled every metre. */
-function buildLoop(x0:number,x1:number,z0:number,z1:number):TrafficLoop{
+export function buildLoop(x0:number,x1:number,z0:number,z1:number):TrafficLoop{
  // Every loop turns right around its block, so its lane is the one beside that block: neighbouring loops drive the
  // other lane of a shared street in the opposite direction and no two loops cross.
  const corners:Point[]=[{x:x0,z:z0},{x:x1,z:z0},{x:x1,z:z1},{x:x0,z:z1}];

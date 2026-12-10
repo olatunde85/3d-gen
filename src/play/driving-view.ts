@@ -38,7 +38,7 @@ export function measureDriveVehicle(vehicle:Vehicle,rig:Rig,radius:number,model:
 export class DrivingView {
  readonly vehicle:Vehicle;readonly fit:CarFit;passengerActor?:GameActor;
  /** Body lean, pitch and lamps while driving. */
- readonly feel:VehicleFeel;private lastUpdate=0;
+ readonly feel:VehicleFeel;private lastUpdate=0;private leaned=false;
  /** Off when a caller drives the body motion itself (arcade races add jump pitch). */
  autoFeel=true;
  /** `style` adds paint designs beyond the portable settings, such as race numbers. */
@@ -55,7 +55,9 @@ export class DrivingView {
   const ride=passenger?.riding,passengerClip=clipById.get(ride?.phase==='alighting'?'alight_pickup_passenger':'board_pickup_passenger')!,opening=ride&&(ride.phase==='boarding'||ride.phase==='alighting')?doorOpenAt(boardProgress(passengerClip.vehicleTransition!,ride.time/(ride.phase==='boarding'?DRIVE.boarding:DRIVE.alighting)*passengerClip.duration,passengerClip.duration)):0;
   this.vehicle.group.traverse(o=>{if(o.userData.doorSide===-1)o.rotation.y=opening*1.3;if(o.name.startsWith('Wheel_front')){o.rotation.order='YXZ';o.rotation.y=-car.steer;}});
   const now=performance.now()/1000,dt=this.lastUpdate?now-this.lastUpdate:1/60;this.lastUpdate=now;if(!this.autoFeel)return;
-  if(phase!=='driving')for(const a of [this.actor,this.passengerActor])if(a){a.render.group.rotation.x=0;a.render.group.rotation.z=0;}
+  // Only the vehicle that was just ridden straightens its occupants: parked fleet views share the hero and must not undo the lean of the one being ridden.
+  if(phase!=='driving'&&this.leaned)for(const a of [this.actor,this.passengerActor])if(a){a.render.group.rotation.x=0;a.render.group.rotation.z=0;}
+  this.leaned=phase==='driving';
   this.feel.update(this.vehicle,car,dt,phase==='driving'?[this.vehicle.group,this.actor.render.group,...(this.passengerActor&&passenger?.riding?.phase==='seated'?[this.passengerActor.render.group]:[])]:[this.vehicle.group]);
  }
  dispose(){this.vehicle.group.removeFromParent();this.vehicle.dispose();}
