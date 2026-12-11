@@ -21,7 +21,7 @@ for(const size of ['district','vast'] as const){
  assert.ok(!blocked(d.office,r,solids)&&route(g.world.start,d.office,solids,r,g.world.bounds).length,`${size}: the office door can be walked to`);
  Object.assign(g.player,d.office,{y:0,grounded:true});g.update(1/60,idle);assert.ok(g.depotOfficeNear&&g.canInteract,`${size}: E works at the office`);
  assert.deepEqual(g.depotOffer,{kind:'buy',amount:DEPOT_PRICE});assert.match(g.prompt,/buy the business/);
- g.taxiOwned=true;for(let i=0;i<60*60;i++)g.update(1/60,idle);assert.ok(Math.abs(g.depotTill-6)<.05,`${size}: about $6 a minute (${g.depotTill})`);assert.equal(g.depotOffer.kind,'collect');
+ g.taxiOwned=true;for(let i=0;i<60*60;i++)g.update(1/60,idle);assert.ok(Math.abs(g.depotTill-30)<.1,`${size}: about $30 a minute (${g.depotTill})`);assert.equal(g.depotOffer.kind,'collect');
 }
 assert.equal(depotOffer(true,DEPOT_CAP+.9).amount,DEPOT_CAP);assert.equal(ownerPay(100,true),125);assert.equal(ownerPay(100,false),100);
 console.log('OK taxi depot: District and Vast, four cabs nose-out in the yard with a clear way out, office sells the business, takings accrue');
