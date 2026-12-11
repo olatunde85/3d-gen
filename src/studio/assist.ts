@@ -10,6 +10,7 @@ import { CLIPS } from '../core/anim/clips';
 import { MAX_PACK_REFS, PACK_ID, PACK_ITEM_ID, preparePacks } from '../core/packs';
 import { decodeCharacter, encodeCharacter } from '../app/share';
 import { SETS, sceneById } from './catalog';
+import { DAY_TIMES } from './time-of-day';
 import { MAX_SPEECH, MAX_SOUND_EFFECTS, VOICE_EFFECTS, SPEECH_VOICE_PATTERN, MUSIC_TRACKS, ARA_VOICE_GUIDE } from './audio/schema';
 export { ARA_VOICE_GUIDE };
 import { SOUND_EFFECTS } from './audio/effects-catalog';
@@ -77,7 +78,7 @@ export function parseStudioInput(text: string, catalog?: Catalog): StudioProject
   catch { throw Error('This is not valid JSON. Paste the complete JSON object, without surrounding explanation.'); }
   if (text.length > FILM_LIMITS.size && !(object(value) && value.lesson === true)) throw Error('Use JSON smaller than 100 KB.');
   if (!object(value) || value.version !== 2) return parseProject(source);
-  fields(value, ['kind', 'version', 'title', 'template', 'actors', 'shots', 'camera', 'view', 'aspect', 'caption', 'texts', 'audio', 'sceneName', 'transition', 'packs', 'lesson', 'boards', 'decor', 'props', 'language'], 'Film');
+  fields(value, ['kind', 'version', 'title', 'template', 'actors', 'shots', 'camera', 'view', 'aspect', 'caption', 'texts', 'audio', 'sceneName', 'transition', 'packs', 'lesson', 'boards', 'decor', 'time', 'props', 'language'], 'Film');
   if (object(value.view)) fields(value.view, ['azimuth', 'elevation', 'zoom'], 'View');
   if (Array.isArray(value.shots)) value.shots.forEach((shot, i) => {
     if (object(shot)) {fields(shot, ['id', 'duration', 'shot', 'target','view','camera'], `Shot ${i + 1}`);if(object(shot.view))fields(shot.view,['azimuth','elevation','zoom'],`Shot ${i+1} view`);}
@@ -252,6 +253,7 @@ export function assistSchema(catalog:Catalog) {
         view: {type:'object',additionalProperties:false,required:['azimuth','elevation','zoom'],properties:{azimuth:num(-180,180),elevation:num(-35,65),zoom:num(.5,3)}},camera:enumeration(['locked','dolly','orbit']),
         id: { type: 'string' }, duration: num(0.1, 12), shot: enumeration(['wide', 'medium', 'close']), target: { type: 'string', description: 'all, or an actor id in this project' },
       } } }, camera: enumeration(['locked', 'dolly', 'orbit']), aspect: enumeration(['landscape', 'portrait']), caption: { type: 'boolean' },
+      time: { ...enumeration(DAY_TIMES), description: 'The time of day the location is shown at; left out, its own (its catalogue mood, sunset being dusk).' },
       props: { type: 'array', maxItems: MAX_SCENE_PROPS, items: { type: 'object', additionalProperties: false, required: ['kind', 'x', 'z'], properties: { id: { type: 'string' }, kind: enumeration(SCENE_PROP_KINDS), x: num(-STAGE_LIMIT, STAGE_LIMIT), z: num(-STAGE_LIMIT, STAGE_LIMIT), yaw: num(-180, 180) } } },
       texts: {type:'array',maxItems:MAX_TEXT_CUES,items:{type:'object',additionalProperties:false,required:['text','start','duration','style','anchor'],properties:{
         id:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,50}$'},text:{type:'string',maxLength:500},start:num(0,59.9),duration:num(.1,60),style:enumeration(TEXT_STYLES),
@@ -364,11 +366,12 @@ ${voices}
 - Music: track must be one of the exact IDs in MUSIC LIBRARY below, volume 0..1 (default .22), ducking true/false (default true lowers music during speech), fadeIn/fadeOut 0..10 seconds. Music is one recorded track from the library, loaded on demand and played from its beginning; none disables it. Omit start/duration to follow the whole film (default). Optional start (0..59.9) and duration (.1..60, end<=60) place a music window, with fades relative to its edges. An explicit music duration can extend the film; without one, start must precede the film end. Timeline music edges edit this window; disable Custom music timing to follow the whole film again. Muted true exports a silent film. Library duration is the full source-song duration, not the film duration; movies remain at most 60 seconds. The full-song files are FFmpeg-compressed and loudness-matched; the renderer retains at most one 60-second decoded excerpt. No arbitrary audio URLs, soundtrack uploads, music seek offsets, multiple music beds or per-clip audio paths.
 - Sound effects: optional audio.effects array, up to ${MAX_SOUND_EFFECTS} independent recorded cues. The library includes weapon shots, an impact, vehicle engines and outdoor ambience. Use sound (an exact SOUND EFFECT LIBRARY ID), optional id/name, start in seconds (0–59.9), duration (0.01–60; end <=60), offset in source seconds, speed 0.5–2 (changes timing and pitch), volume 0–2, and pan -1..1. Defaults: start 0, offset 0, speed 1, volume 1, pan 0; omitted duration uses the recording's remaining duration divided by speed. A shorter window trims the take. Optional loop:true repeats the recording from offset to its end, at speed, until exactly start+duration; use it for sustained engines/ambience. Default loop:false plays once and leaves silence if its cue window is longer than the source. Looping is explicit, not automatic; individual shots/impacts usually stay loop:false. Engine takes last 8 seconds, outdoor ambience 4 seconds, rifle shot 1 second; use the library's exact durations. Do not use boat-engine for canoe/kayak/rowing. Effects may overlap speech, music and each other, and can extend the film. Cue IDs must be unique within effects. Sounds do not trigger automatically from animation or physics.
 - Optional effect.actor is an existing actor ID for organization only; omit it for a scene sound. It does not follow an actor acoustically or automate spatial panning. Align start with the visual firing/landing/contact moment yourself. Sounds do not add weapons, projectiles, damage, ragdolls, collisions or animations. Use existing performances and equipment independently. Effects are included in preview, WAV/MP4, project files and reload recovery; they never need speech generation.
+- time (optional): "day", "dusk" or "night" shows the location at that time of day; left out, the location keeps its own (its mood in the catalogue, where sunset is dusk). At night outdoors the sky is dark, lit windows, signs and lamp heads glow and the lamp posts nearest the cast light it; indoors the room's lights stay on and the windows go dark. Imported sets keep their own light.
 - No automatic lip-sync, imported GLBs, paired handshakes/hugs/fights, automatic hand-to-object contact, collisions, prop handover, free prop placement, lighting overrides, custom backgrounds or location changes within ${options.scenes?'a scene (use several scenes instead)':'a film'}. Talk is a visual performance; schedule speech separately. Do not invent fields for unsupported features.
 - Actor ids must be unique, 1–50 letters/numbers/underscores/hyphens, excluding all and camera. Shot targets must exist. Beat/shot ids are optional and regenerated on import. Keep the JSON under 100 KB. Review the result in Studio and refine after import; staging is not physically solved.
 ${options.scenes?`\n${SCENES_GUIDE}\n`:''}
 COMPLETE LOCATION CATALOGUE
-Use template as a location ID. Staging notes describe the actual floor plan and are guidance, not additional project fields.
+Use template as a location ID; mood is its own time of day. Staging notes describe the actual floor plan and are guidance, not additional project fields.
 ${table(SETS.map(s => ({ id: s.id, name: s.name, category: s.category, mood: s.mood, description: s.subtitle, staging: s.staging })), ['id', 'name', 'category', 'mood', 'description', 'staging'])}
 
 COMPLETE CHARACTER PRESET CATALOGUE

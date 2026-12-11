@@ -182,6 +182,13 @@ try{
   const tiles=await Promise.all(Object.entries(frames).map(async([id,url],i)=>({input:await sharp(Buffer.from(url.split(',')[1],'base64')).resize(320,180).extend({bottom:24,background:'#1b2027'}).composite([{input:Buffer.from(`<svg width="320" height="204"><text x="10" y="197" font-size="12" fill="#e0c5a3">${id}</text></svg>`)}]).png().toBuffer(),left:i%5*320,top:Math.floor(i/5)*204})));
   await sharp({create:{width:1600,height:Math.ceil(SETS.length/5)*204,channels:3,background:'#1b2027'}}).composite(tiles).png().toFile(`${folder}/all-scenes.png`);
  });
+ await step('Time of day relights a set: night is darker with lamps lit, and the set at its own time is unchanged',async()=>{
+  const r=await evaluate<{own:number;day:number;night:number;lamps:number}>(`(()=>{const s=window.studio.scene,p=structuredClone(window.studio.project);p.caption=false;p.template='bank';delete p.time;
+   const mean=()=>{const c=s.output,d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let t=0;for(let i=0;i<d.length;i+=4)t+=d[i]+d[i+1]+d[i+2];return t/(d.length/4)/3;};
+   s.render(p,1.5);const own=mean();p.time='night';s.render(p,1.5);const night=mean(),lamps=s.lamps.filter(l=>l.visible).length;p.time='day';s.render(p,1.5);const day=mean();s.render(window.studio.project,1.5);return{own,day,night,lamps};})()`);
+  if(!(r.night<r.own*.6)||r.lamps<1||Math.abs(r.own-r.day)>.01)throw Error('Time of day: '+JSON.stringify(r));
+  if(!await evaluate(`[...document.querySelectorAll('#set-time button')].map(b=>b.dataset.time).join()==='day,dusk,night'`))throw Error('Time of day buttons');
+ });
  await step('Animation search exposes all registered performances',async()=>{
   // Films open with nobody selected; pick the first character to edit their actions.
   await evaluate("document.querySelector('#cast-roster button').click()");
