@@ -33,7 +33,7 @@ export function penthouseDressing(){
  const P=POOL,px=(P.x0+P.x1)/2,pz=(P.z0+P.z1)/2,pw=P.x1-P.x0,pd=P.z1-P.z0;
  for(const [x,z,w,d] of [[px,P.z0+.15,pw,.3],[px,P.z1-.15,pw,.3],[P.x0+.15,pz,.3,pd],[P.x1-.15,pz,.3,pd]] as const)b.box([w,1,d],[x,R+.5,z],'#f0ece4',.6);
  b.box([pw-.6,.06,pd-.6],[px,R+.03,pz],'#7fc4dc',.4);
- for(const l of LOUNGERS){b.box([.8,.12,2],[l.x,R+.32,l.z],'#ece6da',.8);b.box([.8,.5,.12],[l.x,R+.55,l.z-.95],'#ece6da',.8);for(const k of [-1,1])b.box([.7,.3,.08],[l.x,R+.15,l.z+k*.8],'#8a8f93',.3,.7);}
+ for(const l of LOUNGERS){b.box([.8,.12,2.3],[l.x,R+.32,l.z],'#ece6da',.8);b.box([.8,.5,.12],[l.x,R+.55,l.z-1.1],'#ece6da',.8);for(const k of [-1,1])b.box([.7,.3,.08],[l.x,R+.15,l.z+k*.95],'#8a8f93',.3,.7);}
  b.cylinder(.04,2.4,[34.4,R+1.2,-85.5],'#d9d9d9');b.cylinder(1.5,.12,[34.4,R+2.4,-85.5],'#e9e2d0',.3);
  for(const [x,z] of [[51,-96.6],[51,-79.4],[34,-79.4]] as const){b.box([.9,.8,.9],[x,R+.4,z],'#6f655a',.8);b.cylinder(.08,1.2,[x,R+1.4,z],'#5b4636');}
  b.compact();group.add(b.group);

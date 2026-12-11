@@ -285,7 +285,7 @@ export class EscapeGame {
    if(lift.time>=LIFT_SECONDS){this.penthouseLift=undefined;if(roof)this.emit('penthouse-arrive','Ara Heights penthouse. Swim or lie in the sun to recover.');}
    return;}
   const r=this.relax;if(!r)return;r.time+=dt;const c=this.playerCombat;c.health=Math.min(c.maxHealth,c.health+(r.kind==='swim'?15:25)*dt);
-  if(r.kind==='lounge'){const l=LOUNGERS[1];Object.assign(p,{x:l.x,z:l.z,y:ROOF+.42,vy:0,grounded:true,yaw:Math.PI,speed:0});return;}
+  if(r.kind==='lounge'){const l=LOUNGERS[1];Object.assign(p,{x:l.x,z:l.z-.25,y:ROOF+.42,vy:0,grounded:true,yaw:0,speed:0});return;}
   const laps=2*SWIM_LAP,x0=POOL.x0+1.1,x1=POOL.x1-1.1,lane=S.swim.z,deep=ROOF+.45;
   if(r.time<1){const k=r.time;Object.assign(p,{x:S.swim.x+(x0-S.swim.x)*k,z:lane,y:ROOF+(deep-ROOF)*k,yaw:Math.PI/2});}
   else if(r.time<1+laps){const u=(r.time-1)/SWIM_LAP,lap=Math.floor(u),f=u-lap,out=lap%2===0;Object.assign(p,{x:out?x0+(x1-x0)*f:x1-(x1-x0)*f,z:lane,y:deep,yaw:out?Math.PI/2:-Math.PI/2});}

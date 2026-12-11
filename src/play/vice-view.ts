@@ -7,7 +7,7 @@ import * as T from 'three';
 import {SetBuilder} from '../studio/sets/builder';
 import type {GameActor} from './actor';
 import type {EscapeGame} from './runtime';
-import {CASINO,CLUB,VICE_SPOTS,WHEEL} from './vice';
+import {CASINO,CLUB,DOOR,VICE_SPOTS,WHEEL} from './vice';
 
 const NEAR=55,CENTRE={x:40,z:91};
 const neon=(color:string)=>new T.MeshBasicMaterial({color});
@@ -68,13 +68,16 @@ const UP:Record<number,[number,number]>={1:[0,0],6:[Math.PI,0],2:[0,Math.PI/2],5
 interface Person {actor:GameActor;x:number;z:number;y:number;yaw:number;clip?:string;dancer?:boolean}
 export class ViceView {
  readonly group=new T.Group();private wheel:T.Mesh;private dice:T.Mesh[];private sources?:{dancers:GameActor[];staff:GameActor};private people:Person[]=[];
- private spin?:{from:number;to:number;time:number;done:()=>void};private roll?:{values:[number,number];time:number;done:()=>void;yaw:number[]};private cheer=0;
+ private spin?:{from:number;to:number;time:number;done:()=>void};private roll?:{values:[number,number];time:number;done:()=>void;yaw:number[]};private cheer=0;private doors:{room:typeof CASINO|typeof CLUB;panels:T.Mesh[];open:number}[]=[];
  constructor(private readonly scene:T.Scene){
   const w=VICE_SPOTS.wheelCentre,holder=new T.Group();holder.position.set(w.x-.1,w.y,w.z);holder.rotation.y=-Math.PI/2;
   this.wheel=new T.Mesh(new T.CircleGeometry(w.r,48),new T.MeshStandardMaterial({map:wheelTexture(),roughness:.45,emissive:'#ffffff',emissiveIntensity:.15}));holder.add(this.wheel);
   const pointer=new T.Mesh(new T.ConeGeometry(.12,.3,3),new T.MeshStandardMaterial({color:'#e23b3b',roughness:.4}));pointer.rotation.z=Math.PI;pointer.position.set(0,w.r+.1,.06);holder.add(pointer);this.group.add(holder);
   const faces=dieFaces(),geometry=new T.BoxGeometry(.14,.14,.14);this.dice=[0,1].map(i=>{const m=new T.Mesh(geometry,faces);m.position.set(VICE_SPOTS.diceTable.x-.25+i*.5,1,VICE_SPOTS.diceTable.z);m.castShadow=true;this.group.add(m);return m;});
   this.setDie(0,5,.3);this.setDie(1,2,-.4);this.group.visible=false;scene.add(this.group);
+  // Each doorway has two glass panels that slide apart into the walls as the player comes near, and close behind.
+  const glass=new T.MeshStandardMaterial({color:'#2a2f3a',roughness:.1,metalness:.3,transparent:true,opacity:.55}),frame=new T.MeshStandardMaterial({color:'#c9a24a',roughness:.35,metalness:.6});
+  for(const room of [CASINO,CLUB]){const panels=[-1,1].map(k=>{const m=new T.Mesh(new T.BoxGeometry(.05,2.56,DOOR/2),glass);const bar=new T.Mesh(new T.BoxGeometry(.07,.08,DOOR/2),frame);bar.position.y=-1.26;m.add(bar);const edge=new T.Mesh(new T.BoxGeometry(.07,2.56,.06),frame);edge.position.z=-k*DOOR/4;m.add(edge);m.position.set(room.x0,1.3,room.door+k*DOOR/4);this.group.add(m);return m;});this.doors.push({room,panels,open:0});}
  }
  get busy(){return !!this.spin||!!this.roll;}
  configure(sources?:{dancers:GameActor[];staff:GameActor}){if(sources?.dancers[0]===this.sources?.dancers[0]&&sources?.staff===this.sources?.staff)return;this.disposePeople();this.sources=sources;}
@@ -92,6 +95,7 @@ export class ViceView {
    this.dice.forEach((d,i)=>{const bounce=Math.abs(Math.sin(k*Math.PI*3))*(1-k)*.45;d.position.set(t.x-.9+k*(.65+i*.5),.99+bounce,t.z+(i-.5)*.35*(1-k*.4));if(k<1)d.rotation.set(r.time*(9+i*3),r.time*(5-i*2),r.time*(7+i),'YXZ');else this.setDie(i,r.values[i],r.yaw[i]);});
    if(k>=1){this.roll=undefined;r.done();}}
   this.cheer=Math.max(0,this.cheer-dt);
+  for(const d of this.doors){const near=Math.hypot(game.player.x-d.room.x0,game.player.z-d.room.door)<3.4;d.open+=((near?1:0)-d.open)*Math.min(1,dt*7);d.panels.forEach((m,i)=>{const k=i?1:-1;m.position.z=d.room.door+k*(DOOR/4+d.open*(DOOR/2-.12));});}
   if(!near||!this.sources){for(const p of this.people)p.actor.render.group.visible=false;return;}
   if(!this.people.length)this.makePeople();
   for(const p of this.people){p.actor.idleClip=p.dancer&&this.cheer>0?'wave':p.clip;p.actor.render.group.visible=true;
