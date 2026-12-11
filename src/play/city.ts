@@ -5,6 +5,7 @@ import type {Block} from './world';
 import {HOSPITAL,HOSPITAL_COLOR} from './paramedic';
 import {KITCHEN,KITCHEN_COLOR} from './food-delivery';
 import {TAXI_RANK} from './taxi';
+import {depotBlocks,taxiDepot} from './taxi-depot';
 import {VICE_PLOT,CASINO,CLUB,viceBlocks} from './vice';
 import {PENTHOUSE_PLOT,PENTHOUSE_SPOTS,GARAGE,penthouseBlocks} from './penthouse';
 import type {CarPose} from './driving';
@@ -31,7 +32,7 @@ export function cityLandmarks(settings:CitySettings){
  const hospital={x:HOSPITAL.x,z:HOSPITAL.z+dz,blockId:`city-block-w0-n${ring}`,bay:{...HOSPITAL.bay,z:HOSPITAL.bay.z+dz},bays:HOSPITAL.bays.map(b=>({...b,z:b.z+dz}))};
  const shift=(dx:number,plot:string):CityStation=>({plot,x:POLICE_STATION.x+dx,z:POLICE_STATION.z,w:POLICE_STATION.w,d:POLICE_STATION.d,door:{...POLICE_STATION.door,x:POLICE_STATION.door.x+dx},bays:POLICE_STATION.bays.map(b=>({...b,x:b.x+dx})),sign:{...POLICE_STATION.sign,x:POLICE_STATION.sign.x+dx}});
  const police=!settings.police?undefined:settings.size==='vast'?shift(0,POLICE_STATION.plot):settings.size==='district'?shift(58.5,'city-block-w0-s1'):undefined;
- const taxi={bay:{...TAXI_RANK.bay,z:TAXI_RANK.bay.z+tz},bays:TAXI_RANK.bays.map(b=>({...b,z:b.z+tz}))};
+ const depot=taxiDepot(settings.size),taxi=depot?{bay:depot.bays[0],bays:depot.bays,depot}:{bay:{...TAXI_RANK.bay,z:TAXI_RANK.bay.z+tz},bays:TAXI_RANK.bays.map(b=>({...b,z:b.z+tz})),depot:undefined};
  const vice=settings.vice&&settings.size!=='local'?{plot:VICE_PLOT,casino:{x:CASINO.x0,z:CASINO.door},club:{x:CLUB.x0,z:CLUB.door}}:undefined;
  const penthouse=settings.penthouse&&settings.size!=='local'?{plot:PENTHOUSE_PLOT,lobby:{x:PENTHOUSE_SPOTS.up.x,z:PENTHOUSE_SPOTS.up.z},garage:{x:GARAGE.x0,z:GARAGE.door}}:undefined;
  return {hospital,police,taxi,vice,penthouse};
@@ -111,6 +112,7 @@ export function extendCity(world:MissionWorld,settings:CitySettings){
   if(hospital||kitchen){blocks.push({id,x,z,w:hospital?24:24+(ix+iz)%3*2,d:26+(ix*2+iz)%3*2,h:hospital?11:5,kind:'building',color:hospital?HOSPITAL_COLOR:KITCHEN_COLOR});continue;}
   const shop=sz===1&&ix===0&&iz===0&&(sx<0?settings.repairShop:settings.gunShop);
   if(id===marks.vice?.plot){blocks.push(...viceBlocks());continue;}
+  if(id===marks.taxi.depot?.plot){blocks.push(...depotBlocks(marks.taxi.depot));continue;}
   if(id===marks.penthouse?.plot){blocks.push(...penthouseBlocks());continue;}
   if(settings.police&&id===marks.police?.plot){const st=marks.police;blocks.push({id:`${id}-0`,x:st.x,z:st.z,w:st.w,d:st.d,h:9.9,kind:'building',color:'#4d6a86'});continue;}
   blocks.push(...plotBuildings(id,sx,sz,ix,iz,extent,shop));
