@@ -27,7 +27,7 @@ function places(game:EscapeGame):Place[]{
   if(game.city.paramedic)list.push({at:game.landmarks.hospital.bay,glyph:'H',icon:'hospital',color:'#e5484d',name:'Hospital · paramedic jobs'});
   if(game.city.foodDelivery)list.push({at:KITCHEN.bay,glyph:'F',icon:'food',color:'#f08c2e',name:'Kitchen · food delivery'});
   if(game.city.gunShop)list.push({at:game.gunShop,glyph:'G',icon:'gun',color:'#a374c4',name:'Pawn shop · guns'});
-  if(!game.taxi&&!round&&!shift&&!run)list.push({at:game.landmarks.taxi.bay,glyph:'T',icon:'taxi',color:'#d9a92b',name:'Taxi rank · taxi jobs'});
+  if(!game.taxi&&!round&&!shift&&!run)list.push({at:game.landmarks.taxi.bay,glyph:'T',icon:'taxi',color:'#d9a92b',name:game.landmarks.taxi.depot?'Ara Cabs · taxi depot':'Taxi rank · taxi jobs'});
   if(game.landmarks.penthouse)list.push({at:game.landmarks.penthouse.lobby,glyph:'A',icon:'home',color:'#7fb2c9',name:'Ara Heights · penthouse'});
   if(game.landmarks.vice)list.push({at:game.landmarks.vice.casino,glyph:'C',icon:'casino',color:'#c9a24a',name:'Ara Casino · dice and wheel'},{at:game.landmarks.vice.club,glyph:'N',icon:'club',color:'#d0559a',name:'Velvet Club · dancers'});
   if(game.city.police&&game.landmarks.police)list.push({at:game.landmarks.police.door,glyph:'P',icon:'police',color:'#2f6fd0',name:'Police station'});
