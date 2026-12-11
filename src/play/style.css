@@ -513,6 +513,7 @@ dialog.publish h2{margin:0;font-family:-apple-system,BlinkMacSystemFont,'SF Pro 
 #world-labels{position:absolute;inset:0;pointer-events:none;z-index:8;overflow:hidden}#world-labels span{position:absolute;transform:translate(-50%,-100%);padding:4px 9px;border-radius:999px;font:800 12px/1.2 system-ui,sans-serif;letter-spacing:.03em;white-space:nowrap;color:#fff;background:#172b32d9;border:2px solid #f2c94c;box-shadow:0 3px 12px #0006}#world-labels span[hidden]{display:none}#world-labels .rival{border-color:#e2483d;background:#5a1b1bd9}#world-labels .paramedic{border-color:#ff5a5f}#world-labels .delivery{border-color:#ffa94d}
 #world-labels .shop{border-color:#b98ac9}
 #world-labels .taxi{border-color:#f2c230}
+#world-labels .run{border-color:#7bd88f}
 
 /* The open map sits over the middle of the game, above the HUD. */
 body[data-map-open=true] .map-wrap{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);z-index:40;padding:12px;cursor:zoom-out;box-shadow:0 20px 80px #000a}

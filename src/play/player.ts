@@ -3,6 +3,7 @@ import {RACE_SPACING} from './city-races';
 import {SHIFT_PATIENTS} from './paramedic';
 import {KITCHEN,SHIFT_ORDERS} from './food-delivery';
 import {SHIFT_FARES} from './taxi';
+import {RUN_PRIZE,runStart} from './park-run';
 import {StoryView} from './story-view';
 import {weaponProfile,isGun,strongerWeapon,type Equipment,type Gun} from './weapons';
 /** One player runtime shared by the creator preview and independent game downloads. */
@@ -17,7 +18,7 @@ import {EscapeGame} from './runtime';
 import {terminalOverlay} from './terminal-screen';
 let terminalScreen:ReturnType<typeof terminalOverlay>|undefined;
 import {defaultDriving} from './driving';
-import {defaultCity} from './city';
+import {defaultCity,SNACK_PRICE,SNACK_HEALTH} from './city';
 import {CarRadio} from './radio';
 import {heroWeapon,chapterProject,gameProjects,posesOf,type PlayProject} from './project';
 import {planTraversal} from './motor';
@@ -38,7 +39,7 @@ try{const recipe=campaignRecipe(rootProject),saved=readCampaign(localStorage.get
 let project=chapterProject(rootProject,chapterIndex),activeCast=chapterIndex===0?rootCast:rootCast.chapters![chapterIndex-1],hero=activeCast.hero,guards=activeCast.guards,companionActor=activeCast.companion,game=new EscapeGame(),paused=false,lastVisualWeapon:Equipment='none';
 const storedAmmo=new Map<Gun,{magazine:number;reserve:number|null}>();
 function selectWeapon(weapon:Equipment,force=false){if(!inHub||!game.city.weaponSwitch&&!force||game.vehicleBusy||game.status!=='playing'||weapon==='pistol'&&!isGun(campaignWeapon)||weapon==='rifle'&&campaignWeapon!=='rifle')return;const c=game.playerCombat;if(isGun(c.weapon))storedAmmo.set(c.weapon,{magazine:c.magazine,reserve:c.reserve});c.weapon=weapon;c.reload=0;c.cooldown=0;c.aiming=false;c.aim=undefined;const saved=isGun(weapon)?storedAmmo.get(weapon):undefined;c.magazine=saved?.magazine??(isGun(weapon)?weaponProfile(weapon).magazine:0);c.reserve=saved?.reserve??(isGun(weapon)?36:0);game.releaseCombat();equipHero();announce(weapon==='none'?'Weapon holstered':`${weaponProfile(weapon).name} equipped`);}
-function useCityShop(){if(!inHub||game.status!=='playing')return false;if(game.repairShopNear){if(!game.car||game.car.health===undefined||game.car.health>=100)showCard('NO REPAIRS NEEDED','Your vehicle is in good condition','info',2200);else if(campaignCash<100)showCard('NOT ENOUGH CASH','Repair costs $100 · earn more from city jobs','lost',2600);else{campaignCash-=100;game.car.health=100;saveProgress(pendingChapter);showCard('VEHICLE REPAIRED','-$100 · back to full health','won',2600);}return true;}if(game.gunShopNear){shopOpen=!shopOpen;return true;}return false;}
+function useCityShop(){if(!inHub||game.status!=='playing')return false;if(game.repairShopNear){if(!game.car||game.car.health===undefined||game.car.health>=100)showCard('NO REPAIRS NEEDED','Your vehicle is in good condition','info',2200);else if(campaignCash<100)showCard('NOT ENOUGH CASH','Repair costs $100 · earn more from city jobs','lost',2600);else{campaignCash-=100;game.car.health=100;saveProgress(pendingChapter);showCard('VEHICLE REPAIRED','-$100 · back to full health','won',2600);}return true;}if(game.gunShopNear){shopOpen=!shopOpen;return true;}if(game.vendorNear){const c=game.playerCombat;if(c.health>=c.maxHealth)showCard('NOT HUNGRY','You are already at full health','info',2200);else if(campaignCash<SNACK_PRICE)showCard('NOT ENOUGH CASH',`Street food costs $${SNACK_PRICE} · earn more from city jobs`,'lost',2600);else{const gain=Math.min(SNACK_HEALTH,c.maxHealth-c.health);campaignCash-=SNACK_PRICE;c.health+=gain;saveProgress(pendingChapter);showCard('STREET FOOD',`-$${SNACK_PRICE} · health +${gain}`,'won',2200);}return true;}return false;}
 /** The pawn shop's counter: a pistol, a rifle and ammunition, each shown as owned, affordable or not. */
 let shopOpen=false;const SHOP={pistol:150,rifle:300,ammo:50}as const;
 function shopState(item:keyof typeof SHOP){const owned=item==='pistol'?campaignWeapon!=='none':item==='rifle'?campaignWeapon==='rifle':false,needsGun=item==='ammo'&&campaignWeapon==='none';return {owned,needsGun,afford:campaignCash>=SHOP[item]};}
@@ -115,6 +116,10 @@ function cityCard(event:{type:string;text:string}){const t=event.type,x=event.te
  else if(t==='taxi-boarded')showCard('PASSENGER ABOARD',x.split('. ')[1]?.split(' · ')[0]??'','info',2800);
  else if(t==='taxi-paid')showCard('FARE PAID',`+${cash} · next passenger on the map`,'won',2800);
  else if(t==='taxi-end'){const done=x.startsWith('Shift complete');showCard(done?'SHIFT COMPLETE':'SHIFT OVER',cash?`${cash} earned`:'',done?'won':'lost',4200);}
+ else if(t==='run-start')showCard('PARK RUN',`${game.parkRun?.limit??''}s · sprint to the green rings`,'info',2600);
+ else if(t==='run-gate')showCard(x.replace('.','').toUpperCase(),'Keep running','info',1100);
+ else if(t==='run-done')showCard(x.includes('new best')?'NEW BEST':'PARK RUN DONE',x.split(' · ').slice(1).join(' · ').replace(/\.$/,''),'won',3600);
+ else if(t==='run-end')showCard('TOO SLOW','Park run over · try again from the start mark','lost',3200);
  else if(t==='delivery-done')showCard('DELIVERED',`+${cash} · back to the kitchen`,'won',2800);
  else if(t==='delivery-end'){const done=x.startsWith('Round complete');showCard(done?'ROUND COMPLETE':'ROUND OVER',cash?`${cash} earned`:'',done?'won':'lost',4200);}
 }
@@ -207,7 +212,9 @@ function renderWorldLabels(){const box=$('world-labels'),labels:{x:number;y:numb
   if(shift){const p=shift.patient,to=p.picked?game.landmarks.hospital.bay:p.at;labels.push({x:to.x,y:3,z:to.z,text:p.picked?`HOSPITAL BAY · ${far(to)} m`:`PATIENT · ${far(to)} m`,kind:'paramedic'});}
   if(game.taxi){const f=game.taxi.fare,to=f.picked?f.to:f.from;labels.push({x:to.at.x,y:3,z:to.at.z,text:f.picked?`DROP-OFF · ${f.to.name} · ${far(to.at)} m`:`PASSENGER · ${far(to.at)} m`,kind:'taxi'});}
   if(round){const o=round.order,to=o.collected?o.to:KITCHEN.bay;labels.push({x:to.x,y:3,z:to.z,text:o.collected?`CUSTOMER · ${far(to)} m`:`KITCHEN · ${far(to)} m`,kind:'delivery'});}
-  if(!run&&!shift&&!round&&!game.taxi){
+  if(game.parkRun){const r=game.parkRun,to=r.points[r.next];labels.push({x:to.x,y:2.6,z:to.z,text:`CHECKPOINT ${r.next+1}/${r.points.length} · ${Math.max(0,Math.ceil(r.limit-r.elapsed))}s`,kind:'run'});}
+  if(!run&&!shift&&!round&&!game.taxi&&!game.parkRun){
+   for(const g of game.world.greens??[])if(g.kind==='park'){const at=runStart(g);if(far(at)<45)labels.push({x:at.x,y:2.4,z:at.z,text:game.parkRunReady===g?'Press E to start the run':`PARK RUN · on foot · $${RUN_PRIZE}+`,kind:'run'});}
    for(const slot of game.hubFleet){if(slot.livery&&slot.livery!=='police'&&far(slot.car)<70)labels.push({x:slot.car.x,y:2.8,z:slot.car.z,text:slot.livery==='ambulance'?'PARAMEDIC JOB · get in the ambulance':slot.livery==='taxi'?'TAXI JOB · get in the cab':'FOOD DELIVERY · ride the orange bike',kind:slot.livery==='ambulance'?'paramedic':slot.livery==='taxi'?'taxi':'delivery'});}
    if(game.paramedicReady||game.deliveryReady||game.taxiReady)labels.push({x:game.car!.x,y:3,z:game.car!.z,text:'Press E to start the job',kind:game.paramedicReady?'paramedic':game.taxiReady?'taxi':'delivery'});
    if(game.city.gunShop&&far(game.gunShop)<45)labels.push({x:game.gunShop.x,y:3.6,z:game.gunShop.z,text:'PAWN SHOP · walk in · guns and ammo',kind:'shop'});

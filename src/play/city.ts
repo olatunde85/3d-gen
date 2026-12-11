@@ -55,10 +55,12 @@ const STREET=8,ALLEY=3,FLOOR=3.2;
 const plotRect=(ix:number,iz:number,extent:number)=>{const cx=39+ix*52,cz=39+iz*52;return [ix===0?24:cx-26+STREET,Math.min(cx+26-STREET,extent/2-2),iz===0?24:cz-26+STREET,Math.min(cz+26-STREET,extent-2)];};
 const hash=(...n:number[])=>{const x=Math.sin(n.reduce((a,v,i)=>a+v*[12.9898,78.233,37.719,4.581,91.17][i%5],0))*43758.5453;return x-Math.floor(x);};
 /** An open plot in the city: a park or a plaza. Its trees, benches and fountain are solid; the ground is drawn only. */
+/** Street food at a plaza cart: price and the health it gives back. */
+export const SNACK_PRICE=10,SNACK_HEALTH=35;
 export interface CityGreen {id:string;kind:'park'|'plaza';x:number;z:number;w:number;d:number}
 /**
  * Every fifth plot is left open: a park (lawn, crossing paths, trees, benches) or a plaza (paving, a fountain, trees in
- * planters, benches round the fountain). Its solid parts are ordinary blocks with ids under park- and plaza-.
+ * planters, benches round the fountain, a street-food cart). Its solid parts are ordinary blocks with ids under park- and plaza-.
  */
 function openPlot(id:string,sx:number,sz:number,ix:number,iz:number,extent:number):{green:CityGreen;blocks:Block[]}{
  const [a,b,c,d]=plotRect(ix,iz,extent),x=sx*(a+b)/2,z=sz*(c+d)/2,w=b-a,dd=d-c,kind=hash(ix,iz,sx,sz,40)<.55?'park':'plaza',blocks:Block[]=[];
@@ -73,6 +75,8 @@ function openPlot(id:string,sx:number,sz:number,ix:number,iz:number,extent:numbe
   solid('fountain',x,z,6.4,6.4,.8);
   for(const [kx,kz] of [[-1,-1],[1,-1],[-1,1],[1,1]])solid('planter',x+kx*(w/2-4),z+kz*(dd/2-4),2.2,2.2,.55);
   for(const k of [-1,1]){bench(x+k*6.2,z,false);bench(x,z+k*6.2,true);}
+  // A street-food cart off the fountain's south-east corner, its vendor behind it, customers served from the west.
+  solid('cart',x+9.5,z-9.5,1.1,2.2,1);solid('vendor',x+10.55,z-9.5,.6,.6,1.8);
  }
  return {green:{id:`${kind}-${id}`,kind,x,z,w,d:dd},blocks};
 }
