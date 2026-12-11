@@ -3,7 +3,9 @@ import { durationOf, type StudioProject } from '../project';
 import { decodeAsset } from './assets';
 import { addSoundEffects } from './effects';
 import { addMusic } from './music';
-import { hasAudio, type VoiceEffect } from './schema';
+import { type VoiceEffect } from './schema';
+import { addBlasts } from './blasts';
+import { filmBlasts, hasSound } from '../blasts';
 export class SpeechAudioRequired extends Error {
   constructor(readonly cueId:string,message:string){super(message);this.name='SpeechAudioRequired';}
 }
@@ -28,7 +30,7 @@ function effectChain(ctx:BaseAudioContext,input:AudioNode,effect:VoiceEffect,end
   return output;
 }
 export async function renderSoundtrack(project:StudioProject,signal?:AbortSignal):Promise<AudioBuffer|undefined>{
-  if(!hasAudio(project.audio))return;signal?.throwIfAborted();
+  if(!hasSound(project))return;signal?.throwIfAborted();
   const duration=durationOf(project),ctx=new OfflineAudioContext(2,Math.ceil(duration*48000),48000),master=ctx.createGain(),compressor=ctx.createDynamicsCompressor();master.gain.value=.85;compressor.threshold.value=-3;compressor.knee.value=3;compressor.ratio.value=18;compressor.attack.value=.003;compressor.release.value=.12;master.connect(compressor).connect(ctx.destination);
   const speech=project.audio.speech;
   for(const cue of speech){
@@ -40,6 +42,7 @@ export async function renderSoundtrack(project:StudioProject,signal?:AbortSignal
     effectChain(ctx,source,cue.effect,duration).connect(gain).connect(pan).connect(master);source.start(cue.start,cue.offset);source.stop(end);
   }
   await addSoundEffects(ctx,project.audio.effects,master,signal);
+  await addBlasts(ctx,project,master,signal);
   const music=project.audio.music;
   if(music.track!=='none'&&music.volume>0&&(music.start??0)<duration){const start=music.start??0,end=Math.min(duration,start+(music.duration??duration)),length=end-start;const gain=ctx.createGain(),step=.02,steps=Math.ceil(duration/step);const curve=new Float32Array(steps+1);
     for(let i=0;i<curve.length;i++){const t=i/steps*duration;let duck=1;
@@ -59,8 +62,8 @@ export class AudioPlayback{
   position(){return this.source&&this.context?this.offset+this.context.currentTime-this.at:undefined;}
   stop(){this.token++;this.controller?.abort();this.controller=undefined;if(this.source){this.source.onended=null;try{this.source.stop();}catch{/* already ended */}this.source.disconnect();this.source=undefined;}}
   async play(project:StudioProject,time:number,done:()=>void,length?:number){
-    this.stop();const token=this.token;if(!hasAudio(project.audio))return false;
-    this.context??=new AudioContext();await this.context.resume();const key=JSON.stringify({audio:project.audio,duration:durationOf(project)});
+    this.stop();const token=this.token;if(!hasSound(project))return false;
+    this.context??=new AudioContext();await this.context.resume();const key=JSON.stringify({audio:project.audio,duration:durationOf(project),blasts:filmBlasts(project).map(b=>b.time)});
     if(this.key!==key||!this.buffer){const controller=new AbortController();this.controller=controller;try{const buffer=await renderSoundtrack(project,controller.signal);if(token!==this.token)return false;this.buffer=buffer;this.key=key;}catch(error){if(token!==this.token)return false;throw error;}}
     if(token!==this.token||!this.buffer)return false;const source=this.context.createBufferSource();source.buffer=this.buffer;source.connect(this.context.destination);this.at=this.context.currentTime;this.offset=time;this.source=source;source.onended=()=>{if(this.source===source){this.source=undefined;done();}};source.start(0,Math.min(time,Math.max(0,this.buffer.duration-.001)),length);return true;
   }

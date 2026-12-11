@@ -24,6 +24,9 @@ export const SOUND_EFFECTS=[
   {id:'bullet-hit-fall',name:'Bullet hit and fall',category:'Impact',duration:1.76,file:'bullet-hit-fall.mp3',folder:'newer-sound-effects',source:'A_bullet_impact_and__#2-1794176488234.wav',description:'Near silence, then a bullet impact and heavy fall with gear rattling 1.25 s into the recording. Trim the start to place the hit.'},
   {id:'police-siren',name:'Police siren',category:'Vehicle',duration:5,file:'police-siren.mp3',folder:'siren-sounds',source:'steady_volume_police_#1-1796934456764.wav',description:'A police siren wailing at a steady volume. Loops cleanly; repeat adjacent cues for a longer chase.'},
   {id:'ambulance-siren',name:'Ambulance siren',category:'Vehicle',duration:10,file:'ambulance-siren.mp3',folder:'siren-sounds',source:'steady_volume_ambula_#3-1796935268619.wav',description:'An ambulance siren at a steady volume. Loops cleanly; use for an ambulance on a call.'},
+  {id:'grenade-blast',name:'Grenade blast',category:'Weapon',duration:1.68,file:'grenade-blast.mp3',folder:'explosion-sounds',source:'A_single_hand_grenad_#3-1797009560730.mp3',description:'A nearby hand grenade exploding, the bang at the very start, then debris and a short rumble.'},
+  {id:'distant-blast',name:'Distant blast',category:'Weapon',duration:2.184,file:'distant-blast.mp3',folder:'explosion-sounds',source:'A_muffled,_distant_e_#4-1797009650159.mp3',description:'A muffled explosion far away, the boom at the very start with a long low tail.'},
+  {id:'grenade-landing',name:'Grenade landing',category:'Impact',duration:.864,file:'grenade-landing.mp3',folder:'explosion-sounds',source:'A_small_metal_grenad_#4-1797009714080.mp3',description:'A small metal grenade hitting the ground and rattling to rest, the first clink 0.14 s into the recording.'},
 ] as const;
 export type SoundEffectId=typeof SOUND_EFFECTS[number]['id'];
 export const soundEffectById=(id:string)=>SOUND_EFFECTS.find(s=>s.id===id);

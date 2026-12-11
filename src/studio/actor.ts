@@ -18,6 +18,7 @@ import { EXPRESSION_WEIGHTS, weightsArray } from '../core/face';
 import { MOUTH_SHAPES } from './lipsync';
 import { speakingMouth } from './mouths';
 import { parcelStateAt } from './parcel';
+import { GRENADE_FUSE, GRENADE_RELEASE, grenadeThrows } from './blasts';
 import {VehicleStage,type VehicleBody} from './vehicle-stage';
 import {passengerFrame} from './vehicle-performance';
 import {doorOpenAt,boardProgress} from '../core/props/vehicle-actions';
@@ -289,10 +290,19 @@ export class StudioActor {
     }
     // A released grenade belongs to the set, so a later walk cannot pull it back into the hand.
     if(this.character.params.weapon==='grenade'&&clip.id!=='throw_grenade'){
-      let start=0,last:number|undefined;for(let i=0;i<at.index;i++){const beat=track.beats[i];if(beat.clip==='throw_grenade'&&beat.duration>=.82)last=start;start+=beat.duration;}
-      if(last!==undefined){const g=this.character.rig!.bones.findIndex(b=>b.name==='Grenade'),source=this.animator.frame(clipById.get('throw_grenade')!,Math.min(2.2,time-last)),origin=this.stage(project,last+.82,track).actor(track),rotation=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),(origin.yaw-state.yaw)*Math.PI/180),position=new THREE.Vector3(...source.rootPos.get(g)!).applyAxisAngle(new THREE.Vector3(0,1,0),origin.yaw*Math.PI/180).add(new THREE.Vector3(origin.x-state.x,origin.y-state.y,origin.z-state.z)).applyAxisAngle(new THREE.Vector3(0,1,0),-state.yaw*Math.PI/180);frame.rootPos.set(g,position.toArray());frame.rot[g]=new THREE.Quaternion(...source.rot[g]).premultiply(rotation).toArray();if(b.weaponPose!=='hidden')frame.scale?.delete(g);}
+      const last=grenadeThrows(track,'grenade').filter(start=>start<at.start).pop();
+      if(last!==undefined){const g=this.character.rig!.bones.findIndex(b=>b.name==='Grenade'),source=this.animator.frame(clipById.get('throw_grenade')!,Math.min(2.2,time-last)),origin=this.stage(project,last+.82,track).actor(track),rotation=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),(origin.yaw-state.yaw)*Math.PI/180),position=new THREE.Vector3(...source.rootPos.get(g)!).applyAxisAngle(new THREE.Vector3(0,1,0),origin.yaw*Math.PI/180).add(new THREE.Vector3(origin.x-state.x,origin.y-state.y,origin.z-state.z)).applyAxisAngle(new THREE.Vector3(0,1,0),-state.yaw*Math.PI/180);frame.rootPos.set(g,position.toArray());frame.rot[g]=new THREE.Quaternion(...source.rot[g]).premultiply(rotation).toArray();if(time>=last+GRENADE_FUSE)(frame.scale??=new Map()).set(g,[0,0,0]);else if(b.weaponPose!=='hidden')frame.scale?.delete(g);}
     }
+    // Once it has gone off (blasts.ts), the grenade is gone.
+    if(this.character.params.weapon==='grenade'&&clip.id==='throw_grenade'&&time-at.start>=GRENADE_FUSE)(frame.scale??=new Map()).set(this.character.rig!.bones.findIndex(b=>b.name==='Grenade'),[0,0,0]);
     return frame;
+  }
+  private grenadeRest?:THREE.Vector3;
+  /** Where each of the track's thrown grenades comes to rest in the set (as the throw leaves it, above), and when it goes off. */
+  blasts(project:StudioProject,track:ActorTrack){
+    if(this.character.params.weapon!=='grenade')return [];
+    if(!this.grenadeRest){const g=this.character.rig!.bones.findIndex(b=>b.name==='Grenade');this.grenadeRest=new THREE.Vector3(...this.animator.frame(clipById.get('throw_grenade')!,GRENADE_FUSE).rootPos.get(g)!);}
+    return grenadeThrows(track,'grenade').map((start,i)=>{const origin=this.stage(project,start+GRENADE_RELEASE,track).actor(track),position=this.grenadeRest!.clone().applyAxisAngle(new THREE.Vector3(0,1,0),origin.yaw*Math.PI/180).add(new THREE.Vector3(origin.x,origin.y,origin.z));position.y=origin.y;return {time:start+GRENADE_FUSE,seed:i+1,position};});
   }
   /** The expression in force at action `index`: the last one an action set, or undefined for the character's own. */
   private expressionOf(track: ActorTrack, index: number) {
