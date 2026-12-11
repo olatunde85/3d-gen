@@ -64,7 +64,7 @@ export class StudioScene {
   /** Thrown grenades going off (see blasts.ts), one burst for each in the film. */
   private bursts: Burst[] = [];
   private blastTexture?: THREE.Texture;
-  /** The warm flare a blast throws on the set and the cast, added with a film.s first blast and unlit between blasts, so a blast doesn't recompile the set's shaders. */
+  /** The warm flare a blast throws on the set and the cast, added with a film's first blast and unlit between blasts, so a blast doesn't recompile the set's shaders. */
   private blastLight = new THREE.PointLight('#ffa860', 0, 22, 1.6);
   private shadowCatcher = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.42 }));
   constructor(readonly canvas: HTMLCanvasElement) {
