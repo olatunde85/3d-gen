@@ -15,7 +15,7 @@ export class Burst{
  /** Draws the burst `age` seconds after it went off (hidden before and once it is over); `seed` turns its clouds and sparks. */
  show(age:number,seed=0){
   this.group.visible=age>=0&&age<BLAST_LENGTH;if(!this.group.visible)return;
-  this.flash.visible=age<.22;this.flash.scale.setScalar(.4+Math.sqrt(age)*7);this.flash.material.opacity=Math.max(0,1-age/.22);
+  this.flash.visible=age<.22;const flash=.4+Math.sqrt(age)*7;this.flash.scale.setScalar(flash);this.flash.position.y=flash*.32;this.flash.material.opacity=Math.max(0,1-age/.22);
   this.smoke.opacity=Math.min(1,age/.15)*Math.max(0,1-age/BLAST_LENGTH)*.6;
   this.clouds.forEach((cloud,j)=>{const angle=j*2.4+seed,spread=.2+age*.7;cloud.position.set(Math.cos(angle)*spread,.25+age*(.7+j*.09),Math.sin(angle)*spread);cloud.scale.setScalar(.6+age*(1.2+j*.1));});
   this.sparks.visible=age<.65;(this.sparks.material as T.PointsMaterial).opacity=Math.max(0,1-age/.65);
