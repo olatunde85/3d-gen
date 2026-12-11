@@ -1,6 +1,6 @@
 /**
  * The full map: the whole level at a glance, north up. Streets are drawn light and buildings dark, so the way to go
- * reads first. Each place worth a trip is one round icon with a letter, and a key down the side names it and gives its
+ * reads first. Each place worth a trip is one round icon with a pictogram, and a key down the side names it and gives its
  * distance, so the map itself carries no text to crowd it. Moving traffic stays off; only things you can use show.
  */
 import type {EscapeGame} from './runtime';
@@ -8,8 +8,9 @@ import {cityWater} from './city';
 import {KITCHEN} from './food-delivery';
 import {stepLabel} from './objectives';
 import {isGreenBlock} from './city-greens';
+import {drawMapIcon,type MapIcon} from './map-icons';
 
-interface Place {at:{x:number;z:number};glyph:string;color:string;name:string;ring?:boolean}
+interface Place {at:{x:number;z:number};glyph:string;icon?:MapIcon;color:string;name:string;ring?:boolean}
 type Dot=[string,string,boolean];
 const PANEL=260;
 
@@ -18,32 +19,32 @@ function places(game:EscapeGame):Place[]{
  const list:Place[]=[],exit=game.world.helipad??game.world.boat??game.world.exit;
  if(game.hub){
   const shift=game.shift,round=game.round,run=game.raceRun;
-  if(shift)list.push({at:shift.patient.picked?game.landmarks.hospital.bay:shift.patient.at,glyph:'!',color:'#ff5a5f',name:shift.patient.picked?'Take the patient to hospital':'Patient waiting'});
-  if(game.taxi){const f=game.taxi.fare;list.push({at:f.picked?f.to.at:f.from.at,glyph:'!',color:'#e0b020',name:f.picked?`Drop-off · ${f.to.name}`:`Passenger at ${f.from.name}`});}
-  if(round)list.push({at:round.order.collected?round.order.to:KITCHEN.bay,glyph:'!',color:'#ffa94d',name:round.order.collected?'Customer':'Collect the order'});
-  if(run){const c=run.race.checkpoints[run.index];if(c)list.push({at:c,glyph:'!',color:'#f2c94c',name:`Next gate · ${run.index+1}/${run.race.checkpoints.length}`});}
-  list.push({at:exit,glyph:'M',color:'#3fcf9a',name:'Next mission'});
-  if(game.city.paramedic)list.push({at:game.landmarks.hospital.bay,glyph:'H',color:'#e5484d',name:'Hospital · paramedic jobs'});
-  if(game.city.foodDelivery)list.push({at:KITCHEN.bay,glyph:'F',color:'#f08c2e',name:'Kitchen · food delivery'});
-  if(game.city.gunShop)list.push({at:game.gunShop,glyph:'G',color:'#a374c4',name:'Pawn shop · guns'});
-  if(!game.taxi&&!round&&!shift&&!run)list.push({at:game.landmarks.taxi.bay,glyph:'T',color:'#d9a92b',name:'Taxi rank · taxi jobs'});
-  if(game.landmarks.penthouse)list.push({at:game.landmarks.penthouse.lobby,glyph:'A',color:'#7fb2c9',name:'Ara Heights · penthouse'});
-  if(game.landmarks.vice)list.push({at:game.landmarks.vice.casino,glyph:'C',color:'#c9a24a',name:'Ara Casino · dice and wheel'},{at:game.landmarks.vice.club,glyph:'N',color:'#d0559a',name:'Velvet Club · dancers'});
-  if(game.city.police&&game.landmarks.police)list.push({at:game.landmarks.police.door,glyph:'P',color:'#2f6fd0',name:'Police station'});
-  if(game.city.repairShop)list.push({at:game.repairShop,glyph:'R',color:'#c98a55',name:'Auto repair'});
+  if(shift)list.push({at:shift.patient.picked?game.landmarks.hospital.bay:shift.patient.at,glyph:'!',icon:'alert',color:'#ff5a5f',name:shift.patient.picked?'Take the patient to hospital':'Patient waiting'});
+  if(game.taxi){const f=game.taxi.fare;list.push({at:f.picked?f.to.at:f.from.at,glyph:'!',icon:'alert',color:'#e0b020',name:f.picked?`Drop-off · ${f.to.name}`:`Passenger at ${f.from.name}`});}
+  if(round)list.push({at:round.order.collected?round.order.to:KITCHEN.bay,glyph:'!',icon:'alert',color:'#ffa94d',name:round.order.collected?'Customer':'Collect the order'});
+  if(run){const c=run.race.checkpoints[run.index];if(c)list.push({at:c,glyph:'!',icon:'alert',color:'#f2c94c',name:`Next gate · ${run.index+1}/${run.race.checkpoints.length}`});}
+  list.push({at:exit,glyph:'M',icon:'flag',color:'#3fcf9a',name:'Next mission'});
+  if(game.city.paramedic)list.push({at:game.landmarks.hospital.bay,glyph:'H',icon:'hospital',color:'#e5484d',name:'Hospital · paramedic jobs'});
+  if(game.city.foodDelivery)list.push({at:KITCHEN.bay,glyph:'F',icon:'food',color:'#f08c2e',name:'Kitchen · food delivery'});
+  if(game.city.gunShop)list.push({at:game.gunShop,glyph:'G',icon:'gun',color:'#a374c4',name:'Pawn shop · guns'});
+  if(!game.taxi&&!round&&!shift&&!run)list.push({at:game.landmarks.taxi.bay,glyph:'T',icon:'taxi',color:'#d9a92b',name:'Taxi rank · taxi jobs'});
+  if(game.landmarks.penthouse)list.push({at:game.landmarks.penthouse.lobby,glyph:'A',icon:'home',color:'#7fb2c9',name:'Ara Heights · penthouse'});
+  if(game.landmarks.vice)list.push({at:game.landmarks.vice.casino,glyph:'C',icon:'casino',color:'#c9a24a',name:'Ara Casino · dice and wheel'},{at:game.landmarks.vice.club,glyph:'N',icon:'club',color:'#d0559a',name:'Velvet Club · dancers'});
+  if(game.city.police&&game.landmarks.police)list.push({at:game.landmarks.police.door,glyph:'P',icon:'police',color:'#2f6fd0',name:'Police station'});
+  if(game.city.repairShop)list.push({at:game.repairShop,glyph:'R',icon:'repair',color:'#c98a55',name:'Auto repair'});
   if(!run)game.cityRaces.forEach((race,i)=>list.push({at:race.start,glyph:String(i+1),color:'#d9a92b',name:`${race.name} · $${race.prizes[0]}`}));
-  for(const job of game.sideQuests)if(job.status==='available')list.push({at:job.start,glyph:'J',color:'#3fb6b0',name:'Side job'});
+  for(const job of game.sideQuests)if(job.status==='available')list.push({at:job.start,glyph:'J',icon:'job',color:'#3fb6b0',name:'Side job'});
  }else{
   const needsKey=(game.mission.story==='escape'||game.mission.story==='getaway')&&!game.hasKey;
-  if(game.currentStep)list.push({at:game.currentStep.position,glyph:'!',color:'#e0b13f',name:stepLabel(game.currentStep.step)});
-  if(needsKey)list.push({at:game.world.key,glyph:'K',color:'#d9a92b',name:'Key'});
-  if(game.world.cargo&&!game.hasCargo)list.push({at:game.world.cargo.position,glyph:'B',color:'#a374c4',name:game.world.cargo.kind==='briefcase'?'Briefcase':'Package'});
-  if(game.companion&&!game.companion.riding)list.push({at:game.companion,glyph:'A',color:'#3aa6c9',name:'Companion'});
-  list.push({at:exit,glyph:'E',color:game.extractionReady?'#3fcf9a':'#5d6b70',name:(game.world.helipad?'Helipad':game.world.boat?'Boat':'Extraction')+(game.extractionReady?'':' · not open yet')});
-  list.push({at:{x:game.world.gate.x,z:game.world.gate.z},glyph:'G',color:'#b08a52',name:game.opening?'Gate · open':'Gate'});
+  if(game.currentStep)list.push({at:game.currentStep.position,glyph:'!',icon:'alert',color:'#e0b13f',name:stepLabel(game.currentStep.step)});
+  if(needsKey)list.push({at:game.world.key,glyph:'K',icon:'key',color:'#d9a92b',name:'Key'});
+  if(game.world.cargo&&!game.hasCargo)list.push({at:game.world.cargo.position,glyph:'B',icon:'case',color:'#a374c4',name:game.world.cargo.kind==='briefcase'?'Briefcase':'Package'});
+  if(game.companion&&!game.companion.riding)list.push({at:game.companion,glyph:'A',icon:'person',color:'#3aa6c9',name:'Companion'});
+  list.push({at:exit,glyph:'E',icon:'exit',color:game.extractionReady?'#3fcf9a':'#5d6b70',name:(game.world.helipad?'Helipad':game.world.boat?'Boat':'Extraction')+(game.extractionReady?'':' · not open yet')});
+  list.push({at:{x:game.world.gate.x,z:game.world.gate.z},glyph:'G',icon:'gate',color:'#b08a52',name:game.opening?'Gate · open':'Gate'});
   if(game.checkpoint)list.push({at:game.checkpoint.spawn,glyph:'',color:'#91d5f0',name:'Checkpoint',ring:true});
  }
- if(game.car&&!game.vehicleBusy)list.push({at:game.car,glyph:'V',color:'#3aa6c9',name:'Your vehicle'});
+ if(game.car&&!game.vehicleBusy)list.push({at:game.car,glyph:'V',icon:'car',color:'#3aa6c9',name:'Your vehicle'});
  return list;
 }
 
@@ -103,6 +104,7 @@ function icon(g:CanvasRenderingContext2D,x:number,y:number,r:number,p:Place){
  g.lineWidth=r*.22;g.strokeStyle='#0f1f25';g.fillStyle=p.ring?'transparent':p.color;g.beginPath();g.arc(x,y,r,0,Math.PI*2);if(!p.ring)g.fill();g.stroke();
  if(p.ring){g.strokeStyle=p.color;g.lineWidth=r*.3;g.beginPath();g.arc(x,y,r*.72,0,Math.PI*2);g.stroke();return;}
  g.strokeStyle='#ffffffcc';g.lineWidth=r*.12;g.beginPath();g.arc(x,y,r*.9,0,Math.PI*2);g.stroke();
+ if(p.icon){drawMapIcon(g,p.icon,x,y,r*.6,p.color);return;}
  g.fillStyle='#fff';g.font=`800 ${Math.round(r*1.15)}px system-ui,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(p.glyph,x,y+r*.06);
 }
 function fit(g:CanvasRenderingContext2D,text:string,max:number){if(g.measureText(text).width<=max)return text;let t=text;while(t.length>1&&g.measureText(t+'…').width>max)t=t.slice(0,-1);return t+'…';}

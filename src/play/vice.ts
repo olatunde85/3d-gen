@@ -10,7 +10,8 @@ export const VICE_PLOT='city-block-e0-s1';
 /** The rooms, inside the plot (x 24..57, z 73..109); both doors face the avenue on the west. */
 export const CASINO={x0:27,x1:53,z0:75,z1:89,door:82,color:'#3a2430'} as const;
 export const CLUB={x0:27,x1:53,z0:93,z1:107,door:100,color:'#2a2440'} as const;
-const WALL=.35,HEIGHT=4.2,DOOR=3;
+const WALL=.35,HEIGHT=4.2;
+export const DOOR=3;
 /** Where the player stands to play or tip, and where the staff and dancers stand. */
 export const VICE_SPOTS={
  dice:{x:38,z:79.7},wheel:{x:50.1,z:82},tip:{x:46.2,z:100},
@@ -29,7 +30,7 @@ export function viceBlocks():Block[]{
   const {x0,x1,z0,z1,door,color}=room,cx=(x0+x1)/2,cz=(z0+z1)/2,w=x1-x0,d=z1-z0;
   add(`${name}-back`,x1,cz,WALL,d,HEIGHT,color);add(`${name}-north`,cx,z0,w,WALL,HEIGHT,color);add(`${name}-south`,cx,z1,w,WALL,HEIGHT,color);
   const a=door-DOOR/2,b=door+DOOR/2;add(`${name}-front-north`,x0,(z0+a)/2,WALL,a-z0,HEIGHT,color);add(`${name}-front-south`,x0,(b+z1)/2,WALL,z1-b,HEIGHT,color);
-  add(`${name}-lintel`,x0,door,WALL,DOOR,HEIGHT-2.6,color,2.6);add(`${name}-roof`,cx,cz,w+WALL,d+WALL,.3,color,HEIGHT);
+  add(`${name}-lintel`,x0,door,WALL,DOOR,HEIGHT,color,2.6);add(`${name}-roof`,cx,cz,w+WALL,d+WALL,HEIGHT+.3,color,HEIGHT);
  }
  const s=VICE_SPOTS;
  add('casino-dice-table',s.diceTable.x,s.diceTable.z,2.6,1.4,.9,'#1f5a3a');

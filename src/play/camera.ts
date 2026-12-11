@@ -18,9 +18,9 @@ export class PlayCamera {
  private orthographic=new T.OrthographicCamera(-5,5,5,-5,.1,180);
  private settings=defaultCamera();private current:CameraView='orbit';
  private center=new T.Vector3();private saved=new Map<CameraView,{azimuth:number;zoom:number;elevation:number}>();
- private pitch=3*Math.PI/180;private vehicleBlend=0;private orbitHold=0;
+ private pitch=14*Math.PI/180;private vehicleBlend=0;private orbitHold=0;
  private aimBlend=0;private sprintBlend=0;private arm=Infinity;private last?:{x:number;z:number};private pace={x:0,z:0};private ahead=new T.Vector3();
- private yawAngle=0;private placed=false;zoom=9;
+ private yawAngle=0;private placed=false;zoom=10.5;
  /** Setting the angle directly (a script placing the camera) holds it there until the player next turns the camera. */
  get azimuth(){return this.yawAngle;}set azimuth(value:number){this.yawAngle=value;this.placed=true;}
  get elevation(){return this.pitch;}
@@ -28,11 +28,11 @@ export class PlayCamera {
  get camera(){return this.current==='overhead'||this.current==='isometric'?this.orthographic:this.perspective;}
  configure(settings:CameraSettings,body:MotorBody){this.placed=false;this.vehicleBlend=0;this.orbitHold=0;this.settings=structuredClone(settings);this.saved.clear();this.current=settings.default;this.yawAngle=this.initialAngle(this.current,body);this.pitch=this.initialElevation(this.current);this.zoom=9;this.reset(body);}
  private initialAngle(view:CameraView,body:MotorBody){return view==='isometric'?Math.PI/4:view==='overhead'?0:wrap(body.yaw+Math.PI);}
- private initialElevation(view:CameraView){return view==='overhead'?Math.PI/2:view==='isometric'?Math.atan(1/Math.sqrt(2)):3*Math.PI/180;}
+ private initialElevation(view:CameraView){return view==='overhead'?Math.PI/2:view==='isometric'?Math.atan(1/Math.sqrt(2)):14*Math.PI/180;}
  setView(view:CameraView,body:MotorBody):boolean {
   if(!this.settings.allowed.includes(view)||view===this.current)return false;
   this.saved.set(this.current,{azimuth:this.yawAngle,zoom:this.zoom,elevation:this.pitch});this.current=view;
-  const prior=this.saved.get(view);this.yawAngle=prior?.azimuth??this.initialAngle(view,body);this.pitch=prior?.elevation??this.initialElevation(view);this.zoom=prior?.zoom??9;this.reset(body);return true;
+  const prior=this.saved.get(view);this.yawAngle=prior?.azimuth??this.initialAngle(view,body);this.pitch=prior?.elevation??this.initialElevation(view);this.zoom=prior?.zoom??10.5;this.reset(body);return true;
  }
  cycle(body:MotorBody,direction=1){const index=this.settings.allowed.indexOf(this.current);return this.setView(this.settings.allowed[(index+(direction<0?this.settings.allowed.length-1:1))%this.settings.allowed.length],body);}
  rotate(horizontal:number,vertical=0){

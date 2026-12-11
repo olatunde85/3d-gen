@@ -44,7 +44,7 @@ export function penthouseBlocks():Block[]{
  add('penthouse-suite-roof',sx,sz,S.x1-S.x0+.4,S.z1-S.z0+.4,R+3.2,'#e8e4dc',R+3);
  add('penthouse-suite-sofa',41.6,-104.4,3.4,1,R+.8,'#d9d2c4',R);add('penthouse-suite-bed',48.4,-102.6,2.4,3,R+.6,'#f1ede6',R);add('penthouse-suite-table',42.2,-101.6,1.4,.8,R+.45,'#4a3b2c',R);
  const P=POOL;add('penthouse-pool',(P.x0+P.x1)/2,(P.z0+P.z1)/2,P.x1-P.x0,P.z1-P.z0,R+1,'#2c86b8',R);
- for(const [i,l] of LOUNGERS.entries())add(`penthouse-lounger-${i}`,l.x,l.z,.8,2,R+.42,'#ece6da',R);
+ for(const [i,l] of LOUNGERS.entries())add(`penthouse-lounger-${i}`,l.x,l.z,.8,2.3,R+.42,'#ece6da',R);
  for(const [i,[x,z]] of [[51,-96.6],[51,-79.4],[34,-79.4]].entries())add(`penthouse-planter-${i}`,x,z,.9,.9,R+.8,'#6f655a',R);
  return blocks;
 }
