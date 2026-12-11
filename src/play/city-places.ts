@@ -20,6 +20,7 @@ export function cityPlaces(world:MissionWorld,city:CitySettings):CityPlace[]{
  if(city.foodDelivery)list.push({name:'Ara Kitchen',at:{x:KITCHEN.bay.x-2,z:KITCHEN.bay.z+8},yaw:Math.PI});
  if(city.gunShop)list.push({name:'The pawn shop',at:{x:CITY_SHOPS.gun.front-3,z:CITY_SHOPS.gun.z+7},yaw:Math.PI});
  if(city.repairShop)list.push({name:'Auto repair',at:{x:CITY_SHOPS.repair.front+3,z:CITY_SHOPS.repair.z+7},yaw:Math.PI});
+ if(marks.vice)list.push({name:'Ara Casino',at:{x:marks.vice.casino.x-5.5,z:marks.vice.casino.z},yaw:-Math.PI/2},{name:'Velvet Club',at:{x:marks.vice.club.x-5.5,z:marks.vice.club.z},yaw:-Math.PI/2});
  if(city.police&&marks.police)list.push({name:'Police station',at:{x:marks.police.door.x+16.9,z:marks.police.z},yaw:0});
  const water=cityWater(city);if(water)list.push({name:'Harbour quay',at:{x:24,z:water.minZ-6},yaw:Math.PI/2});
  return list;

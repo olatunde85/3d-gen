@@ -27,6 +27,7 @@ function places(game:EscapeGame):Place[]{
   if(game.city.foodDelivery)list.push({at:KITCHEN.bay,glyph:'F',color:'#f08c2e',name:'Kitchen · food delivery'});
   if(game.city.gunShop)list.push({at:game.gunShop,glyph:'G',color:'#a374c4',name:'Pawn shop · guns'});
   if(!game.taxi&&!round&&!shift&&!run)list.push({at:game.landmarks.taxi.bay,glyph:'T',color:'#d9a92b',name:'Taxi rank · taxi jobs'});
+  if(game.landmarks.vice)list.push({at:game.landmarks.vice.casino,glyph:'C',color:'#c9a24a',name:'Ara Casino · dice and wheel'},{at:game.landmarks.vice.club,glyph:'N',color:'#d0559a',name:'Velvet Club · dancers'});
   if(game.city.police&&game.landmarks.police)list.push({at:game.landmarks.police.door,glyph:'P',color:'#2f6fd0',name:'Police station'});
   if(game.city.repairShop)list.push({at:game.repairShop,glyph:'R',color:'#c98a55',name:'Auto repair'});
   if(!run)game.cityRaces.forEach((race,i)=>list.push({at:race.start,glyph:String(i+1),color:'#d9a92b',name:`${race.name} · $${race.prizes[0]}`}));
