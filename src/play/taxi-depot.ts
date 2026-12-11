@@ -7,7 +7,7 @@
 import type {Block} from './world';
 import type {CarPose} from './driving';
 
-export const DEPOT_PRICE=1500,DEPOT_RATE=.1,DEPOT_CAP=300,OWNER_BONUS=.25;
+export const DEPOT_PRICE=12000,DEPOT_RATE=.5,DEPOT_CAP=1500,OWNER_BONUS=.25;
 export const DEPOT_COLOR='#2e3236',DEPOT_FRONT=-24,DEPOT_BACK=-56,DEPOT_YARD=-44;
 export interface TaxiDepot {plot:string;z:number;office:{x:number;z:number};bays:CarPose[]}
 
