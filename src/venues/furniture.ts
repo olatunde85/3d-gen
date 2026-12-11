@@ -22,7 +22,7 @@ export function sofa(b: VenueBuilder, x: number, z: number, yaw: number, opts: {
       const cx = -w / 2 + .17 + .34 + i * .68;
       b.box([.66, .14, .66], [cx, .48, .08], look, { round: .06 });
       b.box([.6, .44, .16], [cx, .68, -.24], look, { round: .07, rx: -.18 });
-      b.seat(cx, .52, .12, 0);
+      b.seat(cx, .55, .12, 0);
     }
     // A pair of throw pillows.
     for (const s of [-1, 1]) b.box([.4, .38, .12], [s * (w / 2 - .45), .72, -.12], fabric(opts.color === '#2b3a4c' ? '#c9a45c' : '#b4876a', 'velvet'), { round: .05, rx: -.3, ry: s * .3 });
@@ -37,7 +37,7 @@ export function armchair(b: VenueBuilder, x: number, z: number, yaw: number, opt
     for (const s of [-1, 1]) b.box([.17, .42, .85], [s * .37, .5, 0], look, { round: .08 });
     b.box([.58, .13, .6], [0, .48, .06], look, { round: .06 });
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.cylinder(.025, .02, .18, [sx * .38, .09, sz * .35], WOOD, { seg: 8 });
-    b.seat(0, .53, .1, 0);b.solid(0, 0, .9, .85, .8, { id: 'armchair' });
+    b.seat(0, .545, .1, 0);b.solid(0, 0, .9, .85, .8, { id: 'armchair' });
   });
 }
 export function coffeeTable(b: VenueBuilder, x: number, z: number, yaw: number, w = 1.3, d = .7, top: Look = { surface: 'marble', rough: .15 }) {
