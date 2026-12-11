@@ -27,7 +27,7 @@ export class GameActor {
  readonly render:StudioActor;readonly blood:GameBlood;private heldGrenade=grenadeProp();
  passengerFit?:PassengerPose;vehicleFrame?:Frame;private wasDriving=false;
  readonly grenadeRelease:{x:number;y:number;z:number};
- private lastHealth=Infinity;private phase=0;private pose?:Frame;private traversal?:Traversal;private fitted?:ReturnType<typeof traversalClip>;private equipTime=0;
+ private lastHealth=Infinity;private phase=0;private pose?:Frame;private traversal?:Traversal;private fitted?:ReturnType<typeof traversalClip>;private equipTime=0;private lastId='';
  private previous?:{x:number;z:number};private movementYaw=0;private deathTime=0;private defeatDuration=2.6;
  constructor(ch:Character,private texture:(name:string)=>string){this.render=new StudioActor(ch,this.texture);this.blood=new GameBlood(this.render);this.render.mesh.boundingSphere=new Sphere(new Vector3(0,ch.height/2,0),ch.height);this.render.mesh.frustumCulled=true;const socket=this.render.mesh.skeleton.bones.find(b=>b.name==='WeaponR');if(socket){socket.parent?.add(this.heldGrenade);this.heldGrenade.position.copy(socket.position);this.heldGrenade.quaternion.copy(socket.quaternion);}this.heldGrenade.visible=false;this.heldGrenade.scale.setScalar(this.render.scale);const frame=this.render.animator.frame(clipById.get('throw_grenade')!,GRENADE.release,{rootMotion:false,weaponPose:'hidden'}),index=ch.rig!.bones.findIndex(b=>b.name==='WeaponR'),point=this.render.animator.positions(frame)[index];this.grenadeRelease={x:point[0],y:point[1],z:point[2]};}
  clone(){return new GameActor(this.render.character,this.texture);}
@@ -56,8 +56,9 @@ export class GameActor {
   const relative=Math.atan2(Math.sin(this.movementYaw-body.yaw),Math.cos(this.movementYaw-body.yaw));
   const low=!busy&&(body.crouch??0)>.05,base=low?crouchLocomotion(moving):weaponLocomotion(combat?.weapon??'none',moving,body.speed,combat?.aiming??false,relative),clip=dead?defeatClip(combat.hitDirection,(body.crouch??0)>.05):!busy&&armed?combatClip(base,combat):low?base:this.fitted??clipById.get(id)!;
   const stride=Math.hypot(...(clip.travel??[0,0,0]))*this.render.scale;
+  const held=id===this.idleClip&&clip.loop===false;if(id!==this.lastId&&id===this.idleClip)this.phase=0;this.lastId=id;
   this.phase+=dt*(moving&&stride>.05?body.speed/stride:1);
-  const t=dead?Math.min(clip.duration,this.deathTime):combat?.melee?combat.melee.time:throwing?throwing.time:active?active.time:body.landing>0&&!action?Math.min(.6,.6-body.landing):action?Math.min(clip.duration,action.time/INTERACTIONS[action.kind].duration*clip.duration):this.phase%clip.duration;
+  const t=dead?Math.min(clip.duration,this.deathTime):combat?.melee?combat.melee.time:throwing?throwing.time:active?active.time:body.landing>0&&!action?Math.min(.6,.6-body.landing):action?Math.min(clip.duration,action.time/INTERACTIONS[action.kind].duration*clip.duration):held?Math.min(this.phase,clip.duration):this.phase%clip.duration;
   const sampleClip=!active&&(!body.grounded||body.landing>0)?{...clip,sample:(time:number)=>{const s=clip.sample(time);return {...s,root:{...s.root,lift:0}};}}:clip;
   const aimYaw=combat?.aim&&(combat.aiming||combat.fireAge<.5)?Math.atan2(combat.aim.x-body.x,combat.aim.z-body.z)-body.yaw:0;
   const target=this.render.animator.frame(sampleClip,t,{rootMotion:false,faceTime:time,...(armed?busy&&!dead?{weaponPose:'hidden' as const}:{weaponYaw:dead?0:Math.atan2(Math.sin(aimYaw),Math.cos(aimYaw))*180/Math.PI,weaponPitch:dead?0:combat.aiming?combat.pitch*180/Math.PI:0}:isGun(this.render.character.params.weapon)?{weaponPose:'hidden' as const}:{})}),weight=1-Math.exp(-dt*(action?16:12));

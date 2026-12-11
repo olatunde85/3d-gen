@@ -515,6 +515,7 @@ dialog.publish h2{margin:0;font-family:-apple-system,BlinkMacSystemFont,'SF Pro 
 #world-labels .taxi{border-color:#f2c230}
 #world-labels .run{border-color:#7bd88f}
 #world-labels .vice{border-color:#ff4fb0}
+#world-labels .home{border-color:#7fb2c9}
 
 /* The open map sits over the middle of the game, above the HUD. */
 body[data-map-open=true] .map-wrap{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);z-index:40;padding:12px;cursor:zoom-out;box-shadow:0 20px 80px #000a}

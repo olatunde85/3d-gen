@@ -122,6 +122,9 @@ function cityCard(event:{type:string;text:string}){const t=event.type,x=event.te
  else if(t==='taxi-boarded')showCard('PASSENGER ABOARD',x.split('. ')[1]?.split(' · ')[0]??'','info',2800);
  else if(t==='taxi-paid')showCard('FARE PAID',`+${cash} · next passenger on the map`,'won',2800);
  else if(t==='taxi-end'){const done=x.startsWith('Shift complete');showCard(done?'SHIFT COMPLETE':'SHIFT OVER',cash?`${cash} earned`:'',done?'won':'lost',4200);}
+ else if(t==='penthouse-arrive')showCard('ARA HEIGHTS','Your penthouse · swim or lie in the sun to recover','info',3200);
+ else if(t==='penthouse-heat')showCard('NOT WITH THE POLICE ON YOU','Lose the heat, then take the lift','lost',2600);
+ else if(t==='penthouse-relaxed')showCard('REFRESHED',`Health ${Math.round(game.playerCombat.health)} / ${game.playerCombat.maxHealth}`,'won',2200);
  else if(t==='run-start')showCard('PARK RUN',`${game.parkRun?.limit??''}s · sprint to the green rings`,'info',2600);
  else if(t==='run-gate')showCard(x.replace('.','').toUpperCase(),'Keep running','info',1100);
  else if(t==='run-done')showCard(x.includes('new best')?'NEW BEST':'PARK RUN DONE',x.split(' · ').slice(1).join(' · ').replace(/\.$/,''),'won',3600);
@@ -208,7 +211,7 @@ function toggleMap(open:boolean){
 $('map').parentElement!.addEventListener('click',()=>{toggleMap(!mapOpen);if(!mapOpen&&game.status==='playing')canvas.focus({preventScroll:true});});
 function renderWorldLabels(){const box=$('world-labels'),labels:{x:number;y:number;z:number;text:string;kind:string;pin?:boolean}[]=[];
  const me=game.player,far=(p:{x:number;z:number})=>Math.round(Math.hypot(p.x-me.x,p.z-me.z));
- if(inHub&&game.status==='playing'&&!paused){
+ if(inHub&&game.status==='playing'&&!paused&&me.y<8){
   const run=game.raceRun,shift=game.shift,round=game.round;
   // An officer closing on the player: how near the arrest is.
   if(game.arrest>0){const at=game.vehicleBusy&&game.car?game.car:game.player;labels.push({x:at.x,y:2.6,z:at.z,text:`ARREST ${Math.round(game.arrest*100)}% · get away!`,kind:'rival'});}
@@ -220,9 +223,10 @@ function renderWorldLabels(){const box=$('world-labels'),labels:{x:number;y:numb
   if(round){const o=round.order,to=o.collected?o.to:KITCHEN.bay;labels.push({x:to.x,y:3,z:to.z,text:o.collected?`CUSTOMER · ${far(to)} m`:`KITCHEN · ${far(to)} m`,kind:'delivery'});}
   if(game.parkRun){const r=game.parkRun,to=r.points[r.next];labels.push({x:to.x,y:2.6,z:to.z,text:`CHECKPOINT ${r.next+1}/${r.points.length} · ${Math.max(0,Math.ceil(r.limit-r.elapsed))}s`,kind:'run'});}
   if(!run&&!shift&&!round&&!game.taxi&&!game.parkRun){
+   const home=game.landmarks.penthouse;if(home&&game.player.y<1&&far(home.lobby)<45)labels.push({x:home.lobby.x-1,y:5.4,z:home.lobby.z,text:'ARA HEIGHTS · penthouse lift',kind:'home'});
    const vice=game.landmarks.vice;if(vice){if(far(vice.casino)<45)labels.push({x:vice.casino.x-1.5,y:8.8,z:vice.casino.z,text:`ARA CASINO · dice and wheel · $${DICE_BET} bets`,kind:'vice'});if(far(vice.club)<45)labels.push({x:vice.club.x-1.5,y:8.8,z:vice.club.z,text:`VELVET CLUB · dancers · tips $${TIP}`,kind:'vice'});}
    for(const g of game.world.greens??[])if(g.kind==='park'){const at=runStart(g);if(far(at)<45)labels.push({x:at.x,y:2.4,z:at.z,text:game.parkRunReady===g?'Press E to start the run':`PARK RUN · on foot · $${RUN_PRIZE}+`,kind:'run'});}
-   for(const slot of game.hubFleet){if(slot.livery&&slot.livery!=='police'&&far(slot.car)<70)labels.push({x:slot.car.x,y:2.8,z:slot.car.z,text:slot.livery==='ambulance'?'PARAMEDIC JOB · get in the ambulance':slot.livery==='taxi'?'TAXI JOB · get in the cab':'FOOD DELIVERY · ride the orange bike',kind:slot.livery==='ambulance'?'paramedic':slot.livery==='taxi'?'taxi':'delivery'});}
+   for(const slot of game.hubFleet){if(slot.livery&&slot.livery!=='police'&&slot.livery!=='garage'&&far(slot.car)<70)labels.push({x:slot.car.x,y:2.8,z:slot.car.z,text:slot.livery==='ambulance'?'PARAMEDIC JOB · get in the ambulance':slot.livery==='taxi'?'TAXI JOB · get in the cab':'FOOD DELIVERY · ride the orange bike',kind:slot.livery==='ambulance'?'paramedic':slot.livery==='taxi'?'taxi':'delivery'});}
    if(game.paramedicReady||game.deliveryReady||game.taxiReady)labels.push({x:game.car!.x,y:3,z:game.car!.z,text:'Press E to start the job',kind:game.paramedicReady?'paramedic':game.taxiReady?'taxi':'delivery'});
    if(game.city.gunShop&&far(game.gunShop)<45)labels.push({x:game.gunShop.x,y:3.6,z:game.gunShop.z,text:'PAWN SHOP · walk in · guns and ammo',kind:'shop'});
    if(game.city.repairShop&&far(game.repairShop)<45)labels.push({x:game.repairShop.x,y:3.6,z:game.repairShop.z,text:'AUTO REPAIR · drive in · $100',kind:'shop'});
@@ -248,7 +252,7 @@ function renderCombatHud(){
  const c=game.playerCombat,armed=isGun(c.weapon),enabled=armed||(project.loadout.grenades??0)>0||project.enemies.some(e=>isGun(e.response));document.body.dataset.combat=String(enabled);
  document.body.dataset.aiming=String(grenadeMode||!!game.throwing||game.status==='playing'&&armed&&(aimToggle||rightAim||fireHeld||keys.has('KeyF')||c.reload>0||c.fireAge<.5));
  $('combat-status').hidden=!enabled;$('combat-touch').hidden=!armed||game.airBusy||game.vehicleBusy&&game.car?.phase!=='driving'||grenadeMode||!!game.throwing;$('combat-help').hidden=!armed||game.airBusy||game.vehicleBusy&&game.car?.phase!=='driving';
- $('health-status').textContent=`HP ${c.health} / ${c.maxHealth}`;$('health-status').classList.toggle('low',c.health<=c.maxHealth*.3);
+ $('health-status').textContent=`HP ${Math.ceil(c.health)} / ${c.maxHealth}`;$('health-status').classList.toggle('low',c.health<=c.maxHealth*.3);
  $('ammo-status').textContent=!armed?'Unarmed':c.reload>0?'Reloading…':c.magazine===0&&c.reserve===0?'Out of ammo':`${c.magazine} / ${c.reserve===null?'∞':c.reserve}${c.magazine===0?' · Reload':''}`;
  button('touch-reload').disabled=c.reload>0||c.magazine===weaponProfile(c.weapon).magazine||c.reserve===0||!game.player.grounded||!!game.action||!!game.traversal;
  button('touch-fire').disabled=c.reload>0||!game.player.grounded||!!game.action||!!game.traversal||c.health<=0||c.magazine===0&&c.reserve===0;button('touch-aim').setAttribute('aria-pressed',String(aimToggle));
@@ -279,7 +283,7 @@ let nextHudFrame=0,nextMapFrame=0;function frame(now:number){document.body.datas
   }
   syncMusic();hooks.renderMusicStatus?.();if(music.error&&music.error!==reportedMusicError&&game.status==='playing'&&!paused){announce(music.error);reportedMusicError=music.error;}
   storyView.update(game,project.story,paused,scene.combat.enabled,project.identity.briefing||game.defaultBriefing,dt);if(game.status==='won'&&!endingPlayed){endingPlayed=true;void storyView.playFilm(project.story?.ending,scene.combat.enabled);}
-  equipHero();const poseDt=paused?0:dt,moments=posesOf(rootProject);hero.waiting=moments.lookAround&&game.status==='ready';hero.dance=moments.dance;hero.update(game.player,poseDt,game.time,game.action??(game.downloading?{kind:'key',time:game.stepProgress%1.65,done:false,approach:false}:undefined),game.status==='won',game.traversal,game.playerCombat,game.throwing,game.car);for(const enemy of game.enemies){const actor=guards.get(enemy.id);if(actor){actor.render.group.visible=!inHub||enemy.combat.health>0;actor.update(enemy,poseDt,game.time,undefined,false,undefined,enemy.combat,undefined,game.pursuitActive&&game.pursuit?.driver===enemy.id?game.pursuit.car:undefined);}}if(game.companion)companionActor?.update(game.companion,poseDt,game.time,undefined,game.status==='won',undefined,game.companion.combat,undefined,game.companion.riding?game.car:undefined,game.companion.riding);if(now>=nextHudFrame||inHub&&game.cash>hubCashCredited||game.status!==lastState){renderHud();nextHudFrame=now+90;}renderCompanionMarker();renderWorldLabels();renderCombatHud();if(now>=nextMapFrame){if(mapOpen)drawOverviewMap($<HTMLCanvasElement>('map'),game,$('map-label').dataset.place??'');else scene.map($<HTMLCanvasElement>('map'),game);nextMapFrame=now+50;}
+  equipHero();const poseDt=paused?0:dt,moments=posesOf(rootProject);hero.waiting=moments.lookAround&&game.status==='ready';hero.idleClip=inHub?game.relaxClip:undefined;hero.dance=moments.dance;hero.update(game.player,poseDt,game.time,game.action??(game.downloading?{kind:'key',time:game.stepProgress%1.65,done:false,approach:false}:undefined),game.status==='won',game.traversal,game.playerCombat,game.throwing,game.car);for(const enemy of game.enemies){const actor=guards.get(enemy.id);if(actor){actor.render.group.visible=!inHub||enemy.combat.health>0;actor.update(enemy,poseDt,game.time,undefined,false,undefined,enemy.combat,undefined,game.pursuitActive&&game.pursuit?.driver===enemy.id?game.pursuit.car:undefined);}}if(game.companion)companionActor?.update(game.companion,poseDt,game.time,undefined,game.status==='won',undefined,game.companion.combat,undefined,game.companion.riding?game.car:undefined,game.companion.riding);if(now>=nextHudFrame||inHub&&game.cash>hubCashCredited||game.status!==lastState){renderHud();nextHudFrame=now+90;}renderCompanionMarker();renderWorldLabels();renderCombatHud();if(now>=nextMapFrame){if(mapOpen)drawOverviewMap($<HTMLCanvasElement>('map'),game,$('map-label').dataset.place??'');else scene.map($<HTMLCanvasElement>('map'),game);nextMapFrame=now+50;}
  }
  scene?.render(game,dt,paused);requestAnimationFrame(frame);
 }
