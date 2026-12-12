@@ -336,6 +336,8 @@ export function lampPost(b: VenueBuilder, x: number, z: number, h = 3.6) {
   b.lathe([[0, 0], [.12, 0], [.2, .4], [.16, .42], [.0, .5]], [x, h - .05, z], IRON, 8);
   b.cylinder(.14, .11, .36, [x, h + .15, z], { color: '#fff4dc', emissive: '#ffd99a', glow: 1.4, opacity: .9 }, { seg: 8, cast: false });
   b.solid(x, z, .35, .35, h, { id: 'lamp', kind: 'wall' });
+  // Where its light is, for a set shown at night (Studio lights the lamps nearest the cast).
+  ((b.group.userData.lamps ??= []) as number[][]).push(b.world(x, h + .15, z).toArray());
 }
 export function bench(b: VenueBuilder, x: number, z: number, yaw: number) {
   b.at(x, 0, z, yaw, () => {

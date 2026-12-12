@@ -18,6 +18,7 @@ import { onMouthReady, prepareMouths } from './mouths';
 import { SetAtmosphere } from './atmosphere';
 import { Glow } from './glow';
 import { blastGlow, blastTexture, Burst } from '../core/fx/blast';
+import { glowAt, glowSet, lightFor, naturalTime, relit, sceneTime, STUDIO_LAMP, windowView } from './time-of-day';
 
 /** What a shot frames: a character, or a board standing in the set. */
 interface Framed { stagePosition: THREE.Vector3; height: number; halfWidth?: number; framingPadding: number; framingBounds?: THREE.Box3; group: THREE.Object3D }
@@ -64,6 +65,9 @@ export class StudioScene {
   /** Thrown grenades going off (see blasts.ts), one burst for each in the film. */
   private bursts: Burst[] = [];
   private blastTexture?: THREE.Texture;
+  /** Night's lamp pools: the lamp posts nearest the cast, when a set is shown at night (see time-of-day.ts). */
+  private lamps = Array.from({ length: 4 }, () => Object.assign(new THREE.PointLight(STUDIO_LAMP.color, 0, STUDIO_LAMP.distance, STUDIO_LAMP.decay), { visible: false }));
+  private lampPosts: THREE.Vector3[] = [];
   /** The warm flare a blast throws on the set and the cast, added with a film's first blast and unlit between blasts, so a blast doesn't recompile the set's shaders. */
   private blastLight = new THREE.PointLight('#ffa860', 0, 22, 1.6);
   private shadowCatcher = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.42 }));
@@ -79,7 +83,7 @@ export class StudioScene {
     this.key.castShadow = true; this.key.shadow.mapSize.set(2048, 2048); this.key.shadow.normalBias = 0.018; this.key.shadow.bias = -0.0002;
     this.key.shadow.radius = 4;
     Object.assign(this.key.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 25 });
-    this.scene.add(this.key, this.key.target, this.rim, this.fill);
+    this.scene.add(this.key, this.key.target, this.rim, this.fill, ...this.lamps);
     this.resize(1280, 720);
   }
   resize(width: number, height: number) {
@@ -108,7 +112,7 @@ export class StudioScene {
   }
   async ready() { await Promise.all([...this.actors.values()].map(a => a.ready()));await this.setLoading;await this.boardFonts; }
   /** Whether showing this project means building a set (it isn't the one showing). */
-  needsSet(project: StudioProject) { return this.set?.group.name !== (project.lesson ? `${project.template}|lesson` : project.template); }
+  needsSet(project: StudioProject) { return this.set?.group.name !== builtName(project); }
   /** Builds the project's set and compiles its materials ahead of its first frame, so that frame doesn't stall. */
   async prepareSet(project: StudioProject) {
     this.updateSet(project);
@@ -118,13 +122,13 @@ export class StudioScene {
   seatsFor(project: StudioProject) { this.updateSet(project); return this.set!.seats; }
   private updateSet(project: StudioProject) {
     // A lesson's set is built for lessons (see SetBuilder.lesson), so it's a different build of the same set.
-    const built = project.lesson ? `${project.template}|lesson` : project.template;
+    const built = builtName(project);
     if (this.set?.group.name === built) return;
     // An imported set loads first: a plain dark stage stands in meanwhile, and the scene is drawn again once it's here.
     // A set that isn't in this browser keeps the stand-in.
     if (isImportedSet(project.template) && !loadedSet(project.template)) {
       if (!this.setLoading && hasSet(project.template) && !this.setFailed.has(project.template)) { const id = project.template;this.setLoading = loadSet(id).then(() => { this.setLoading = undefined;this.onSetReady?.(); }, (error) => { this.setLoading = undefined;this.setFailed.add(id);console.error(error);this.onSetReady?.(); }); }
-      if (this.set?.group.name !== 'loading') { this.setAtmosphere(undefined);if (this.set) disposeSet(this.set.group);this.set = { group: Object.assign(new THREE.Group(), { name: 'loading' }), seats: [], background: '#15171a', floor: '#000000', key: '#fff3df', fill: '#dce6ff', exposure: 1 };this.scene.add(this.set.group);this.scene.background = new THREE.Color('#15171a'); }
+      if (this.set?.group.name !== 'loading') { this.setAtmosphere(undefined);this.setLamps([]);if (this.set) disposeSet(this.set.group);this.set = { group: Object.assign(new THREE.Group(), { name: 'loading' }), seats: [], background: '#15171a', floor: '#000000', key: '#fff3df', fill: '#dce6ff', exposure: 1 };this.scene.add(this.set.group);this.scene.background = new THREE.Color('#15171a'); }
       return;
     }
     if (this.set) disposeSet(this.set.group);
@@ -140,6 +144,16 @@ export class StudioScene {
     this.fill.intensity = night ? 0.45 : 1.2;
     this.scene.environmentIntensity = night ? 0.22 : 0.5;
     this.key.intensity = night ? 1.7 : 3; this.rim.intensity=night?1.3:1.8;
+    // Another time of day than the set's own: the sky, the sun and the fill at that time, and at night the lamps.
+    const time = relit(project) ? lightFor(project) : undefined;
+    if (time) {
+      this.scene.background = new THREE.Color(time.sky);this.scene.fog!.color.set(time.sky);this.renderer.toneMappingExposure = time.exposure;
+      this.key.color.set(time.key);this.key.intensity = time.keyIntensity;this.rim.color.set(time.rim);this.rim.intensity = time.rimIntensity;
+      this.fill.color.set(time.fill);this.fill.groundColor.set(time.ground);this.fill.intensity = time.fillIntensity;this.scene.environmentIntensity = time.env;
+    } else { this.fill.color.set('#f3f4ff');this.fill.groundColor.set('#6d675f'); }
+    glowSet(this.set.group, time ? glowAt(sceneTime(project), naturalTime(project.template)) : 1);
+    if (time && !isOutdoorScene(project.template)) windowView(this.set.group, sceneTime(project));
+    this.setLamps(time?.lamps ? ((this.set.group.userData.lamps ?? []) as number[][]).map((p) => new THREE.Vector3().fromArray(p)) : []);
     // A baked set lights the cast as its bake lights the room: the key from its sun, a matching fill, no fog.
     const baked = this.set.baked?.manifest;
     if (baked) {
@@ -155,6 +169,11 @@ export class StudioScene {
       this.shadowCatcher.receiveShadow = true;this.scene.add(this.shadowCatcher);
     }
     this.setAtmosphere(baked);
+  }
+  /** The lamp posts whose pools light the cast; the lights are switched on here, as the set changes, not per frame. */
+  private setLamps(posts: THREE.Vector3[]) {
+    this.lampPosts = posts;
+    this.lamps.forEach((lamp, i) => { lamp.visible = i < posts.length; });
   }
   private setAtmosphere(manifest: import('./set-files').SetManifest | undefined) {
     const atmosphere = manifest?.atmosphere;
@@ -194,7 +213,7 @@ export class StudioScene {
     if (this.set && decorKey !== this.decorKey) { applyDecor(this.set.group, project.decor);this.decorKey = decorKey; }
     this.updateBoards(project, time);
     this.props ??= new ScenePropsView(this.scene);
-    this.props.update(project.props, sceneById.get(project.template)?.mood === 'night' || this.set?.baked?.manifest.mood === 'night');
+    this.props.update(project.props, this.set?.baked ? this.set.baked.manifest.mood === 'night' : sceneTime(project) === 'night');
     const at = shotAt(project, time), beat = at.shot;
     const vehicles=new VehicleStage(project,time,new Map([...this.actors].map(([id,actor])=>[id,actor.vehicleBody])));
     for (const track of project.actors) this.actors.get(track.id)?.pose(project, time, track, this.set?.seats,vehicles);
@@ -249,7 +268,9 @@ export class StudioScene {
     if(Math.abs(this.camera.near-near)>.001){this.camera.near=near;this.camera.updateProjectionMatrix();}
     const sun = this.set?.baked?.manifest.light.sun.direction;
     if (sun) this.key.position.set(center.x - sun[0] * 12, center.y - sun[1] * 12, center.z - sun[2] * 12);
-    else this.key.position.set(center.x + (project.template === 'courtyard' ? -3.5 : 3.2), center.y+6, center.z + 4);
+    else this.key.position.set(center.x + (project.template === 'courtyard' ? -3.5 : 3.2), center.y + (relit(project) ? lightFor(project).keyHeight : 6), center.z + 4);
+    // The lamp posts nearest the cast light it, each from just under its lamp.
+    if (this.lampPosts.length) [...this.lampPosts].sort((a, b) => a.distanceToSquared(center) - b.distanceToSquared(center)).slice(0, this.lamps.length).forEach((p, i) => { this.lamps[i].position.set(p.x, p.y - .35, p.z);this.lamps[i].intensity = STUDIO_LAMP.intensity; });
     const shadowExtent=Math.max(5,...subjects.map(a=>a.group.position.distanceTo(center)+2));
     if(Math.abs(this.key.shadow.camera.right-shadowExtent)>0.01){Object.assign(this.key.shadow.camera,{left:-shadowExtent,right:shadowExtent,top:shadowExtent,bottom:-shadowExtent});this.key.shadow.camera.updateProjectionMatrix();}
     this.key.target.position.set(center.x,center.y+.8,center.z);this.rim.position.set(center.x-3,center.y+4,center.z-4);
@@ -407,3 +428,5 @@ export class StudioScene {
   async warmup(project: StudioProject) { await prepareMouths(project);this.render(project, 0); await this.renderer.compileAsync(this.scene, this.camera); this.render(project, 0); }
   dispose() { new Set(this.actors.values()).forEach(a => a.dispose());this.bursts.forEach(b => b.dispose());this.blastTexture?.dispose(); this.atmosphere.dispose();this.glow?.dispose(); if (this.set) disposeSet(this.set.group); this.environment.dispose(); this.key.shadow.map?.dispose(); this.renderer.dispose(); }
 }
+/** The set as built for a scene: a lesson's build of it, and the time it's shown at when that isn't its own. */
+const builtName = (p: StudioProject) => `${p.template}${p.lesson ? '|lesson' : ''}${relit(p) ? `@${sceneTime(p)}` : ''}`;

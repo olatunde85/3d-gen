@@ -40,6 +40,7 @@ import { hasSound } from './blasts';
 import { audioProjectBundle, openAudioBundle } from './audio/bundle';
 import { setupAssist } from './assist-ui';
 import { settleCast } from './cast-placement';
+import { DAY_TIMES, naturalTime, sceneTime, relit, type DayTime } from './time-of-day';
 import { setupCast, type CastChoice } from './cast-ui';
 import { setupActions, clipMeta } from './action-ui';
 import { useCapableModels } from '../app/keys/providers';
@@ -250,16 +251,28 @@ function recentSets():SetId[]{try{const v=JSON.parse(localStorage.getItem(RECENT
 function rememberSet(id:SetId){try{localStorage.setItem(RECENT_SETS,JSON.stringify([id,...recentSets().filter(r=>r!==id)].slice(0,8)));}catch{ /* Recent sets are a convenience. */ }}
 /** A set's picture: an imported set's own preview, or the photograph of the built-in set. */
 const setPicture=(id:SetId)=>setPreview(id)??(isImportedSet(id)?'':`${import.meta.env.BASE_URL}studio-location-thumbs/${id}.webp`);
+/** The scene's time of day: a place built at that time (the night bedroom) is chosen as it is, other sets are relit. */
+function renderTime(){
+  const imported=isImportedSet(project.template),now=sceneTime(project),locked=loading||exporting||importing;
+  $('set-time').replaceChildren(...DAY_TIMES.map(t=>{const b=document.createElement('button');b.type='button';b.className='set-variant';b.dataset.time=t;b.textContent=t[0].toUpperCase()+t.slice(1);
+    b.setAttribute('aria-pressed',String(!imported&&t===now));b.disabled=imported||locked;b.title=imported?'An imported set keeps the light it was baked with':`Show this scene's set ${t==='day'?'by day':t==='dusk'?'at dusk':'at night'}${t===naturalTime(project.template)?' (the set\'s own time)':''}`;
+    b.addEventListener('click',()=>{if(t!==sceneTime(project))void edit(p=>setTime(p,t));});return b;}));
+}
+function setTime(p:typeof project,t:DayTime){
+  const variant=variantsOf(p.template)?.ids.find(id=>naturalTime(id)===t);
+  if(variant&&variant!==p.template){p.template=variant;settleCast(p);}
+  delete p.time;if(sceneTime(p)!==t)p.time=t;
+}
 function renderScenes() {
   const focused=(document.activeElement as HTMLElement)?.dataset.set;
   const current=sceneById.get(project.template)!,picture=setPicture(current.id);
-  $('scene-count').textContent=`${SETS.length} sets`;$('set-current-name').textContent=current.name;$('set-current-meta').textContent=`${current.category} · ${current.mood}`;
+  $('scene-count').textContent=`${SETS.length} sets`;$('set-current-name').textContent=current.name;$('set-current-meta').textContent=`${current.category} · ${relit(project)?sceneTime(project):current.mood}`;renderTime();
   const img=$<HTMLImageElement>('set-current-picture');img.hidden=!picture;if(picture&&img.getAttribute('src')!==picture)img.src=picture;
   const category=select('scene-category').value;
   $('set-chips').replaceChildren(...['',...SCENE_CATEGORIES].map(c=>{const chip=document.createElement('button');chip.type='button';chip.className='set-chip';chip.textContent=c||'All';chip.setAttribute('aria-pressed',String(c===category));chip.addEventListener('click',()=>{select('scene-category').value=c;select('scene-category').dispatchEvent(new Event('change'));});return chip;}));
   const query=input('scene-search').value,results = searchScenes(query, category);
   $('scene-empty').hidden = !!results.length; $('set-list').replaceChildren();
-  const pick=(id:SetId)=>{const picker=$<HTMLDialogElement>('set-picker'),forScene=pickerMode==='scene'&&picker.open;if(picker.open)picker.close();rememberSet(id);if(forScene)void addScene(false,id);else void edit(p=>{p.template=id;settleCast(p);});};
+  const pick=(id:SetId)=>{const picker=$<HTMLDialogElement>('set-picker'),forScene=pickerMode==='scene'&&picker.open;if(picker.open)picker.close();rememberSet(id);if(forScene)void addScene(false,id);else void edit(p=>{p.template=id;settleCast(p);if(variantsOf(id)||p.time===naturalTime(id))delete p.time;});};
   const tile=(s:typeof SETS[number],variants?:typeof SETS)=>{
     const card = document.createElement('button'); card.type='button'; card.className = 'set-tile'; card.dataset.set = s.id; card.style.setProperty('--scene-accent',s.accent);
     const on=(variants??[s]).some(v=>v.id===project.template);card.setAttribute('aria-pressed',String(on));card.classList.toggle('active',on);

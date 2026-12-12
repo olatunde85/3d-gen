@@ -1766,6 +1766,9 @@ textarea:disabled { opacity: .55; }
 .set-variant { padding: 3px 10px; font-size: 10px; border-radius: 999px; background: #1b1b1e; border: 1px solid #333336; color: #d4d4d8; }
 .set-variant:hover, .set-variant:focus-visible { border-color: #6a6a70; outline: none; }
 .set-variant[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: #111114; }
+.set-time { margin-top: 8px; }
+.set-time .set-variant { flex: 1; padding: 5px 10px; font-size: 11px; }
+.set-time .set-variant:disabled { opacity: .45; cursor: default; }
 
 /* The cast: a card per character (portrait, name, a menu), a card to add one, and the character picker. */
 .cast-roster { display: grid; gap: 5px; margin-bottom: 12px; }
