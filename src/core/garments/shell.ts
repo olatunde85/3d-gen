@@ -407,13 +407,13 @@ export function cutShell(body: Body, faceVerts: Uint32Array, spec: CutSpec): She
 
   // Clip each face to the inside of the line. A point on an edge is shared by the faces either side.
   const uvs = new UVs(), sizes: number[] = [], fv: number[] = [], fu: number[] = [];
-  const onEdge = new Map<string, number>(), onCut = new Set<number>(), normal: [number, number, number][] = ref.map((v) => [N[v * 3], N[v * 3 + 1], N[v * 3 + 2]]);
+  const onEdge = new Map<string, number>(), onCut = new Set<number>(), between = new Map<number, [number, number, number]>(), normal: [number, number, number][] = ref.map((v) => [N[v * 3], N[v * 3 + 1], N[v * 3 + 2]]);
   const cut = (a: number, b: number, t: number) => {
     const key = a < b ? `${a},${b}` : `${b},${a}`;
     let i = onEdge.get(key);
     if (i === undefined) {
       const ia = at.get(a)!, ib = at.get(b)!;
-      i = ref.length;onEdge.set(key, i);ref.push(value[a] > 0 ? a : b);onCut.add(i);
+      i = ref.length;onEdge.set(key, i);ref.push(value[a] > 0 ? a : b);onCut.add(i);between.set(i, [a, b, t]);
       for (let d = 0; d < 3; d++) pos.push(pos[ia * 3 + d] + (pos[ib * 3 + d] - pos[ia * 3 + d]) * t);
       const m: [number, number, number] = [0, 1, 2].map((d) => normal[ia][d] + (normal[ib][d] - normal[ia][d]) * t) as [number, number, number];
       const l = Math.hypot(...m) || 1;normal.push([m[0] / l, m[1] / l, m[2] / l]);
@@ -465,7 +465,7 @@ export function cutShell(body: Body, faceVerts: Uint32Array, spec: CutSpec): She
   const innerVert = (i: number) => {
     let j = inner.get(i);
     if (j === undefined) {
-      j = ref.length;inner.set(i, j);ref.push(ref[i]);if (onCut.has(i)) onCut.add(j);
+      j = ref.length;inner.set(i, j);ref.push(ref[i]);if (onCut.has(i)) onCut.add(j);if (between.has(i)) between.set(j, between.get(i)!);
       const o = offsetOf(ref[i]);
       for (let d = 0; d < 3; d++) pos.push(pos[i * 3 + d] - normal[i][d] * o * 0.85);
     }
@@ -528,6 +528,8 @@ export function cutShell(body: Body, faceVerts: Uint32Array, spec: CutSpec): She
       // Points on the cut have no single body vertex: their skin weights blend those of the body round them, so the
       // edge bends smoothly with the body.
       ref: Int32Array.from(ref, (v, i) => (onCut.has(i) ? -1 : v)),
+      // Their face shapes blend the two body vertices either side, so a cut round the lips moves with the mouth.
+      between: Float32Array.from(ref.flatMap((_, i) => between.get(i) ?? [-1, -1, 0])),
     },
     covered,
     ...(spec.edgeLoops ? { edgeLoops } : {}),
