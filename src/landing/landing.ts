@@ -220,17 +220,20 @@ if (lowMemory) for (const link of document.querySelectorAll('a[href$="#playgroun
   if (hero && film && bar && copy) {
     const LOOP = film.getAttribute('src')!, FILM = '/media/a-world-of-stories.mp4';
     const mute = bar.querySelector<HTMLButtonElement>('[data-act="mute"]')!;
-    const label = () => { mute.textContent = film.muted ? 'Unmute' : 'Mute'; };
+    const label = () => { const text = film.muted ? 'Unmute' : 'Mute';mute.querySelector('span')!.textContent = text;mute.setAttribute('aria-label', text);mute.classList.toggle('is-muted', film.muted); };
     const exit = () => {
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-      hero.classList.remove('playing');bar.hidden = true;copy.inert = false;
+      hero.classList.remove('playing');document.documentElement.classList.remove('film-open');bar.hidden = true;copy.inert = false;
       film.src = LOOP;film.loop = true;film.muted = true;film.controls = false;void film.play().catch(() => {});
     };
     document.querySelector<HTMLButtonElement>('.watch-film')?.addEventListener('click', () => {
-      hero.classList.add('playing');bar.hidden = false;copy.inert = true;
+      hero.classList.add('playing');document.documentElement.classList.add('film-open');bar.hidden = false;copy.inert = true;
       film.src = FILM;film.loop = false;film.muted = false;film.currentTime = 0;label();
       void film.play().catch(() => { film.muted = true;label();void film.play(); });
-      bar.querySelector('button')?.focus();
+      // Bring the whole player into view: the button sits low on phones, so the film would otherwise start half off screen.
+      const bar0 = document.querySelector<HTMLElement>('.nav')?.offsetHeight ?? 0;
+      scrollTo({ top: Math.max(0, hero.getBoundingClientRect().top + scrollY - bar0), behavior: 'instant' as ScrollBehavior });
+      bar.querySelector('button')?.focus({ preventScroll: true });
     });
     mute.addEventListener('click', () => { film.muted = !film.muted;label(); });
     bar.querySelector('[data-act="full"]')!.addEventListener('click', () => {
