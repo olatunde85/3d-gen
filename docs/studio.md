@@ -39,9 +39,15 @@ Changing the set of a scene keeps its cast, performances, camera shots and the f
 
 ### Time of day
 
-**Day**, **Dusk** and **Night**, under the set picker, choose the time of day of the scene's set. Each set has its own time, shown on its card (a sunset set's is dusk), and a new scene starts at it. Another time relights the set: the sky, the sun and the fill light take that time's colours. At night outdoors the sky is dark, lit windows, signs and lamp heads glow brighter, and the lamp posts nearest the cast light it in warm pools. Indoors at night the room's lights stay on and the windows look out on the dark. A place built at several times, such as the bedroom, switches to the version built for that time. Imported sets keep the light they were baked with.
+**Day**, **Dusk** and **Night**, under the set picker, choose the time of day of the scene's set. Each set has its own time, shown on its card (a sunset set's is dusk), and a new scene starts at it. Another time relights the set: the sky, the sun and the fill light take that time's colours. At night outdoors the sky is dark, lit windows, signs and lamp heads glow brighter, shop windows are lit from inside, and the lamp posts nearest the cast light it in warm pools; where no lamp post stands near, lamps just out of shot light the cast. Indoors at night the room's lights stay on and the windows look out on the dark. A place built at several times, such as the bedroom, switches to the version built for that time. Imported sets keep the light they were baked with.
 
 The time shows in the preview, in stills and in the exported film. In film JSON it's a scene's `time`: `"day"`, `"dusk"` or `"night"`; left out, the set's own.
+
+### Weather
+
+**Clear**, **Rain** and **Fog**, under the time of day, choose the weather on an outdoor set. Rain falls round the camera, the ground shines wet and reflects the lights above it, and the sky clouds over; fog closes the distance in. Weather works with any time of day. Indoor sets and imported sets are always clear.
+
+Weather shows in the preview, in stills and in the exported film. In film JSON it's a scene's `weather`: `"clear"`, `"rain"` or `"fog"`; left out, clear. For the sound of rain, add the **Heavy rain** effect.
 
 ### Props in the set
 

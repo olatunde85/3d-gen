@@ -41,6 +41,7 @@ import { audioProjectBundle, openAudioBundle } from './audio/bundle';
 import { setupAssist } from './assist-ui';
 import { settleCast } from './cast-placement';
 import { DAY_TIMES, naturalTime, sceneTime, relit, type DayTime } from './time-of-day';
+import { WEATHERS, hasWeather, sceneWeather } from './weather';
 import { setupCast, type CastChoice } from './cast-ui';
 import { setupActions, clipMeta } from './action-ui';
 import { useCapableModels } from '../app/keys/providers';
@@ -258,6 +259,13 @@ function renderTime(){
     b.setAttribute('aria-pressed',String(!imported&&t===now));b.disabled=imported||locked;b.title=imported?'An imported set keeps the light it was baked with':`Show this scene's set ${t==='day'?'by day':t==='dusk'?'at dusk':'at night'}${t===naturalTime(project.template)?' (the set\'s own time)':''}`;
     b.addEventListener('click',()=>{if(t!==sceneTime(project))void edit(p=>setTime(p,t));});return b;}));
 }
+/** The scene's weather on an outdoor set: clear, rain or fog (indoor and imported sets are always clear). */
+function renderWeather(){
+  const can=hasWeather(project.template),now=sceneWeather(project),locked=loading||exporting||importing;
+  $('set-weather').replaceChildren(...WEATHERS.map(w=>{const b=document.createElement('button');b.type='button';b.className='set-variant';b.dataset.weather=w;b.textContent=w[0].toUpperCase()+w.slice(1);
+    b.setAttribute('aria-pressed',String(can&&w===now));b.disabled=!can||locked;b.title=!can?(isImportedSet(project.template)?'An imported set keeps the weather it was made with':'Weather shows on outdoor sets'):w==='clear'?'A clear sky':w==='rain'?'Rain falling and a wet, shining ground':'Fog closing the distance in';
+    b.addEventListener('click',()=>{if(w!==sceneWeather(project))void edit(p=>{if(w==='clear')delete p.weather;else p.weather=w;});});return b;}));
+}
 function setTime(p:typeof project,t:DayTime){
   const variant=variantsOf(p.template)?.ids.find(id=>naturalTime(id)===t);
   if(variant&&variant!==p.template){p.template=variant;settleCast(p);}
@@ -266,7 +274,7 @@ function setTime(p:typeof project,t:DayTime){
 function renderScenes() {
   const focused=(document.activeElement as HTMLElement)?.dataset.set;
   const current=sceneById.get(project.template)!,picture=setPicture(current.id);
-  $('scene-count').textContent=`${SETS.length} sets`;$('set-current-name').textContent=current.name;$('set-current-meta').textContent=`${current.category} · ${relit(project)?sceneTime(project):current.mood}`;renderTime();
+  $('scene-count').textContent=`${SETS.length} sets`;$('set-current-name').textContent=current.name;$('set-current-meta').textContent=`${current.category} · ${relit(project)?sceneTime(project):current.mood}${sceneWeather(project)!=='clear'?` · ${sceneWeather(project)}`:''}`;renderTime();renderWeather();
   const img=$<HTMLImageElement>('set-current-picture');img.hidden=!picture;if(picture&&img.getAttribute('src')!==picture)img.src=picture;
   const category=select('scene-category').value;
   $('set-chips').replaceChildren(...['',...SCENE_CATEGORIES].map(c=>{const chip=document.createElement('button');chip.type='button';chip.className='set-chip';chip.textContent=c||'All';chip.setAttribute('aria-pressed',String(c===category));chip.addEventListener('click',()=>{select('scene-category').value=c;select('scene-category').dispatchEvent(new Event('change'));});return chip;}));

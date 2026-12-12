@@ -23,7 +23,7 @@ export function setupPropsUI(host: PropsUIHost) {
   head.append(title, add);
   const list = document.createElement('div');list.className = 'set-props-list';
   root.append(head, list);
-  (document.getElementById('set-time') ?? document.getElementById('set-current'))?.after(root);
+  (document.getElementById('set-weather') ?? document.getElementById('set-time') ?? document.getElementById('set-current'))?.after(root);
 
   add.addEventListener('change', () => {
     const kind = add.value as ScenePropKind;add.value = '';
