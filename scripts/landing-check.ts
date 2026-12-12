@@ -57,11 +57,11 @@ try {
     await evaluate("document.querySelector('.devx-foot').scrollIntoView({block:'center'})");await sleep(1200);
     assert.ok(await evaluate(`[...document.querySelectorAll('.devx-foot nav a')].some((a) => a.textContent === 'Godot starter')`), `${name}: Godot starter link`);
     await photo(`devx-foot-${name}`, await box('.devx-foot'));
-    // Phones have no live 3D at all; desktop has the hero's character and the Develop panel's.
+    // Phones have no live 3D at all; desktop has the Develop panel's character. The hero is the film, looping muted.
     const live = await evaluate<number>("document.querySelectorAll('ara-character, canvas').length");
-    assert.equal(live, mobile ? 0 : 2, `${name}: ${live} live 3D views`);
-    if (mobile) assert.ok(await evaluate("!document.querySelector('.hero-stage')"), 'no stage on a phone');
-    console.log(`OK ${name}: four developer tabs, each ${mobile ? 'playing its recording' : 'building its own character'}; ${mobile ? 'no live 3D' : 'the hero and Develop characters live'}`);
+    assert.equal(live, mobile ? 0 : 1, `${name}: ${live} live 3D views`);
+    assert.ok(await evaluate("(() => { const v = document.querySelector('.hero-video'); return !!v && v.muted && v.loop; })()"), `${name}: the hero film loops muted`);
+    console.log(`OK ${name}: four developer tabs, each ${mobile ? 'playing its recording' : 'building its own character'}; ${mobile ? 'no live 3D' : 'the Develop character live'}`);
     await evaluate('scrollTo(0, 0)');await sleep(300);
     await photo(`top-${name}`, { x: 0, y: 0, width, height });
   }

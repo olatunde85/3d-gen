@@ -26,17 +26,31 @@
     <header class="nav">
       <a class="brand" href="../" aria-label="Ara 3D Gen home"><span class="brand-mark">Ara</span> <span class="brand-sub">3D Gen</span></a>
       <nav id="site-nav" aria-label="Main">
-        <a href="../app/">Builder</a>
-        <a href="../characters/">Characters</a>
-        <a href="../sets/" aria-current="page">Sets</a>
-        <a href="../studio/">Studio</a>
-        <a href="../play/">Play</a>
-        <a href="../developers/">Developers</a>
+        <div class="nav-group">
+          <button type="button" class="nav-drop-btn" aria-expanded="false" aria-controls="nav-products">Products <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
+          <div class="nav-drop" id="nav-products">
+            <a href="../app/"><b>Builder</b><span>Make a realistic 3D character</span></a>
+            <a href="../studio/"><b>Studio</b><span>Direct short films</span></a>
+            <a href="../play/"><b>Play</b><span>Turn characters into games</span></a>
+            <a href="../educate/"><b>Educate</b><span>Make lesson videos</span></a>
+          </div>
+        </div>
+        <div class="nav-group">
+          <button type="button" class="nav-drop-btn" aria-expanded="false" aria-controls="nav-library">Library <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
+          <div class="nav-drop" id="nav-library">
+            <a href="../characters/"><b>Characters</b><span>78 ready-made characters</span></a>
+            <a href="../sets/" aria-current="page"><b>Sets</b><span>3D sets for your stories</span></a>
+            <a href="../developers/"><b>Developers</b><span>Library, embed, CLI and MCP</span></a>
+          </div>
+        </div>
+        <a href="../#ai">Ask Ara</a>
         <a href="../docs/">Docs</a>
+        <a class="nav-extra" href="https://github.com/olatunde85/3d-gen">GitHub</a>
         <ara-account class="menu-account"></ara-account>
       </nav>
       <div class="nav-end">
         <ara-account class="nav-account"></ara-account>
+        <a class="nav-github" href="https://github.com/olatunde85/3d-gen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/></svg>GitHub</a>
         <a class="btn btn-primary btn-sm" href="../studio/">Open Studio</a>
         <button type="button" class="nav-menu" aria-expanded="false" aria-controls="site-nav" aria-label="Menu"><span></span><span></span></button>
       </div>

@@ -62,21 +62,31 @@
     <header class="nav">
       <a class="brand" href="./" aria-label="Ara 3D Gen home"><span class="brand-mark">Ara</span> <span class="brand-sub">3D Gen</span></a>
       <nav id="site-nav" aria-label="Main">
-        <a href="app/">Builder</a>
-        <a href="characters/">Characters</a>
-        <a href="sets/">Sets</a>
-        <a href="#studio">Studio</a>
-        <a href="#play">Play</a>
-        <a href="#educate">Educate</a>
+        <div class="nav-group">
+          <button type="button" class="nav-drop-btn" aria-expanded="false" aria-controls="nav-products">Products <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
+          <div class="nav-drop" id="nav-products">
+            <a href="app/"><b>Builder</b><span>Make a realistic 3D character</span></a>
+            <a href="studio/"><b>Studio</b><span>Direct short films</span></a>
+            <a href="play/"><b>Play</b><span>Turn characters into games</span></a>
+            <a href="educate/"><b>Educate</b><span>Make lesson videos</span></a>
+          </div>
+        </div>
+        <div class="nav-group">
+          <button type="button" class="nav-drop-btn" aria-expanded="false" aria-controls="nav-library">Library <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
+          <div class="nav-drop" id="nav-library">
+            <a href="characters/"><b>Characters</b><span>78 ready-made characters</span></a>
+            <a href="sets/"><b>Sets</b><span>3D sets for your stories</span></a>
+            <a href="developers/"><b>Developers</b><span>Library, embed, CLI and MCP</span></a>
+          </div>
+        </div>
         <a href="#ai">Ask Ara</a>
-        <a href="#developers">Developers</a>
         <a href="docs/">Docs</a>
         <a class="nav-extra" href="https://github.com/olatunde85/3d-gen">GitHub</a>
         <ara-account class="menu-account"></ara-account>
       </nav>
       <div class="nav-end">
         <ara-account class="nav-account"></ara-account>
-        <a class="nav-link" href="https://github.com/olatunde85/3d-gen">GitHub</a>
+        <a class="nav-github" href="https://github.com/olatunde85/3d-gen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/></svg>GitHub</a>
         <a class="btn btn-primary btn-sm" href="app/">Open Builder</a>
         <button type="button" class="nav-menu" aria-expanded="false" aria-controls="site-nav" aria-label="Menu"><span></span><span></span></button>
       </div>
@@ -85,62 +95,38 @@
     <main id="main">
       <!-- Hero -->
       <section class="hero">
+        <video class="hero-video" src="/media/hero/loop.mp4" poster="/media/hero/loop-poster.webp" autoplay muted loop playsinline preload="auto" aria-label="A World of Stories, a film made with Ara"></video>
+        <div class="hero-controls" hidden><button type="button" data-act="mute">Mute</button><button type="button" data-act="full">Full screen</button><button type="button" data-act="exit">Exit film ✕</button></div>
         <div class="hero-copy">
-          <a class="announce" href="#educate"><span class="announce-tag">New</span>Ara Educate: lesson videos taught by your characters<span class="announce-arrow" aria-hidden="true">→</span></a>
-          <h1>Build it. Film it.<br /><span class="grad">Play it.</span></h1>
+          <a class="announce" href="studio/"><span class="announce-tag">New</span><span class="ann-long">Studio: set your film by day or night, in rain or fog</span><span class="ann-short">Studio: film by day or night, in any weather</span><span class="announce-arrow" aria-hidden="true">→</span></a>
+          <h1>Build it. <br class="br-phone" />Film it.<br /><span class="grad">Play it.</span></h1>
           <p class="lede">Realistic 3D characters you can rig, animate, film and turn into games, in your browser. No account, no install, and everything you make is yours.</p>
-          <div class="cta">
-            <a class="btn btn-primary" href="app/">Build a character</a>
-            <a class="btn btn-ghost" href="studio/">Make a film</a>
-            <a class="btn btn-ghost" href="play/">Make a game</a>
+          <div class="hero-actions">
+            <a class="btn btn-primary hero-btn" href="app/">Start building</a>
+            <button class="btn btn-ghost hero-btn watch-film" type="button">Watch the film <small>1:14</small></button>
           </div>
-          <ul class="meta">
-            <li>Free and open source</li>
-            <li>MIT licence, CC0 characters</li>
-            <li>GLB · FBX · OBJ · MP4</li>
+          <ul class="checks">
+            <li>Free &amp; open source (MIT)</li>
+            <li>CC0 characters</li>
+            <li>Export GLB, FBX, OBJ, MP4</li>
           </ul>
         </div>
-        <div class="hero-stage reveal">
-          <ara-character id="hero-character" preset="Santa Claus" animation="idle" clips="walk, run" detail="low" orbit="false" margin="1.75"></ara-character>
-          <div class="shoulders" role="group" aria-label="Switch character">
-            <button type="button" data-step="-1" title="Previous character (Q)" aria-label="Previous character"><b>L1</b></button>
-            <p class="stage-tag"><span class="live-dot" aria-hidden="true"></span><span id="hero-name">Santa Claus</span></p>
-            <button type="button" data-step="1" title="Next character (E)" aria-label="Next character"><b>R1</b></button>
+        <section class="makes" aria-labelledby="makes-title">
+          <h2 id="makes-title" class="makes-title">What you can make</h2>
+          <div class="make-grid">
+            <a class="make" href="#build"><span class="make-body"><span class="make-head"><b>Build</b></span><span class="make-text">A realistic 3D character, rigged and ready to export.</span></span><span class="make-go" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></span></a>
+            <a class="make" href="#studio"><span class="make-body"><span class="make-head"><b>Film</b><span class="make-tag">Studio</span></span><span class="make-text">Direct your characters in short films and export an MP4.</span></span><span class="make-go" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></span></a>
+            <a class="make" href="#play"><span class="make-body"><span class="make-head"><b>Play</b></span><span class="make-text">Turn your characters into a game and publish it online.</span></span><span class="make-go" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></span></a>
+            <a class="make" href="#educate"><span class="make-body"><span class="make-head"><b>Educate</b></span><span class="make-text">Lesson videos with a teacher who explains on a board.</span></span><span class="make-go" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg></span></a>
           </div>
-          <div class="pad" role="group" aria-label="Controls">
-            <div class="dpad" role="group" aria-label="Move">
-              <button type="button" data-dir="up" aria-label="Move away"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7l5 7H7z"/></svg></button>
-              <button type="button" data-dir="left" aria-label="Move left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12l7-5v10z"/></svg></button>
-              <span class="dpad-hub" aria-hidden="true"></span>
-              <button type="button" data-dir="right" aria-label="Move right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 12l-7 5V7z"/></svg></button>
-              <button type="button" data-dir="down" aria-label="Move closer"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17l-5-7h10z"/></svg></button>
-            </div>
-            <div class="face" role="radiogroup" aria-label="Pace">
-              <button type="button" role="radio" data-gait="idle" aria-checked="true" ><b>X</b><span>Idle<small>1</small></span></button>
-              <button type="button" role="radio" data-gait="walk" aria-checked="false" ><b>A</b><span>Walk<small>2</small></span></button>
-              <button type="button" role="radio" data-gait="run" aria-checked="false" ><b>B</b><span>Run<small>3 or Shift</small></span></button>
-              <a id="hero-edit" class="edit" href="app/#preset=Santa%20Claus" ><b>Y</b><span>Edit<small>in the builder</small></span></a>
-            </div>
-          </div>
-        </div>
+        </section>
       </section>
-      <div class="cast hero-cast" aria-label="Presets: put one on stage, or open it in the builder">
-          <a class="cast-card" href="app/#preset=Santa%20Claus" data-preset="Santa Claus"><img src="./docs/media/presets/santa-claus.jpg" alt="Santa Claus" loading="eager" /><span>Santa</span></a>
-          <a class="cast-card" href="app/#preset=The%20Female%20Executive" data-preset="The Female Executive"><img src="./docs/media/presets/female-executive.jpg" alt="The Female Executive" loading="eager" /><span>Executive</span></a>
-          <a class="cast-card" href="app/#preset=The%20Gangster" data-preset="The Gangster"><img src="./docs/media/presets/gangster.jpg" alt="The Gangster" loading="eager" /><span>Gangster</span></a>
-          <a class="cast-card" href="app/#preset=The%20Priest" data-preset="The Priest"><img src="./docs/media/presets/priest.jpg" alt="The Priest" loading="eager" /><span>Priest</span></a>
-          <a class="cast-card" href="app/#preset=The%20Corporate%20High-Flier" data-preset="The Corporate High-Flier"><img src="./docs/media/presets/corporate-high-flier.jpg" alt="The Corporate High-Flier" loading="eager" /><span>High-Flier</span></a>
-          <a class="cast-card" href="app/#preset=The%20Prison%20Escapee" data-preset="The Prison Escapee"><img src="./docs/media/presets/prison-escapee.jpg" alt="The Prison Escapee" loading="eager" /><span>Escapee</span></a>
-          <a class="cast-card" href="app/#preset=The%20Adventurer" data-preset="The Adventurer"><img src="./docs/media/presets/adventurer.jpg" alt="The Adventurer" loading="eager" /><span>Adventurer</span></a>
-          <a class="cast-card" href="app/#preset=The%20Miami%20Dealer" data-preset="The Miami Dealer"><img src="./docs/media/presets/miami-dealer.jpg" alt="The Miami Dealer" loading="eager" /><span>Dealer</span></a>
-          <a class="cast-all" href="characters/">All 78 characters →</a>
-      </div>
 
       <!-- Numbers -->
       <section class="numbers reveal" aria-label="Ara 3D Gen in numbers">
-        <div><b data-count="5" data-after="M+">5M+</b><span>monthly asset requests</span></div>
+        <div><b data-count="6" data-after="M+">6M+</b><span>monthly asset requests</span></div>
         <div><b data-count="261">261</b><span>animations</span></div>
-        <div><b data-count="71">71</b><span>film locations</span></div>
+        <div><b data-count="75">75</b><span><a href="sets/">film locations</a></span></div>
         <div><b data-count="219">219</b><span>detail sliders</span></div>
         <div><b data-count="78">78</b><span><a href="characters/">ready-made characters</a></span></div>
       </section>
@@ -173,16 +159,9 @@
         <header class="chapter-head reveal">
           <p class="index"><span>02</span>Film</p>
           <h2>Direct your characters in short films.</h2>
-          <p class="chapter-lede">Cast up to five characters in a scene and direct each one on a timeline. Add dialogue, sound and music, then export an MP4. Every shot in this reel was made that way.</p>
+          <p class="chapter-lede">Cast up to five characters in a scene and direct each one on a timeline. Add dialogue, sound and music, then export an MP4.</p>
           <p class="more-row"><a class="more" href="studio/">Open Studio <span aria-hidden="true">→</span></a><a class="more more-quiet" href="docs/studio/">Studio guide</a></p>
         </header>
-        <figure class="chapter-media reveal">
-          <div class="frame">
-            <video class="reel-video" data-reel="studio" muted loop playsinline preload="none" poster="/media/ara-studio-reel-poster.jpg" aria-label="Ara 3D Studio reel: a tank and a helicopter, a jet takeoff, a parachute jump, a shootout, a highway race, a street café, a rooftop chase and a beach party, ending in the Studio editor"></video>
-            <button class="reel-sound" type="button" data-video="studio"><span class="play" aria-hidden="true"></span>Watch with sound</button>
-          </div>
-          <figcaption>Made and exported in Ara 3D Studio.</figcaption>
-        </figure>
         <div class="locations stagger" aria-label="Some of the Studio locations">
           <figure><img src="/studio-location-previews/mansion.webp" alt="" loading="lazy" width="960" height="600" /><figcaption>Mansion</figcaption></figure>
           <figure><img src="/studio-location-previews/bank.webp" alt="" loading="lazy" width="960" height="600" /><figcaption>Bank</figcaption></figure>
@@ -198,14 +177,14 @@
           <figure><img src="/studio-location-previews/living-room.webp" alt="" loading="lazy" width="960" height="600" /><figcaption>Living room</figcaption></figure>
         </div>
         <dl class="specs stagger">
-          <div><dt>75 locations</dt><dd>Offices, homes, beaches, a neon alley, a highway, a harbour, a train, a plane, a gym and a football stadium.</dd></div>
-          <div><dt>Five characters a scene</dt><dd>Your own characters or presets, each with its own timeline of actions, placement and equipment.</dd></div>
-          <div><dt>Vehicles</dt><dd>Cars, motorbikes, boats, a horse, a tank, a helicopter and a jet, with boarding, driving and crashes.</dd></div>
-          <div><dt>Action</dt><dd>Fight scenes, sword combos, gunfights from cover and reactions when someone is hit.</dd></div>
-          <div><dt>Sound</dt><dd>Typed or recorded dialogue with lips that follow it, 20 sound effects and 11 music tracks, mixed into the film. With your own key, natural voices, sounds and music made from a description.</dd></div>
-          <div><dt>Cameras and text</dt><dd>Wide, medium and close shots with their own angles, subtitles and speech bubbles.</dd></div>
-          <div><dt>Assist</dt><dd>Describe a film and Ara writes it with your own AI, or use any AI assistant and paste back a complete, editable project.</dd></div>
-          <div><dt>MP4 export</dt><dd>720p or 1080p at 30 fps with sound, landscape or portrait. Save projects and reopen them.</dd></div>
+          <div><dt>Locations</dt><dd>Homes, offices, streets, beaches, a train, a plane and a stadium, by day or night, in rain or fog.</dd></div>
+          <div><dt>A cast per scene</dt><dd>Your own characters or presets, each on its own timeline of actions.</dd></div>
+          <div><dt>Vehicles</dt><dd>Cars, motorbikes, boats, a horse, a helicopter and a jet, with driving and crashes.</dd></div>
+          <div><dt>Action</dt><dd>Fight scenes, sword combos and gunfights from cover.</dd></div>
+          <div><dt>Sound</dt><dd>Dialogue with lips that follow it, plus sound effects and music mixed in.</dd></div>
+          <div><dt>Cameras and text</dt><dd>Wide, medium and close shots, with subtitles and speech bubbles.</dd></div>
+          <div><dt>Assist</dt><dd>Describe a film and Ara writes it, or bring one from any AI assistant.</dd></div>
+          <div><dt>MP4 export</dt><dd>720p or 1080p with sound, in landscape or portrait.</dd></div>
         </dl>
       </section>
 
