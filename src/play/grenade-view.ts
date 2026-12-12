@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {MeshAssembler} from '../core/mesh';
+import {blastTexture,Burst} from '../core/fx/blast';
 import {buildWeapon} from '../core/props/weapons';
 import {GRENADE,predictGrenade} from './grenades';
 import {solidVolumes} from './mission';
@@ -21,11 +22,8 @@ export class GrenadeView {
  private arc=new T.Line(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(this.positions,3)),new T.LineDashedMaterial({color:'#ffd479',dashSize:.17,gapSize:.1,transparent:true,opacity:.9,depthTest:false}));
  private marker=new T.Mesh(new T.RingGeometry(.2,.3,32).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:'#ffd479',depthTest:false,transparent:true,opacity:.95,side:T.DoubleSide}));
  private radius=new T.Mesh(new T.RingGeometry(GRENADE.blast-.025,GRENADE.blast,64).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:'#ffd479',transparent:true,opacity:.35,depthWrite:false,side:T.DoubleSide}));
- private smokeTexture=(()=>{const canvas=document.createElement('canvas');canvas.width=canvas.height=64;const c=canvas.getContext('2d')!,g=c.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,.9)');g.addColorStop(.4,'rgba(255,255,255,.5)');g.addColorStop(1,'rgba(255,255,255,0)');c.fillStyle=g;c.fillRect(0,0,64,64);return new T.CanvasTexture(canvas);})();
- private bursts=Array.from({length:8},()=>{
-  const group=new T.Group(),flash=new T.Sprite(new T.SpriteMaterial({map:this.smokeTexture,color:'#ffe3a5',depthWrite:false,toneMapped:false,blending:T.AdditiveBlending})),smoke=new T.SpriteMaterial({map:this.smokeTexture,color:'#655e52',depthWrite:false,opacity:.5}),clouds=Array.from({length:7},()=>new T.Sprite(smoke)),sparks=new T.Points(new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(new Float32Array(36),3)),new T.PointsMaterial({color:'#ffd28c',size:.07,transparent:true,depthWrite:false,toneMapped:false})),ring=new T.Mesh(new T.RingGeometry(.94,1,40).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:'#d8c3a2',transparent:true,opacity:.4,depthWrite:false,side:T.DoubleSide}));
-  sparks.frustumCulled=false;group.add(flash,...clouds,sparks,ring);this.group.add(group);return {group,flash,smoke,clouds,sparks,ring};
- });
+ private smokeTexture=blastTexture();
+ private bursts=Array.from({length:8},()=>{const burst=new Burst(this.smokeTexture);this.group.add(burst.group);return burst;});
  constructor(){this.arc.frustumCulled=false;this.arc.renderOrder=10;this.marker.renderOrder=11;this.group.add(this.arc,this.marker,this.radius);}
  update(game:EscapeGame,dt=0){
   this.resultTime=game.status==='won'||game.status==='caught'?this.resultTime+dt:0;
@@ -42,13 +40,6 @@ export class GrenadeView {
    const landing=this.marker.position,danger=Math.hypot(b.x-landing.x,b.z-landing.z)<GRENADE.blast||!!game.companion&&Math.hypot(game.companion.x-landing.x,game.companion.z-landing.z)<GRENADE.blast;
    for(const material of [this.arc.material,this.marker.material,this.radius.material])material.color.set(danger?'#ff775e':'#ffd479');
   }
-  this.bursts.forEach((p,i)=>{const e=game.explosions[i],age=e?game.time+this.resultTime-e.time:2;p.group.visible=age>=0&&age<1.4;if(!e||!p.group.visible)return;
-   p.group.position.set(e.position.x,e.position.y,e.position.z);p.flash.visible=age<.22;p.flash.scale.setScalar(.4+Math.sqrt(age)*7);p.flash.material.opacity=Math.max(0,1-age/.22);
-   p.smoke.opacity=Math.min(1,age/.15)*Math.max(0,1-age/1.4)*.6;
-   p.clouds.forEach((cloud,j)=>{const angle=j*2.4+e.id,spread=.2+age*.7;cloud.position.set(Math.cos(angle)*spread,.25+age*(.7+j*.09),Math.sin(angle)*spread);cloud.scale.setScalar(.6+age*(1.2+j*.1));});
-   p.sparks.visible=age<.65;p.sparks.material.opacity=Math.max(0,1-age/.65);
-   for(let j=0;j<12;j++){const angle=j*2.4+e.id,speed=2+j%4;p.sparks.geometry.attributes.position.setXYZ(j,Math.cos(angle)*speed*age,Math.max(.03,.12+(1+j%3)*age-4.9*age*age),Math.sin(angle)*speed*age);}p.sparks.geometry.attributes.position.needsUpdate=true;
-   p.ring.visible=age<.5;p.ring.scale.setScalar(.2+age*9);p.ring.position.y=.005;p.ring.material.opacity=Math.max(0,1-age/.5)*.35;
-  });
+  this.bursts.forEach((burst,i)=>{const e=game.explosions[i],age=e?game.time+this.resultTime-e.time:2;burst.show(age,e?.id);if(e)burst.group.position.set(e.position.x,e.position.y,e.position.z);});
  }
 }

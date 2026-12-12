@@ -18,6 +18,7 @@ sound-for-ara/
 new-sound-effects/
 newer-sound-effects/
 siren-sounds/
+explosion-sounds/
 
 # Publishing service secrets and build output
 publish/vercel/.env.deploy
