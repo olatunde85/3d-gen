@@ -21,6 +21,8 @@ export interface Look {
   surface?: Surface; color?: string; rough?: number; metal?: number; emissive?: string; glow?: number; opacity?: number;
   /** Glass and water: see-through, reflective. */
   clear?: boolean; side?: 'double'; flat?: boolean; normal?: number; env?: number;
+  /** A window lit from inside after dark: it glows this colour when Studio shows the set at night, and stays unlit otherwise. */
+  lit?: string;
 }
 
 const key = (l: Look) => JSON.stringify(l);
@@ -66,12 +68,13 @@ export class VenueBuilder {
     const params: THREE.MeshPhysicalMaterialParameters = {
       color: look.color ?? (look.surface && maps.map ? '#ffffff' : look.color ?? '#cccccc'), roughness: look.rough ?? .7, metalness: look.metal ?? 0,
       ...(maps.map && look.surface !== 'water' ? { map: maps.map } : {}), ...(maps.normal ? { normalMap: maps.normal, normalScale: new THREE.Vector2(look.normal ?? 1, look.normal ?? 1) } : {}),
-      ...(look.emissive ? { emissive: new THREE.Color(look.emissive), emissiveIntensity: look.glow ?? 1 } : {}),
+      ...(look.emissive ? { emissive: new THREE.Color(look.emissive), emissiveIntensity: look.glow ?? 1 } : look.lit ? { emissive: new THREE.Color(look.lit), emissiveIntensity: 0 } : {}),
       ...(look.opacity !== undefined ? { transparent: true, opacity: look.opacity, depthWrite: look.opacity > .9 } : {}),
       ...(look.side ? { side: THREE.DoubleSide } : {}), ...(look.flat ? { flatShading: true } : {}),
     };
     m = look.clear ? new THREE.MeshPhysicalMaterial({ ...params, clearcoat: 1, clearcoatRoughness: .05, envMapIntensity: look.env ?? 1.6 }) : new THREE.MeshStandardMaterial(params);
     if (look.env !== undefined && !look.clear) m.envMapIntensity = look.env;
+    if (look.lit && !look.emissive) m.userData.lit = true;
     this.materials.set(k, m);return m;
   }
 

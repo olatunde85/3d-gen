@@ -166,8 +166,8 @@ function neighbours(b: VenueBuilder) {
       const w = 11, z = -6;
       b.box([w, h, 12], [cx, h / 2, z - 6], { surface: cx < 0 && cx > -20 ? 'brick' : 'stucco', color: wall, rough: .9 });
       b.box([w + .3, .5, .5], [cx, h, z - .1], { surface: 'ashlar', color: '#cfc3ad' });
-      for (let y = 5.5; y < h - 1; y += 3.4) for (let x = cx - 3.6; x <= cx + 3.7; x += 2.4) { b.box([1.1, 1.7, .05], [x, y, z + .01], { color: '#3d4a50', rough: .15, metal: .3 });b.box([1.3, .1, .18], [x, y - .92, z + .07], { surface: 'ashlar', color: '#d4c8b2' }); }
-      b.box([w - .6, 2.7, .04], [cx, 1.65, z + .02], { ...GLASS, opacity: .5, color: '#4c5a60' });
+      for (let y = 5.5; y < h - 1; y += 3.4) for (let x = cx - 3.6; x <= cx + 3.7; x += 2.4) { b.box([1.1, 1.7, .05], [x, y, z + .01], { color: '#3d4a50', rough: .15, metal: .3, ...(Math.round(x * 3 + y) % 3 ? { lit: '#ffe2b8' } : {}) });b.box([1.3, .1, .18], [x, y - .92, z + .07], { surface: 'ashlar', color: '#d4c8b2' }); }
+      b.box([w - .6, 2.7, .04], [cx, 1.65, z + .02], { ...GLASS, opacity: .5, color: '#4c5a60', lit: '#ffc98a' });
       b.box([w, .8, .25], [cx, 3.4, z + .1], { color, rough: .5 });b.panel(4, .5, [cx, 3.4, z + .24], sign(name, color));
       const g = new THREE.PlaneGeometry(w - .4, 1.6);g.rotateX(-Math.PI / 2 + .45);g.translate(cx, 2.85, z + .7);b.mesh(g, { surface: 'linen', color, rough: .9, side: 'double' });
       b.solid(cx, z - 6, w, 12, h, { id: 'shop', kind: 'building' });
