@@ -36,7 +36,7 @@ export const glowAt = (time: DayTime, own: DayTime) => time === 'night' ? 2 : ti
 export const lightFor = (p: { template: SetId; time?: DayTime }) => studioLight(sceneTime(p), isOutdoorScene(p.template));
 /** Sets how brightly what glows on a set glows, k times its own (a material shared with another set keeps its own as well). */
 export function glowSet(group: THREE.Object3D, k: number) {
-  group.traverse((o) => { const m = (o as THREE.Mesh).material;for (const mat of Array.isArray(m) ? m : m ? [m] : []) { const e = mat as THREE.MeshStandardMaterial;if (!e.emissive || e.emissive.getHex() === 0) continue;e.userData.glow ??= e.emissiveIntensity;e.emissiveIntensity = e.userData.glow * k; } });
+  group.traverse((o) => { const m = (o as THREE.Mesh).material;for (const mat of Array.isArray(m) ? m : m ? [m] : []) { const e = mat as THREE.MeshStandardMaterial;if (!e.emissive || e.emissive.getHex() === 0 || e.userData.lit) continue;e.userData.glow ??= e.emissiveIntensity;e.emissiveIntensity = e.userData.glow * k; } });
 }
 /**
  * A room's view through its windows (its `outside` section: a garden or a street, and a lit sky panel behind it) at
@@ -48,3 +48,9 @@ export function windowView(group: THREE.Object3D, time: DayTime) {
     outside.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;if (m?.emissive && m.emissive.getHex() !== 0) m.emissive.set(DAYLIGHT[time].sky); });
   }
 }
+/** Lights the windows a set marks as lit after dark (see the venues' `lit` look) when it is shown at night, and puts them out otherwise. */
+export function litWindows(group: THREE.Object3D, night: boolean) {
+  group.traverse((o) => { const m = (o as THREE.Mesh).material;for (const mat of Array.isArray(m) ? m : m ? [m] : []) { const e = mat as THREE.MeshStandardMaterial;if (e.userData?.lit) e.emissiveIntensity = night ? LIT_WINDOW : 0; } });
+}
+/** How brightly a lit window glows at night. */
+const LIT_WINDOW = .38;

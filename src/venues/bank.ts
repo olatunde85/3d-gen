@@ -490,10 +490,10 @@ function perimeter(b: VenueBuilder) {
     for (let i = 0; i < 6; i++) {
       const x = minX + 5 + i * 10, [name, color] = shops[i];
       b.box([10, 7, .6], [x, 3.5, maxZ + .3], i % 2 ? BRICK : STONE);
-      b.box([8, 2.8, .05], [x, 1.6, maxZ - .02], { ...GLASS, opacity: .55, color: '#3c4a50' });
+      b.box([8, 2.8, .05], [x, 1.6, maxZ - .02], { ...GLASS, opacity: .55, color: '#3c4a50', lit: '#ffc98a' });
       b.box([8.4, .7, .15], [x, 3.4, maxZ - .08], { color, rough: .6 });b.panel(5, .5, [x, 3.4, maxZ - .16], sign(name), Math.PI);
       const awning = new THREE.PlaneGeometry(8.4, 1.4, 1, 1);awning.rotateX(-Math.PI / 2 + .45);awning.translate(x, 3.85, maxZ - .7);b.mesh(awning, { color, rough: .9, side: 'double', surface: 'linen' });
-      for (const k of [-1, 1]) b.box([1.4, 1.2, .05], [x + k * 2.4, 5.4, maxZ - .02], { ...GLASS, opacity: .6, color: '#56656b' });
+      for (const k of [-1, 1]) b.box([1.4, 1.2, .05], [x + k * 2.4, 5.4, maxZ - .02], { ...GLASS, opacity: .6, color: '#56656b', ...((i + k) % 3 ? { lit: '#ffe8c4' } : {}) });
     }
   });
   b.section('perimeter-west', 'wall', () => sideBuilding(b, minX, -1));

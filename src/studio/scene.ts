@@ -18,7 +18,10 @@ import { onMouthReady, prepareMouths } from './mouths';
 import { SetAtmosphere } from './atmosphere';
 import { Glow } from './glow';
 import { blastGlow, blastTexture, Burst } from '../core/fx/blast';
-import { glowAt, glowSet, lightFor, naturalTime, relit, sceneTime, STUDIO_LAMP, windowView } from './time-of-day';
+import { glowAt, glowSet, lightFor, litWindows, naturalTime, relit, sceneTime, STUDIO_LAMP, windowView } from './time-of-day';
+
+/** Where the lamps sit round the cast on a night set without lamp posts: high, to either side, as if from street lamps out of shot. */
+const OFF_CAMERA_LAMPS = [[3.2, 4.6, 2.6], [-3.4, 4.8, -2.8]] as const;
 
 /** What a shot frames: a character, or a board standing in the set. */
 interface Framed { stagePosition: THREE.Vector3; height: number; halfWidth?: number; framingPadding: number; framingBounds?: THREE.Box3; group: THREE.Object3D }
@@ -68,6 +71,7 @@ export class StudioScene {
   /** Night's lamp pools: the lamp posts nearest the cast, when a set is shown at night (see time-of-day.ts). */
   private lamps = Array.from({ length: 4 }, () => Object.assign(new THREE.PointLight(STUDIO_LAMP.color, 0, STUDIO_LAMP.distance, STUDIO_LAMP.decay), { visible: false }));
   private lampPosts: THREE.Vector3[] = [];
+  private offCameraLamps = false;
   /** The warm flare a blast throws on the set and the cast, added with a film's first blast and unlit between blasts, so a blast doesn't recompile the set's shaders. */
   private blastLight = new THREE.PointLight('#ffa860', 0, 22, 1.6);
   private shadowCatcher = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.42 }));
@@ -152,8 +156,10 @@ export class StudioScene {
       this.fill.color.set(time.fill);this.fill.groundColor.set(time.ground);this.fill.intensity = time.fillIntensity;this.scene.environmentIntensity = time.env;
     } else { this.fill.color.set('#f3f4ff');this.fill.groundColor.set('#6d675f'); }
     glowSet(this.set.group, time ? glowAt(sceneTime(project), naturalTime(project.template)) : 1);
+    litWindows(this.set.group, sceneTime(project) === 'night');
     if (time && !isOutdoorScene(project.template)) windowView(this.set.group, sceneTime(project));
-    this.setLamps(time?.lamps ? ((this.set.group.userData.lamps ?? []) as number[][]).map((p) => new THREE.Vector3().fromArray(p)) : []);
+    const posts = ((this.set.group.userData.lamps ?? []) as number[][]).map((p) => new THREE.Vector3().fromArray(p));
+    this.setLamps(time?.lamps ? posts : [], !!time?.lamps && !posts.length);
     // A baked set lights the cast as its bake lights the room: the key from its sun, a matching fill, no fog.
     const baked = this.set.baked?.manifest;
     if (baked) {
@@ -171,9 +177,12 @@ export class StudioScene {
     this.setAtmosphere(baked);
   }
   /** The lamp posts whose pools light the cast; the lights are switched on here, as the set changes, not per frame. */
-  private setLamps(posts: THREE.Vector3[]) {
-    this.lampPosts = posts;
-    this.lamps.forEach((lamp, i) => { lamp.visible = i < posts.length; });
+  /** Night's lamps: the set's lamp posts nearest the cast, or where there are none within 12 m, two lamps out of shot that follow the cast (light from street lamps off camera). */
+  private setLamps(posts: THREE.Vector3[], offCamera = false) {
+    this.lampPosts = posts;this.offCameraLamps = offCamera;
+    // Visible lamps are fixed when the set is shown (a change recompiles shaders); one that isn't needed in a shot is turned down.
+    const count = offCamera ? OFF_CAMERA_LAMPS.length : posts.length ? Math.max(OFF_CAMERA_LAMPS.length, Math.min(posts.length, this.lamps.length)) : 0;
+    this.lamps.forEach((lamp, i) => { lamp.visible = i < count;lamp.intensity = 0; });
   }
   private setAtmosphere(manifest: import('./set-files').SetManifest | undefined) {
     const atmosphere = manifest?.atmosphere;
@@ -269,8 +278,13 @@ export class StudioScene {
     const sun = this.set?.baked?.manifest.light.sun.direction;
     if (sun) this.key.position.set(center.x - sun[0] * 12, center.y - sun[1] * 12, center.z - sun[2] * 12);
     else this.key.position.set(center.x + (project.template === 'courtyard' ? -3.5 : 3.2), center.y + (relit(project) ? lightFor(project).keyHeight : 6), center.z + 4);
-    // The lamp posts nearest the cast light it, each from just under its lamp.
-    if (this.lampPosts.length) [...this.lampPosts].sort((a, b) => a.distanceToSquared(center) - b.distanceToSquared(center)).slice(0, this.lamps.length).forEach((p, i) => { this.lamps[i].position.set(p.x, p.y - .35, p.z);this.lamps[i].intensity = STUDIO_LAMP.intensity; });
+    // The lamp posts nearest the cast light it, each from just under its lamp (or lamps out of shot follow the cast).
+    const nearest = Math.min(...this.lampPosts.map((p) => Math.hypot(p.x - center.x, p.z - center.z)));
+    if (this.offCameraLamps || (this.lampPosts.length && nearest > 12)) {
+      this.lamps.forEach((lamp) => { lamp.intensity = 0; });
+      OFF_CAMERA_LAMPS.forEach((o, i) => { this.lamps[i].position.set(center.x + o[0], center.y + o[1], center.z + o[2]);this.lamps[i].intensity = STUDIO_LAMP.intensity * .7; });
+    }
+    else if (this.lampPosts.length) [...this.lampPosts].sort((a, b) => a.distanceToSquared(center) - b.distanceToSquared(center)).slice(0, this.lamps.length).forEach((p, i) => { this.lamps[i].position.set(p.x, p.y - .35, p.z);this.lamps[i].intensity = STUDIO_LAMP.intensity; });
     const shadowExtent=Math.max(5,...subjects.map(a=>a.group.position.distanceTo(center)+2));
     if(Math.abs(this.key.shadow.camera.right-shadowExtent)>0.01){Object.assign(this.key.shadow.camera,{left:-shadowExtent,right:shadowExtent,top:shadowExtent,bottom:-shadowExtent});this.key.shadow.camera.updateProjectionMatrix();}
     this.key.target.position.set(center.x,center.y+.8,center.z);this.rim.position.set(center.x-3,center.y+4,center.z-4);
