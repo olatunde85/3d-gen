@@ -35,7 +35,7 @@ npm run build          # -> dist/: landing page at /, the app at /app/, Studio a
 
 Set `BASE_PATH=/sub/path/` when hosting under a sub-path, such as GitHub Pages.
 
-**Site videos** (`media/ara-play-promo.mp4` and `media/ara-studio-reel.mp4`) are kept out of git, in the repository's [`media` release](https://github.com/olatunde85/3d-gen/releases/tag/media), so re-rendering them never grows the repository. `scripts/media.json` records which version the site uses, and the build downloads any missing video into `public/media/` and checks it (`npm run media:fetch`). Set `ARA_SKIP_MEDIA=1` to build without them; the pages then show the posters.
+**Site videos** (the film in the home page's hero, `media/a-world-of-stories.mp4`, with its looping excerpt `media/hero/loop.mp4`, plus `media/ara-play-promo.mp4`, `media/ara-studio-reel.mp4` and `media/ara-educate-lesson.mp4`) are kept out of git, in the repository's [`media` release](https://github.com/olatunde85/3d-gen/releases/tag/media), so re-rendering them never grows the repository. `scripts/media.json` records which version the site uses, and the build downloads any missing video into `public/media/` and checks it (`npm run media:fetch`). Set `ARA_SKIP_MEDIA=1` to build without them; the pages then show the posters.
 
 The Terms (`terms/index.html`) and Privacy Policy (`privacy/index.html`) name the operator of ara3dgen.com and its contact address. If you host your own copy, put your own details in them.
 
@@ -113,7 +113,7 @@ Screenshots and videos from the browser suites are saved in `out/studio-expansio
 
 ## Rebuild the Studio reel
 
-The home page plays `media/ara-studio-reel.mp4` and the README shows it as a GIF. Both are cut from the films in `src/studio/examples/reel.ts` (the same films Studio's Assist offers as examples). To regenerate them after changing a film, install FFmpeg and a supported browser, then run:
+The README links `media/ara-studio-reel.mp4` and shows it as a GIF. Both are cut from the films in `src/studio/examples/reel.ts` (the same films Studio's Assist offers as examples). To regenerate them after changing a film, install FFmpeg and a supported browser, then run:
 
 ```bash
 npm run test:studio -- --reel

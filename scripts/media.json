@@ -141,6 +141,16 @@
       "asset": "voices--supertonic-3--voice_styles--M5-dd22b927.json",
       "sha256": "dd22b92740314321f8ae11c5e87f8dd60d060f15dd3a632b5adf77f471f77af2",
       "size": 291469
+    },
+    "a-world-of-stories.mp4": {
+      "asset": "a-world-of-stories-861df05a.mp4",
+      "sha256": "861df05a3aa073b45ecfd5734307dfe2cf9a439ddd35040a1fcfb348049833a3",
+      "size": 22549207
+    },
+    "hero/loop.mp4": {
+      "asset": "hero--loop-3b2e41f8.mp4",
+      "sha256": "3b2e41f871a6bbbc455426fbc8d09e12a15fcdc5da24ca7cb2cb1f11827a9668",
+      "size": 5692769
     }
   }
 }
