@@ -17,6 +17,7 @@ import { BoardModel } from './board-model';
 import { onMouthReady, prepareMouths } from './mouths';
 import { SetAtmosphere } from './atmosphere';
 import { Glow } from './glow';
+import { blastGlow, blastTexture, Burst } from '../core/fx/blast';
 
 /** What a shot frames: a character, or a board standing in the set. */
 interface Framed { stagePosition: THREE.Vector3; height: number; halfWidth?: number; framingPadding: number; framingBounds?: THREE.Box3; group: THREE.Object3D }
@@ -60,6 +61,11 @@ export class StudioScene {
   /** A set's weather (rain, a wet floor) and the glow round its lights, when its file asks for them. */
   private atmosphere = new SetAtmosphere(this.scene);
   private glow?: Glow;
+  /** Thrown grenades going off (see blasts.ts), one burst for each in the film. */
+  private bursts: Burst[] = [];
+  private blastTexture?: THREE.Texture;
+  /** The warm flare a blast throws on the set and the cast, added with a film's first blast and unlit between blasts, so a blast doesn't recompile the set's shaders. */
+  private blastLight = new THREE.PointLight('#ffa860', 0, 22, 1.6);
   private shadowCatcher = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.42 }));
   constructor(readonly canvas: HTMLCanvasElement) {
     onMouthReady(() => this.onSetReady?.());
@@ -192,6 +198,10 @@ export class StudioScene {
     const at = shotAt(project, time), beat = at.shot;
     const vehicles=new VehicleStage(project,time,new Map([...this.actors].map(([id,actor])=>[id,actor.vehicleBody])));
     for (const track of project.actors) this.actors.get(track.id)?.pose(project, time, track, this.set?.seats,vehicles);
+    const blasts=project.actors.flatMap(track=>this.actors.get(track.id)?.blasts(project,track)??[]);
+    while(this.bursts.length<blasts.length){const burst=new Burst(this.blastTexture??=blastTexture());this.bursts.push(burst);this.scene.add(burst.group);}
+    this.bursts.forEach((burst,i)=>{const blast=blasts[i];burst.show(blast?time-blast.time:-1,blast?.seed);if(blast)burst.group.position.copy(blast.position);});
+    if(blasts.length&&!this.blastLight.parent)this.scene.add(this.blastLight);let glow=0;for(const blast of blasts){const g=blastGlow(time-blast.time);if(g>glow){glow=g;this.blastLight.position.copy(blast.position).setY(blast.position.y+1.2);}}this.blastLight.intensity=glow*160;
     // Off-stage characters are not framed; a shot of only off-stage characters frames everyone on stage.
     const onStage: Framed[] = project.actors.map(a => this.actors.get(a.id)).filter((a): a is StudioActor => !!a && !a.hidden);
     const chosen: Framed[] = project.actors.filter(a => beat.target === 'all' || a.id === beat.target).map(a => this.actors.get(a.id)).filter((a): a is StudioActor => !!a && !a.hidden);
@@ -395,5 +405,5 @@ export class StudioScene {
     ctx.globalAlpha = 1;
   }
   async warmup(project: StudioProject) { await prepareMouths(project);this.render(project, 0); await this.renderer.compileAsync(this.scene, this.camera); this.render(project, 0); }
-  dispose() { new Set(this.actors.values()).forEach(a => a.dispose()); this.atmosphere.dispose();this.glow?.dispose(); if (this.set) disposeSet(this.set.group); this.environment.dispose(); this.key.shadow.map?.dispose(); this.renderer.dispose(); }
+  dispose() { new Set(this.actors.values()).forEach(a => a.dispose());this.bursts.forEach(b => b.dispose());this.blastTexture?.dispose(); this.atmosphere.dispose();this.glow?.dispose(); if (this.set) disposeSet(this.set.group); this.environment.dispose(); this.key.shadow.map?.dispose(); this.renderer.dispose(); }
 }

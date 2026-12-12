@@ -101,3 +101,15 @@ Web file: police-siren.mp3
 Ambulance siren
 Original: siren-sounds/steady_volume_ambula_#3-1796935268619.wav
 Web file: ambulance-siren.mp3
+
+Grenade blast
+Original: explosion-sounds/grenade-blast.wav (the opening silence trimmed from A_single_hand_grenad_#3-1797009560730.mp3)
+Web file: grenade-blast.mp3
+
+Distant blast
+Original: explosion-sounds/distant-blast.wav (the opening silence trimmed from A_muffled,_distant_e_#4-1797009650159.mp3)
+Web file: distant-blast.mp3
+
+Grenade landing
+Original: explosion-sounds/grenade-landing.wav (the opening silence trimmed from A_small_metal_grenad_#4-1797009714080.mp3)
+Web file: grenade-landing.mp3

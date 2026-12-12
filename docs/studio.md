@@ -301,7 +301,7 @@ Try the [parachute descent example](examples/parachute-descent.ara-studio.json) 
 
 ### Grenade
 
-Choose **Grenade (prop)** under Weapon for **Throw grenade** (2.2 seconds). The grenade leaves the hand at 0.82 seconds, follows an arc and stays on the ground when the actor walks away. A later throw uses a fresh grenade.
+Choose **Grenade (prop)** under Weapon for **Throw grenade** (2.2 seconds). The grenade leaves the hand at 0.82 seconds, follows an arc and lands on the ground with a metal clink, then explodes where it comes to rest 2.2 seconds after the throw begins: a flash, sparks, a ring of dust and rising smoke, with a blast in the film's sound (in playback and in the exported movie; **Mute** silences it). The blast is for show: nobody is hurt, so add a reaction action for anyone caught in it. A later throw uses a fresh grenade.
 
 ### Swimming
 

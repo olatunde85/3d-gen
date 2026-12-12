@@ -35,7 +35,8 @@ import { resolveTextActor } from './text';
 import { setupTextEditor } from './text-ui';
 import { setupSoundEditor } from './audio/ui';
 import { AudioPlayback, SpeechAudioRequired } from './audio/mix';
-import { hasAudio, resolveSpeechActor } from './audio/schema';
+import { resolveSpeechActor } from './audio/schema';
+import { hasSound } from './blasts';
 import { audioProjectBundle, openAudioBundle } from './audio/bundle';
 import { setupAssist } from './assist-ui';
 import { settleCast } from './cast-placement';
@@ -185,7 +186,7 @@ function setPlaying(on: boolean) {
   const token=++playToken;soundtrack.stop();soundEditor.stop();preparingSound=false;
   playing=on&&!loading&&!exporting&&!importing&&!placementBefore&&!timelineDragBefore;
   if(playing&&time>=durationOf(project)-.001)time=0;
-  if(playing&&hasAudio(project.audio)){
+  if(playing&&hasSound(project)){
     preparingSound=true;
     void soundtrack.play(project,time,()=>{if(token!==playToken)return;time=durationOf(project);sceneEnded();}).then(started=>{
       if(token!==playToken)return;preparingSound=false;if(!started)setPlaying(false);
@@ -408,7 +409,7 @@ function renderUI() {
   renderCameraControls();
   for(const aspect of ['landscape','portrait'])button(aspect).setAttribute('aria-pressed',String(project.aspect===aspect));
   const pending=pendingSpeech();$('speech-needed').hidden=!pending.length;$('speech-needed-copy').textContent=`${pending.length===1?'1 dialogue clip is':`${pending.length} dialogue clips are`} ready for a voice.`;
-  textEditor.render();soundEditor.render();$('sound-readout').textContent=project.audio.muted?'Sound muted':hasAudio(project.audio)?'Sound on':'Silent film';lock();renderPosition();fitFilm();dirty=true;scheduleSessionSave();
+  textEditor.render();soundEditor.render();$('sound-readout').textContent=project.audio.muted?'Sound muted':hasSound(project)?'Sound on':'Silent film';lock();renderPosition();fitFilm();dirty=true;scheduleSessionSave();
 }
 /** Set while Assist builds a film: it shows each character's progress. */
 let castProgress:((p:BuildProgress)=>void)|undefined;
@@ -897,7 +898,7 @@ requestAnimationFrame(tick);
 const dialog = $<HTMLDialogElement>('export-dialog');
 async function updateCapability() {
   const token = ++capabilityToken, size = Number(select('resolution').value), { width, height } = dimensions(size);
-  const waiting=filmPendingSpeech(),sound=film().some(s=>hasAudio(s.audio));speechToFix=waiting?.id;speechScene=waiting?.index??sceneIndex;$('export-fix-audio').hidden=!speechToFix;$('export-audio-label').textContent=sound?'Stereo soundtrack':'Silent MP4';
+  const waiting=filmPendingSpeech(),sound=film().some(hasSound);speechToFix=waiting?.id;speechScene=waiting?.index??sceneIndex;$('export-fix-audio').hidden=!speechToFix;$('export-audio-label').textContent=sound?'Stereo soundtrack':'Silent MP4';
   if(speechToFix){button('start-export').disabled=true;$('export-message').textContent=`Add a voice to your dialogue${scenes.length>1?` in ${sceneLabel(film(),speechScene)}`:''} before exporting. Generate speech or attach your own recording.`;return;}
   button('start-export').disabled = true; $('export-message').textContent = 'Checking video export on this browser…';
   const supported = await supportsMp4(width, height),soundSupported=!sound||!!await audioCodec();

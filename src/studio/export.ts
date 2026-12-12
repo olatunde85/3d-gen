@@ -1,6 +1,6 @@
 /** Deterministic, bounded video encoding. A slow render still creates an exact 30 fps movie. */
 import { BufferTarget, CanvasSource, Mp4OutputFormat, Output, AudioBufferSource, StreamTarget, canEncodeAudio, canEncodeVideo, type StreamTargetChunk } from 'mediabunny';
-import { hasAudio } from './audio/schema';
+import { hasSound } from './blasts';
 import { renderSoundtrack } from './audio/mix';
 import type { StudioScene } from './scene';
 import { durationOf, type StudioProject } from './project';
@@ -16,9 +16,9 @@ export interface ExportOptions { width: number; height: number; signal: AbortSig
   prepare?: (index: number) => Promise<void> }
 /** Every scene's soundtrack, one after another, silent where a scene has no sound. */
 async function filmSoundtrack(scenes: StudioProject[], signal: AbortSignal): Promise<AudioBuffer | undefined> {
-  if (!scenes.some(s => hasAudio(s.audio))) return;
+  if (!scenes.some(s => hasSound(s))) return;
   const mixes: (AudioBuffer | undefined)[] = [];
-  for (const s of scenes) mixes.push(hasAudio(s.audio) ? await renderSoundtrack(s, signal) : undefined);
+  for (const s of scenes) mixes.push(hasSound(s) ? await renderSoundtrack(s, signal) : undefined);
   if (scenes.length === 1) return mixes[0];
   const rate = 48000, starts = sceneStarts(scenes), length = Math.ceil(filmDuration(scenes) * rate);
   const out = new AudioBuffer({ length, numberOfChannels: 2, sampleRate: rate });
@@ -47,7 +47,7 @@ export async function exportFilmToFile(scene: StudioScene, scenes: StudioProject
 async function encodeFilm(scene: StudioScene, scenes: StudioProject[], options: ExportOptions, target: BufferTarget | StreamTarget, fastStart: 'in-memory' | false): Promise<void> {
   const { width, height, signal, progress } = options;
   if (!await supportsMp4(width, height)) throw new Error('MP4 encoding is unavailable at this resolution. Try 720p in a current Chrome, Edge or Safari browser.');
-  const sound = scenes.some(s => hasAudio(s.audio)), codec = sound ? await audioCodec() : undefined;
+  const sound = scenes.some(s => hasSound(s)), codec = sound ? await audioCodec() : undefined;
   if (sound && !codec) throw Error('This browser cannot encode the film audio. Save the soundtrack as WAV or export in a current Chrome/Edge/Safari browser.');
   const mix = sound ? await filmSoundtrack(scenes, signal) : undefined;
   const output = new Output({ format: new Mp4OutputFormat({ fastStart }), target });
