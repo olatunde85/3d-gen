@@ -554,7 +554,13 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     const ref = m.ref;
     return faceD.map((d) => {
       const out = new Float32Array(ref.length * 3);
-      for (let i = 0; i < ref.length; i++) if (ref[i] >= 0) out.set(d.subarray(ref[i] * 3, ref[i] * 3 + 3), i * 3);
+      for (let i = 0; i < ref.length; i++) {
+        if (ref[i] >= 0) out.set(d.subarray(ref[i] * 3, ref[i] * 3 + 3), i * 3);
+        else if (m.between && m.between[i * 3] >= 0) {
+          const a = m.between[i * 3], b = m.between[i * 3 + 1], t = m.between[i * 3 + 2];
+          for (let k = 0; k < 3; k++) out[i * 3 + k] = d[a * 3 + k] + (d[b * 3 + k] - d[a * 3 + k]) * t;
+        }
+      }
       return out;
     });
   };

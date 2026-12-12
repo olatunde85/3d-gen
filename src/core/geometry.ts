@@ -20,6 +20,8 @@ export interface PolyMesh {
   skin?: Skin;
   /** Base-mesh vertex each vertex was derived from (-1 = none), for weight transfer. */
   ref?: Int32Array;
+  /** For a vertex on a cut line between two base-mesh vertices: those vertices and how far along (a, b, t per vertex; a = -1 elsewhere), so it can follow the face shapes of both. */
+  between?: Float32Array;
   /** Blend-shape offsets: one array (vertex count * 3) per face shape, in the same order everywhere. */
   morphs?: Float32Array[];
 }
@@ -86,6 +88,7 @@ export function compact(m: PolyMesh, keep?: (f: number, corners: Uint32Array) =>
       w: Float32Array.from(order.flatMap((v) => [...m.skin!.w.subarray(v * 4, v * 4 + 4)])),
     },
     ref: m.ref && Int32Array.from(order.map((v) => m.ref![v])),
+    between: m.between && Float32Array.from(order.flatMap((v) => [...m.between!.subarray(v * 3, v * 3 + 3)])),
     morphs: m.morphs?.map((d) => {
       const out = new Float32Array(order.length * 3);
       order.forEach((v, i) => out.set(d.subarray(v * 3, v * 3 + 3), i * 3));
