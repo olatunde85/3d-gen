@@ -16,6 +16,7 @@ import { boardFocus, boardFontKey, drawBoard, loadBoardFonts, type Board } from 
 import { BoardModel } from './board-model';
 import { onMouthReady, prepareMouths } from './mouths';
 import { SetAtmosphere } from './atmosphere';
+import { sceneWeather, weatherLight, WET_AREA } from './weather';
 import { Glow } from './glow';
 import { blastGlow, blastTexture, Burst } from '../core/fx/blast';
 import { glowAt, glowSet, lightFor, litWindows, naturalTime, relit, sceneTime, STUDIO_LAMP, windowView } from './time-of-day';
@@ -175,8 +176,16 @@ export class StudioScene {
       this.shadowCatcher.receiveShadow = true;this.scene.add(this.shadowCatcher);
     }
     this.setAtmosphere(baked);
+    // Weather over the set's own (or relit) light: a greyer sky, a dimmer key, fog closer in, and rain on a wet floor.
+    const weather = sceneWeather(project), w = weatherLight(weather, sceneTime(project) === 'night');
+    if (w) {
+      const sky = new THREE.Color(this.scene.background instanceof THREE.Color ? this.scene.background : '#8a96a3').lerp(new THREE.Color(w.grey), w.mix);
+      this.scene.background = sky;
+      if (this.scene.fog instanceof THREE.Fog) { this.scene.fog.color.copy(sky);this.scene.fog.near = w.fog[0];this.scene.fog.far = Math.min(this.scene.fog.far, w.fog[1]); }
+      this.key.intensity *= w.key;this.renderer.toneMappingExposure *= w.exposure;
+      if (weather === 'rain') this.atmosphere.apply({ rain: true, wet: w.wet, floor: WET_AREA }, WET_AREA, this.camera);
+    }
   }
-  /** The lamp posts whose pools light the cast; the lights are switched on here, as the set changes, not per frame. */
   /** Night's lamps: the set's lamp posts nearest the cast, or where there are none within 12 m, two lamps out of shot that follow the cast (light from street lamps off camera). */
   private setLamps(posts: THREE.Vector3[], offCamera = false) {
     this.lampPosts = posts;this.offCameraLamps = offCamera;
@@ -443,4 +452,4 @@ export class StudioScene {
   dispose() { new Set(this.actors.values()).forEach(a => a.dispose());this.bursts.forEach(b => b.dispose());this.blastTexture?.dispose(); this.atmosphere.dispose();this.glow?.dispose(); if (this.set) disposeSet(this.set.group); this.environment.dispose(); this.key.shadow.map?.dispose(); this.renderer.dispose(); }
 }
 /** The set as built for a scene: a lesson's build of it, and the time it's shown at when that isn't its own. */
-const builtName = (p: StudioProject) => `${p.template}${p.lesson ? '|lesson' : ''}${relit(p) ? `@${sceneTime(p)}` : ''}`;
+const builtName = (p: StudioProject) => `${p.template}${p.lesson ? '|lesson' : ''}${relit(p) ? `@${sceneTime(p)}` : ''}${sceneWeather(p) !== 'clear' ? `~${sceneWeather(p)}` : ''}`;

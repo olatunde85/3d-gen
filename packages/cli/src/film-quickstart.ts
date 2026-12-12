@@ -62,6 +62,7 @@ ${JSON.stringify(QUICKSTART_EXAMPLE)}
 HOW IT WORKS
 - template: the set (list below). Each set's floor map (bounds, furniture, seats, open sides) comes with film_guide { "location": "<set id>" }; asking for the guide with the location returns this quickstart and the map together.
 - time (optional): "day", "dusk" or "night" shows the set at that time of day; left out, the set keeps its own.
+- weather (optional): "clear", "rain" or "fog" on an outdoor set; left out, clear.
 - Positions are metres on the floor: x left to right, z from the back of the set (negative) to the front (positive). Facing is in degrees: 0 faces the front (towards the default camera), 90 faces +x, 180 faces the back, -90 faces -x.
 - Each character: a unique id, a character (below), detail "medium", "start": { x, z } (where its first action begins) and its actions ("beats") in order from 0 seconds.
 - Each action: clip, duration in seconds (at most 12) and move (true when a walking or running clip should travel). Optional:

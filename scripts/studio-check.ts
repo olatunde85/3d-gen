@@ -189,6 +189,14 @@ try{
   if(!(r.night<r.own*.6)||r.lamps<1||Math.abs(r.own-r.day)>.01)throw Error('Time of day: '+JSON.stringify(r));
   if(!await evaluate(`[...document.querySelectorAll('#set-time button')].map(b=>b.dataset.time).join()==='day,dusk,night'`))throw Error('Time of day buttons');
  });
+ await step('Weather: rain falls and greys an outdoor set, fog closes in, and an indoor set stays clear',async()=>{
+  const r=await evaluate<{clear:number;rain:number;drops:boolean;fog:number;indoor:boolean;buttons:string}>(`(()=>{const s=window.studio.scene,p=structuredClone(window.studio.project);p.caption=false;p.template='city-block';delete p.time;delete p.weather;
+   const mean=()=>{const c=s.output,d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let t=0;for(let i=0;i<d.length;i+=4)t+=d[i]+d[i+1]+d[i+2];return t/(d.length/4)/3;};
+   s.render(p,1.5);const clear=mean();p.weather='rain';s.render(p,1.5);const rain=mean(),drops=!!s.atmosphere.rain;p.weather='fog';s.render(p,1.5);const fog=s.scene.fog.far;
+   p.template='living-room';p.weather='rain';s.render(p,1.5);const indoor=!s.atmosphere.rain;s.render(window.studio.project,1.5);
+   return{clear,rain,drops,fog,indoor,buttons:[...document.querySelectorAll('#set-weather button')].map(b=>b.dataset.weather).join()};})()`);
+  if(!(r.rain<r.clear)||!r.drops||!(r.fog<=42)||!r.indoor||r.buttons!=='clear,rain,fog')throw Error('Weather: '+JSON.stringify(r));
+ });
  await step('Animation search exposes all registered performances',async()=>{
   // Films open with nobody selected; pick the first character to edit their actions.
   await evaluate("document.querySelector('#cast-roster button').click()");

@@ -17,6 +17,7 @@ import { BOARD_CLIPS } from '../core/anim/clips/teaching';
 import { FILM_LIMITS, LESSON_LIMITS, durationWords, limitsFor } from './limits';
 import { noteMissingSet, sceneById, type SetId } from './catalog';
 import { DAY_TIMES, isDayTime, type DayTime } from './time-of-day';
+import { isWeather, WEATHERS, type Weather } from './weather';
 import {studioTravel,travelTime,forcedTravel,MAX_TRAVEL_SPEED,STAGE_LIMIT} from './motion';
 import {VEHICLE_SEATS,validateVehicleLinks,type VehicleSeat} from './vehicle-seats';
 import {VEHICLE_CHOICES,VEHICLE_FOR_CLIP,RIDING_VEHICLES,type VehicleChoice} from '../core/props/vehicles';
@@ -61,6 +62,8 @@ export interface StudioProject {
   decor?: Decor;
   /** The time of day the set is shown at (the set's own when absent; see time-of-day.ts). */
   time?: DayTime;
+  /** Rain or fog on an outdoor set (clear when absent; see weather.ts). */
+  weather?: Weather;
   /** Props standing in the set for the whole scene, such as a Christmas tree (see scene-props.ts). */
   props?: SceneProp[];
   /** The language its lines are spoken in by Ara's own voices (English when absent; see voices.ts). */
@@ -181,6 +184,7 @@ export function parseProject(text: string): StudioProject {
   if (boards.length) result.boards = boards;
   const decor = parseDecor(p.decor);if (decor) result.decor = decor;
   if (p.time !== undefined) { if (!isDayTime(p.time)) throw Error(`time is one of ${DAY_TIMES.join(', ')}.`);result.time = p.time; }
+  if (p.weather !== undefined) { if (!isWeather(p.weather)) throw Error(`weather is one of ${WEATHERS.join(', ')}.`);if (p.weather !== 'clear') result.weather = p.weather; }
   const props = parseSceneProps(p.props, STAGE_LIMIT);if (props.length) result.props = props;
   if (p.language !== undefined && p.language !== 'en') { if (!isVoiceLanguage(p.language)) throw Error('Choose a language the voices speak, such as fr or es.');result.language = p.language; }
   if(p.sceneName!==undefined){if(typeof p.sceneName!=='string')throw Error('Invalid scene name.');const name=p.sceneName.trim().slice(0,60);if(name)result.sceneName=name;}
