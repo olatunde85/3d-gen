@@ -67,7 +67,7 @@ const report = new Promise<string>((resolve, reject) => {
   });
   server.listen(4399, () => {
     const chrome = spawn(CHROME, [
-      '--headless=new', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run',
+      '--headless=new', '--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run',
       `--user-data-dir=${profile}`,
       'http://localhost:4399/gltf-check.html',
     ], { stdio: 'ignore' });

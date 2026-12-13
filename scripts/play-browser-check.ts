@@ -39,7 +39,7 @@ const publishOnly=process.argv.includes('--publish'),promoOnly=process.argv.incl
 await build({logLevel:'error'});const dist=join(import.meta.dirname,'../dist'),profile=mkdtempSync(join(tmpdir(),'ara-play-'));
 const types:Record<string,string>={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.wasm':'application/wasm','.mp3':'audio/mpeg','.wav':'audio/wav','.mp4':'video/mp4','.webm':'video/webm'};
 const server=createServer((req,res)=>{let p=join(dist,decodeURIComponent((req.url??'/').split('?')[0]));if(existsSync(p)&&statSync(p).isDirectory())p=join(p,'index.html');if(!p.startsWith(dist)||!existsSync(p)){res.statusCode=404;res.end();return;}res.setHeader('Content-Type',types[extname(p)]??'application/octet-stream');res.end(readFileSync(p));});await new Promise<void>(r=>server.listen(4407,'127.0.0.1',r));
-const chrome=spawn(chromePath,['--headless=new','--use-angle='+(process.env.ARA_TEST_NATIVE_GPU==='1'?'metal':'swiftshader'),'--enable-unsafe-swiftshader','--no-first-run',`--user-data-dir=${profile}`,'--remote-debugging-pipe','--window-size=1280,900','about:blank'],{stdio:['ignore','ignore','ignore','pipe','pipe']});
+const chrome=spawn(chromePath,['--headless=new', '--mute-audio','--use-angle='+(process.env.ARA_TEST_NATIVE_GPU==='1'?'metal':'swiftshader'),'--enable-unsafe-swiftshader','--no-first-run',`--user-data-dir=${profile}`,'--remote-debugging-pipe','--window-size=1280,900','about:blank'],{stdio:['ignore','ignore','ignore','pipe','pipe']});
 const input=chrome.stdio[3]as Writable,output=chrome.stdio[4]as Readable,pending=new Map<number,{resolve:(v:unknown)=>void;reject:(e:Error)=>void}>();let seq=0,session='',buffer='';const errors:string[]=[];const listeners=new Set<(m:{method?:string;params?:any})=>void>();const onEvent=(f:(m:{method?:string;params?:any})=>void)=>{listeners.add(f);return ()=>listeners.delete(f);};
 output.on('data',(c:Buffer)=>{buffer+=c.toString();let n;while((n=buffer.indexOf('\0'))>=0){const m=JSON.parse(buffer.slice(0,n));buffer=buffer.slice(n+1);if(m.id){const p=pending.get(m.id);pending.delete(m.id);if(m.error)p?.reject(Error(m.error.message));else p?.resolve(m.result);}else{if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.exception?.description??m.params.exceptionDetails.text);for(const f of listeners)f(m);}}});
 function send<T=Record<string,unknown>>(method:string,params:object={},attach=true):Promise<T>{const id=++seq;return new Promise((resolve,reject)=>{const timeout=setTimeout(()=>{pending.delete(id);reject(Error('Chrome protocol timed out: '+method));},45000);pending.set(id,{resolve:v=>{clearTimeout(timeout);resolve(v as T);},reject:e=>{clearTimeout(timeout);reject(e);}});input.write(JSON.stringify({id,method,params,...(attach&&session?{sessionId:session}:{})})+'\0');});}
@@ -310,13 +310,6 @@ try{
    await openGame(game,'promo-city');await cinema();if(await evaluate('araPlay.game.status==="ready"'))await click('#start');await wait('araPlay.game.status==="playing"','first mission');
    await evaluate('araPlay.game.status="won"');await wait('/Next/.test(document.getElementById("retry").textContent)','next offered',30000);await click('#retry');
    await wait('araPlay.game.hub&&araPlay.game.status==="playing"','city district',120000);await sleep(1500);
-   // Police: on foot at the roadside, the wanted level brings a patrol car racing in with its lights on.
-   await evaluate('araPlay.game.protection=Infinity;araPlay.game.raiseHeat(2);1');
-   await wait('!!araPlay.game.pursuit&&araPlay.game.pursuitActive','police car out',60000);
-   // The patrol car comes up an open street about 20 m away, heading for the player.
-   await evaluate(`(()=>{const g=araPlay.game,p=g.player,pts=g.trafficPaths.flatMap(l=>l.points);let best=pts[0],bd=1e9;for(const q of pts){const d=Math.abs(Math.hypot(q.x-p.x,q.z-p.z)-20);if(d<bd){bd=d;best=q;}}const c=g.pursuit.car;Object.assign(c,{x:best.x,z:best.z,yaw:Math.atan2(p.x-best.x,p.z-best.z),speed:4});g.pursuit.path=[];g.pursuit.replan=0;return 1})()`);
-   await rec('police',async()=>{for(let i=0;i<30;i++){await evaluate(`(()=>{const g=araPlay.game,c=g.pursuit.car,p=g.player;araPlay.scene.azimuth=Math.atan2(c.x-p.x,c.z-p.z)+Math.PI+0.3;araPlay.scene.zoom=6.5;return 1})()`);await sleep(100);}});
-   await evaluate('araPlay.game.hubHeat=0;araPlay.game.pursuitActive&&(araPlay.game.pursuit.car.speed=0);1');
    // Into a parked sports car, then the police are called.
    await evaluate(`(()=>{const slot=araPlay.game.hubFleet.find(x=>x.model==='sports_car')??araPlay.game.hubFleet[0],c=slot.car,s=Math.sin(c.yaw),k=Math.cos(c.yaw),st=c.fit.stand;Object.assign(araPlay.game.player,{x:c.x+k*st.x+s*st.z,z:c.z-s*st.x+k*st.z,y:0,grounded:true});return 1})()`);
    await press('KeyE');await wait('araPlay.game.car?.phase==="driving"','driving in the city',30000);
@@ -330,6 +323,95 @@ try{
     set('KeyW',c.speed<12.5||c.speed<13.5&&held.has('KeyW'));set('KeyA',e>0.12);set('KeyD',e<-0.12);
     sc.views.orbitHold=1;sc.views.azimuth=c.yaw+0.35;requestAnimationFrame(tick);};requestAnimationFrame(tick);return 1})()`);
    await rec('city',async()=>{await sleep(6000);});await evaluate('window.__drive=false;1');
+  });
+
+  // Free roam: the city district after the first mission, with every city job and the vice district on.
+  const openHub=async(name:string)=>{
+   const {chapters,...root}=structuredClone(dead),first=chapter('market-trap'),second=chapters.find((c:any)=>c.id==='hales-office');
+   first.mission.environment={...first.mission.environment,time:'day',flashlight:false};
+   const game={...first,city:{...root.city,vice:true,penthouse:true,races:true,paramedic:true,foodDelivery:true},chapters:[{...second,story:{cues:[]}}]};
+   await openGame(game,name);await cinema();if(await evaluate('araPlay.game.status==="ready"'))await click('#start');await wait('araPlay.game.status==="playing"','first mission');
+   await evaluate('araPlay.game.status="won"');await wait('/Next/.test(document.getElementById("retry").textContent)','next offered',30000);await click('#retry');
+   await wait('araPlay.game.hub&&araPlay.game.status==="playing"','city district',120000);await sleep(1500);
+   await evaluate('araPlay.game.protection=Infinity;1');
+  };
+  // In the page: drive the current vehicle along a road line every frame, the way a player on a gamepad would: smooth
+  // throttle and steering (fed into the game's own input), easing off for corners by the bend ahead, holding back behind
+  // `follow` by `gap` metres, and braking evenly to a stop at `stop`. The camera turns with the vehicle at a set angle, eased.
+  const driver=`(()=>{const g0=araPlay.game;if(!g0.__promoInput){const up=g0.update;g0.update=function(dt,input){return up.call(this,dt,window.__ctl?{...input,...window.__ctl}:input);};g0.__promoInput=true;}
+   window.__near=(pts,p)=>{let best=0,bd=1e9;pts.forEach((q,i)=>{const d=(q.x-p.x)**2+(q.z-p.z)**2;if(d<bd){bd=d;best=i;}});return best;};
+   window.__back=(pts,i,dist)=>{let j=i,d=0;while(d<dist){const k=(j-1+pts.length)%pts.length;d+=Math.hypot(pts[j].x-pts[k].x,pts[j].z-pts[k].z);j=k;}return j;};
+   window.__place=(pts,j)=>{const c=araPlay.game.car,a=pts[j],b=pts[(j+1)%pts.length];Object.assign(c,{x:a.x,z:a.z,yaw:Math.atan2(b.x-a.x,b.z-a.z),speed:0});};
+   const arc=pts=>{const at=[0];for(let i=1;i<pts.length;i++)at.push(at[i-1]+Math.hypot(pts[i].x-pts[i-1].x,pts[i].z-pts[i-1].z));return {at,L:at[at.length-1]+Math.hypot(pts[0].x-pts[pts.length-1].x,pts[0].z-pts[pts.length-1].z)};};
+   const along=(pts,A,s)=>{s=((s%A.L)+A.L)%A.L;let lo=0,hi=pts.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(A.at[m]<=s)lo=m;else hi=m-1;}const a=pts[lo],b=pts[(lo+1)%pts.length],seg=((lo+1<pts.length?A.at[lo+1]:A.L)-A.at[lo])||1,t=(s-A.at[lo])/seg;return {x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t};};
+   const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),head=(p,q)=>Math.atan2(q.x-p.x,q.z-p.z);
+   window.__drive=o=>{window.__driving=true;window.__o=o;const pts=o.points,A=arc(pts);let s=A.at[window.__near(pts,araPlay.game.car)],last=performance.now(),start=last,camAz,steer=0,lastE=0;
+    const tick=()=>{const {game:g,scene:sc}=araPlay,c=g.car;if(!window.__driving||!c){window.__ctl=undefined;return;}
+     const now=performance.now(),dt=Math.min(.1,(now-last)/1000);last=now;
+     let best=s,bd=1e9;for(let k=-2;k<=14;k+=.5){const q=along(pts,A,s+k),d=(q.x-c.x)**2+(q.z-c.z)**2;if(d<bd){bd=d;best=s+k;}}s=best;
+     const v=Math.abs(c.speed),left=o.stop?Math.hypot(o.stop.x-c.x,o.stop.z-c.z):1e9,turn=!!(o.stop&&o.stopAt&&left<o.stopAt);
+     // Steer at a point ahead on the line, plus a pull back towards the line itself when the car has drifted off it.
+     const aim=turn?o.stop:along(pts,A,s+Math.max(6,5+v*.6)),near=along(pts,A,s),ahead=along(pts,A,s+1),dir=head(near,ahead),side=(c.x-near.x)*Math.cos(dir)-(c.z-near.z)*Math.sin(dir),e=wrap(head(c,aim)-c.yaw)-(turn?0:Math.max(-.2,Math.min(.2,side*.05)));
+     // Corners: the bend a little way ahead sets a speed the car can carry round it.
+     // A race course carries its own corner speeds: paced from those like the game's rival (skill times each limit ahead).
+     const idx=x=>{x=((x%A.L)+A.L)%A.L;let lo=0,hi=pts.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(A.at[m]<=x)lo=m;else hi=m-1;}return lo;};
+     let want=o.speed;if(o.limits){for(const d of [8,16,26,38])want=Math.min(want,o.limits[idx(s+d+v*.6)]*o.skill);}else for(const d of [4,10,18,28,40,55,70]){const m=s+d+v*.3,p0=along(pts,A,m-5),p1=along(pts,A,m),p2=along(pts,A,m+5),bend=Math.abs(wrap(head(p1,p2)-head(p0,p1)));if(bend>.03)want=Math.min(want,Math.sqrt(6*5/bend+2*4*d));}
+     if(o.follow){const r=o.follow();if(r){const gap=Math.hypot(r.x-c.x,r.z-c.z);want=Math.min(want,Math.max(0,Math.abs(r.speed)+(gap-o.gap)*.7));}}
+     if(o.ramp)want=Math.min(want,o.from+o.ramp*Math.max(0,now-(o.rampAt??start))/1000);
+     const park=o.park??2.2;if(o.stop)want=left<park?0:Math.min(want,Math.max(1.4,Math.sqrt(2*3.2*(left-park))));
+     // The game's wheel turns in over a moment, so the heading error is damped by how fast it is already closing.
+     const de=dt?(e-lastE)/dt:0;lastE=e;steer+=(Math.max(-1,Math.min(1,-(e*1.5+de*.3)))-steer)*Math.min(1,dt*9);
+     window.__ctl={throttle:Math.max(0,Math.min(1,(want-v)*.4)),steer,brake:v>want+1.2||want===0};
+     if(o.az!==undefined){const to=c.yaw+o.az;camAz=camAz===undefined?to:camAz+wrap(to-camAz)*Math.min(1,dt*2.2);sc.views.orbitHold=1;sc.views.azimuth=camAz;}if(o.zoom)sc.zoom=o.zoom;requestAnimationFrame(tick);};requestAnimationFrame(tick);};return 1})()`;
+  // Stand at a parked vehicle's door and get in.
+  const board=async(find:string)=>{await evaluate(`(()=>{const slot=araPlay.game.hubFleet.find(${find}),c=slot.car,s=Math.sin(c.yaw),k=Math.cos(c.yaw),st=c.fit.stand;Object.assign(araPlay.game.player,{x:c.x+k*st.x+s*st.z,z:c.z-s*st.x+k*st.z,y:0,grounded:true});return 1})()`);await sleep(400);await press('KeyE');await wait('araPlay.game.car?.phase==="driving"','in the vehicle',30000);await sleep(600);};
+  // A job's stop on the roads: the car is set down on the nearest road line some way back, then drives up and stops.
+  // With `turnIn` 0 the vehicle pulls up in its lane level with the target instead of turning in towards it.
+  const runUp=async(target:string,back:number,speed:number,az:number,zoom:number,turnIn=20,park=2.2)=>{await evaluate(`(()=>{const g=araPlay.game,t=${target};let best=null;for(const l of g.trafficPaths){const P=l.points;for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],dx=b.x-a.x,dz=b.z-a.z,L=dx*dx+dz*dz||1,u=Math.max(0,Math.min(1,((t.x-a.x)*dx+(t.z-a.z)*dz)/L)),d=Math.hypot(a.x+dx*u-t.x,a.z+dz*u-t.z);if(!best||d<best.d)best={l,i,d,q:{x:a.x+dx*u,z:a.z+dz*u}};}}window.__run={points:best.l.points,stop:${turnIn}?t:best.q};window.__place(best.l.points,window.__back(best.l.points,best.i,${back}));araPlay.scene.resetCamera?.(g);return 1})()`);await sleep(500);await evaluate(`(()=>{window.__drive({points:window.__run.points,stop:window.__run.stop,speed:${speed},az:${az},zoom:${zoom},stopAt:${turnIn},park:${park}});return 1})()`);};
+const roadGap=(t:string)=>evaluate<number>(`(()=>{const t=${t};let best=1e9;for(const l of araPlay.game.trafficPaths){const P=l.points;for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length],dx=b.x-a.x,dz=b.z-a.z,L=dx*dx+dz*dz||1,u=Math.max(0,Math.min(1,((t.x-a.x)*dx+(t.z-a.z)*dz)/L));best=Math.min(best,Math.hypot(a.x+dx*u-t.x,a.z+dz*u-t.z));}}return best})()`);
+  const hubShot=(name:string,fn:()=>Promise<void>)=>shot(name,async()=>{await openHub('promo-'+name);await evaluate(driver);await fn();await evaluate('window.__driving=false;1');});
+  // A street race: the sports car on the Block Sprint grid, the countdown, then flat out round the course with the rival.
+  await hubShot('roam-race',async()=>{
+   await board(`x=>x.model==='sports_car'&&!x.livery`);
+   await evaluate(`(()=>{const g=araPlay.game,r=g.cityRaces.find(x=>x.name==='Block Sprint');Object.assign(g.car,{x:r.start.x,z:r.start.z,yaw:r.start.yaw,speed:0});return 1})()`);await sleep(500);
+   await press('KeyE');await wait('!!araPlay.game.raceRun','race starts',15000);await wait('araPlay.game.raceRun.countdown<=0','countdown over',20000);
+   // Held a few car lengths behind the rival down the racing line, so the two never touch.
+   await evaluate(`(()=>{const g=araPlay.game;const course=g.raceCourse(g.raceRun.race);window.__drive({points:course.points,limits:course.limit,skill:2.25,speed:30,follow:()=>araPlay.game.raceRun?.rivals[0]?.car,gap:13,az:Math.PI-0.4,zoom:9});return 1})()`);await sleep(2500);
+   await rec('roam-race',async()=>{await sleep(7000);});
+  });
+  // Food delivery: on the kitchen's bike, the first order in the box, riding up to the customer's door.
+  await hubShot('roam-delivery',async()=>{
+   await board(`x=>x.livery==='delivery'`);await press('KeyE');await wait('!!araPlay.game.round','round starts',15000);
+   await runUp('araPlay.game.round.order.to',60,11,0.55,6);
+   await rec('roam-delivery',async()=>{await wait('araPlay.game.round?.delivered>=1','delivered',40000);await sleep(1400);});
+  });
+  // A paramedic shift: the ambulance to a patient at the kerb, who is loaded aboard.
+  await hubShot('roam-paramedic',async()=>{
+   await board(`x=>x.livery==='ambulance'`);
+   // A call near a road with traffic, so the ambulance can pull up beside the patient: other calls are passed on.
+   for(let i=0;i<12;i++){await press('KeyE');await wait('!!araPlay.game.shift','shift starts',15000);if(await roadGap('araPlay.game.shift.patient.at')<4.5)break;await evaluate('araPlay.game.shift=undefined;1');await sleep(300);}
+   // The ambulance pulls up in its lane level with the patient, who walks round to the side door.
+   await runUp('araPlay.game.shift.patient.at',70,13,-0.8,8.5,0,0.6);
+   await rec('roam-paramedic',async()=>{await wait('araPlay.game.shift?.patient.picked','patient aboard',40000);await sleep(1200);});
+  });
+  // On the water: the speedboat at the quay, then the Harbour Dash with its rival.
+  await hubShot('roam-boat',async()=>{
+   await board(`x=>x.model==='motorboat'`);
+   await evaluate(`(()=>{const g=araPlay.game,r=g.cityRaces.find(x=>x.boat);Object.assign(g.car,{x:r.start.x,z:r.start.z,yaw:r.start.yaw,speed:0});return 1})()`);await sleep(500);
+   await press('KeyE');await wait('!!araPlay.game.raceRun','boat race starts',15000);await wait('araPlay.game.raceRun.countdown<=0','countdown over',20000);
+   await evaluate(`(()=>{const g=araPlay.game;window.__drive({points:g.raceCourse(g.raceRun.race).points,speed:20,az:0.6,zoom:10,look:4});return 1})()`);await sleep(2000);
+   await rec('roam-boat',async()=>{await sleep(5000);});
+  });
+  // A getaway: wanted by the police, the patrol car on the sports car's bumper with its lights on at the police's own
+  // pace (they cruise at about 11 m/s), then the sports car opens up and pulls clear down a long avenue.
+  await hubShot('roam-police',async()=>{
+   await board(`x=>x.model==='sports_car'&&!x.livery`);
+   await evaluate('araPlay.game.raiseHeat(2);1');await wait('!!araPlay.game.pursuit&&araPlay.game.pursuitActive','police car out',60000);
+   // The start of the longest straight on the avenue circuit: the car on it, the patrol car close behind, both rolling.
+   await evaluate(`(()=>{const g=araPlay.game,pts=[...g.cityRaces].sort((a,b)=>b.course.length-a.course.length)[0].course.points,n=pts.length,h=i=>Math.atan2(pts[(i+1)%n].x-pts[i].x,pts[(i+1)%n].z-pts[i].z);let best=0,run=0;for(let i=0;i<n;i++){let d=0,j=i;while(d<200&&Math.abs(Math.atan2(Math.sin(h(j)-h(i)),Math.cos(h(j)-h(i))))<.05){d+=Math.hypot(pts[(j+1)%n].x-pts[j].x,pts[(j+1)%n].z-pts[j].z);j=(j+1)%n;}if(d>run){run=d;best=i;}}
+    window.__chase=pts;const c=g.car,a=pts[best],b=pts[(best+1)%n],yaw=Math.atan2(b.x-a.x,b.z-a.z);Object.assign(c,{x:a.x+Math.sin(yaw)*13,z:a.z+Math.cos(yaw)*13,yaw,speed:10});const p=g.pursuit.car;Object.assign(p,{x:a.x,z:a.z,yaw,speed:10});g.pursuit.path=[];g.pursuit.replan=0;araPlay.scene.resetCamera?.(g);return run})()`);
+   await evaluate(`(()=>{window.__drive({points:window.__chase,speed:34,from:10.5,ramp:4,rampAt:performance.now()+1500,az:0.45,zoom:12});return 1})()`);await sleep(200);
+   await rec('roam-police',async()=>{await sleep(5600);});
   });
  }
  if(publishOnly){

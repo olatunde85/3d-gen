@@ -14,8 +14,13 @@ export interface CityRace {id:string;name:string;loop:number;course?:TrafficLoop
 export interface RaceRival {car:CarState;settings:DrivingSettings;s:number;skill:number;finished?:number}
 export interface RaceRun {race:CityRace;countdown:number;elapsed:number;index:number;rivals:RaceRival[];away:number}
 export interface RaceResult {race:CityRace;place:number;time:number;prize:number;best:boolean}
-/** The rival's car: one head-to-head opponent per race. */
-export const RIVAL_CARS:readonly {model:DriveVehicle;color:string;skill:number}[]=[{model:'sports_car',color:'#a83d38',skill:2.25}];
+/** The rival's car: one head-to-head opponent per race, in a blue no car in the city's own fleet wears, so it never matches the player's. */
+export const RIVAL_CARS:readonly {model:DriveVehicle;color:string;skill:number}[]=[{model:'sports_car',color:'#2d6fc8',skill:2.25}];
+/** The rival's paint for a race against a car in `player` colour: its own blue, or orange when the player's car is close to that blue. */
+export function rivalColor(player:string|undefined,own=RIVAL_CARS[0].color){
+ const rgb=(c:string)=>[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),near=(a:string,b:string)=>{if(!/^#[0-9a-f]{6}$/i.test(a)||!/^#[0-9a-f]{6}$/i.test(b))return false;const x=rgb(a),y=rgb(b);return Math.hypot(x[0]-y[0],x[1]-y[1],x[2]-y[2])<110;};
+ return player&&near(player,own)?'#e2672b':own;
+}
 /** The rival on the water. */
 export const RIVAL_BOAT={model:'motorboat' as const,color:'#2d6f9a',skill:1};
 export const RACE_CHECKPOINT=7;
@@ -67,9 +72,9 @@ export function planWaterRace(water:Rect):CityRace{
  return {id:'harbour-dash',name:'Harbour Dash',loop:-1,course,boat:true,laps,prizes:[600,200],...gates(course,half*.6,laps,course.length/4)};
 }
 
-/** Rivals line up ahead of the player, staggered across both lanes of the street, so the player starts from the back of the grid and can see the field. */
+/** Rivals line up ahead of the player with a clear car length between, staggered across both lanes of the street, so the player starts from the back of the grid and can see the field. */
 export function gridRivals(race:CityRace,loop:TrafficLoop,fits:readonly CarFit[]):RaceRival[]{
- return fits.map((fit,i)=>{const look=race.boat?RIVAL_BOAT:RIVAL_CARS[i%RIVAL_CARS.length],s=race.startS+7+i*7,p=sample(loop,s),across=i%2?0:4.4;
+ return fits.map((fit,i)=>{const look=race.boat?RIVAL_BOAT:RIVAL_CARS[i%RIVAL_CARS.length],s=race.startS+12+i*8,p=sample(loop,s),across=i%2?0:4.4;
   return {car:{x:p.x+Math.cos(p.yaw)*across,z:p.z-Math.sin(p.yaw)*across,yaw:p.yaw,speed:0,steer:0,distance:0,phase:'driving',time:0,blocked:0,fit},settings:{model:look.model,color:look.color,pace:'fast'},s,skill:look.skill};});
 }
 

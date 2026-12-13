@@ -1,13 +1,14 @@
 /**
- * Cut the recorded Ara Play shots into the promo for the landing page: about 56 seconds of the Dead Drop demo game.
+ * Cut the recorded Ara Play shots into the promo for the landing page: about a minute of the Dead Drop demo game.
  * Record first: ARA_TEST_NATIVE_GPU=1 npx tsx scripts/play-browser-check.ts --promo (shots land in out/promo).
  * Then: npm run build:play-promo. Writes public/media/ara-play-promo.mp4 and its poster.
  *
- * Missions (the rescued companion running alongside, the two driving away, a shootout, police and a city drive with the
- * car radio on), then the runner across five settings with a power-up in each and two races, then the builder: Game
+ * Missions (the rescued companion running alongside, the two driving away, a shootout), then free roam (a city drive with
+ * the car radio on, a street race, a food delivery, a paramedic pickup, the speedboat race and a getaway from the police), then the runner
+ * across three settings with a power-up in each and a race, then the builder: Game
  * setup, Customize, Publish online (sped up) and the game live at its own address. The builder part moves: the camera
  * pushes in on each dialog and the shots dissolve and slide into each other. Captions slide in at each beat. The music
- * is the game's own: the mission theme, the radio in the city, the runner beat and the race track to the end card.
+ * is the game's own: the mission theme, the radio in free roam, the runner beat and the race track to the end card.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync } from 'node:fs';
@@ -30,21 +31,25 @@ const FULL: Rect = [0, 0, 1920], DIALOG: Rect = [380, 150, 1160], CUSTOMIZE: Rec
 const tighter = ([x, y, w]: Rect, k: number): Rect => [x + (w * (1 - k)) / 2, y + (w * 9 / 16 * (1 - k)) / 2, w * k];
 const wider = (r: Rect, k: number): Rect => { const [x, y, w] = tighter(r, k);return [Math.max(0, x), Math.max(0, y), Math.min(1920, w)]; };
 const publishLength = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', join(shots, 'publish.mp4')], { encoding: 'utf8' }));
+const length = (shot: string) => Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', join(shots, `${shot}.mp4`)], { encoding: 'utf8' }));
+const deliveryLength = length('roam-delivery'), paramedicLength = length('roam-paramedic');
 const CUTS: Cut[] = [
   { shot: 'race-neon-district', from: 0.3, length: 2.4, dim: 0.42 },
   // Missions
   { shot: 'rescue-follow', from: 0.2, length: 2.7 },
   { shot: 'rescue-drive', from: 0.2, length: 1.9 },
   { shot: 'shootout', from: 0.2, length: 3.2 },
-  { shot: 'police', from: 0.8, length: 2.2 },
-  { shot: 'city', from: 0.6, length: 5.0 },
+  // Free roam: the city between chapters and its jobs
+  { shot: 'city', from: 0.6, length: 3.4 },
+  { shot: 'roam-race', from: 3.5, length: 3.0 },
+  { shot: 'roam-delivery', from: deliveryLength - 4.8, length: 4.4 },
+  { shot: 'roam-paramedic', from: paramedicLength - 5.0, length: 4.6 },
+  { shot: 'roam-boat', from: 0.8, length: 3.0 },
+  { shot: 'roam-police', from: 1.1, length: 3.0 },
   // Arcade: a power-up in each run
-  { shot: 'run-train-yard', from: 0.3, length: 3.4 },
-  { shot: 'run-city-rooftops', from: 0.0, length: 2.6 },
-  { shot: 'run-neon-city', from: 0.0, length: 2.6 },
-  { shot: 'run-desert-canyon', from: 0.0, length: 2.6 },
-  { shot: 'run-snowy-peaks', from: 0.0, length: 2.6 },
-  { shot: 'race-neon-district', from: 0.8, length: 2.0 },
+  { shot: 'run-train-yard', from: 0.3, length: 3.0 },
+  { shot: 'run-neon-city', from: 0.0, length: 2.4 },
+  { shot: 'run-snowy-peaks', from: 0.0, length: 2.4 },
   { shot: 'race-mountain-pass', from: 0.25, length: 2.4 },
   // The builder, moving
   { shot: 'builder', from: 0.2, length: 6.5, move: [FULL, DIALOG, tighter(DIALOG, 0.94)], ease: 1.4 },
@@ -61,16 +66,16 @@ for (const c of CUTS) { clock -= c.fade?.[1] ?? 0;times.push(clock);clock += fra
 const endAt = clock - END_FADE, total = endAt + END;
 const at = (index: number) => times[index];
 /** Captions over the shots: text, which cut it starts on, and for how long. */
-const CAPTIONS: [string, number, number][] = [['ESCAPE TOGETHER', 1, 3.0], ['FIGHT', 3, 2.4], ['FREE ROAM', 4, 2.4], ['CAR RADIO ON', 5, 2.6], ['RUN', 6, 2.4], ['POWER-UPS', 7, 3.6], ['ANY WORLD', 9, 3.4], ['RACE', 11, 2.4], ['BUILD IT', 13, 3.0], ['MAKE IT YOURS', 14, 3.0], ['PUBLISH', 15, 3.4], ['PLAY ANYWHERE', 18, 2.8]];
+const CAPTIONS: [string, number, number][] = [['ESCAPE TOGETHER', 1, 3.0], ['FIGHT', 3, 2.4], ['FREE ROAM', 4, 2.6], ['STREET RACES', 5, 2.4], ['DELIVER FOOD', 6, 2.4], ['SAVE LIVES', 7, 2.4], ['ON THE WATER', 8, 2.4], ['OUTRUN THE POLICE', 9, 2.0], ['RUN', 10, 2.4], ['POWER-UPS', 11, 2.2], ['ANY WORLD', 12, 2.2], ['RACE', 13, 2.2], ['BUILD IT', 14, 3.0], ['MAKE IT YOURS', 15, 3.0], ['PUBLISH', 16, 3.4], ['PLAY ANYWHERE', 19, 2.8]];
 /** Section starts in the game footage, marked with a two-frame white flash. */
-const FLASHES = [1, 6, 13].map(at);
+const FLASHES = [1, 4, 10, 14].map(at);
 /** The game's own music: [track, from cut, to cut (or the end), where in the track to start, radio]. The last one ends
  * with its track. */
 const MUSIC: [string, number, number | undefined, number, boolean][] = [
-  ['spy-mission-574523', 0, 5, 11, false],
-  ['afrobeat-alone-464383', 5, 6, 30, true],
-  ['hip-hop-story-623450', 6, 11, 4, false],
-  ['adventure-trailer-600429', 11, undefined, 0, false],
+  ['spy-mission-574523', 0, 4, 11, false],
+  ['afrobeat-alone-464383', 4, 10, 30, true],
+  ['hip-hop-story-623450', 10, 13, 4, false],
+  ['adventure-trailer-600429', 13, undefined, 0, false],
 ];
 const ADVENTURE_END = 73.0;
 
@@ -156,7 +161,7 @@ try {
   args.push('-filter_complex', g.join(';'), '-map', '[video]', '-map', '[audio]', '-t', String(total), '-c:v', 'libx264', '-preset', 'slow', '-crf', '15', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', master);
   execFileSync('ffmpeg', args, { stdio: 'inherit' });
   // The site streams a lighter copy; the master is for uploading to video sites, which re-encode it.
-  execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', master, '-vf', 'scale=1920:1080:flags=lanczos', '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-maxrate', '6M', '-bufsize', '12M', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output]);
+  execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', master, '-vf', 'scale=1920:1080:flags=lanczos', '-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-maxrate', '3.8M', '-bufsize', '7.6M', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output]);
   // Cloudflare Pages serves files up to 25 MiB.
   if (statSync(output).size > 25 * 1024 * 1024) throw Error(`${output} is ${(statSync(output).size / 1048576).toFixed(1)} MiB; Cloudflare Pages takes files up to 25 MiB. Lower -maxrate.`);
   execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(at(3) + 1.2), '-i', output, '-frames:v', '1', '-q:v', '3', poster]);

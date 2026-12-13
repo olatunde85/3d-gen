@@ -93,7 +93,7 @@ await new Promise<void>((r) => server.listen(4422, r));
 // --- Chrome over the DevTools pipe (fds 3 and 4) ---------------------------------------------
 const profile = mkdtempSync(join(tmpdir(), 'ui-check-'));
 const chrome = spawn(CHROME, [
-  '--headless=new', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run',
+  '--headless=new', '--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run',
   `--user-data-dir=${profile}`, '--remote-debugging-pipe', '--window-size=1400,900', 'about:blank',
 ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
 const toChrome = chrome.stdio[3] as Writable, fromChrome = chrome.stdio[4] as Readable;
