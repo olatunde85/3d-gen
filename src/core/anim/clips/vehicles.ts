@@ -82,6 +82,44 @@ const sitPassenger: Clip = {
   },
 };
 
+/**
+ * The low sports-car seat: the back reclined, thighs about level and the legs reaching forward to the pedals, so the
+ * roof can sit low over the driver as it does in a real coupe. The wheel sits closer and lower.
+ */
+const driveSportsCar: Clip = {
+  id: 'drive_sports_car', name: 'Drive modern sports car', category: 'Vehicles', duration: 4, loop: true,
+  sample: (t) => {
+    const a = (t / 4) * Math.PI * 2;
+    const steer = 14 * Math.sin(a) + 5 * Math.sin(3 * a + 1);
+    const out: Record<string, Ch> = {
+      Spine: [-24, 0, 0], Spine1: [3, 0, 0], Spine2: [3, 0, 0],
+      Neck: [9, 0, 0], Head: [10 + Math.sin(a * 2), 6 * Math.sin(a + 0.6) + 0.3 * steer, 0],
+    };
+    seatedLegs(out, 98, -58, 12, 7);
+    side(out, 'Leg', [-62, 0, 0], [-48, 0, 0]); // right foot further forward on the pedal
+    grip(out, 'Left');
+    grip(out, 'Right');
+    return { bones: out, root: { ground: true }, thumbs: { Left: 0.5, Right: 0.5 }, ik: wheelHands(v(0, -0.3, 0.4), 0.18, 20, steer) };
+  },
+};
+
+/** The sports-car passenger, reclined like the driver with the hands on the thighs. */
+const sitSportsPassenger: Clip = {
+  id: 'sit_sports_car_passenger', name: 'Sit (sports car passenger)', category: 'Vehicles', duration: 6, loop: true,
+  sample: (t) => {
+    const a = (t / 6) * Math.PI * 2;
+    const look = 22 * Math.sin(a) * Math.max(0, Math.sin(a));
+    const out: Record<string, Ch> = {
+      Spine: [-25 + Math.sin(a * 3) * 0.8, 0, 0], Spine1: [3, 0, 0], Spine2: [1.5 * Math.sin(a * 3), 0, 0],
+      Neck: [8, 0.3 * look, 0], Head: [9, 0.7 * look, 2 * Math.sin(a)],
+    };
+    seatedLegs(out, 100, -66, 10, 5);
+    fingers(out, 18);
+    const lap = (s: 1 | -1, dz: number): HandTarget => ({ pos: v(0.15 * s, -0.42, 0.38 + dz), pole: v(s, -0.6, -0.5), dir: v(0.05 * s, -0.1, 1), palm: v(0, -1, 0) });
+    return { bones: out, root: { ground: true }, ik: { Left: lap(1, 0.01 * Math.sin(a * 3)), Right: lap(-1, 0.03) } };
+  },
+};
+
 const rideBicycle: Clip = {
   id: 'ride_bicycle', name: 'Ride bicycle', category: 'Vehicles', duration: 1.0, loop: true,
   sample: (t) => {
@@ -347,8 +385,7 @@ const gunTank:Clip={id:'gun_tank',name:'Fire tank machine gun',category:'Vehicle
  return {bones,root:{y:.15},ik:{Left:hand(1),Right:hand(-1)},thumbs:{Left:.6,Right:.6},gaze:[0,0]};
 }};
 export const VEHICLES: Clip[] = [driveCar, sitPassenger,
- {...driveCar,id:'drive_sports_car',name:'Drive modern sports car'},
- {...sitPassenger,id:'sit_sports_car_passenger',name:'Sit (sports car passenger)'},
+ driveSportsCar, sitSportsPassenger,
  {...driveCar,id:'drive_suv',name:'Drive SUV'},
  {...sitPassenger,id:'sit_suv_passenger',name:'Sit (SUV passenger)'}, {...driveCar,id:'drive_pickup',name:'Drive pickup truck'},{...sitPassenger,id:'sit_pickup_passenger',name:'Sit (pickup passenger)'},driveTank,gunTank,taxiJet,flyJet,takeoffJet,landJet,bailoutJet, rideBicycle, rideMotorcycle, rideHorse, paddleCanoe, paddleKayak, rowBoat, driveBoat, flyHelicopter,bailoutHelicopter];
 
