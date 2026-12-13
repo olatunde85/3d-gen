@@ -30,7 +30,7 @@ await new Promise<void>(r => server.listen(4472, '127.0.0.1', r));
 const site = 'http://127.0.0.1:4472';
 
 const profile = mkdtempSync(join(tmpdir(), 'keys-check-'));
-const chrome = spawn(CHROME, ['--headless=new', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run', '--autoplay-policy=no-user-gesture-required', `--user-data-dir=${profile}`, '--remote-debugging-pipe', '--window-size=1400,1000', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+const chrome = spawn(CHROME, ['--headless=new', '--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run', '--autoplay-policy=no-user-gesture-required', `--user-data-dir=${profile}`, '--remote-debugging-pipe', '--window-size=1400,1000', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
 const toChrome = chrome.stdio[3] as Writable, fromChrome = chrome.stdio[4] as Readable;
 let nextId = 0, session: string | undefined, buf = '';
 const pending = new Map<number, (m: { result?: unknown; error?: { message: string } }) => void>();

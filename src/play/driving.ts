@@ -30,6 +30,27 @@ export const pickupAtExtraction=(car:CarState,exit:Point)=>Math.hypot(car.x-exit
 export function carPoint(car:CarPose,p:Point):Point {const c=Math.cos(car.yaw),s=Math.sin(car.yaw);return {x:car.x+c*p.x+s*p.z,z:car.z-s*p.x+c*p.z};}
 export function driverStand(car:CarState){return {...carPoint(car,car.fit.stand),yaw:car.yaw};}
 export function passengerStand(car:CarState){return {...carPoint(car,car.fit.passenger?.stand??{x:car.fit.box.minX-.6,z:0}),yaw:car.yaw};}
+/**
+ * A walk from `from` to the door point `to` that goes round the car rather than through it: straight when the line
+ * clears the body, otherwise by the corners on the door's side (and across the nose or tail when starting on the far side).
+ */
+export function walkAround(car:CarPose,fit:CarFit,from:Point,to:Point,margin=.55):Point[]{
+ const c=Math.cos(car.yaw),s=Math.sin(car.yaw),local=(p:Point)=>{const dx=p.x-car.x,dz=p.z-car.z;return {x:c*dx-s*dz,z:s*dx+c*dz};};
+ const P=local(from),D=local(to),fb=fit.box,mid=(fb.minX+fb.maxX)/2,gap=D.x<mid?fb.minX-D.x:D.x-fb.maxX;margin=Math.max(.1,Math.min(margin,gap-.05));
+ const b={minX:fb.minX-margin,maxX:fb.maxX+margin,minZ:fb.minZ-margin,maxZ:fb.maxZ+margin};
+ // Whether a straight leg passes through the inside of the body.
+ const crosses=(a:Point,e:Point)=>{let t0=0,t1=1;const d={x:e.x-a.x,z:e.z-a.z};for(const [p,q] of [[-d.x,a.x-b.minX],[d.x,b.maxX-a.x],[-d.z,a.z-b.minZ],[d.z,b.maxZ-a.z]]){if(Math.abs(p)<1e-9){if(q<0)return false;continue;}const r=q/p;if(p<0)t0=Math.max(t0,r);else t1=Math.min(t1,r);if(t0>t1)return false;}return t1-t0>1e-6;};
+ if(!crosses(P,D))return [from,to];
+ const side=D.x<mid?b.minX:b.maxX,far=side===b.minX?b.maxX:b.minX,end=Math.abs(P.z-b.maxZ)+Math.abs(D.z-b.maxZ)<=Math.abs(P.z-b.minZ)+Math.abs(D.z-b.minZ)?b.maxZ:b.minZ;
+ const across=P.z>b.minZ&&P.z<b.maxZ&&(side===b.minX?P.x>b.maxX:P.x<b.minX);
+ return [from,...(across?[{x:far,z:end}]:[]),{x:side,z:end},to].map((p,i,all)=>i===0||i===all.length-1?p:carPoint(car,p));
+}
+/** The point a fraction `k` of the way along a walk, and the heading of the leg it is on. */
+export function alongWalk(path:readonly Point[],k:number):Point&{yaw:number}{
+ const legs=path.slice(1).map((p,i)=>Math.hypot(p.x-path[i].x,p.z-path[i].z)),total=legs.reduce((a,b)=>a+b,0);let d=Math.max(0,Math.min(1,k))*total;
+ for(let i=0;i<legs.length;i++){const a=path[i],e=path[i+1];if(d<=legs[i]||i===legs.length-1){const t=legs[i]?Math.min(1,d/legs[i]):1;return {x:a.x+(e.x-a.x)*t,z:a.z+(e.z-a.z)*t,yaw:Math.atan2(e.x-a.x,e.z-a.z)};}d-=legs[i];}
+ return {...path[0],yaw:0};
+}
 export function passengerSeat(car:CarState){return carPoint(car,car.fit.passenger?.seat??{x:-.72*car.fit.scale,z:0});}
 export function passengerEntryClear(car:CarState,radius:number,rects:readonly Rect[],people:readonly (Point&{radius:number})[]=[],bounds?:Rect){const p=passengerStand(car);return (!bounds||p.x>bounds.minX+radius&&p.x<bounds.maxX-radius&&p.z>bounds.minZ+radius&&p.z<bounds.maxZ-radius)&&!blocked(p,radius,rects)&&!carTouchesPerson(car,car.fit,{...p,radius})&&people.every(q=>Math.hypot(p.x-q.x,p.z-q.z)>radius+q.radius+.08);}
 export function carCorners(car:CarPose,fit:CarFit){const b=fit.box;return [{x:b.minX,z:b.minZ},{x:b.maxX,z:b.minZ},{x:b.maxX,z:b.maxZ},{x:b.minX,z:b.maxZ}].map(p=>carPoint(car,p));}

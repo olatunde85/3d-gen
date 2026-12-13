@@ -504,7 +504,10 @@ function surroundings(b: VenueBuilder, w: DressWorld, id: DressedLocation, _t: T
     }
     case 'desert-compound': {
       // Dunes, palms, a water tower and neighbouring mud houses.
-      for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, r = 55 + rnd() * 25;b.sphere(10 + rnd() * 10, [Math.cos(a) * r, -6 - rnd() * 3, (minZ + maxZ) / 2 + Math.sin(a) * r], { surface: 'gravel', color: '#d8bd8a', rough: 1 }, { scale: [1.6, .45, 1], seg: 18, cast: false }); }
+      // Each dune sits far enough out that where it meets the ground (its widest way, 1.6 times its radius) stays
+      // beyond the walls and the houses round them, so no dune rises inside the yard.
+      const reach = Math.max(maxX - minX, maxZ - minZ) / 2 + 14;
+      for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2, out = 55 + rnd() * 25, R = 10 + rnd() * 10, y = -6 - rnd() * 3, foot = 1.6 * R * Math.sqrt(Math.max(0, 1 - (y / (.45 * R)) ** 2)), r = Math.max(out, reach + foot);b.sphere(R, [Math.cos(a) * r, y, (minZ + maxZ) / 2 + Math.sin(a) * r], { surface: 'gravel', color: '#d8bd8a', rough: 1 }, { scale: [1.6, .45, 1], seg: 18, cast: false }); }
       ring(7, 9, (x, z, side, i) => { if (i % 2) palm(b, x + (rnd() - .5) * 2, z, 6 + rnd() * 3);else { const h = 3 + rnd() * 2.5, s = 5 + rnd() * 3;b.box([s, h, s], [x + (side === 'w' ? -3 : side === 'e' ? 3 : 0), h / 2, z + (side === 'n' ? -3 : 0)], { surface: 'stucco', color: ['#d6b688', '#c9a473', '#e0c69a'][i % 3] }, { cast: false });for (let k = 0; k < 4; k++) b.box([.12, .12, .7], [x + (side === 'w' ? -3 : side === 'e' ? 3 : 0) - s / 2 + .6 + k * (s - 1.2) / 3, h - .3, z + s / 2], WOOD_DARK); } });
       b.at(maxX + 8, 0, minZ - 6, 0, () => { for (const dx of [-1.2, 1.2]) for (const dz of [-1.2, 1.2]) b.box([.15, 7, .15], [dx, 3.5, dz], STEEL_DARK);b.cylinder(2, 2, 2.6, [0, 8.3, 0], { surface: 'brushed', color: '#b9b6ab', metal: .5 }, { seg: 20 });b.lathe([[0, 0], [2.1, 0], [0, .9]], [0, 9.6, 0], STEEL_DARK, 20); });
       break;

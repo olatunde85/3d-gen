@@ -191,7 +191,7 @@ const server = createServer((req, res) => {
 await new Promise((r) => server.once('listening', r));
 const port = (server.address() as { port: number }).port, profile = mkdtempSync(join(tmpdir(), 'ara-library-'));
 
-const chrome = spawn(chromePath, ['--headless=new', '--use-angle=metal', '--no-first-run', `--user-data-dir=${profile}`, '--remote-debugging-pipe', '--autoplay-policy=no-user-gesture-required', '--window-size=900,700', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+const chrome = spawn(chromePath, ['--headless=new', '--mute-audio', '--use-angle=metal', '--no-first-run', `--user-data-dir=${profile}`, '--remote-debugging-pipe', '--autoplay-policy=no-user-gesture-required', '--window-size=900,700', 'about:blank'], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
 const input = chrome.stdio[3] as Writable, output = chrome.stdio[4] as Readable, pending = new Map<number, (m: any) => void>();
 let seq = 0, session = '', buffer = '';
 output.on('data', (chunk: Buffer) => {

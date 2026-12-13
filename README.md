@@ -51,7 +51,7 @@ Direct films of up to five scenes with up to five characters on **75 sets**, or 
 
 Build games from missions, arcade races and endless runs, string them into a campaign of up to ten chapters, and publish it online in about a minute. No code, no engine, no install.
 
-<p align="center"><a href="https://ara3dgen.com/play/"><img src="docs/media/ara-play.gif" alt="Dead Drop, a game made in Ara Play: escaping with a rescued companion, a shootout, driving through the city, runner power-ups, an arcade race, then customizing the game and publishing it online" width="640"></a><br><sub>Dead Drop, a ten-chapter game made in Ara Play · <a href="https://ara3dgen.com/media/ara-play-promo.mp4">Watch with sound</a></sub></p>
+<p align="center"><a href="https://ara3dgen.com/play/"><img src="docs/media/ara-play.gif" alt="Dead Drop, a game made in Ara Play: escaping with a rescued companion, a fight, then free roam in the city (a street race, a food delivery, a paramedic pickup, a speedboat race, outrunning the police), runner power-ups, an arcade race, then the game published and playing at its own address" width="640"></a><br><sub>Dead Drop, a ten-chapter game made in Ara Play · <a href="https://ara3dgen.com/media/ara-play-promo.mp4">Watch with sound</a></sub></p>
 
 ### Ara Educate
 
