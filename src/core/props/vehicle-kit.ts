@@ -45,7 +45,7 @@ export class VehicleKit{
  readonly updates:((c:Contacts,time:number)=>void)[]=[];
  constructor(readonly style:VehicleStyle,readonly fit:RiderFit){
   // Lacquered paint: a clear coat over a metallic base gives gloss and satin cars real reflections; matte stays flat.
-  const coat={gloss:{roughness:.24,clearcoat:1,clearcoatRoughness:.04,metalness:.45},satin:{roughness:.4,clearcoat:.55,clearcoatRoughness:.22,metalness:.4},matte:{roughness:.82,clearcoat:0,clearcoatRoughness:0,metalness:.08}}[style.finish];
+  const coat={gloss:{roughness:.4,clearcoat:1,clearcoatRoughness:.03,metalness:.85},satin:{roughness:.4,clearcoat:.55,clearcoatRoughness:.22,metalness:.4},matte:{roughness:.82,clearcoat:0,clearcoatRoughness:0,metalness:.08}}[style.finish];
   this.paint=fit.id==='horse'?new T.MeshStandardMaterial({name:'Vehicle paint',color:style.color,roughness:style.finish==='gloss'?.18:style.finish==='matte'?.85:.4,metalness:0}):new T.MeshPhysicalMaterial({name:'Vehicle paint',color:style.color,...coat,envMapIntensity:1.15});
   this.trim=new T.MeshStandardMaterial({name:'Vehicle trim',color:style.accentColor,roughness:.3,metalness:fit.id==='horse'?.1:.75});
   this.seat=new T.MeshStandardMaterial({name:'Vehicle upholstery',color:style.seatColor,roughness:.8});
