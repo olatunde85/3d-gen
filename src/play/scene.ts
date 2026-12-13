@@ -20,7 +20,7 @@ import {waterfront,kitchenDressing,hospitalDressing,policeStationDressing,gunSho
 import {AtmosphereView} from './atmosphere';
 import {alongWalk,carPoint,passengerStand,pickupExtractionRadius,walkAround,type DriveVehicle,type CityLivery} from './driving';
 import * as T from 'three';
-import {RoomEnvironment} from 'three/examples/jsm/environments/RoomEnvironment.js';
+import {outdoorEnvironment} from './outdoor-environment';
 import {SetBuilder} from '../studio/sets/builder';
 import {KEY,EXIT,DOOR,blocked,type Block} from './world';
 import {isVenueLocation,isVenueBlock,venueArt} from '../venues/play-location';
@@ -61,7 +61,7 @@ export class GameScene {
  constructor(readonly canvas:HTMLCanvasElement){
   this.renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});this.renderer.setPixelRatio(this.pixelRatio());this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.12;
   this.parkLife=new ParkLife(this.scene);this.vice=new ViceView(this.scene);this.penthouse=new PenthouseView(this.scene);this.runRing.visible=false;this.scene.add(this.runRing);this.fareBay.visible=false;this.scene.add(this.fareBay);this.scene.background=new T.Color('#b6c2c6');this.scene.fog=new T.Fog('#b6c2c6',45,110);
-  const pmrem=new T.PMREMGenerator(this.renderer),room=new RoomEnvironment(),environment=pmrem.fromScene(room,.04);this.scene.environment=environment.texture;this.scene.environmentIntensity=.5;room.dispose();pmrem.dispose();
+  this.scene.environment=outdoorEnvironment(this.renderer);this.scene.environmentIntensity=.5;
   this.scene.add(this.atmosphere.group,this.smoke);for(let i=0;i<4;i++)this.smoke.add(new T.Mesh(new T.SphereGeometry(.38,8,6),new T.MeshBasicMaterial({color:'#4e5555',transparent:true,opacity:.3,depthWrite:false})));const sun=new T.DirectionalLight('#ffe2ad',3.1);sun.position.set(-12,22,10);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-26,right:26,top:26,bottom:-26,near:1,far:70});sun.shadow.normalBias=.025;this.sun=sun;this.scene.add(sun,sun.target);
   this.parcel.add(new T.Mesh(new T.BoxGeometry(.42,.32,.36),new T.MeshStandardMaterial({color:'#bd9361',roughness:.9})));this.parcel.add(new T.Mesh(new T.BoxGeometry(.06,.34,.38),new T.MeshStandardMaterial({color:'#e2c8a0',roughness:.85})));this.scene.add(this.parcel);
   this.scene.add(this.combat.group,this.grenades.group);
