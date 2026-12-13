@@ -14,6 +14,7 @@ import {VEHICLE_CLIP,DEFAULT_VEHICLE_STYLE,vehicleStyleForChoice} from '../core/
 import {VEHICLE_BODIES,type VehicleBody} from '../core/props/vehicle-bodies';
 import {driveBase,type CarFit,type DriveVehicle} from './driving';
 import {measureDriveVehicle} from './driving-view';
+import {contactShadow} from './contact-shadow';
 import type {GameActor} from './actor';
 import type {TrafficCar,TrafficLoop} from './traffic';
 
@@ -62,6 +63,7 @@ export class TrafficView {
   for(const group of [near,far])for(const o of group.children){const mesh=o as T.Mesh,mat=mesh.material as T.MeshStandardMaterial;
    if(mat.name==='Vehicle paint')mesh.material=paint;
    if(mat.name==='Vehicle tail lamps'){if(!tailCopied){tail.copy(mat);tailCopied=true;}mesh.material=tail;}}
+  near.add(contactShadow(t.fit.box));far.add(contactShadow(t.fit.box));
   near.name=far.name=car.id;this.group.add(near,far);return {near,far,tail};
  }
  private roads?:T.Group;

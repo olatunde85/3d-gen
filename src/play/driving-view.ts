@@ -1,4 +1,5 @@
-import {Raycaster,Vector3} from 'three';
+import {Raycaster,Vector3,type Mesh} from 'three';
+import {contactShadow} from './contact-shadow';
 import type {VehicleSurface} from './vehicle-surfaces';
 /** Existing fitted pickup geometry and controls, anchored independently of its driver. */
 import {Vehicle} from '../core/props/vehicle';
@@ -41,11 +42,14 @@ export class DrivingView {
  readonly feel:VehicleFeel;private lastUpdate=0;private leaned=false;
  /** Off when a caller drives the body motion itself (arcade races add jump pitch). */
  autoFeel=true;
+ private shadow?:Mesh;
  /** `style` adds paint designs beyond the portable settings, such as race numbers. */
  constructor(readonly actor:GameActor,readonly settings:DrivingSettings,radius:number,readonly passengerRadius=radius,style:Partial<VehicleStyle>={}){
   this.settings={...settings};this.feel=new VehicleFeel(settings.model==='motorcycle'||settings.model==='scooter',settings.model==='motorboat');
   const model=settings.model??'pickup',base=driveBase(model),body=(VEHICLE_BODIES as readonly string[]).includes(model)?model as VehicleBody:undefined;this.vehicle=new Vehicle(base,actor.render.character.rig!,actor.render.animator,clipById.get(VEHICLE_CLIP[base])!,{...vehicleStyleForChoice(base,DEFAULT_VEHICLE_STYLE),color:settings.color,...style},{body});this.vehicle.filmMotion=true;if(actor.render.character.params.weapon!=='none')this.vehicle.group.traverse(o=>{if(o.name.startsWith('Window_'))o.scale.y=.001;});
   this.fit=model==='pickup'?measurePickup(this.vehicle,actor.render.character.rig!,radius,passengerRadius):measureDriveVehicle(this.vehicle,actor.render.character.rig!,radius,model);
+  // A soft footprint grounds road vehicles; boats sit on water and keep none.
+  if(model!=='motorboat'){this.shadow=contactShadow(this.fit.box);this.vehicle.group.add(this.shadow);}
  }
  configurePassenger(actor:GameActor,car:CarState){if(this.settings.model&&this.settings.model!=='pickup')throw Error('Companion boarding currently needs the pickup vehicle.');if(this.passengerActor!==actor){fitPickupCabin(this.vehicle,actor.render.animator,car);this.fit.height=this.vehicle.bounds.max.y;this.fit.surfaces=measurePickupSurfaces(this.vehicle);this.passengerActor=actor;}actor.passengerFit=fitPassenger(this.vehicle,actor.render.animator,car);}
  update(car:CarState,frame?:Frame,passenger?:CompanionState){
@@ -60,5 +64,5 @@ export class DrivingView {
   this.leaned=phase==='driving';
   this.feel.update(this.vehicle,car,dt,phase==='driving'?[this.vehicle.group,this.actor.render.group,...(this.passengerActor&&passenger?.riding?.phase==='seated'?[this.passengerActor.render.group]:[])]:[this.vehicle.group]);
  }
- dispose(){this.vehicle.group.removeFromParent();this.vehicle.dispose();}
+ dispose(){this.shadow?.removeFromParent();this.vehicle.group.removeFromParent();this.vehicle.dispose();}
 }
