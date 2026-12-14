@@ -25,6 +25,7 @@ import {WEAPON_POSES,type WeaponPose} from '../core/anim/riding-weapons';
 import {isFirearm} from '../core/props/weapons';
 import {stagePropFor} from '../core/anim/stage';
 import {along} from './route-planner';
+import {driveProgress,isRoadDrive} from './drive-route';
 import {EXPRESSIONS} from '../core/face';
 export type Expression=typeof EXPRESSIONS[number];
 export { SETS, type SetId } from './catalog';
@@ -44,7 +45,7 @@ export interface Beat { id: string; clip: Action; duration: number; move: boolea
   board?:string;
   /** How fast an on-foot move plays (0.5–2, default 1): the legs and the distance covered both scale. */
   rate?:number;
-  /** A route to walk: points in metres from where the action starts, along the set's x and z (not turned with the character). The character follows it over the action's duration, facing along it; it walks round the furniture a straight move would cross. */
+  /** A route to walk or drive: points in metres from where the action starts, along the set's x and z (not turned with the character). The character follows it over the action's duration, facing along it; it walks round the furniture a straight move would cross. A vehicle pulls away, slows for bends and stops along it (see drive-route.ts). */
   path?:[number,number][] }
 export interface ActorTrack { id: string; character: string; detail: Detail; x: number; y: number; z: number; yaw: number; beats: Beat[];vehicle?:VehicleChoice }
 export interface CameraShot { view?: View; camera?: CameraMove; id: string; duration: number; shot: Shot; target: string }
@@ -213,9 +214,13 @@ export interface TimelinePoint { index: number; time: number; local: number; pha
   /** Degrees the character has turned from its yaw by this action (its actions' face). */
   turn: number;
   /** Travel of exact actions, in metres whatever the body size (x and z above scale with the body). */
-  fx: number; fz: number }
+  fx: number; fz: number;
+  /** Distance travelled since the start of the film, backwards negative: `distance` scales with the body, `fdistance` (exact actions) is in metres. */
+  distance: number; fdistance: number }
 /** The local offset in metres for a body of this scale. */
 export const offsetAt = (at: Pick<TimelinePoint, 'x' | 'z' | 'fx' | 'fz'>, scale: number) => ({ x: at.x * scale + at.fx, z: at.z * scale + at.fz });
+/** The distance travelled in metres for a body of this scale. */
+export const travelledAt = (at: Pick<TimelinePoint, 'distance' | 'fdistance'>, scale: number) => at.distance * scale + at.fdistance;
 /** Each action's facing relative to the actor's yaw: the last face set, or 0. */
 export function beatTurns(actor: Pick<ActorTrack, 'yaw' | 'beats'>): number[] {
   let turn = 0;
@@ -232,32 +237,37 @@ const pathLength = (b: Beat) => along(pathPoints(b), 0).total;
 /** Checks a film's route: up to 200 points, each within the stage. */
 function parsePath(raw: unknown, clip: string): [number, number][] {
   if (!Array.isArray(raw) || !raw.length || raw.length > 200) throw Error('A path is a list of 1–200 points, such as [[1, 0], [2, 1.5]].');
-  if (!clipById.get(clip)?.travel || RIDING_VEHICLES[clip] || VEHICLE_FOR_CLIP[clip]) throw Error('A path is for moves on foot (walks, runs and sidesteps).');
+  if (!isRoadDrive(clip) && (!clipById.get(clip)?.travel || RIDING_VEHICLES[clip] || VEHICLE_FOR_CLIP[clip])) throw Error('A path is for moves on foot (walks, runs and sidesteps) and for driving or riding a land vehicle.');
   return raw.map(p => { if (!Array.isArray(p) || p.length !== 2 || !p.every(v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 2 * STAGE_LIMIT)) throw Error(`A path point is [x, z] in metres, within ${2 * STAGE_LIMIT} m.`); return [p[0], p[1]] as [number, number]; });
 }
 export function timelineAt(p: StudioProject, time: number, actor = p.actors[0]): TimelinePoint {
   const t = Math.max(0, Math.min(trackDuration(actor), time)), turns = beatTurns(actor);
-  let start = 0, x = 0, y = 0, z = 0, fx = 0, fz = 0, index = actor.beats.length - 1;
+  let start = 0, x = 0, y = 0, z = 0, fx = 0, fz = 0, distance = 0, fdistance = 0, index = actor.beats.length - 1;
   const span = (b: Beat, local: number) => travelTime(b.clip, local * (b.rate ?? 1), b.duration * (b.rate ?? 1));
+  // A driven route starts from a stop unless the vehicle is already moving, and stops at its end unless it drives on.
+  const driving = (i: number, model: string | undefined) => { const n = actor.beats[i]; return !!n && n.move && isRoadDrive(n.clip) && VEHICLE_FOR_CLIP[n.clip] === model; };
+  /** The share of action i's route covered after `local` seconds. */
+  const share = (i: number, local: number) => { const b = actor.beats[i], f = Math.min(1, span(b, local) / span(b, b.duration)), model = VEHICLE_FOR_CLIP[b.clip];
+    return isRoadDrive(b.clip) ? driveProgress(b.path!, f, !driving(i - 1, model), !driving(i + 1, model)) : f; };
   /** Local travel over `local` seconds of action i, turned by its facing (in the actor's own frame). */
-  const step = (i: number, local: number): [number, number, number] => {
+  const step = (i: number, local: number): [number, number, number, number] => {
     const b = actor.beats[i], v = b.move ? studioTravel(b.clip, b.travelSpeed) : undefined;
-    if (!v) return [0, 0, 0];
+    if (!v) return [0, 0, 0, 0];
     if (b.path) {
       // A route covers its length over the action, in the set's axes: turned into the character's own frame here.
-      const length = pathLength(b), p = along(pathPoints(b), length * Math.min(1, span(b, local) / span(b, b.duration))), a = actor.yaw * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
-      return [p.x * c - p.z * s, v[1] * span(b, local), p.x * s + p.z * c];
+      const length = pathLength(b), covered = length * share(i, local), p = along(pathPoints(b), covered), a = actor.yaw * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+      return [p.x * c - p.z * s, v[1] * span(b, local), p.x * s + p.z * c, covered];
     }
     const k = span(b, local), a = turns[i] * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), tx = v[0] * k, tz = v[2] * k;
-    return [tx * c + tz * s, v[1] * k, -tx * s + tz * c];
+    return [tx * c + tz * s, v[1] * k, -tx * s + tz * c, Math.hypot(tx, tz) * Math.sign(v[2] || 1)];
   };
   for (let i = 0; i < actor.beats.length; i++) { const b = actor.beats[i]; if (t < start + b.duration || i === actor.beats.length - 1) { index = i; break; }
-    const d = step(i, b.duration); if (b.exact) { fx += d[0]; fz += d[2]; } else { x += d[0]; z += d[2]; } y += d[1]; start += b.duration; }
+    const d = step(i, b.duration); if (b.exact) { fx += d[0]; fz += d[2]; fdistance += d[3]; } else { x += d[0]; z += d[2]; distance += d[3]; } y += d[1]; start += b.duration; }
   const b = actor.beats[index], local = t - start;
   let phase = local; for (let i = clipById.get(b.clip)?.loop ? index - 1 : -1; i >= 0 && actor.beats[i].clip === b.clip; i--) phase += actor.beats[i].duration;
-  const d = step(index, local); if (b.exact) { fx += d[0]; fz += d[2]; } else { x += d[0]; z += d[2]; } y += d[1];
+  const d = step(index, local); if (b.exact) { fx += d[0]; fz += d[2]; fdistance += d[3]; } else { x += d[0]; z += d[2]; distance += d[3]; } y += d[1];
   // The placement is the middle of all the travel, scaled and exact parts each.
   actor.beats.forEach((e, i) => { const s = step(i, e.duration); if (e.exact) { fx -= s[0] / 2; fz -= s[2] / 2; } else { x -= s[0] / 2; z -= s[2] / 2; } });
-  const turn = b.path ? wrapTurn(pathFacing(b, pathLength(b) * Math.min(1, span(b, local) / span(b, b.duration))) - actor.yaw) : turns[index];
-  return { index, time: t, local, phase, start, x, y, z, turn, fx, fz };
+  const turn = b.path ? wrapTurn(pathFacing(b, pathLength(b) * share(index, local)) - actor.yaw) : turns[index];
+  return { index, time: t, local, phase, start, x, y, z, turn, fx, fz, distance, fdistance };
 }

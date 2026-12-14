@@ -4,7 +4,7 @@ import {clipById,type Clip} from '../core/anim/clips';
 import {boardingStand,ridingClip} from '../core/props/vehicle-actions';
 import {VEHICLE_FOR_CLIP,VEHICLE_CLIP,vehicleLift,type VehicleId} from '../core/props/vehicles';
 import type {Vec3} from '../core/math';
-import {beatTurns,offsetAt,timelineAt,trackDuration,type ActorTrack,type Beat,type StudioProject} from './project';
+import {beatTurns,offsetAt,timelineAt,trackDuration,travelledAt,type ActorTrack,type Beat,type StudioProject} from './project';
 import {vehicleCatalog,vehicleKey,type VehicleSeat} from './vehicle-seats';
 import {HELICOPTER} from '../core/props/helicopter-layout';
 import {helicopterHeight} from './helicopter-flight';
@@ -49,7 +49,7 @@ export class VehicleStage {
     const dt=time-row.end,speed=row.beat.move?Math.abs(studioTravel(row.beat.clip,row.beat.travelSpeed)![2]):0,ahead=speed?speed*dt:2*Math.min(dt,2.5)**2+Math.max(0,dt-2.5)*10,d=turn(0,ahead*scale,entry.actor.yaw+(beatTurns(entry.actor)[entry.actor.beats.indexOf(row.beat)]??0));
     point.x+=d.x;point.z+=d.z;point.y+=1.5*dt;phase=clip.duration+dt;visible&&=dt<8;flying=true;
    }
-   this.vehicles.set(entry.id,{...point,id:entry.id,model:entry.model,scale,owner:entry.actor,clip,reference:clipById.get(entry.beat.clip)!,phase,distance:at.z*(bodies.get(entry.actor.id)?.scale??1),parked:!active&&!flying,visible,active:active?row:undefined});
+   this.vehicles.set(entry.id,{...point,id:entry.id,model:entry.model,scale,owner:entry.actor,clip,reference:clipById.get(entry.beat.clip)!,phase,distance:travelledAt(at,bodies.get(entry.actor.id)?.scale??1),parked:!active&&!flying,visible,active:active?row:undefined});
   }
  }
  private nominal(row:Row,time:number):StagePoint{
