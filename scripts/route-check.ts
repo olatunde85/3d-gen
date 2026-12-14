@@ -8,6 +8,7 @@ import {VehicleStage} from '../src/studio/vehicle-stage';
 import {walkTo,routeLines} from '../src/studio/walk-to';
 import type {LocationMap} from '../src/studio/spatial-types';
 import {unblockCast} from '../src/studio/unblock';
+import {stagingReport} from '../src/studio/spatial-report';
 
 const room=locationMap('living-room');
 const blocks=(o:{bottom:number;top:number})=>o.bottom<1.6&&o.top>.13;
@@ -76,4 +77,34 @@ const moved=unblockCast(hall);
 assert.deepEqual(moved.map(m=>m.id),['stairs']);
 const out=hall.actors[0];assert.ok(gap(mansion,out.x,out.z)>.2,'moved off the stairs');
 assert.deepEqual([hall.actors[1].x,hall.actors[1].z],[-10,-19],'a character standing clear stays put');
+// Film files: a driver's "to" drives there along the bank's roads; a run with "to" after getting out starts at the door.
+const bank=structuredClone(newProject('bank')) as unknown as Record<string,unknown>&{actors:Record<string,unknown>[]};
+const driver=bank.actors[0];delete driver.x;delete driver.z;driver.yaw=90;driver.start={x:-12,z:14.5};
+driver.beats=[{clip:'board_suv',duration:2.5,move:false},{clip:'drive_suv',to:{x:0,z:-20},move:true},{clip:'alight_suv',duration:2.5,move:false},{clip:'run',to:{x:6,z:-26},move:true,expression:'happy'},{clip:'idle',duration:1,move:false}];
+const drove=parseStudioInput(JSON.stringify(bank)),track=drove.actors[0];
+const drives=track.beats.filter(b=>b.clip==='drive_suv');
+assert.ok(drives.length>=1&&drives.every(b=>b.path&&b.exact&&b.move&&b.duration<=12),'the drive becomes route actions');
+const stage=(t:number)=>new VehicleStage(drove,t,new Map()),startAt=(i:number)=>track.beats.slice(0,i).reduce((sum,b)=>sum+b.duration,0);
+const alight=track.beats.findIndex(b=>b.clip==='alight_suv'),parked=stage(startAt(alight)).actor(track).vehicle!;
+assert.ok(Math.hypot(parked.x,parked.z+20)<1.5,`the SUV stops at the spot (${parked.x.toFixed(2)},${parked.z.toFixed(2)})`);
+const run=track.beats[alight+1];assert.equal(run.clip,'run');assert.equal(run.expression,'happy');
+const finish=stage(durationOf(drove)).actor(track);assert.ok(Math.hypot(finish.x-6,finish.z+26)<.05,`the run ends at its point (${finish.x.toFixed(2)},${finish.z.toFixed(2)})`);
+// The parked SUV keeps its pose while the character runs off another way.
+const later=[...stage(durationOf(drove)).vehicles.values()][0];assert.ok(Math.abs(later.yaw-parked.yaw)<.5&&Math.hypot(later.x-parked.x,later.z-parked.z)<1e-3,'the parked SUV stays put');
+// The whole body stays clear, through the 2.9 m gate on the service lane included.
+assert.deepEqual(stagingReport(drove).issues.filter(i=>i.entity.startsWith('vehicle')).map(i=>i.message),[]);
+// Boarding still begins at the start point.
+const board=new VehicleStage(drove,0,new Map()).actor(track);assert.ok(board.vehicle,'boards at the start');
+// Out of the car, a walk away, back to it and off again: the car waits where it was left, facing the same way.
+const errand=structuredClone(bank);errand.shots=[1,2,3,4].map(n=>({id:`s${n}`,duration:12,shot:'wide',target:'all'}));
+errand.actors[0].beats=[{clip:'board_suv',duration:2.5,move:false},{clip:'drive_suv',to:{x:15,z:16},move:true},{clip:'alight_suv',duration:2.5,move:false},
+ {clip:'walk',to:{x:12,z:22},move:true},{clip:'walk',to:{x:13,z:19},move:true},{clip:'board_suv',duration:2.5,move:false},{clip:'drive_suv',to:{x:0,z:-20},move:true},{clip:'idle',duration:1,move:false}];
+const trip=parseStudioInput(JSON.stringify(errand)),walker=trip.actors[0],ends=(i:number)=>new VehicleStage(trip,walker.beats.slice(0,i+1).reduce((t,b)=>t+b.duration,0)-1e-4,new Map()).actor(walker);
+const gotOut=walker.beats.findIndex(b=>b.clip==='alight_suv'),back=walker.beats.findIndex((b,i)=>i>gotOut&&b.clip==='board_suv');
+const left=ends(gotOut).vehicle!,again=ends(back).vehicle!;
+assert.ok(Math.hypot(left.x-again.x,left.z-again.z)<1e-3&&Math.abs(left.yaw-again.yaw)<.1,'the SUV waits where it was left, facing the same way');
+const away=ends(gotOut+1);assert.ok(Math.hypot(away.x-12,away.z-22)<.05,`the walk away ends at its point (${away.x.toFixed(2)},${away.z.toFixed(2)})`);
+const home=ends(walker.beats.length-1);assert.ok(Math.hypot(home.vehicle?.x??home.x,(home.vehicle?.z??home.z)+20)<1.5,'and drives off to the next spot');
+assert.throws(()=>parseStudioInput(JSON.stringify({...bank,actors:[{...driver,beats:[{clip:'board_suv',duration:2.5,move:false},{clip:'idle',to:{x:0,z:0},move:false}]}]})),/on-foot clip that travels/);
+assert.throws(()=>parseStudioInput(JSON.stringify({...bank,actors:[{...driver,beats:[{clip:'board_boat',duration:2.5,move:false},{clip:'drive_boat',to:{x:0,z:0},move:true}]}]})),/land vehicle/);
 console.log('Routes check passed.');

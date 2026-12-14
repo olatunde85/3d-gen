@@ -24,7 +24,8 @@ import { MAX_FILM_SIZE, MAX_LESSON_SIZE, MAX_SCENES, filmScenes, sceneSource, sh
 import {MAX_SCENE_PROPS,SCENE_PROP_KINDS} from './scene-props';
 import {VEHICLE_FOR_CLIP} from '../core/props/vehicles';
 import {WEAPON_POSES} from '../core/anim/riding-weapons';
-import {VEHICLE_TRANSITIONS} from '../core/props/vehicle-actions';
+import {VEHICLE_TRANSITIONS,boardingStand,ridingClip} from '../core/props/vehicle-actions';
+import {VehicleStage} from './vehicle-stage';
 
 import {studioTravel,travelTime,VEHICLE_SPEED,MAX_TRAVEL_SPEED,STAGE_LIMIT} from './motion';
 import {placeStart} from './spatial-report';
@@ -36,6 +37,9 @@ import {VEHICLE_IDS} from '../core/props/vehicles';
 import type {SetId} from './catalog';
 import {locationMapFile,locationMapIndex,sceneMap} from './spatial-maps';
 import {planRoute,straightClear,along} from './route-planner';
+import {driveAt} from './drive-to';
+import {isRoadDrive} from './drive-route';
+import {walkTo} from './walk-to';
 import type {LocationMap} from './spatial-types';
 import type {SceneProp} from './scene-props';
 import {stagingReport,type StagingReport} from './spatial-report';
@@ -85,6 +89,7 @@ export function parseStudioInput(text: string, catalog?: Catalog): StudioProject
     if (object(shot)) {fields(shot, ['id', 'duration', 'shot', 'target','view','camera'], `Shot ${i + 1}`);if(object(shot.view))fields(shot.view,['azimuth','elevation','zoom'],`Shot ${i+1} view`);}
   });
   if (Array.isArray(value.actors) && (value.actors.length < 1 || value.actors.length > MAX_ACTORS)) throw Error(`A film needs one to ${MAX_ACTORS} characters.`);
+  const later: LaterRoute[][] = [];
   if (Array.isArray(value.actors)) value.actors = value.actors.map((raw, i) => {
     if (!object(raw)) return raw;
     const path = `Character ${i + 1}`;
@@ -93,7 +98,7 @@ export function parseStudioInput(text: string, catalog?: Catalog): StudioProject
       if (object(beat)) fields(beat, ['id', 'clip', 'duration', 'move', 'travelSpeed', 'flightHeight', 'showVehicle', 'showProp', 'showBlood', 'weaponPose', 'weaponYaw', 'weaponPitch', 'vehicleId', 'vehicleSeat', 'face', 'hidden', 'expression', 'board', 'rate', 'to', 'exact', 'path'], `${path}, action ${j + 1}`);
       if (object(beat) && beat.expression !== undefined && !(EXPRESSIONS as readonly unknown[]).includes(beat.expression)) throw Error(`${path}, action ${j + 1}: expression must be one of ${EXPRESSIONS.join(', ')}.`);
     });
-    route(raw, path, sceneMap({ template: value.template as SetId, props: Array.isArray(value.props) ? value.props as SceneProp[] : undefined }));
+    later[i] = route(raw, path, sceneMap({ template: value.template as SetId, props: Array.isArray(value.props) ? value.props as SceneProp[] : undefined }));
     if (typeof raw.character === 'string') raw.character = shareCode(raw.character);
     const detail=raw.detail;
     if(!['low','medium','high'].includes(String(detail)))throw Error(`${path}: choose low, medium or high detail.`);
@@ -144,19 +149,26 @@ export function parseStudioInput(text: string, catalog?: Catalog): StudioProject
     placeStart(project, a.id, start);a.x = Math.round(a.x * 1000) / 1000;a.z = Math.round(a.z * 1000) / 1000;
     if (Math.abs(a.x) > STAGE_LIMIT || Math.abs(a.z) > STAGE_LIMIT) throw Error(`Character ${i + 1}: the route goes too far from the middle of the set (more than ${STAGE_LIMIT} m).`);
   });
-  return project;
+  return planLater(project, later);
 }
 
 /** A builder link or a bare character code: the code. */
 const shareCode = (text: string) => /#c=([^&\s]+)/.exec(text)?.[1] ?? text.trim();
 const wrap = (deg: number) => Math.round((((deg % 360) + 540) % 360 - 180) * 10) / 10 || 0;
 
+/** A "to" planned once the film is built, from where the character really is then: drives, and walks after vehicle actions. */
+interface LaterRoute {index:number;to:{x:number;z:number};clip:string;drive:boolean}
+const vehicular=(clip:string)=>!!VEHICLE_FOR_CLIP[clip]||!!clipById.get(clip)?.vehicleTransition;
+
 /**
  * Routes: with "start": { x, z } a character's first action begins there, and an action with "to": { x, z } walks
  * (or runs) there: straight when nothing is in the way, otherwise round the set's furniture. Its facing, travel and
  * duration are worked out at reference body size. "face" turns the character for that action and the ones after it.
+ * A driver's land-vehicle action with "to" drives there along the roads, and from a character's first vehicle action
+ * on, every "to" is planned after the film is built (see planLater), since boarding, driving and getting out move the
+ * character in ways only the built film knows. Those actions stand in as placeholders until then.
  */
-function route(raw: Record<string, unknown>, path: string, map: LocationMap) {
+function route(raw: Record<string, unknown>, path: string, map: LocationMap): LaterRoute[] {
   const point = (v: unknown, what: string) => {
     if (!object(v) || typeof v.x !== 'number' || typeof v.z !== 'number' || !Number.isFinite(v.x) || !Number.isFinite(v.z)) throw Error(`${path}: ${what} needs numbers x and z, such as { "x": 1.5, "z": -2 }.`);
     fields(v, ['x', 'z'], `${path}, ${what}`);return { x: v.x, z: v.z };
@@ -164,16 +176,31 @@ function route(raw: Record<string, unknown>, path: string, map: LocationMap) {
   const beats = Array.isArray(raw.beats) ? raw.beats.filter(object) : [];
   const start = raw.start === undefined ? undefined : point(raw.start, 'start');
   if (start) { if ('x' in raw || 'z' in raw) throw Error(`${path}: give either start or x and z, not both.`);raw.start = start; }
-  if (!start && beats.some(b => b.to !== undefined)) throw Error(`${path}: an action with "to" needs the character's "start".`);
-  if (!start) return;
+  const onFoot = (clip: string) => { const v = clipById.has(clip) && !VEHICLE_FOR_CLIP[clip] ? studioTravel(clip) : undefined;return v && Math.hypot(v[0], v[2]) ? v : undefined; };
+  // Drives, and every "to" from the first vehicle action on, wait for the built film.
+  const later: LaterRoute[] = [];let inVehicle = false;
+  beats.forEach((b, j) => {
+    const where = `${path}, action ${j + 1}`, clip = typeof b.clip === 'string' ? b.clip : '';
+    if (vehicular(clip)) inVehicle = true;
+    if (b.to === undefined || !inVehicle) return;
+    const to = point(b.to, `action ${j + 1} "to"`), drive = !!VEHICLE_FOR_CLIP[clip];
+    if (drive && !isRoadDrive(clip)) throw Error(`${where}: "to" drives a car, bike, tank or other land vehicle; ${clip} can't follow a route. Give it a duration instead.`);
+    if (drive && (b.vehicleSeat ?? 'operator') !== 'operator') throw Error(`${where}: "to" is for the driver; a passenger rides along with the driver's actions.`);
+    if (!drive && !onFoot(clip)) throw Error(`${where}: "to" needs an on-foot clip that travels, such as walk, run or jog, or a driving clip such as drive_car; ${clip || 'this clip'} is neither.`);
+    later.push({ index: j, to, clip, drive });
+    // A placeholder for now: a drive keeps moving so the actions either side see a moving vehicle.
+    delete b.to;delete b.path;delete b.exact;delete b.face;b.duration = 1;b.move = drive;
+  });
+  if (!start && beats.some(b => b.to !== undefined)) throw Error(`${path}: an action with "to" needs the character's "start" (a drive, or a walk after getting out of a vehicle, does not).`);
+  if (!start) return later;
   // Faces are compass directions; yaw (default 0) is only the facing before the first action that sets one.
   let heading = typeof raw.yaw === 'number' ? raw.yaw : 0, x = start.x, z = start.z;
   beats.forEach((b, j) => {
     const where = `${path}, action ${j + 1}`, clip = typeof b.clip === 'string' ? b.clip : '';
     if (typeof b.face === 'number') heading = b.face;
     if (b.to !== undefined) {
-      const to = point(b.to, `action ${j + 1} "to"`), v = clipById.has(clip) && !VEHICLE_FOR_CLIP[clip] ? studioTravel(clip) : undefined, speed = v ? Math.hypot(v[0], v[2]) : 0;
-      if (!speed) throw Error(`${where}: "to" needs an on-foot clip that travels, such as walk, run or jog; ${clip || 'this clip'} does not.`);
+      const to = point(b.to, `action ${j + 1} "to"`), v = onFoot(clip), speed = v ? Math.hypot(v[0], v[2]) : 0;
+      if (!speed) throw Error(`${where}: "to" needs an on-foot clip that travels, such as walk, run or jog, or a driving clip after boarding, such as drive_car; ${clip || 'this clip'} is neither.`);
       let dx = to.x - x, dz = to.z - z, distance = Math.hypot(dx, dz);
       // Furniture in the way: follow a route round it, ending exactly at the point (a chair to sit on, say).
       const plan = distance > .3 && map.obstacles.length && !straightClear(map, { x, z }, to) ? planRoute(map, { x, z }, to, { facing: heading + Math.atan2(v![0], v![2]) * 180 / Math.PI, exactGoal: true }) : undefined;
@@ -196,6 +223,40 @@ function route(raw: Record<string, unknown>, path: string, map: LocationMap) {
     }
   });
   if (typeof raw.yaw !== 'number') raw.yaw = typeof beats[0]?.face === 'number' ? beats[0].face : 0;
+  return later;
+}
+
+/**
+ * Where a walk at action `at` ends when the next action gets back into a vehicle the character left parked: at its door.
+ * (A stretch on foot runs from one door to the other, so a walk ending elsewhere would be stretched to reach it.)
+ */
+function doorAhead(project: StudioProject, track: StudioProject['actors'][number], at: number) {
+  const next = track.beats[at + 1], model = next && VEHICLE_FOR_CLIP[next.clip];
+  if (!model || clipById.get(next.clip)?.vehicleTransition?.direction !== 'board') return undefined;
+  if (!track.beats.slice(0, at).some(b => VEHICLE_FOR_CLIP[b.clip] === model && b.vehicleId === next.vehicleId)) return undefined;
+  const time = track.beats.slice(0, at + 1).reduce((t, b) => t + b.duration, 0) + 1e-4, seat = new VehicleStage(project, time, new Map()).actor(track), v = seat.vehicle;
+  if (!v) return undefined;
+  const stand = seat.stand ?? boardingStand(ridingClip(next.clip)), a = v.yaw * Math.PI / 180;
+  return { x: v.x + stand[0] * Math.cos(a) + stand[1] * Math.sin(a), z: v.z - stand[0] * Math.sin(a) + stand[1] * Math.cos(a) };
+}
+
+/** Plans the routes `route` left for the built film, in order, each from where the character is when it starts. */
+function planLater(project: StudioProject, later: LaterRoute[][]) {
+  if (!later.some(l => l.length)) return project;
+  project.actors.forEach((track, i) => {
+    let shift = 0, walked: { index: number; end: { x: number; z: number } } | undefined;
+    for (const r of later[i] ?? []) {
+      const at = r.index + shift, beat = track.beats[at], to = r.drive ? r.to : doorAhead(project, track, at) ?? r.to;
+      // Straight on from the walk just planned, with only standing actions between: start where it ends.
+      const from = walked && track.beats.slice(walked.index + 1, at).every(b => !b.move && !VEHICLE_FOR_CLIP[b.clip]) ? walked.end : undefined;
+      const done = r.drive ? driveAt(project, track, at, 1, r.clip, to, new Map(), beat)
+        : at > 0 ? walkTo(project, track.id, at - 1, to, new Map(), true, { clip: r.clip, exactGoal: true, beat, from }) : { ok: false, message: 'Give the character a start.' };
+      if (!done.ok) throw Error(`Character ${i + 1}, action ${r.index + 1}: ${done.message}`);
+      shift = done.index! - r.index;walked = r.drive ? undefined : { index: done.index!, end: to };
+    }
+  });
+  // Routes add actions and time: the film is checked again as a whole.
+  return parseProject(JSON.stringify(project));
 }
 
 /** The examples Assist offers: the reel's films (with the reel's music), tours of the mansion and the bank, then the warehouse comedy, which is also the example in the guide. */
@@ -217,12 +278,12 @@ export function assistSchema(catalog:Catalog) {
   const detail = enumeration(['low', 'medium', 'high']);
   const point={type:'object',additionalProperties:false,required:['x','z'],properties:{x:num(-STAGE_LIMIT,STAGE_LIMIT),z:num(-STAGE_LIMIT,STAGE_LIMIT)}};
   const action = { type: 'object', additionalProperties: false, required: ['clip', 'move'], anyOf:[{required:['duration']},{required:['to']}], properties: {
-    to:{...point,description:'Walk or run to this point (needs the character\'s start): straight, or round furniture in the way. Facing, travel and duration are worked out; leave duration out.'},
+    to:{...point,description:'Walk or run to this point (needs the character\'s start): straight, or round furniture in the way. On a driver\'s land-vehicle clip (drive_car, drive_suv, ride_motorcycle…), drive there along the roads. Facing, travel and duration are worked out; leave duration out.'},
     face:{...num(-180,180),description:'Facing from this action on: 0 the front of the set, 90 +x, 180 the back. Later actions keep it; walking goes this way.'},
     hidden:{type:'boolean',description:'Off stage for this action: not drawn, not framed, not staging-checked. For entrances and exits.'},
     expression:{...enumeration(EXPRESSIONS),description:'Facial expression from this action on, until another action sets one.'},
-    exact:{type:'boolean',description:'Set by "to": the walk covers its metres whatever the body size.'},
-    path:{type:'array',minItems:1,maxItems:200,items:{type:'array',minItems:2,maxItems:2,items:{type:'number'}},description:'Set by "to" when furniture is in the way, and by Walk to a spot: the route as [x, z] points in metres from where the action starts, along the set\'s axes. Leave it to Studio.'},
+    exact:{type:'boolean',description:'Set by "to": the walk or drive covers its metres whatever the body size.'},
+    path:{type:'array',minItems:1,maxItems:200,items:{type:'array',minItems:2,maxItems:2,items:{type:'number'}},description:'Set by "to" when furniture is in the way or on a drive, and by Walk to a spot and Drive to a spot: the route as [x, z] points in metres from where the action starts, along the set\'s axes. Leave it to Studio.'},
     id: { type: 'string' }, vehicleId:{type:'string',pattern:'^[a-zA-Z0-9_-]{1,80}$',description:'Physical vehicle identity shared across actors and entry/ride/exit beats. Omit for an actor-owned model.'},vehicleSeat:{...enumeration(VEHICLE_SEATS),description:'operator by default. Passengers reference the operator’s vehicleId and use a seat supported by its model.'}, clip: {anyOf:[enumeration(CLIPS.map(c => c.id)),{type:'string',pattern:PACK_ITEM_ID.source,description:'An animation from a content pack in packs: "<pack>/<animation>".'}]}, duration: num(0.1, 12), move: { type: 'boolean' },showVehicle:{type:'boolean',description:'Operator vehicle visibility. Shared passengers use the existing physical prop, without duplicates.'},showProp:{type:'boolean',description:'Climbing, cover and football actions only: false hides the ladder, obstacle, ledge wall, cover wall or football for that span (the motion is unchanged), e.g. when the set already has one.'},showBlood:{type:'boolean',description:'Gunshot reactions (shot_*) only: false shows the reaction without blood.'},flightHeight:{...num(0,30),description:'Aircraft: flight altitude with takeoff/landing, default 3m moving or 0 stationary. Aerial actions: START altitude, easing to the next aerial start height. Defaults skydive20/deploy12/glide8/land2 m; land reaches ground at touchdown. Passengers inherit pilot height.'},travelSpeed:{...num(.1,MAX_TRAVEL_SPEED),description:'Vehicle travel metres per second. Does not change animation playback. Only for riding/driving actions; not boarding/alighting.'},weaponPose:{...enumeration(WEAPON_POSES),description:'Mounted and pistol/rifle performances: hold/aim/fire. Fire requires pistol/rifle. Hidden works on any beat. Omitted: wield while riding, hide during entry/exit, native pose otherwise.'},weaponPitch:{...num(-45,60),description:'Weapon elevation in degrees: positive up, negative down. Works on mounted and pistol/rifle performances.'},weaponYaw:{...num(-110,110),description:'Weapon heading in degrees: 0 forwards, positive left, negative right.'},
   } };
   const builder=characterSchema(catalog),builderDefinition=Object.fromEntries(Object.entries(builder).filter(([key])=>!['$schema','title'].includes(key)));
@@ -312,6 +373,7 @@ COORDINATES AND TRAVEL CALCULATION
 All map poses and bounds are world metres; rect=[minX,minZ,maxX,maxZ], yaw in degrees, 0=+Z, 90=+X, 180=-Z, -90=-X. Seats are [x,y,z,yaw], y=seat-top height. Land is map.bounds minus all water rectangles, plus walkable dock overlays. Regions mark exact rendered walkway/road/court/dock edges; obstacles are conservative geometry envelopes with bottom/top heights. Remain within map.bounds even though the actor placement fields allow ±${STAGE_LIMIT}. Static floor colour outside those bounds does not certify a route. Keep ordinary actor.y=0: raising a character does not make water into ground. Helicopter flight is checked in 3D against obstacle heights; takeoff/landing still require clear ground.
 
 The simplest staging: give each actor "start":{x,z} (where its first action begins) and walk it with "to":{x,z} actions (walks or runs, round any furniture in the way; facing, travel and duration are worked out, and the metres are exact at any body size). "face" turns a character from that action on, and walking goes that way; "hidden":true keeps it off stage. No centre calculation is needed with start.
+Driving works the same way: after board_MODEL, a driver's land-vehicle action with "to":{x,z} (drive_car, drive_sports_car, drive_suv, drive_pickup, drive_tank, ride_motorcycle, ride_bicycle, ride_horse) drives there: it keeps to the right-hand side of the set's roads, goes round anything in the way, turns round when the point is behind, and pulls away, slows for bends and stops at the point. Several "to" drives in a row keep moving through each point. A long drive becomes several actions. Studio plans every "to" from a character's first vehicle action on once the film is built, from where the character really is, so a walk or run with "to" after alight_MODEL starts at the door. Give drivers a start (where boarding begins) rather than x and z. A "to" drive's length is only known once planned, so use it for a driver riding alone; with passengers, give the driver's drive a duration so their actions line up.
 Without start: actor x/z are the CENTRE of the complete enabled local travel, NOT the start. For each beat i let v_i be the catalogue local travel (vehicle speed override applied) if move:true, otherwise [0,0,0]. Let D=sum(v_i*duration_i) over the actor's ENTIRE timeline. At time t the nominal local displacement is cumulativeTravel(t)-D/2. With rig scale s and yaw a: worldX=actor.x+s*(localX*cos(a)+localZ*sin(a)); worldZ=actor.z+s*(-localX*sin(a)+localZ*cos(a)). To start at world S, solve actor.xz=S+R(a)*(s*D/2). Final nominal position is actor.xz+R(a)*(s*D/2). Never recompute the centre per beat. Adding later travel shifts earlier nominal positions. Rowboat velocity points local -Z. Visual turn clips animate the skeleton; they DO NOT rotate the actor's travel axes or change its authored yaw between beats. Do not invent per-beat x/z/yaw or waypoints.
 
 Vehicle/doorway offsets then modify that nominal path: boardingStand is measured in anatomical boardingScale b (distinct from rig scale s), and passengers use the OPERATOR's vehicle transform. A first board starts at the vehicle origin + R(a)*boardingStand*b. An alight ends at that same doorway offset from the last vehicle origin; that offset is carried into the following ground span. For the next NEW vehicle, Studio places its waiting origin at the end of the preceding ground span minus R(a)*boardingStand*b. It exists there from time zero. Reusing a vehicleId returns to its last parked position; ground spans are adjusted to connect the real doorways, so their direction can differ from nominal travel. Passengers inherit the host's full motion; do not apply their own centred path or offset them by hand. These offsets require re-evaluating the whole track after edits. Use Check staging in Studio to export actual fitted-body transition positions and issues; a reference-scale calculation is provisional until reviewed with the loaded cast.

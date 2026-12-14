@@ -2,12 +2,13 @@
  * Driving routes through a set. A vehicle leaves the way it faces and keeps clear of walls, furniture, parked props and
  * water by its own half-width. Where the set marks roads it keeps to them, and on a road wide enough for two lanes it
  * keeps to the right-hand lane, near the lane's middle, crossing over only to turn. Corners become curves as wide as the
- * vehicle's turning circle and the space around them allow.
+ * vehicle's turning circle and the space around them allow. Given the vehicle's length too, its whole body is kept
+ * clear on bends and turns, easing through narrow gaps down their middle, and it stops short where it wouldn't fit.
  */
 import type {LocationMap,Rect} from './spatial-types';
 import {routeLength,type Point} from './route-planner';
 
-const CELL=.25,MARGIN=20;
+const CELL=.25,MARGIN=20,BUCKET=4,BODY_MARGIN=.2;
 /** Anything a vehicle can't pass: between a kerb's height and a van's roof (overpasses and sign gantries pass overhead). */
 const blocks=(o:{bottom:number;top:number})=>o.bottom<2.4&&o.top>.25;
 /** Extra cost per metre off the road, and on the wrong side of it. */
@@ -21,6 +22,60 @@ export interface DriveOptions {
  clearance:number;
  /** The widest curve a corner gets (metres). */
  radius:number;
+ /** Half the vehicle's width and length (metres): its whole body is kept clear on bends, not only its middle. */
+ body?:{halfWidth:number;halfLength:number};
+}
+
+/** The vehicle's whole body, a rectangle round its middle turned with its heading, against everything it can't pass. */
+export class Body {
+ private buckets=new Map<number,Rect[]>();
+ constructor(map:LocationMap,area:Rect,readonly halfWidth:number,readonly halfLength:number){
+  const reach=Math.hypot(halfWidth,halfLength),near=(r:Rect)=>r[2]>area[0]-reach&&r[0]<area[2]+reach&&r[3]>area[1]-reach&&r[1]<area[3]+reach;
+  for(const r of [...map.obstacles.filter(blocks).map(o=>o.bounds),...map.water])if(near(r))
+   for(let j=Math.floor(r[1]/BUCKET);j<=Math.floor(r[3]/BUCKET);j++)for(let i=Math.floor(r[0]/BUCKET);i<=Math.floor(r[2]/BUCKET);i++){
+    const k=i*65536+j;let list=this.buckets.get(k);if(!list)this.buckets.set(k,list=[]);list.push(r);}
+ }
+ /** Whether the body at p, heading `heading` radians (0 along +z), overlaps anything. */
+ hits(p:Point,heading:number){
+  const ux=Math.sin(heading),uz=Math.cos(heading),hl=this.halfLength,hw=this.halfWidth;
+  const ex=Math.abs(ux)*hl+Math.abs(uz)*hw,ez=Math.abs(uz)*hl+Math.abs(ux)*hw,seen=new Set<Rect>();
+  for(let j=Math.floor((p.z-ez)/BUCKET);j<=Math.floor((p.z+ez)/BUCKET);j++)for(let i=Math.floor((p.x-ex)/BUCKET);i<=Math.floor((p.x+ex)/BUCKET);i++)
+   for(const r of this.buckets.get(i*65536+j)??[]){
+    if(seen.has(r))continue;seen.add(r);
+    const rx=(r[2]-r[0])/2,rz=(r[3]-r[1])/2,dx=(r[0]+r[2])/2-p.x,dz=(r[1]+r[3])/2-p.z;
+    // Separated along either set axis, or along the body's length or width: no overlap.
+    if(Math.abs(dx)>=rx+ex||Math.abs(dz)>=rz+ez)continue;
+    if(Math.abs(dx*ux+dz*uz)>=hl+rx*Math.abs(ux)+rz*Math.abs(uz))continue;
+    if(Math.abs(dx*uz-dz*ux)>=hw+rx*Math.abs(uz)+rz*Math.abs(ux))continue;
+    return true;
+   }
+  return false;
+ }
+}
+
+/** How far each spot is from the nearest thing a vehicle can't pass, for easing a route into the middle of a gap. */
+class Clearance {
+ readonly w:number;readonly h:number;private d:Float32Array;
+ constructor(readonly box:Rect,map:LocationMap){
+  this.w=Math.max(1,Math.ceil((box[2]-box[0])/CELL));this.h=Math.max(1,Math.ceil((box[3]-box[1])/CELL));
+  const d=this.d=new Float32Array(this.w*this.h).fill(1e9),land=map.land.bounds;
+  for(let j=0;j<this.h;j++)for(let i=0;i<this.w;i++){const x=box[0]+(i+.5)*CELL,z=box[1]+(j+.5)*CELL;if(x<land[0]||x>land[2]||z<land[1]||z>land[3])d[j*this.w+i]=0;}
+  for(const r of [...map.obstacles.filter(blocks).map(o=>o.bounds),...map.water]){
+   const a=Math.max(0,Math.floor((r[0]-box[0])/CELL)),b=Math.max(0,Math.floor((r[1]-box[1])/CELL)),c=Math.min(this.w-1,Math.floor((r[2]-box[0])/CELL)),e=Math.min(this.h-1,Math.floor((r[3]-box[1])/CELL));
+   for(let j=b;j<=e;j++)for(let i=a;i<=c;i++)d[j*this.w+i]=0;}
+  // Two chamfer passes: distances in metres, near enough to Euclidean.
+  const D=CELL*Math.SQRT2,w=this.w;
+  for(let j=0;j<this.h;j++)for(let i=0;i<w;i++){const k=j*w+i;let v=d[k];
+   if(i>0)v=Math.min(v,d[k-1]+CELL);if(j>0){v=Math.min(v,d[k-w]+CELL);if(i>0)v=Math.min(v,d[k-w-1]+D);if(i<w-1)v=Math.min(v,d[k-w+1]+D);}d[k]=v;}
+  for(let j=this.h-1;j>=0;j--)for(let i=w-1;i>=0;i--){const k=j*w+i;let v=d[k];
+   if(i<w-1)v=Math.min(v,d[k+1]+CELL);if(j<this.h-1){v=Math.min(v,d[k+w]+CELL);if(i<w-1)v=Math.min(v,d[k+w+1]+D);if(i>0)v=Math.min(v,d[k+w-1]+D);}d[k]=v;}
+ }
+ private at(i:number,j:number){i=Math.max(0,Math.min(this.w-1,i));j=Math.max(0,Math.min(this.h-1,j));return this.d[j*this.w+i];}
+ /** The way to more room from p, as a unit vector, or undefined on a flat spot. */
+ uphill(p:Point):Point|undefined{
+  const i=Math.floor((p.x-this.box[0])/CELL),j=Math.floor((p.z-this.box[1])/CELL),gx=this.at(i+1,j)-this.at(i-1,j),gz=this.at(i,j+1)-this.at(i,j-1),l=Math.hypot(gx,gz);
+  return l>1e-6?{x:gx/l,z:gz/l}:undefined;
+ }
 }
 
 class Grid {
@@ -103,7 +158,7 @@ function pull(g:Grid,points:Point[]){
  return out;
 }
 /** Each corner becomes a curve, as wide as the turning circle and the space around it allow, sampled every half metre or so. */
-function round(g:Grid,points:Point[],radius:number){
+function round(g:Grid,points:Point[],radius:number,body?:Body){
  if(points.length<3)return points;
  const out=[points[0]];
  for(let k=1;k<points.length-1;k++){
@@ -114,7 +169,7 @@ function round(g:Grid,points:Point[],radius:number){
   for(;back>.1;back*=.7){
    const p={x:c.x+ua.x*back,z:c.z+ua.z*back},q={x:c.x+ub.x*back,z:c.z+ub.z*back},pts:Point[]=[],steps=Math.max(4,Math.ceil(back*2/.5));
    for(let s=0;s<=steps;s++){const t=s/steps,u=1-t;pts.push({x:u*u*p.x+2*u*t*c.x+t*t*q.x,z:u*u*p.z+2*u*t*c.z+t*t*q.z});}
-   if(pts.every((x,i)=>!i||g.clear(x)&&g.drives(pts[i-1],x))){curve=pts;break;}
+   if(pts.every((x,i)=>!i||g.clear(x)&&g.drives(pts[i-1],x)&&!body?.hits(x,Math.atan2(x.x-pts[i-1].x,x.z-pts[i-1].z)))){curve=pts;break;}
   }
   out.push(...(curve??[c]));
  }
@@ -125,23 +180,50 @@ function round(g:Grid,points:Point[],radius:number){
 /**
  * Eases the whole route into flowing curves: points every half metre, each drawn towards the middle of its neighbours
  * over many passes, so a turn spreads into one arc instead of a short bend between straights. A point only moves where
- * the vehicle still fits and, on a road, stays on it and on the right side of it. The first two points (the way the
- * vehicle faces) and the last stay put.
+ * the vehicle still fits and, on a road, stays on it and on the right side of it. With the vehicle's `body`, a point
+ * where its corners would clip something (cutting a bend past a post, say) moves sideways until they don't. The first two
+ * points (the way the vehicle faces) and the last stay put.
  */
-function smooth(g:Grid,points:Point[],passes=60){
+function smooth(g:Grid,points:Point[],body?:Body,room?:Clearance,passes=60){
  const total=routeLength(points),n=Math.max(2,Math.round(total/.5)),out:Point[]=[];
  for(let k=0,i=1,walked=0;k<=n;k++){const d=total*k/n;
   while(i<points.length-1&&walked+Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z)<d){walked+=Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z);i++;}
   const a=points[i-1],b=points[i],l=Math.hypot(b.x-a.x,b.z-a.z)||1,t=Math.min(1,(d-walked)/l);out.push({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t});}
- for(let pass=0;pass<passes;pass++)for(let i=2;i<out.length-1;i++){
-  const a=out[i-1],c=out[i+1],p=out[i],q={x:p.x+((a.x+c.x)/2-p.x)*.5,z:p.z+((a.z+c.z)/2-p.z)*.5};
+ // A vehicle parked against something, or stopping against it, can't help that within a length of either end.
+ const facing=(a:Point,c:Point)=>Math.atan2(c.x-a.x,c.z-a.z),step=total/n,length=body?2*body.halfLength:0,last=out.length-1;
+ const fromStuck=!!body?.hits(out[0],facing(out[0],out[1])),toStuck=!!body?.hits(out[last],facing(out[last-1],out[last]));
+ const guarded=(i:number)=>!!body&&!(fromStuck&&i*step<length)&&!(toStuck&&(last-i)*step<length);
+ for(let pass=0;pass<passes;pass++)for(let i=2;i<last;i++){
+  const a=out[i-1],c=out[i+1],p=out[i],h=facing(a,c),guard=guarded(i);
+  // The body faces as the film turns it (see along in route-planner.ts): mostly towards the route a little ahead.
+  const fits=(q:Point)=>{const u=unit(a,q),v=unit(q,c);return!body!.hits(q,Math.atan2(.45*v.x+.1*u.x,.45*v.z+.1*u.z));};
+  if(guard&&!fits(p)){
+   // Towards more room, across the way it's going, a little each pass: through a gap, that's its middle.
+   const up=room!.uphill(p),side={x:Math.cos(h),z:-Math.sin(h)},across=up&&up.x*side.x+up.z*side.z;
+   if(across){const q={x:p.x+side.x*Math.sign(across)*.05,z:p.z+side.z*Math.sign(across)*.05};if(g.clear(q))out[i]=q;}
+   continue;
+  }
+  const q={x:p.x+((a.x+c.x)/2-p.x)*.5,z:p.z+((a.z+c.z)/2-p.z)*.5};
   if(!g.clear(q))continue;
   if(g.roads.length&&g.roadAt(p)>=0&&g.penalty(q,c.x-a.x,c.z-a.z,.97)>=OFF_ROAD)continue;
+  if(guard&&!fits(q))continue;
   out[i]=q;
  }
  // Straight runs need only their ends.
  return out.filter((p,i)=>{if(!i||i===out.length-1)return true;const a=out[i-1],b=out[i+1],h1=Math.atan2(p.x-a.x,p.z-a.z),h2=Math.atan2(b.x-p.x,b.z-p.z);return Math.abs(Math.atan2(Math.sin(h2-h1),Math.cos(h2-h1)))>.004;});
 }
+
+/** Points every `step` metres along a route, with its ends. */
+function resample(points:Point[],step:number){
+ const total=routeLength(points),n=Math.max(1,Math.round(total/step)),out:Point[]=[];
+ for(let k=0,i=1,walked=0;k<=n;k++){const d=total*k/n;
+  while(i<points.length-1&&walked+Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z)<d){walked+=Math.hypot(points[i].x-points[i-1].x,points[i].z-points[i-1].z);i++;}
+  const a=points[i-1],b=points[i],l=Math.hypot(b.x-a.x,b.z-a.z)||1,t=Math.min(1,(d-walked)/l);out.push({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t});}
+ return out;
+}
+const unit=(a:Point,b:Point)=>{const l=Math.hypot(b.x-a.x,b.z-a.z)||1;return{x:(b.x-a.x)/l,z:(b.z-a.z)/l};};
+/** How much a route turns at point i (radians). */
+const straightness=(l:Point[],i:number)=>{const a=l[i-1],p=l[i],b=l[i+1],h1=Math.atan2(p.x-a.x,p.z-a.z),h2=Math.atan2(b.x-p.x,b.z-p.z);return Math.abs(Math.atan2(Math.sin(h2-h1),Math.cos(h2-h1)));};
 
 const roadsOf=(map:LocationMap):Road[]=>map.regions.filter(r=>r.kind==='road').map(r=>{const wx=r.bounds[2]-r.bounds[0],wz=r.bounds[3]-r.bounds[1];return{rect:r.bounds,along:wx>=wz?'x':'z',width:Math.min(wx,wz)};});
 
@@ -149,7 +231,7 @@ const roadsOf=(map:LocationMap):Road[]=>map.regions.filter(r=>r.kind==='road').m
  * A U-turn to the left (driving on the right) or else to the right: driving on ahead to the first place the whole turning
  * circle fits, then round it. Its points from `from` to where it comes out facing back, or undefined if it never fits.
  */
-function uTurn(g:Grid,fine:Grid,from:Point,dir:Point,radius:number):Point[]|undefined{
+function uTurn(g:Grid,fine:Grid,from:Point,dir:Point,radius:number,body?:Body):Point[]|undefined{
  const left={x:dir.z,z:-dir.x},onRoad=g.roads.length>0&&g.roadAt(from)>=0;
  // On a road, first look for a place where the whole turn stays on it (a junction or a wider stretch).
  for(const keep of onRoad?[true,false]:[false])for(const r of [radius,radius*.75])for(let d=0;d<=40;d+=1){
@@ -157,7 +239,7 @@ function uTurn(g:Grid,fine:Grid,from:Point,dir:Point,radius:number):Point[]|unde
   for(const side of [1,-1]){
    const c={x:p.x+left.x*side*r,z:p.z+left.z*side*r},arc:Point[]=[];
    for(let k=0;k<=16;k++){const t=k/16*Math.PI;arc.push({x:c.x-left.x*side*r*Math.cos(t)+dir.x*r*Math.sin(t),z:c.z-left.z*side*r*Math.cos(t)+dir.z*r*Math.sin(t)});}
-   if(arc.every((q,i)=>g.clear(q)&&(!keep||g.roadAt(q)>=0)&&(!i||fine.drives(arc[i-1],q))))return[from,...(d?[p]:[]),...arc.slice(1)];
+   if(arc.every((q,i)=>g.clear(q)&&(!keep||g.roadAt(q)>=0)&&(!i||fine.drives(arc[i-1],q)&&!body?.hits(q,Math.atan2(q.x-arc[i-1].x,q.z-arc[i-1].z)))))return[from,...(d?[p]:[]),...arc.slice(1)];
   }
  }
  return undefined;
@@ -182,12 +264,17 @@ export function planDrive(map:LocationMap,from:DriveStart,to:Point,options:Drive
   if(!cells)return undefined;
   return[at,...pull(fine,[start,...cells.slice(1,-1).map(c=>g.centre(...c)),goal])].filter((p,i,list)=>!i||Math.hypot(p.x-list[i-1].x,p.z-list[i-1].z)>.05);
  };
+ const body=options.body&&new Body(map,area,options.body.halfWidth+BODY_MARGIN,options.body.halfLength+BODY_MARGIN);
  let route=leg(from,dir);if(!route)return undefined;
  // Heading back the way it came after its first stretch: turn round first instead of on the spot.
  if(route.length>=3){const v={x:route[2].x-route[1].x,z:route[2].z-route[1].z},l=Math.hypot(v.x,v.z)||1;
-  if((v.x*dir.x+v.z*dir.z)/l<-.35){const turn=uTurn(g,fine,from,dir,options.radius),end=turn?.[turn.length-1],back=end&&leg(end,{x:-dir.x,z:-dir.z});if(turn&&back)route=[...turn,...back.slice(1)];}}
- const points=smooth(fine,round(fine,route,options.radius).filter((p,i,list)=>!i||Math.hypot(p.x-list[i-1].x,p.z-list[i-1].z)>.01));
+  if((v.x*dir.x+v.z*dir.z)/l<-.35){const turn=uTurn(g,fine,from,dir,options.radius,body),end=turn?.[turn.length-1],back=end&&leg(end,{x:-dir.x,z:-dir.z});if(turn&&back)route=[...turn,...back.slice(1)];}}
+ const points=smooth(fine,round(fine,route,options.radius,body).filter((p,i,list)=>!i||Math.hypot(p.x-list[i-1].x,p.z-list[i-1].z)>.01),body,body&&new Clearance(area,map));
  if(points.length<2)points.push(goal);
+ // Stopping where the body doesn't fit (beside a parked car or a post): stop short, where it does and isn't mid-swerve.
+ if(body){const at=(i:number)=>body.hits(points[i],Math.atan2(points[i].x-points[i-1].x,points[i].z-points[i-1].z));
+  if(points.length>2&&at(points.length-1)){const dense=resample(points,.25);let k=dense.length-1;while(k>1&&(body.hits(dense[k],Math.atan2(dense[k].x-dense[k-1].x,dense[k].z-dense[k-1].z))||straightness(dense,k-1)>.1))k--;
+   if(k>1&&routeLength(dense.slice(0,k+1))>1){points.splice(0,points.length,...dense.slice(0,k+1).filter((_,i,l)=>i<2||i===l.length-1||straightness(l,i)>.004));moved=true;}}}
  const tidy=points.map(p=>({x:Math.round(p.x*1000)/1000,z:Math.round(p.z*1000)/1000}));
  return{points:tidy,length:routeLength(tidy),moved};
 }

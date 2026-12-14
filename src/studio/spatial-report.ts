@@ -69,8 +69,11 @@ export function stagingReport(project:StudioProject,bodies:ReadonlyMap<string,Sp
   return {...state,x:state.x+(stand[0]*Math.cos(r)+stand[1]*Math.sin(r))*scale*w,z:state.z+(-stand[0]*Math.sin(r)+stand[1]*Math.cos(r))*scale*w};
  };
  const sweep=(from:SpatialPose,to:SpatialPose,rect:Rect,margin:number):Polygon=>{
-  // A change of facing uses a conservative full-turn envelope so no intervening orientation is missed.
-  if(Math.abs(from.yaw-to.yaw)>.01){const r=Math.max(...[[rect[0],rect[1]],[rect[0],rect[3]],[rect[2],rect[1]],[rect[2],rect[3]]].map(([x,z])=>Math.hypot(x,z)))+margin;return hull([...footprint({...from,yaw:0},[-r,-r,r,r]),...footprint({...to,yaw:0},[-r,-r,r,r])]);}
+  // A small change of facing (a vehicle taking a bend) sweeps the body through the headings between; a larger one uses a
+  // conservative full-turn envelope so no intervening orientation is missed.
+  const turned=((to.yaw-from.yaw)%360+540)%360-180;
+  if(Math.abs(turned)>.01&&Math.abs(turned)<=20){const steps=Math.ceil(Math.abs(turned)/5);return hull(Array.from({length:steps+1},(_,k)=>{const t=k/steps;return footprint({...from,x:from.x+(to.x-from.x)*t,z:from.z+(to.z-from.z)*t,yaw:from.yaw+turned*t},rect,margin);}).flat());}
+  if(Math.abs(turned)>.01){const r=Math.max(...[[rect[0],rect[1]],[rect[0],rect[3]],[rect[2],rect[1]],[rect[2],rect[3]]].map(([x,z])=>Math.hypot(x,z)))+margin;return hull([...footprint({...from,yaw:0},[-r,-r,r,r]),...footprint({...to,yaw:0},[-r,-r,r,r])]);}
   return hull([...footprint(from,rect,margin),...footprint(to,rect,margin)]);
  };
  const check=(entity:string,mode:Parameters<typeof spatialConflict>[2],from:SpatialPose,to:SpatialPose,rect:Rect,height:number,margin:number,t0:number,t1:number,decks:Polygon[]=[])=>{

@@ -35,40 +35,52 @@ export function driveTo(project:StudioProject,actorId:string,after:number,target
  if(!ride)return{ok:false,message:'Drive to a spot works from the driver’s seat of a car, bike or other land vehicle.'};
  // Replacing: the whole drive this route belongs to goes, so it is planned again as one.
  let removed=0;if(replace)while(track.beats[after+1+removed]?.clip===ride&&track.beats[after+1+removed].path)removed++;
- const next=track.beats[after+1+removed],time=startOf(track,after)+previous.duration-1e-4;
+ return driveAt(project,track,after+1,removed,ride,target,bodies);
+}
+
+/**
+ * Puts a drive to `target` at action `at`, in place of the `removed` actions there, starting where the vehicle is at
+ * that moment. A `template` action (one written with "to" in film JSON) lends its pace and other settings to the drive.
+ */
+export function driveAt(project:StudioProject,track:ActorTrack,at:number,removed:number,ride:string,target:Point,bodies:ReadonlyMap<string,VehicleBody>=new Map(),template?:Beat):DriveResult{
+ const previous=track.beats[at-1] as Beat|undefined,next=track.beats[at+removed],time=at>0?startOf(track,at)-1e-4:0;
  const stage=new VehicleStage(project,time,bodies),here=stage.actor(track),vehicle=here.vehicle;
  if(!vehicle)return{ok:false,message:'The vehicle isn’t in the scene at that moment.'};
  const model=VEHICLE_FOR_CLIP[ride],body=bodies.get(track.id),scale=body?.scale??1,box=VEHICLE_ENVELOPES[model]?.bounds??[-1,-2,1,2];
  // Plan for the middle of the vehicle, then turn it into the driver's route.
  const middle={x:(box[0]+box[2])/2*scale,z:(box[1]+box[3])/2*scale},width=(box[2]-box[0])*scale,c=turn(middle.x,middle.z,vehicle.yaw);
  const centre={x:vehicle.x+c.x,z:vehicle.z+c.z},seat=turn(here.x-centre.x,here.z-centre.z,-vehicle.yaw);
- const plan=planDrive(sceneMap(project),{...centre,yaw:vehicle.yaw},target,{clearance:width/2+.05,radius:turningRadius(ride)*Math.max(1,scale)});
+ const plan=planDrive(sceneMap(project),{...centre,yaw:vehicle.yaw},target,{clearance:width/2+.05,radius:turningRadius(ride)*Math.max(1,scale),body:{halfWidth:width/2,halfLength:(box[3]-box[1])/2*scale}});
  if(!plan)return{ok:false,message:'There’s no way through to that spot for the vehicle. Try somewhere more open.'};
  if(plan.length<.5)return{ok:false,message:'The vehicle is already there.'};
  // The driver's route: each point of the vehicle's, less where the driver sits, turned with the vehicle along the way.
  const driver:Point[]=plan.points.map((p,i)=>{const h=along(plan.points,routeLength(plan.points.slice(0,i+1))).heading,d=turn(seat.x,seat.z,h);return{x:p.x+d.x,z:p.z+d.z};});
  driver[0]={x:here.x,z:here.z};
- // Its pace: the drive it follows on from, or the vehicle's usual speed.
- const before=moving(previous,ride)?previous:undefined,v=studioTravel(ride,before?.travelSpeed)!,speed=before?.path?routeLength([{x:0,z:0},...before.path.map(([x,z])=>({x,z}))])/before.duration:Math.abs(v[2])||5;
- const fromRest=!before,toRest=!moving(replace?next:track.beats[after+1],ride);
+ // Its pace: the one asked for, the drive it follows on from, or the vehicle's usual speed.
+ const before=moving(previous,ride)?previous:undefined,v=studioTravel(ride,template?.travelSpeed??before?.travelSpeed)!;
+ const speed=template?.travelSpeed===undefined&&before?.path?routeLength([{x:0,z:0},...before.path.map(([x,z])=>({x,z}))])/before.duration:Math.abs(v[2])||5;
+ const fromRest=!before,toRest=!moving(next,ride);
  const relative=(p:Point):[number,number]=>[Math.round((p.x-here.x)*1000)/1000,Math.round((p.z-here.z)*1000)/1000];
  const whole=driver.slice(1).map(relative),seconds=driveSeconds(whole,speed,fromRest,toRest);
  // Long drives become several actions of at most 12 seconds each, split along the route at equal stretches of time.
  const parts=Math.max(1,Math.ceil(seconds/MAX_ACTION),Math.ceil(driver.length/MAX_POINTS)),length=routeLength(driver),cut:number[]=[];
  for(let n=1;n<parts;n++){let lo=0,hi=length;for(let k=0;k<30;k++){const m=(lo+hi)/2,t=driveSeconds(clipRoute(driver,0,m).slice(1).map(relative),speed,fromRest,false);if(t<seconds*n/parts)lo=m;else hi=m;}cut.push(lo);}
- const ends=[0,...cut,length],added:Beat[]=[],id=(n:number)=>`${previous.id}-drive-${Date.now().toString(36)}-${n}`;
+ const base=template?.id??previous?.id??'drive',id=(n:number)=>n===0&&template?.id?template.id:`${base}-drive-${Date.now().toString(36)}-${n}`;
+ // The template's own settings (expression, weapon pose and the like) go on the first part; the vehicle's on every part.
+ const {id:_i,clip:_c,duration:_d,move:_m,path:_p,exact:_e,travelSpeed:_t,face:_f,...own}=template??({} as Partial<Beat>);
+ const source=template??previous,vehicleSettings={...(source?.vehicleId?{vehicleId:source.vehicleId}:{}),...(source?.showVehicle!==undefined?{showVehicle:source.showVehicle}:{})};
+ const ends=[0,...cut,length],added:Beat[]=[];
  for(let n=0;n<parts;n++){
   const piece=clipRoute(driver,ends[n],ends[n+1]),origin=piece[0],path=piece.slice(1).map(p=>[Math.round((p.x-origin.x)*1000)/1000,Math.round((p.z-origin.z)*1000)/1000]as [number,number]);
   const t=driveSeconds(path,speed,fromRest&&n===0,toRest&&n===parts-1);
-  added.push({id:id(n),clip:ride,duration:Math.min(MAX_ACTION,Math.max(.5,Math.round(t*100)/100)),move:true,exact:true,path,
-   ...(previous.vehicleId?{vehicleId:previous.vehicleId}:{}),...(previous.showVehicle!==undefined?{showVehicle:previous.showVehicle}:{})});
+  added.push({...(n===0?own:{}),...vehicleSettings,id:id(n),clip:ride,duration:Math.min(MAX_ACTION,Math.max(.5,Math.round(t*100)/100)),move:true,exact:true,path});
  }
- track.beats.splice(after+1,removed,...added);
+ track.beats.splice(at,removed,...added);
  // Adding travel moves the middle of the driver's route, and so its placement: keep the earlier actions in place.
  const now=new VehicleStage(project,time,bodies).actor(track);track.x+=here.x-now.x;track.z+=here.z-now.z;
  track.x=Math.round(track.x*1000)/1000;track.z=Math.round(track.z*1000)/1000;
  if(Math.abs(track.x)>STAGE_LIMIT||Math.abs(track.z)>STAGE_LIMIT)return{ok:false,message:'That drive takes the character too far from the middle of the set.'};
- return{ok:true,message:`Drives there${plan.moved?', stopping at the nearest place the vehicle fits':''}.`,index:after+added.length};
+ return{ok:true,message:`Drives there${plan.moved?', stopping at the nearest place the vehicle fits':''}.`,index:at-1+added.length};
 }
 
 /** The stretch of a route from `a` to `b` metres along it, with its end points. */
