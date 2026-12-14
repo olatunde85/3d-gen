@@ -9,6 +9,7 @@ const serviceStyle=(livery?:CityLivery)=>livery==='taxi'?{livery:'taxi' as const
 import {animateWater} from './water';
 import {cityGreens,isGreenBlock} from './city-greens';
 import {ParkLife} from './park-life';
+import {RUN_REACH,START_REACH,runStart} from './park-run';
 import {ViceView,viceDressing} from './vice-view';
 import {PenthouseView,penthouseDressing} from './penthouse-view';
 import {isPenthouseDrawn} from './penthouse';
@@ -46,6 +47,15 @@ function raceGateMarker(strength:number){const group=new T.Group(),material=(opa
  group.add(new T.Mesh(new T.RingGeometry(RACE_CHECKPOINT-.35,RACE_CHECKPOINT,64).rotateX(-Math.PI/2),material(.7*strength)));
  const column=new T.Mesh(new T.CylinderGeometry(.9,.9,26,16,1,true),material(.3*strength));column.position.y=13;group.add(column);return group;}
 
+/**
+ * A park run ring on the lawn: a filled disc, its rim and, for a ring to reach, a light column seen across the park
+ * (the ring after it shows fainter, without one). Raised over the paths (the lawn and paths are a few centimetres thick).
+ */
+function runMarker(radius:number,beam:boolean,strength=1){const group=new T.Group(),material=(opacity:number)=>new T.MeshBasicMaterial({color:'#b6ff3b',transparent:true,opacity:opacity*strength,side:T.DoubleSide,depthWrite:false});
+ group.add(new T.Mesh(new T.CircleGeometry(radius-.4,40).rotateX(-Math.PI/2),material(.26)),new T.Mesh(new T.RingGeometry(radius-.4,radius,48).rotateX(-Math.PI/2),material(.9)));
+ if(beam){const column=new T.Mesh(new T.CylinderGeometry(.55,.55,9,16,1,true),material(.22));column.position.y=4.5;group.add(column);}
+ group.renderOrder=2;group.visible=false;return group;}
+
 export class GameScene {
  readonly scene=new T.Scene();readonly renderer:T.WebGLRenderer;readonly views=new PlayCamera();
  get camera(){return this.views.camera;}
@@ -61,7 +71,7 @@ export class GameScene {
  private size={w:0,h:0};
  constructor(readonly canvas:HTMLCanvasElement){
   this.renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});this.renderer.setPixelRatio(this.pixelRatio());this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.12;
-  this.parkLife=new ParkLife(this.scene);this.vice=new ViceView(this.scene);this.penthouse=new PenthouseView(this.scene);this.runRing.visible=false;this.scene.add(this.runRing);this.fareBay.visible=false;this.scene.add(this.fareBay);this.scene.background=new T.Color('#b6c2c6');this.scene.fog=new T.Fog('#b6c2c6',45,110);
+  this.parkLife=new ParkLife(this.scene);this.vice=new ViceView(this.scene);this.penthouse=new PenthouseView(this.scene);this.scene.add(this.runRing,this.runNext,this.runStarts);this.fareBay.visible=false;this.scene.add(this.fareBay);this.scene.background=new T.Color('#b6c2c6');this.scene.fog=new T.Fog('#b6c2c6',45,110);
   {const pmrem=new T.PMREMGenerator(this.renderer),room=new RoomEnvironment();this.scene.environment=pmrem.fromScene(room,.04).texture;room.dispose();pmrem.dispose();}this.scene.environmentIntensity=.5;useCarSky(this.renderer);
   this.scene.add(this.atmosphere.group,this.smoke);for(let i=0;i<4;i++)this.smoke.add(new T.Mesh(new T.SphereGeometry(.38,8,6),new T.MeshBasicMaterial({color:'#4e5555',transparent:true,opacity:.3,depthWrite:false})));const sun=new T.DirectionalLight('#ffe2ad',3.1);sun.position.set(-12,22,10);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-26,right:26,top:26,bottom:-26,near:1,far:70});sun.shadow.normalBias=.025;this.sun=sun;this.scene.add(sun,sun.target);
   this.parcel.add(new T.Mesh(new T.BoxGeometry(.42,.32,.36),new T.MeshStandardMaterial({color:'#bd9361',roughness:.9})));this.parcel.add(new T.Mesh(new T.BoxGeometry(.06,.34,.38),new T.MeshStandardMaterial({color:'#e2c8a0',roughness:.85})));this.scene.add(this.parcel);
@@ -228,7 +238,7 @@ export class GameScene {
  private pixelRatio(){return Math.min(devicePixelRatio,(window as {araPixelRatioCap?:number}).araPixelRatioCap??1.25);}
  private resize(){const r=this.canvas.getBoundingClientRect(),ratio=this.pixelRatio();if(!r.width||!r.height||r.width===this.size.w&&r.height===this.size.h&&ratio===this.renderer.getPixelRatio())return;this.size={w:r.width,h:r.height};this.renderer.setPixelRatio(ratio);this.renderer.setSize(r.width,r.height,false);}
  configurePursuit(actor:GameActor,game:EscapeGame){if(!game.assaultCarEnabled)return;const police=game.hub&&game.city.police;if(!this.pursuitView||this.pursuitActor!==actor||(this.pursuitView.settings.model==='saloon')!==police){this.pursuitView?.dispose();this.pursuitActor=actor;this.beacons=undefined;this.pursuitView=police?new DrivingView(actor,{model:'saloon',color:'#f1f1ec',pace:'standard'},.38,.38,{livery:'police',accentColor:'#16181b'}):new DrivingView(actor,{color:'#6b5349',pace:'standard'},.38);this.scene.add(this.pursuitView.vehicle.group);}game.configurePursuit(this.pursuitView.fit);}
- private rivals:{view:DrivingView;actor:GameActor;boat?:boolean;color?:string}[]=[];private rivalRun?:object;private patient?:GameActor;private customer?:GameActor;private fareActor?:GameActor;private served?:{order:object;x:number;z:number;yaw:number;age:number};private patientCombat=makeCombatant({...defaultLoadout(),health:100});private patientSerial?:object;readonly vice:ViceView;private penthouse:PenthouseView;private runRing=new T.Mesh(new T.RingGeometry(1.4,1.8,40).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:'#7bd88f',transparent:true,opacity:.8,side:T.DoubleSide,depthWrite:false}));
+ private rivals:{view:DrivingView;actor:GameActor;boat?:boolean;color?:string}[]=[];private rivalRun?:object;private patient?:GameActor;private customer?:GameActor;private fareActor?:GameActor;private served?:{order:object;x:number;z:number;yaw:number;age:number};private patientCombat=makeCombatant({...defaultLoadout(),health:100});private patientSerial?:object;readonly vice:ViceView;private penthouse:PenthouseView;private runRing=runMarker(RUN_REACH,true);private runNext=runMarker(RUN_REACH,false,.4);private runStarts=new T.Group();
  private fareBay=(()=>{const g=new T.Group(),m=(color:string)=>new T.MeshBasicMaterial({color,transparent:true,side:T.DoubleSide,depthWrite:false});g.add(new T.Mesh(new T.CircleGeometry(FARE_REACH-1,48).rotateX(-Math.PI/2),m('#f2c230')),new T.Mesh(new T.RingGeometry(FARE_REACH-1.35,FARE_REACH-1,48).rotateX(-Math.PI/2),m('#ffd84a')));const beam=new T.Mesh(new T.CylinderGeometry(.5,.5,14,16,1,true),m('#ffd84a'));beam.position.y=7;g.add(beam);g.renderOrder=2;return g;})();private orderRing=new T.Mesh(new T.RingGeometry(1.6,1.95,48).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:'#ffa94d',transparent:true,opacity:.8,side:T.DoubleSide,depthWrite:false}));private patientRing=new T.Mesh(new T.RingGeometry(2.2,2.6,48).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:'#ff5a5f',transparent:true,opacity:.8,side:T.DoubleSide,depthWrite:false}));
  private raceStarts:T.Mesh[]=[];/** The checkpoint to reach, with a tall light column seen over the rooftops, and the one after it, dimmer, so the turn can be planned. */
  private raceGates=[raceGateMarker(1),raceGateMarker(.5),raceGateMarker(.3)];
@@ -314,7 +324,13 @@ export class GameScene {
    // The customer waits at their door for the order, waving as the bike pulls up.
    this.parkLife.update(game,this.hubPeople,paused?0:dt);this.vice.update(game,paused?0:dt);this.penthouse.update(game,paused?0:dt);
    {const f=game.taxi?.fare;this.fareBay.visible=!!f;if(f){const at=f.picked?f.to.at:f.from.at,pulse=.5+.5*Math.sin(game.time*4);this.fareBay.position.set(at.x,.05,at.z);const [disc,ring,beam]=this.fareBay.children as T.Mesh[];(disc.material as T.MeshBasicMaterial).opacity=.16+.1*pulse;(ring.material as T.MeshBasicMaterial).opacity=.6+.35*pulse;(beam.material as T.MeshBasicMaterial).opacity=.12+.08*pulse;}}
-   {const r=game.parkRun;this.runRing.visible=!!r;if(r){const at=r.points[r.next];this.runRing.position.set(at.x,.04,at.z);(this.runRing.material as T.MeshBasicMaterial).opacity=.55+.3*Math.sin(game.time*5);}}
+   {// The run: the ring to reach now, pulsing, and the one after it, faint. Before a run, each park's start ring.
+    const r=game.parkRun,pulse=.5+.5*Math.sin(game.time*5),after=r?.points[r.next+1];this.runRing.visible=!!r;this.runNext.visible=!!after;
+    if(r){const at=r.points[r.next];this.runRing.position.set(at.x,.075,at.z);this.runRing.scale.setScalar(.95+.08*pulse);}
+    if(after){this.runNext.position.set(after.x,.07,after.z);this.runNext.scale.setScalar(.8);}
+    const parks=game.hub&&!r?(game.world.greens??[]).filter(g=>g.kind==='park'):[];
+    while(this.runStarts.children.length<parks.length){const m=runMarker(START_REACH+.3,true);m.visible=true;this.runStarts.add(m);}
+    this.runStarts.children.forEach((m,i)=>{const g=parks[i];m.visible=!!g;if(g){const at=runStart(g);m.position.set(at.x,.075,at.z);m.scale.setScalar(.95+.06*pulse);}});}
    // A taxi passenger waits at the kerb by their place, waving the cab down, walks to its door, and after the ride strolls off.
    if(game.hub&&this.hubPeople.length&&!this.fareActor){this.fareActor=this.hubPeople[1%this.hubPeople.length].clone();this.scene.add(this.fareActor.render.group);}
    if(this.fareActor){const a=this.fareActor,f=game.taxi?.fare,drop=game.lastFareDrop,step=paused?0:dt,body=(x:number,z:number,yaw:number,speed:number)=>a.update({...game.player,x,z,y:0,vy:0,height:a.render.height,animationScale:a.render.scale,grounded:true,airTime:0,landing:0,yaw,speed,crouch:0},step,game.time,undefined,false);
@@ -388,7 +404,8 @@ export class GameScene {
   if(game.hub&&game.city.paramedic)mark(game.landmarks.hospital.bay,'#e5484d',4.5,!game.round&&!game.raceRun,true,'hospital');
   if(game.hub&&game.city.foodDelivery)mark(KITCHEN.bay,'#f08c2e',4.5,!game.shift&&!game.raceRun,true,'food');
   if(game.shift){const p=game.shift.patient;mark(p.picked?game.landmarks.hospital.bay:p.at,'#ff5a5f',6.5,true);}
-  if(game.parkRun){const r=game.parkRun;mark(r.points[r.next],'#7bd88f',5,true);}
+  if(game.parkRun){const r=game.parkRun;mark(r.points[r.next],'#b6ff3b',5,true);}
+  else if(game.hub&&!game.taxi&&!game.round&&!game.shift&&!game.raceRun)for(const g of game.world.greens??[])if(g.kind==='park')mark(runStart(g),'#b6ff3b',3.5,false);
   if(game.taxi){const f=game.taxi.fare;mark(f.picked?f.to.at:f.from.at,'#f2c230',6.5,true);}
   if(game.round){const o=game.round.order;mark(o.collected?o.to:KITCHEN.bay,'#ffa94d',6.5,true);}
   if(game.hub&&!game.raceRun&&!game.shift&&!game.round)for(const race of game.cityRaces)mark(race.start,'#f2c94c',3.5);

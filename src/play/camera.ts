@@ -40,6 +40,8 @@ export class PlayCamera {
   if(Number.isFinite(horizontal))this.yawAngle+=horizontal;
   if((this.current==='orbit'||this.current==='close')&&Number.isFinite(vertical))this.pitch=Math.max(CAMERA_TILT.min,Math.min(CAMERA_TILT.max,this.pitch+vertical));
  }
+ /** Swing in behind a character turning to `yaw` (a run's first goal), in the views that follow from behind. */
+ lookAlong(yaw:number){if(this.behind){this.yawAngle=wrap(yaw+Math.PI);this.orbitHold=0;}}
  dolly(delta:number){if(this.settings.zoom&&Number.isFinite(delta))this.zoom=Math.max(6,Math.min(15,this.zoom+delta));}
  private get behind(){return this.current==='orbit'||this.current==='close';}
  /** The point followed: shoulder height in the third-person views (lower while crouched), the hips from above. */
