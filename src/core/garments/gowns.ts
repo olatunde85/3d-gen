@@ -291,6 +291,26 @@ export function outfitSkirtMix(b: Body, P: Float32Array): GPart['skinMix'] | und
     left.amount[i] *= keep;
     right.amount[i] *= keep;
   }
+  // Behind the legs below the knees a share moves to the calves, so the back of the skirt goes back with a heel kicking
+  // up behind and the shoe comes out under the hem, not through it. The change from one calf to the other spans the
+  // whole back, so it never splits between the legs.
+  const kn = knee(b), n = P.length / 3;
+  const calves = [1, -1].map((s) => {
+    const [a, c] = b.axis(REGION.lowerleg, s), p = v3.lerp(a, c, 0.3), at = new Float32Array(P.length);
+    for (let i = 0; i < n; i++) at.set(p, i * 3);
+    return { at, amount: new Float32Array(n) };
+  });
+  for (let i = 0; i < n; i++) {
+    const t = 0.6 * smooth((b.L.torsoZ - P[i * 3 + 2]) / cm(10)) * smooth((kn - P[i * 3 + 1]) / cm(15));
+    if (!t) continue;
+    const total = pelvis.amount[i] + left.amount[i] + right.amount[i], wl = smooth((P[i * 3] + cm(30)) / cm(60));
+    calves[0].amount[i] = total * t * wl;
+    calves[1].amount[i] = total * t * (1 - wl);
+    pelvis.amount[i] *= 1 - t;
+    left.amount[i] *= 1 - t;
+    right.amount[i] *= 1 - t;
+  }
+  mix.push(...calves);
   return mix;
 }
 
