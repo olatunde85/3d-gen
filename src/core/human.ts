@@ -5,7 +5,7 @@
 import type { AssetLibrary, AssetMaterial, CatalogItem, ProxyMeta, Slider } from './assets';
 import { blendInfluences, compact, subdivide, vertexNormals, type PolyMesh } from './geometry';
 import { browSlitFaces, greyBrows } from './looks/brows';
-import { archFeet, buildGarments, dressing, outfitsUsed } from './garments';
+import { archFeet, buildGarments, dressing, outfitSkirt, outfitsUsed } from './garments';
 import { attachProps } from './props/equip';
 import type { Vec3 } from './math';
 import { applyTPose, baseSkin, placeBones, skeletonDefs, skinFromRefs, skinPart, VertexGrid, type Rig } from './rig/rig';
@@ -470,22 +470,10 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     parts.push([hd ? subdivide(m) : m, { ...toMaterial(shoesItem.material!), name: 'Shoes' }]);
     groundParts.push(m);
   }
-  let outfitMesh: PolyMesh | undefined;
-  if (pOutfit && outfit) {
-    const m = proxyMesh(pOutfit, coords, bskin, faceD);
-    const mat = toMaterial(outfit.material!);
-    outfitMesh = hd ? subdivide(m) : m;
-    // A chosen colour dyes the outfit's grey copy (keeping its folds and weave); white keeps the outfit as made. Solid
-    // flattens the print: the chosen colour, or the outfit's own average colour.
-    const am = outfit.material!, chosen = p.outfitTint.toLowerCase() !== '#ffffff';
-    const look = p.outfitPattern === 'solid' && am.solid ? { map: am.solid, color: chosen ? p.outfitTint : am.average ?? '#d6d6d6' }
-      : chosen && am.dye ? { map: am.dye, color: p.outfitTint } : { color: tint(mat.color, p.outfitTint) };
-    parts.push([outfitMesh, { ...mat, name: 'Outfit', ...look }]);
-  }
-  /** Skin mixed from several lookups (see GPart.skinMix). */
-  const mixedSkin = (m: PolyMesh, mix: NonNullable<(typeof gparts)[number]['skinMix']>): PolyMesh => {
+  /** Skin mixed from several lookups (see GPart.skinMix); `own` stands in for the lookup at the part's own points. */
+  const mixedSkin = (m: PolyMesh, mix: NonNullable<(typeof gparts)[number]['skinMix']>, own?: Skin): PolyMesh => {
     if (!bskin) return m;
-    const skins = mix.map((e) => skinOf({ ...m, ref: undefined, positions: e.at }, 8).skin!);
+    const skins = mix.map((e) => own && e.at === m.positions ? own : skinOf({ ...m, skin: undefined, ref: undefined, positions: e.at }, 8).skin!);
     const n = m.positions.length / 3, j = new Uint16Array(n * 4), w = new Float32Array(n * 4), acc = new Map<number, number>();
     for (let i = 0; i < n; i++) {
       acc.clear();
@@ -497,6 +485,31 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     }
     return { ...m, skin: { j, w } };
   };
+  let outfitMesh: PolyMesh | undefined;
+  if (pOutfit && outfit) {
+    let m = proxyMesh(pOutfit, coords, bskin, faceD);
+    // Cloth fitted closer to the skin than a few millimetres (or inside it, over a full bust or broad shoulders) lets
+    // the skin show through, worse as the body moves: it is lifted off the skin's surface.
+    const P = m.positions, grid = new VertexGrid(coords, (v) => regions[v] !== 255), clear = 0.06;
+    for (let i = 0; i < P.length; i += 3) {
+      const v = grid.nearest([P[i], P[i + 1], P[i + 2]], 1)[0]?.v;
+      if (v === undefined) continue;
+      let d = 0;
+      for (let k = 0; k < 3; k++) d += (P[i + k] - coords[v * 3 + k]) * bodyNormals[v * 3 + k];
+      if (d < clear) for (let k = 0; k < 3; k++) P[i + k] += (clear - d) * bodyNormals[v * 3 + k];
+    }
+    // A dress or gown: its skirt shared between the pelvis and both thighs, so it doesn't split as the legs part.
+    const skirt = m.skin && outfitSkirt(lib, coords, bodyNormals, m.positions);
+    if (skirt) m = mixedSkin(m, skirt, m.skin);
+    const mat = toMaterial(outfit.material!);
+    outfitMesh = hd ? subdivide(m) : m;
+    // A chosen colour dyes the outfit's grey copy (keeping its folds and weave); white keeps the outfit as made. Solid
+    // flattens the print: the chosen colour, or the outfit's own average colour.
+    const am = outfit.material!, chosen = p.outfitTint.toLowerCase() !== '#ffffff';
+    const look = p.outfitPattern === 'solid' && am.solid ? { map: am.solid, color: chosen ? p.outfitTint : am.average ?? '#d6d6d6' }
+      : chosen && am.dye ? { map: am.dye, color: p.outfitTint } : { color: tint(mat.color, p.outfitTint) };
+    parts.push([outfitMesh, { ...mat, name: 'Outfit', ...look }]);
+  }
   // Parts of a prop on its own joint (the camera): their skin is rebound to that joint once the rig is built.
   const propParts: { index: number; prop: NonNullable<(typeof gparts)[number]['prop']> }[] = [];
   for (const g of gparts) {
