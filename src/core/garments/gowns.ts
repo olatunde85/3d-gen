@@ -257,6 +257,44 @@ export function skirtMix(b: Body, P: Float32Array, hem: number, reach = 1, acros
 }
 
 /**
+ * The skirt mix for a ready-made outfit with a skirt past the knees (a midi dress, a gown), or undefined for any other
+ * (trousers, a short skirt). Cloth in front of the gap between the thighs marks a skirt. Its weights
+ * from the body under each point would pull the cloth between the legs apart as they part; the mix shares it between
+ * the pelvis and both thighs across the whole front and back instead.
+ */
+export function outfitSkirtMix(b: Body, P: Float32Array): GPart['skinMix'] | undefined {
+  const crotch = crotchY(b);
+  let between = 0, hem = Infinity;
+  for (let i = 0; i < P.length; i += 3) {
+    hem = Math.min(hem, P[i + 1]);
+    if (P[i + 1] < crotch - cm(8) && Math.abs(P[i]) < cm(2) && P[i + 2] > b.L.torsoZ + cm(5)) between++;
+  }
+  // A skirt above the knees stays close on the thighs as made: shared with the pelvis, a thigh stepping forward
+  // would push through it.
+  if (between < 4 || hem > knee(b)) return undefined;
+  // It follows the thighs from well above the knees (below them the shins' bend would swing the hem and a train far
+  // out of place), and the change from one thigh to the other spans the whole skirt, so the cloth between the legs
+  // never pulls thin.
+  let wide = 0;
+  for (let i = 0; i < P.length; i += 3) if (P[i + 1] < crotch) wide = Math.max(wide, Math.abs(P[i]));
+  const mix = skirtMix(b, P, crotch - (crotch - knee(b)) * 0.6, 1, Math.max(1.2 * b.L.shoulderX, 1.6 * wide))!;
+  const [, pelvis, left, right] = mix;
+  // Hung from the pelvis itself: higher up, its share spreads over the spine too, and with a thigh as well that is more
+  // joints than a point keeps, so neighbours would drop different ones.
+  for (let i = 0; i < pelvis.at.length; i += 3) pelvis.at.set([0, b.L.hipY, b.L.torsoZ], i);
+  // Cloth flaring out well away from the legs (a fluted hem, a train) follows the hips: swung by a thigh, it would
+  // sweep far and stretch.
+  for (let i = 0; i < P.length / 3; i++) {
+    const out = Math.hypot(P[i * 3], P[i * 3 + 2] - b.L.torsoZ);
+    const keep = 1 - 0.85 * smooth((out - cm(14)) / cm(20));
+    pelvis.amount[i] += (left.amount[i] + right.amount[i]) * (1 - keep);
+    left.amount[i] *= keep;
+    right.amount[i] *= keep;
+  }
+  return mix;
+}
+
+/**
  * Short fitted skirt from the waist to well above the knees (a little over a third of the way from
  * the crotch down to the knee): close over the hips, a little ease over the seat, the hem straight
  * round both thighs.

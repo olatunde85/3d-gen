@@ -7,12 +7,18 @@ import { layerUnderJacket } from './layering';
 import { PATTERNS, type Pattern, type TexOut } from './textures';
 import { flipFlops } from './beach';
 import { setById, setStyles } from './sets';
+import { outfitSkirtMix } from './gowns';
 
 export { GARMENTS, garmentById } from './catalog';
 export type { GarmentDef } from './kit';
 export { PATTERNS } from './textures';
 export { archFeet } from './heels';
 export { OUTFIT_SETS, setById, setStyles, sharedPieces, type OutfitSet } from './sets';
+
+/** How a ready-made outfit's skirt moves (see outfitSkirtMix), or undefined when it has none. */
+export function outfitSkirt(lib: AssetLibrary, coords: Float32Array, normals: Float32Array, P: Float32Array): GPart['skinMix'] | undefined {
+  return outfitSkirtMix(makeBody(coords, normals, lib.base.arrays.regions as Uint8Array, lib.base.meta.joints), P);
+}
 
 export interface Dressing {
   top?: string;
