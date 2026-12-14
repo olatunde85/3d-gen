@@ -43,8 +43,8 @@ export class VehicleKit{
  /** Shared tail and brake lamps; Vehicle.setLights brightens them under braking. */
  readonly tail=new T.MeshStandardMaterial({name:'Vehicle tail lamps',color:'#b3141f',roughness:.2,emissive:'#8a0812',emissiveIntensity:.55});
  /** Indicators for the car's left (+x) and right (-x) sides, and reversing lamps; Vehicle.setLights drives them. */
- readonly indicatorLeft=new T.MeshStandardMaterial({name:'Vehicle indicator left',color:'#c9801e',roughness:.2,emissive:'#ff8a00',emissiveIntensity:.04});
- readonly indicatorRight=new T.MeshStandardMaterial({name:'Vehicle indicator right',color:'#c9801e',roughness:.2,emissive:'#ff8a00',emissiveIntensity:.04});
+ readonly indicatorLeft=new T.MeshStandardMaterial({name:'Vehicle indicator left',color:'#7a4410',roughness:.2,emissive:'#ff9a00',emissiveIntensity:.04});
+ readonly indicatorRight=new T.MeshStandardMaterial({name:'Vehicle indicator right',color:'#7a4410',roughness:.2,emissive:'#ff9a00',emissiveIntensity:.04});
  readonly reverse=new T.MeshStandardMaterial({name:'Vehicle reversing lamp',color:'#d9dde0',roughness:.15,emissive:'#ffffff',emissiveIntensity:.03});
  readonly updates:((c:Contacts,time:number)=>void)[]=[];
  constructor(readonly style:VehicleStyle,readonly fit:RiderFit){

@@ -20,6 +20,7 @@ import { sceneWeather, weatherLight, WET_AREA } from './weather';
 import { Glow } from './glow';
 import { blastGlow, blastTexture, Burst } from '../core/fx/blast';
 import { glowAt, glowSet, lightFor, litWindows, naturalTime, relit, sceneTime, STUDIO_LAMP, windowView } from './time-of-day';
+import { headlightLevel } from '../core/props/vehicle-lights';
 
 /** Where the lamps sit round the cast on a night set without lamp posts: high, to either side, as if from street lamps out of shot. */
 const OFF_CAMERA_LAMPS = [[3.2, 4.6, 2.6], [-3.4, 4.8, -2.8]] as const;
@@ -234,7 +235,9 @@ export class StudioScene {
     this.props.update(project.props, this.set?.baked ? this.set.baked.manifest.mood === 'night' : sceneTime(project) === 'night');
     const at = shotAt(project, time), beat = at.shot;
     const vehicles=new VehicleStage(project,time,new Map([...this.actors].map(([id,actor])=>[id,actor.vehicleBody])));
-    for (const track of project.actors) this.actors.get(track.id)?.pose(project, time, track, this.set?.seats,vehicles);
+    // An imported set keeps the time it was baked at, and its cars' headlamps follow it.
+    const mood = this.set?.baked?.manifest.mood, headlights = mood ? headlightLevel(mood === 'night' ? 'night' : mood === 'sunset' ? 'dusk' : 'day') : undefined;
+    for (const track of project.actors) { const actor = this.actors.get(track.id); if (actor) { actor.headlights = headlights; actor.pose(project, time, track, this.set?.seats, vehicles); } }
     const blasts=project.actors.flatMap(track=>this.actors.get(track.id)?.blasts(project,track)??[]);
     while(this.bursts.length<blasts.length){const burst=new Burst(this.blastTexture??=blastTexture());this.bursts.push(burst);this.scene.add(burst.group);}
     this.bursts.forEach((burst,i)=>{const blast=blasts[i];burst.show(blast?time-blast.time:-1,blast?.seed);if(blast)burst.group.position.copy(blast.position);});

@@ -21,10 +21,15 @@ export function buildCar(k:VehicleKit){
  k.box(v(cx,.56*s,z-1.2*s),v(width,.39*s,.64*s),k.paint);
  k.box(v(cx,.79*s,z-1.05*s),v(width*.48,.08*s,.7*s),k.paint);
  for(const sign of [-1,1]){
+  // Headlamps with an indicator outboard; tail lamps over an indicator and a reversing lamp. The car's left is +x.
+  const indicator=sign>0?k.indicatorLeft:k.indicatorRight;
   k.box(v(cx+sign*.48*s,.62*s,z+1.67*s),v(.32*s,.1*s,.035*s),k.light);
-  const red=k.tail;
-  k.box(v(cx+sign*.5*s,.64*s,z-1.53*s),v(.30*s,.09*s,.035*s),red);
+  k.box(v(cx+sign*.71*s,.62*s,z+1.665*s),v(.09*s,.07*s,.03*s),indicator);
+  k.box(v(cx+sign*.5*s,.64*s,z-1.53*s),v(.30*s,.09*s,.035*s),k.tail);
+  k.box(v(cx+sign*.57*s,.565*s,z-1.53*s),v(.16*s,.045*s,.03*s),indicator);
+  k.box(v(cx+sign*.39*s,.565*s,z-1.53*s),v(.1*s,.045*s,.03*s),k.reverse);
  }
+ k.group.userData.lamps={head:[-1,1].map(sign=>[cx+sign*.48*s,.62*s,z+1.7*s]),tail:[-1,1].map(sign=>[cx+sign*.5*s,.64*s,z-1.56*s])};
  k.box(v(cx,.43*s,z+1.69*s),v(width*.7,.12*s,.04*s),k.dark);
  for(let i=-5;i<=5;i++)k.box(v(cx+i*.075*s,.44*s,z+1.715*s),v(.015*s,.1*s,.012*s),k.trim);
  for(const zz of [front,rear])for(const sign of [-1,1]){

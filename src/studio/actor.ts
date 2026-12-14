@@ -21,6 +21,9 @@ import { parcelStateAt } from './parcel';
 import { GRENADE_FUSE, GRENADE_RELEASE, grenadeThrows } from './blasts';
 import {VehicleStage,type VehicleBody} from './vehicle-stage';
 import {passengerFrame} from './vehicle-performance';
+import {FilmLampReader} from './vehicle-lamps';
+import {headlightLevel} from '../core/props/vehicle-lights';
+import {sceneTime} from './time-of-day';
 import {doorOpenAt,boardProgress} from '../core/props/vehicle-actions';
 import {ridingClip,boardingScale} from '../core/props/vehicle-actions';
 import type { Seat } from './sets/builder';
@@ -54,6 +57,9 @@ export class StudioActor {
   private stageGroups=new Map<string,THREE.Group>();
   private bleed?:Blood;
   private vehiclePlan?:VehicleStage;
+  private lamps=new FilmLampReader();
+  /** The headlamp level for the scene's time of day; unset, it follows the scene's time (see headlightLevel). */
+  headlights?:number;
   private hipCache=new Map<string,[number,number,number]>();
   get vehicleBody():VehicleBody{return {scale:this.scale,boardingScale:boardingScale(this.character.rig!),weapon:this.character.params.weapon,hip:(clip,model)=>{
     const style=this.character.params.vehicleStyle,key=`${clip}/${model??''}/${style?.model??''}`;let hip=this.hipCache.get(key);if(!hip){const action=clipById.get(clip)!,id=model??VEHICLE_FOR_CLIP[clip],frame=this.animator.frame(action,0,{vehicleLift:id?vehicleLift(id,this.scale,style):0,weaponPose:'hidden',vehicleMotion:false}),index=this.character.rig!.bones.findIndex(b=>b.name===boneFor(this.character.rig!.type,'Hips'));hip=this.animator.positions(frame)[index];this.hipCache.set(key,hip);}return hip;
@@ -386,6 +392,7 @@ export class StudioActor {
       ride.group.position.copy(delta);ride.group.rotation.y=state.yaw*Math.PI/180-base.yaw;
       const doors=stage.transitions(state.id),waiting=state.model==='helicopter'&&!!state.active&&!state.active.beat.move&&flightHeight(state.active.beat)===0;
       ride.update(state.clip.loop?state.phase%state.clip.duration:manoeuvre(state.clip.id)==='bailout'?state.phase:Math.min(state.phase,state.clip.duration),state.parked?undefined:frame,state.distance,state.clip,state.parked||state.model==='helicopter'&&(doors.some(d=>d.clip.vehicleTransition)||waiting));
+      {const lamps=this.lamps.read(project,time,stage.bodies,state,this.headlights??headlightLevel(sceneTime(project)));ride.setLights(lamps.brake,lamps.headlights,lamps);}
       if(state.model==='jet'){const own=current.vehicle?.id===state.id?this.jet:undefined;ride.setFlight(own?.retract??0,own?.throttle??0);}
       if(stage.armed(state.id))ride.group.traverse(o=>{if(o.name.startsWith('Window_'))o.scale.y=.001;});
       // Boarding doors follow the entry; a bail-out opens the right-hand door or canopy (a crash escape the driver's door) and leaves it open.
