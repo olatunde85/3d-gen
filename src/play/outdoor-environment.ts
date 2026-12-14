@@ -1,15 +1,14 @@
 /**
- * The reflection environment for Play's outdoor worlds: a sky that brightens to a hazy horizon over a soft distant
- * skyline, a darker ground, a sun and a few soft clouds. Glossy paint, glass and chrome then show a horizon line and the
- * sky, as they do outdoors, instead of the panels of a studio room. Its overall brightness matches three.js's
- * RoomEnvironment, so `environmentIntensity` keeps its meaning for diffuse light.
+ * The reflection environment for cars in Play's outdoor worlds: a sky that brightens to a hazy horizon over a soft
+ * distant skyline, a darker ground, a sun and a few soft clouds. Car paint, glass and chrome show a horizon line and the
+ * sky, as they do outdoors, while characters and the world keep the studio room's crisper light (see `reflectSky`).
  */
 import * as T from 'three';
 
 /** Direction of Play's sun (see PlayScene), so its highlight sits where the shadows say it is. */
 const SUN=new T.Vector3(-12,22,10).normalize();
 /** Scales the whole sky so its diffuse light matches RoomEnvironment's. */
-const GAIN=4.5;
+const GAIN=2.6;
 
 function skyScene(){
  const scene=new T.Scene(),geo=new T.SphereGeometry(40,160,80),P=geo.getAttribute('position'),colors:number[]=[];
@@ -43,4 +42,18 @@ export function outdoorEnvironment(renderer:T.WebGLRenderer){
  texture=pmrem.fromScene(scene,.02).texture;pmrem.dispose();
  scene.traverse(o=>{if(o instanceof T.Mesh){o.geometry.dispose();(o.material as T.Material).dispose();}});
  cache.set(renderer,texture);return texture;
+}
+
+let carSky:T.Texture|undefined;
+/** How strongly cars reflect the sky: below the scenes' 0.5 room light, since the open sky is brighter overhead. */
+const CAR_SKY=.26;
+/** Makes this renderer's outdoor sky the one cars reflect; scenes call it once their renderer exists. */
+export function useCarSky(renderer:T.WebGLRenderer){carSky=outdoorEnvironment(renderer);}
+/**
+ * Gives a car's own materials the outdoor sky as their reflection (at CAR_SKY strength). Everything
+ * else keeps the scene's environment. Unnamed materials (the simple traffic drivers) are left alone.
+ */
+export function reflectSky(root:T.Object3D){
+ if(!carSky)return;const sky=carSky;
+ root.traverse(o=>{const m=(o as T.Mesh).material;for(const mat of Array.isArray(m)?m:m?[m]:[])if(mat instanceof T.MeshStandardMaterial&&mat.name&&mat.envMap!==sky){mat.envMap=sky;mat.envMapIntensity=CAR_SKY;mat.needsUpdate=true;}});
 }

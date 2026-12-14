@@ -190,6 +190,8 @@ function buildRuggedDetails(k:VehicleKit,c:Rugged){
   const halo=k.mesh(new T.TorusGeometry(.112*s,.012*s,10,48),k.light);halo.position.set(x,grilleY,face+.058*s);
   k.ellipsoid(v(x,grilleY,face+.056*s),v(.084*s,.077*s,.022*s),k.glass);
   k.box(v(x,grilleY,face+.072*s),v(.10*s,.037*s,.008*s),k.light);
+  // Indicator under each headlamp; +x is the car's left.
+  k.box(v(x,grilleY-.152*s,face+.034*s),v(.16*s,.03*s,.01*s),side>0?k.indicatorLeft:k.indicatorRight);
   k.box(v(x,bottom+.12*s,face+.025*s),v(.48*s,.19*s,.07*s),k.dark);
   // Fog lamp set into each bumper end.
   const fog=k.mesh(new T.CylinderGeometry(.045*s,.045*s,.02*s,24),k.light);fog.rotation.x=Math.PI/2;fog.position.set(cx+side*.62*s,bottom+.12*s,face+.065*s);
@@ -217,12 +219,16 @@ function buildRuggedDetails(k:VehicleKit,c:Rugged){
  const rim=k.mesh(new T.TorusGeometry(.314*s,.012*s,8,48),k.dark);rim.position.set(cx,spareY,spareZ-.12*s);
  k.box(v(cx,spareY,spareZ-.13*s),v(.49*s,.075*s,.012*s),k.dark);}
  const red=k.tail;
- // Upright tail lamps at the rear corners: a gloss black housing, a red lens and a clear reversing segment.
+ // Upright tail lamps at the rear corners: a gloss black housing, a red lens, an indicator and a reversing segment.
  const housing=new T.MeshPhysicalMaterial({name:'Vehicle gloss black',color:'#08090b',roughness:.18,metalness:.1,clearcoat:1,clearcoatRoughness:.05});
  for(const side of [-1,1]){const x=cx+side*(width*.5-.125*s),back=z+endR-.035*s,mid=belt-.24*s;
   k.box(v(x,mid,back),v(.15*s,.46*s,.04*s),housing);
-  k.box(v(x,mid+.05*s,back-.022*s),v(.11*s,.32*s,.01*s),red);
-  k.box(v(x,mid-.16*s,back-.022*s),v(.11*s,.07*s,.01*s),k.light);
+  k.box(v(x,mid+.08*s,back-.022*s),v(.11*s,.26*s,.01*s),red);
+  k.box(v(x,mid-.1*s,back-.022*s),v(.11*s,.07*s,.01*s),side>0?k.indicatorLeft:k.indicatorRight);
+  k.box(v(x,mid-.18*s,back-.022*s),v(.11*s,.06*s,.01*s),k.reverse);
   k.box(v(cx+side*.62*s,bottom+.12*s,z+endR-.1*s),v(.12*s,.035*s,.02*s),red);}
  k.box(v(cx,bottom+.035*s,z+endR-.06*s),v(width*.88,.14*s,.14*s),k.dark);
+ // Lamp positions for the glow and the headlamp pools.
+ const tailX=width*.5-.125*s,mid=belt-.24*s;
+ k.group.userData.lamps={head:[-1,1].map(side=>[cx+side*.72*s,grilleY,face+.09*s]),tail:[-1,1].map(side=>[cx+side*tailX,mid+.08*s,z+endR-.09*s])};
 }

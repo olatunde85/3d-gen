@@ -254,10 +254,11 @@ export function buildCoveredCar(k:VehicleKit,variant?:'saloon'|'muscle'){
  }
 
  // ---- Lamps, grilles and trim on the shell ---------------------------------------------------------------------
- /** A band on the shell between lengths u0..u1, its edges given as heights along it, mirrored to both sides. */
- const band=(u0:number,u1:number,top:(t:number)=>number,bottom:(t:number)=>number,off:number,mat:T.Material,n=24,m=3,both=true)=>{
+ /** A band on the shell between lengths u0..u1, its edges given as heights along it, mirrored to both sides (the
+  * mirrored copy, on the car's right, in `mirrorMat`). */
+ const band=(u0:number,u1:number,top:(t:number)=>number,bottom:(t:number)=>number,off:number,mat:T.Material,n=24,m=3,both=true,mirrorMat=mat)=>{
   const rows:V[][]=[];for(let i=0;i<=n;i++){const t=i/n,u=lerp(u0,u1,t),a=bottom(t),b=top(t),row:V[]=[];for(let j=0;j<=m;j++)row.push(shell(u,lerp(a,b,j/m),off));rows.push(row);}
-  const geo=gridGeometry(rows,true);k.mesh(geo,mat);if(both)k.mesh(mirrored(geo,cx),mat);
+  const geo=gridGeometry(rows,true);k.mesh(geo,mat);if(both)k.mesh(mirrored(geo,cx),mirrorMat);
  };
  const uNose=L,uTail=0,nose=(a:number)=>L-a;
  const rimAt=(u:number)=>station(u).rim,lowAt=(u:number)=>station(u).bottom;
@@ -269,6 +270,8 @@ export function buildCoveredCar(k:VehicleKit,variant?:'saloon'|'muscle'){
  band(hu0,hu1,(t)=>hTop(t)-.008,(t)=>lerp(hTop(t),hBot(t),.75),.007,chrome,30,3);
  band(hu0,hu1,hTop,(t)=>hTop(t)-.012*cap(t,.06),.01,k.light,30,1);
  for(const [f0,f1]of muscle?[[.22,.36],[.5,.64]]:[[.2,.32],[.38,.5]])band(lerp(hu0,hu1,f0),lerp(hu0,hu1,f1),(t)=>lerp(hTop(lerp(f0,f1,t)),hBot(lerp(f0,f1,t)),.3),(t)=>lerp(hTop(lerp(f0,f1,t)),hBot(lerp(f0,f1,t)),.7),.011,k.light,6,1);
+ // Indicators at the outer end of each headlamp; the shell's +x side is the car's left.
+ {const f0=muscle?.7:.66,f1=muscle?.84:.8,at=(t:number,q:number)=>lerp(hTop(lerp(f0,f1,t)),hBot(lerp(f0,f1,t)),q);band(lerp(hu0,hu1,f0),lerp(hu0,hu1,f1),(t)=>at(t,.15),(t)=>at(t,.85),.011,k.indicatorLeft,6,1,true,k.indicatorRight);}
  // Grille and intakes: a wide lower mouth with slats, outer intakes and a splitter blade.
  const mouth=d.kind==='saloon'?.46:.5,cy=lowAt(uNose),mh=muscle?.3:d.kind==='saloon'?.2:.22;
  band(nose(mouth),uNose,(t)=>cy+.07+mh-.025*(1-cap(t*2,.25)),()=>cy+.07,.003,gloss,16,4);
@@ -280,6 +283,12 @@ export function buildCoveredCar(k:VehicleKit,variant?:'saloon'|'muscle'){
  const tu1=d.half*1.04,tTop=(t:number)=>rimAt(lerp(uTail,tu1,t))-.04;
  band(uTail,tu1,tTop,(t)=>tTop(t)-.11*cap(t*.5+.5,.05),.003,gloss,26,2);
  band(uTail,tu1,(t)=>tTop(t)-.02,(t)=>tTop(t)-(d.kind==='saloon'?.075:.05)*(1-.35*smooth((t-.75)/.25)),.006,k.tail,26,2);
+ // Indicators and reversing lamps in the dark panel under the light bar.
+ {const low=d.kind==='saloon'?.08:.058;band(lerp(uTail,tu1,.55),lerp(uTail,tu1,.75),(t)=>tTop(.55+.2*t)-low,(t)=>tTop(.55+.2*t)-low-.036,.007,k.indicatorLeft,8,1,true,k.indicatorRight);
+  band(lerp(uTail,tu1,.3),lerp(uTail,tu1,.47),(t)=>tTop(.3+.17*t)-low,(t)=>tTop(.3+.17*t)-low-.036,.007,k.reverse,8,1);}
+ // Lamp positions for the glow and the headlamp pools: one per side, front and back.
+ {const fh=.35,hy=lerp(hTop(fh),hBot(fh),.5),h=shell(lerp(hu0,hu1,fh),hy,.06),t=shell(lerp(uTail,tu1,.62),tTop(.62)-.035,.05);
+  k.group.userData.lamps={head:[h,v(2*cx-h.x,h.y,h.z)].map(p=>p.toArray()),tail:[t,v(2*cx-t.x,t.y,t.z)].map(p=>p.toArray())};}
  // Diffuser and exhausts.
  band(uTail,d.half*.8,()=>lowAt(uTail)+.13,()=>lowAt(uTail)-.01,.005,gloss,16,2);
  for(const off of d.kind==='saloon'?[.6]:[.48,.6]){const st=station(off),c=shell(off,lowAt(uTail)+.075,-.02);

@@ -1,6 +1,7 @@
 /**
  * Draws moving city traffic cheaply. Each vehicle type is fitted and built once; every car on the road is a copy that
- * shares its geometry and materials, with one paint per colour and its own tail lamps for braking. Each copy is merged
+ * shares its geometry and materials, with one paint per colour and its own tail lamps and indicators, which brake and
+ * flash through turns. At night the headlamps glow and light the road. Each copy is merged
  * into one mesh per material; beyond 55 m a car becomes a few boxes, and beyond 115 m, inside
  * the fog, it is hidden. Drivers are simple
  * silhouettes behind tinted glass.
@@ -15,6 +16,8 @@ import {VEHICLE_BODIES,type VehicleBody} from '../core/props/vehicle-bodies';
 import {driveBase,type CarFit,type DriveVehicle} from './driving';
 import {measureDriveVehicle} from './driving-view';
 import {contactShadow} from './contact-shadow';
+import {reflectSky} from './outdoor-environment';
+import {LampGlow,blinkOn,type LampAnchors} from '../core/props/vehicle-lights';
 import type {GameActor} from './actor';
 import type {TrafficCar,TrafficLoop} from './traffic';
 
@@ -28,7 +31,7 @@ const MIX:{model:DriveVehicle;colors:string[];livery?:'taxi'}[]=[
 // The district fog closes in by 110 m, so nothing beyond that needs drawing.
 const NEAR=55,LIMIT=115;
 interface Template {vehicle:Vehicle;fit:CarFit;paints:Map<string,T.Material>;flat:T.Group;proxy:T.Group}
-interface Drawn {near:T.Group;far:T.Group;tail:T.MeshStandardMaterial}
+interface Drawn {near:T.Group;far:T.Group;tail:T.MeshStandardMaterial;left:T.MeshStandardMaterial;right:T.MeshStandardMaterial;glow?:LampGlow}
 export class TrafficView {
  readonly group=new T.Group();private templates=new Map<string,Template>();private drawn=new Map<string,Drawn>();
  private driverMaterial=new T.MeshStandardMaterial({color:'#2e3238',roughness:.85});private shade=new T.MeshStandardMaterial({color:'#1d2429',roughness:.35,metalness:.3});private tyres=new T.MeshStandardMaterial({color:'#17191c',roughness:.9});private skin=new T.MeshStandardMaterial({color:'#5b3d2c',roughness:.7});
@@ -40,7 +43,7 @@ export class TrafficView {
  private template(model:DriveVehicle,livery?:'taxi'){
   const key=model+(livery??'');let t=this.templates.get(key);if(t)return t;
   const rig=this.actor.render.character.rig!,base=driveBase(model),body=(VEHICLE_BODIES as readonly string[]).includes(model)?model as VehicleBody:undefined;
-  const vehicle=new Vehicle(base,rig,this.actor.render.animator,clipById.get(VEHICLE_CLIP[base])!,{...vehicleStyleForChoice(base,DEFAULT_VEHICLE_STYLE),...(livery?{livery}:{})},{body});vehicle.filmMotion=true;vehicle.update(0);
+  const vehicle=new Vehicle(base,rig,this.actor.render.animator,clipById.get(VEHICLE_CLIP[base])!,{...vehicleStyleForChoice(base,DEFAULT_VEHICLE_STYLE),...(livery?{livery}:{})},{body});vehicle.filmMotion=true;vehicle.update(0);reflectSky(vehicle.group);
   // A seated silhouette at the fitted driver's hips.
   const s=vehicle.fit.scale,hip=vehicle.fit.average('hip'),torso=new T.Mesh(new T.CapsuleGeometry(.17*s,.34*s,4,8),this.driverMaterial),head=new T.Mesh(new T.SphereGeometry(.105*s,12,8),this.skin);
   torso.position.set(hip.x,hip.y+.34*s,hip.z-.08*s);head.position.set(hip.x,hip.y+.74*s,hip.z-.04*s);vehicle.group.add(torso,head);
@@ -59,12 +62,14 @@ export class TrafficView {
  private draw(car:TrafficCar):Drawn{
   const t=this.template(car.model,car.livery),near=t.flat.clone(true),far=t.proxy.clone(true);
   let paint=t.paints.get(car.color);if(!paint){paint=(t.flat.children.find(m=>((m as T.Mesh).material as T.Material).name==='Vehicle paint') as T.Mesh|undefined)?.material as T.Material|undefined;paint=paint?paint.clone():new T.MeshStandardMaterial();(paint as T.MeshStandardMaterial).color.set(car.color);t.paints.set(car.color,paint);}
-  const tail=new T.MeshStandardMaterial();let tailCopied=false;
+  // Each car's own copies of the lamps that change: tail (braking) and indicators.
+  const own=new Map<string,T.MeshStandardMaterial>(),names=['Vehicle tail lamps','Vehicle indicator left','Vehicle indicator right'];
   for(const group of [near,far])for(const o of group.children){const mesh=o as T.Mesh,mat=mesh.material as T.MeshStandardMaterial;
    if(mat.name==='Vehicle paint')mesh.material=paint;
-   if(mat.name==='Vehicle tail lamps'){if(!tailCopied){tail.copy(mat);tailCopied=true;}mesh.material=tail;}}
+   if(names.includes(mat.name)){let copy=own.get(mat.name);if(!copy){copy=mat.clone();own.set(mat.name,copy);}mesh.material=copy;}}
+  const lamp=(name:string)=>own.get(name)??new T.MeshStandardMaterial(),anchors=t.vehicle.group.userData.lamps as LampAnchors|undefined,glow=anchors?new LampGlow(anchors):undefined;if(glow)near.add(glow.group,glow.ground);
   near.add(contactShadow(t.fit.box));far.add(contactShadow(t.fit.box));
-  near.name=far.name=car.id;this.group.add(near,far);return {near,far,tail};
+  near.name=far.name=car.id;this.group.add(near,far);return {near,far,tail:lamp('Vehicle tail lamps'),left:lamp('Vehicle indicator left'),right:lamp('Vehicle indicator right'),glow};
  }
  private roads?:T.Group;
  /** Asphalt under each traffic lane, with a dashed centre line: two merged meshes for the whole district. */
@@ -77,7 +82,9 @@ export class TrafficView {
   const mesh=(points:number[],color:string)=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.computeVertexNormals();const m=new T.Mesh(g,new T.MeshStandardMaterial({color,roughness:.95,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1}));m.receiveShadow=true;return m;};
   this.roads=new T.Group();this.roads.add(mesh(asphalt,'#4b5056'),mesh(paint,'#d9d6c9'));this.group.add(this.roads);
  }
- update(cars:readonly TrafficCar[],camera:T.Camera,headlights:number){
+ private clock=0;
+ update(cars:readonly TrafficCar[],camera:T.Camera,headlights:number,dt=1/60){
+  this.clock+=dt;const on=blinkOn(this.clock);
   for(const t of this.templates.values())t.vehicle.setLights(0,headlights);
   const seen=new Set<string>();
   for(const car of cars){
@@ -85,16 +92,21 @@ export class TrafficView {
    if(range>LIMIT){if(d)d.near.visible=d.far.visible=false;continue;}
    d??=this.drawn.set(car.id,this.draw(car)).get(car.id)!;
    const close=range<NEAR;d.near.visible=close;d.far.visible=!close;const shown=close?d.near:d.far;shown.position.set(car.x,0,car.z);shown.rotation.y=car.yaw;
-   d.tail.emissiveIntensity=.55+2.4*Math.max(car.braking?1:0,headlights*.4);
+   const brake=car.braking?1:0;d.tail.emissiveIntensity=.55+2.4*Math.max(brake,headlights*.4);
+   // Negative steer turns left.
+   d.left.emissiveIntensity=on&&car.steer<-.12?3.2:.04;d.right.emissiveIntensity=on&&car.steer>.12?3.2:.04;
+   if(close)d.glow?.set(headlights,brake*(.12+.88*headlights)+headlights*.4);
   }
-  for(const [id,d]of this.drawn)if(!seen.has(id)){d.near.removeFromParent();d.far.removeFromParent();d.tail.dispose();this.drawn.delete(id);}
+  for(const [id,d]of this.drawn)if(!seen.has(id)){d.near.removeFromParent();d.far.removeFromParent();release(d);this.drawn.delete(id);}
  }
  dispose(){
-  for(const d of this.drawn.values())d.tail.dispose();this.drawn.clear();this.roads?.traverse(o=>{const m=o as T.Mesh;if(m.isMesh){m.geometry.dispose();(m.material as T.Material).dispose();}});this.group.clear();
+  for(const d of this.drawn.values())release(d);this.drawn.clear();this.roads?.traverse(o=>{const m=o as T.Mesh;if(m.isMesh){m.geometry.dispose();(m.material as T.Material).dispose();}});this.group.clear();
   for(const t of this.templates.values()){for(const p of t.paints.values())p.dispose();for(const g of [t.flat,t.proxy])g.traverse(o=>(o as T.Mesh).geometry?.dispose());t.vehicle.dispose();}this.templates.clear();
   for(const m of [this.driverMaterial,this.skin,this.shade,this.tyres])m.dispose();this.group.removeFromParent();
  }
 }
+/** Frees a drawn car's own lamp materials and glow. */
+function release(d:Drawn){d.tail.dispose();d.left.dispose();d.right.dispose();d.glow?.dispose();}
 /** One mesh per material for a whole vehicle, in the vehicle's own frame. */
 function flatten(root:T.Group){
  root.updateMatrixWorld(true);const inverse=root.matrixWorld.clone().invert(),byMaterial=new Map<T.Material,T.BufferGeometry[]>();

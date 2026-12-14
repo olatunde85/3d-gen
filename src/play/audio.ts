@@ -9,6 +9,8 @@ export function gameEffects(project:PlayProject):Set<SoundEffectId>{
  // The district between chapters: police cars and the ambulance carry sirens.
  if(project.city?.freeRoam){if(project.city.police)effects.add('police-siren');if(project.city.paramedic)effects.add('ambulance-siren');}return effects;
 }
+/** Whether a body is aboard a vehicle (boarding, seated or alighting), where it makes no footsteps. */
+function riding(g:EscapeGame,id:string){return id==='player'?g.vehicleBusy||g.airBusy||!!g.boarding:id==='companion'&&!!g.companion?.riding;}
 export class PlayAudio{
  private context?:AudioContext;private buffers=new Map<SoundEffectId,AudioBuffer>();private fetching=new Map<SoundEffectId,Promise<AudioBuffer|undefined>>();private sources:AudioBufferSourceNode[]=[];private epoch=0;private active=true;
  private melee=0;private horn=0;private game?:EscapeGame;private lastTime=0;private shot=0;private explosion=0;private health=new Map<string,number>();private steps=new Map<string,number>();private clock=0;private pending:{at:number;volume:number}[]=[];private stepSide=0;
@@ -65,7 +67,7 @@ export class PlayAudio{
   for(const x of g.explosions)if(x.id>this.explosion){this.explosion=x.id;const distance=Math.hypot(x.position.x-g.player.x,x.position.z-g.player.z),level=volume/(1+distance*.08);this.play(distance>40?'distant-blast':'grenade-blast',.35*level,0,undefined,()=>this.blast(.6*level));}
   const bodies=[{id:'player',body:g.player,combat:g.playerCombat},...g.enemies.map(body=>({id:body.id,body,combat:body.combat})),...(g.companion?[{id:'companion',body:g.companion,combat:g.companion.combat}]:[])];
   for(const {id,body,combat}of bodies){const previous=this.health.get(id)??combat.health;this.health.set(id,combat.health);const distance=Math.hypot(body.x-g.player.x,body.z-g.player.z);if(previous>0&&combat.health===0)this.pending.push({at:this.clock+((body.crouch??0)>.1?.75:combat.hitDirection==='back'?1.1:1.7),volume:.2*volume/(1+distance*.1)});
-   if(g.status==='playing'&&combat.health>0&&body.grounded&&body.speed>.2&&distance<9&&!(id==='player'&&g.vehicleBusy)){const n=(this.steps.get(id)??0)+body.speed*dt,step=.75*(body.animationScale??1);if(n>=step){this.play('take-cover-steps',volume*((body.crouch??0)>.1?.04:.11)/(1+distance*.15),this.stepSide++%2?.65:0,.24);this.steps.set(id,n%step);}else this.steps.set(id,n);}}
+   if(g.status==='playing'&&combat.health>0&&body.grounded&&body.speed>.2&&distance<9&&!riding(g,id)){const n=(this.steps.get(id)??0)+body.speed*dt,step=.75*(body.animationScale??1);if(n>=step){this.play('take-cover-steps',volume*((body.crouch??0)>.1?.04:.11)/(1+distance*.15),this.stepSide++%2?.65:0,.24);this.steps.set(id,n%step);}else this.steps.set(id,n);}}
   for(let i=this.pending.length-1;i>=0;i--)if(this.pending[i].at<=this.clock){this.play('body-fall-thump',this.pending[i].volume);this.pending.splice(i,1);}
  }
 }
