@@ -65,6 +65,8 @@ import {readCharacterSettings} from '../app/character-file';
 import {setupSpatialReview,fittedSpatialBodies} from './spatial-ui';
 import {setupPropsUI} from './props-ui';
 import {routeLines,walkTo} from './walk-to';
+import {driveAfter,driveTo} from './drive-to';
+import {isRoadDrive} from './drive-route';
 import {sceneMap} from './spatial-maps';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -206,7 +208,7 @@ function lock() {
     button('add-shot').disabled = project.shots.length >= MAX_SHOTS || project.shots.reduce((s, b) => s + b.duration, 0) > MAX_DURATION - 0.1;
     input('movement').disabled = !studioTravel(actorTrack().beats[Math.min(selected, actorTrack().beats.length-1)].clip)||forcedTravel(actorTrack().beats[Math.min(selected, actorTrack().beats.length-1)].clip);
     const current=actorTrack().beats[Math.min(selected,actorTrack().beats.length-1)],passenger=(current.vehicleSeat??'operator')!=='operator';
-    button('walk-to').disabled=!!VEHICLE_FOR_CLIP[current.clip]||passenger||actorTrack().beats.length>=MAX_ACTIONS&&!current.path;
+    button('walk-to').disabled=!!VEHICLE_FOR_CLIP[current.clip]&&!driveAfter(current)||passenger||actorTrack().beats.length>=MAX_ACTIONS&&!current.path;
     // A route action faces along its route.
     if(current.path)input('beat-face').disabled=true;
     if(passenger){input('movement').disabled=true;input('show-vehicle').disabled=true;input('vehicle-travel-speed').disabled=true;input('helicopter-height').disabled=true;}
@@ -696,14 +698,15 @@ button('view-reset').addEventListener('click',()=>void edit(p=>{const shot=shotA
 /** The Walk to… button: waiting for a click on the floor, changing this action's route, or adding a walk. */
 function renderWalkTo(b=actorTrack().beats[Math.min(selected,actorTrack().beats.length-1)]){
   const routed=!!b.path&&selected>0;
-  button('walk-to').textContent=walkPicking?'Click the floor…':routed?'Change where it goes…':'Walk to a spot…';
+  button('walk-to').textContent=walkPicking?(driveAfter(b)?'Click the road…':'Click the floor…'):routed?'Change where it goes…':driveAfter(b)?'Drive to a spot…':'Walk to a spot…';
   button('walk-to').setAttribute('aria-pressed',String(walkPicking));$('film').classList.toggle('walk-picking',walkPicking);
+  button('walk-to').title=driveAfter(b)?'Then click where the vehicle should go: it drives there along the roads and round anything in the way, then stops':'Then click the floor: the character walks there round the furniture, standing up first if seated';
   scene.routes=characterSelected&&!loading?routeLines(project,actorTrack().id,cameraSelection?-1:selected,fittedSpatialBodies(scene.actors)):[];
   scene.routeOccluders=scene.routes.length?sceneMap(project).obstacles:[];
 }
 function stopWalkPicking(){if(!walkPicking)return;walkPicking=false;renderWalkTo();}
 button('walk-to').addEventListener('click',()=>{
-  walkPicking=!walkPicking;if(walkPicking){clickToPlace=false;button('place-actor').setAttribute('aria-pressed','false');button('place-actor').textContent='Click to place';$('film').classList.remove('click-placement');setPlaying(false);notify('Click the floor where the character should walk to. Esc cancels.');}
+  walkPicking=!walkPicking;if(walkPicking){clickToPlace=false;button('place-actor').setAttribute('aria-pressed','false');button('place-actor').textContent='Click to place';$('film').classList.remove('click-placement');setPlaying(false);notify(driveAfter(actorTrack().beats[selected])?'Click where the vehicle should drive to. Esc cancels.':'Click the floor where the character should walk to. Esc cancels.');}
   renderWalkTo();
 });
 // Runs before the camera's own pointer handling, so the click picks a spot rather than orbiting or selecting.
@@ -712,7 +715,12 @@ scene.canvas.addEventListener('pointerdown',e=>{
   e.stopImmediatePropagation();e.preventDefault();walkPicking=false;
   const point=scene.groundPoint(e.clientX,e.clientY,actorTrack().y),track=actorTrack(),b=track.beats[selected],replace=!!b.path&&selected>0;
   if(!point){renderWalkTo();notify('Click the floor of the set.');return;}
-  const draft=structuredClone(project),result=walkTo(draft,track.id,replace?selected-1:selected,point,fittedSpatialBodies(scene.actors),replace);
+  const draft=structuredClone(project);let result;
+  if(driveAfter(b)){
+    // A routed drive is planned again from the start of the drive it belongs to.
+    let first=selected;if(replace&&isRoadDrive(b.clip))while(first>0&&track.beats[first-1].clip===b.clip&&track.beats[first-1].path)first--;
+    result=driveTo(draft,track.id,replace?first-1:selected,point,fittedSpatialBodies(scene.actors),replace);
+  }else result=walkTo(draft,track.id,replace?selected-1:selected,point,fittedSpatialBodies(scene.actors),replace);
   notify(result.message);
   if(!result.ok){renderWalkTo();return;}
   void edit(p=>{p.actors=draft.actors;selected=result.index!;});

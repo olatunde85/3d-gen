@@ -91,6 +91,22 @@ export class Vehicle{
   for(const m of this.lamps.reverse)m.emissiveIntensity=signals.reverse?2.6:.03;
   this.lamps.glow?.set(headlights,brake*(.12+.88*headlights)+headlights*.4);
  }
+ private steered?:{wheels:T.Object3D[];base:number};
+ /**
+  * Turns the front wheels for a path that bends by `curvature` radians a metre (positive to the left): as far as the
+  * wheelbase needs to follow it, up to full lock.
+  */
+ steer(curvature:number){
+  if(!this.steered){
+   const wheels:T.Object3D[]=[],rear:number[]=[];
+   this.group.traverse(o=>{if(o.name.startsWith('Wheel_front'))wheels.push(o);else if(o.name.startsWith('Wheel_rear'))rear.push(o.position.z);});
+   const front=wheels.length?wheels.reduce((s,w)=>s+w.position.z,0)/wheels.length:0,back=rear.length?rear.reduce((s,z)=>s+z,0)/rear.length:front;
+   for(const w of wheels)w.rotation.order='YXZ';
+   this.steered={wheels,base:Math.abs(front-back)};
+  }
+  const angle=Math.max(-.6,Math.min(.6,Math.atan(this.steered.base*curvature)));
+  for(const w of this.steered.wheels)w.rotation.y=angle;
+ }
  /** Aircraft state from a film: 0..1 gear retraction and engine throttle (0 idle, 1 take-off power). */
  setFlight(retract:number,throttle:number){
   this.group.traverse(o=>{const axis=o.userData.gearFold as T.Vector3|undefined,lift=o.userData.gearLift as T.Vector3|undefined;if(axis)o.quaternion.setFromAxisAngle(axis,retract*Math.PI/2);if(lift){o.userData.gearRest??=o.position.clone();o.position.copy(o.userData.gearRest).addScaledVector(lift,retract);}if(o.name==='Exhaust_glow'){o.visible=throttle>0;o.scale.set(.25+.75*throttle,.25+.75*throttle,.2+1.1*throttle);}});

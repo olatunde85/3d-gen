@@ -21,7 +21,7 @@ import { parcelStateAt } from './parcel';
 import { GRENADE_FUSE, GRENADE_RELEASE, grenadeThrows } from './blasts';
 import {VehicleStage,type VehicleBody} from './vehicle-stage';
 import {passengerFrame} from './vehicle-performance';
-import {FilmLampReader} from './vehicle-lamps';
+import {FilmDrivingReader} from './film-driving';
 import {headlightLevel} from '../core/props/vehicle-lights';
 import {sceneTime} from './time-of-day';
 import {doorOpenAt,boardProgress} from '../core/props/vehicle-actions';
@@ -57,7 +57,7 @@ export class StudioActor {
   private stageGroups=new Map<string,THREE.Group>();
   private bleed?:Blood;
   private vehiclePlan?:VehicleStage;
-  private lamps=new FilmLampReader();
+  private driving=new FilmDrivingReader();
   /** The headlamp level for the scene's time of day; unset, it follows the scene's time (see headlightLevel). */
   headlights?:number;
   private hipCache=new Map<string,[number,number,number]>();
@@ -392,7 +392,7 @@ export class StudioActor {
       ride.group.position.copy(delta);ride.group.rotation.y=state.yaw*Math.PI/180-base.yaw;
       const doors=stage.transitions(state.id),waiting=state.model==='helicopter'&&!!state.active&&!state.active.beat.move&&flightHeight(state.active.beat)===0;
       ride.update(state.clip.loop?state.phase%state.clip.duration:manoeuvre(state.clip.id)==='bailout'?state.phase:Math.min(state.phase,state.clip.duration),state.parked?undefined:frame,state.distance,state.clip,state.parked||state.model==='helicopter'&&(doors.some(d=>d.clip.vehicleTransition)||waiting));
-      {const lamps=this.lamps.read(project,time,stage.bodies,state,this.headlights??headlightLevel(sceneTime(project)));ride.setLights(lamps.brake,lamps.headlights,lamps);}
+      {const drive=this.driving.read(project,time,stage.bodies,state,this.headlights??headlightLevel(sceneTime(project)));ride.setLights(drive.brake,drive.headlights,drive);ride.steer(drive.curvature);}
       if(state.model==='jet'){const own=current.vehicle?.id===state.id?this.jet:undefined;ride.setFlight(own?.retract??0,own?.throttle??0);}
       if(stage.armed(state.id))ride.group.traverse(o=>{if(o.name.startsWith('Window_'))o.scale.y=.001;});
       // Boarding doors follow the entry; a bail-out opens the right-hand door or canopy (a crash escape the driver's door) and leaves it open.
