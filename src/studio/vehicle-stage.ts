@@ -12,6 +12,7 @@ import {studioTravel} from './motion';
 import {manoeuvre,vehicleExit} from '../core/props/vehicle-motion';
 export interface VehicleBody {scale:number;boardingScale:number;weapon?:string;hip(clip:string,model?:VehicleId):Vec3}
 export interface StagePoint {x:number;y:number;z:number;yaw:number}
+/** `offset` is in the actor's own frame (as travel is), fixed for the row, so turning along a route doesn't swing it. */
 interface Row {actor:ActorTrack;beat:Beat;index:number;start:number;end:number;offset:Vec3;vehicle?:string}
 export interface StagedVehicle extends StagePoint {id:string;model:VehicleId;scale:number;owner:ActorTrack;clip:Clip;reference:Clip;phase:number;distance:number;parked:boolean;visible:boolean;active?:Row}
 export interface StagedActor extends StagePoint {vehicle?:StagedVehicle;seat:VehicleSeat;seatShift:Vec3;stand?:[number,number];passenger:boolean;deckFloor:number}
@@ -24,25 +25,30 @@ export class VehicleStage {
  constructor(readonly project:StudioProject,readonly time:number,readonly bodies:ReadonlyMap<string,VehicleBody>){
   this.catalog=vehicleCatalog(project);
   for(const actor of project.actors){
-   const body=bodies.get(actor.id)??fallback,first=actor.beats.find(b=>VEHICLE_FOR_CLIP[b.clip]),initial=first&&clipById.get(first.clip)?.vehicleTransition?.direction==='board'?boardingStand(ridingClip(first.clip)):[0,0];
-   let standing:Vec3=[initial[0]*body.boardingScale,0,initial[1]*body.boardingScale],offset:Vec3=[0,0,0],start=0;
+   const body=bodies.get(actor.id)??fallback,firstIndex=actor.beats.findIndex(b=>VEHICLE_FOR_CLIP[b.clip]),first=actor.beats[firstIndex],initial=first&&clipById.get(first.clip)?.vehicleTransition?.direction==='board'?boardingStand(ridingClip(first.clip)):[0,0];
+   // A door's offset from the vehicle, in the actor's frame: turned by how far the actor has turned at that moment.
+   const door=(stand:readonly number[],time:number)=>turn(stand[0]*body.boardingScale,stand[1]*body.boardingScale,timelineAt(project,time,actor).turn);
+   const firstStart=actor.beats.slice(0,Math.max(0,firstIndex)).reduce((t,b)=>t+b.duration,0),opening=door(initial,firstStart+1e-6);
+   let standing:Vec3=[opening.x,0,opening.z],offset:Vec3=[0,0,0],start=0;
    const rows:Row[]=[],parked=new Map<string,Vec3>();
    actor.beats.forEach((beat,index)=>{
     const model=VEHICLE_FOR_CLIP[beat.clip],vehicle=model?vehicleKey(actor,beat):undefined,transition=clipById.get(beat.clip)?.vehicleTransition;
     if(vehicle){
      const prev=rows.at(-1),continuing=prev?.vehicle===vehicle&&!(transition?.direction==='board'&&clipById.get(prev.beat.clip)?.vehicleTransition?.direction==='alight');
-     if(!continuing){const stand=transition?.direction==='board'?boardingStand(ridingClip(beat.clip)):[0,0],known=parked.get(vehicle),at=timelineAt(project,start,actor);offset=known?[known[0]-offsetAt(at,body.scale).x,0,known[2]-offsetAt(at,body.scale).z]:[standing[0]-stand[0]*body.boardingScale,0,standing[2]-stand[1]*body.boardingScale];}
+     if(!continuing){const stand=transition?.direction==='board'?boardingStand(ridingClip(beat.clip)):[0,0],known=parked.get(vehicle),at=timelineAt(project,start,actor),d=door(stand,start+1e-6);offset=known?[known[0]-offsetAt(at,body.scale).x,0,known[2]-offsetAt(at,body.scale).z]:[standing[0]-d.x,0,standing[2]-d.z];}
     }else offset=[...standing];
     rows.push({actor,beat,index,start,end:start+beat.duration,offset:[...offset],vehicle});
     if(vehicle){const end=timelineAt(project,start+beat.duration,actor);parked.set(vehicle,[offsetAt(end,body.scale).x+offset[0],0,offsetAt(end,body.scale).z+offset[2]]);}
-    if(transition?.direction==='alight'){const stand=boardingStand(ridingClip(beat.clip));standing=[offset[0]+stand[0]*body.boardingScale,0,offset[2]+stand[1]*body.boardingScale];}
+    if(transition?.direction==='alight'){const d=door(boardingStand(ridingClip(beat.clip)),start+beat.duration-1e-6);standing=[offset[0]+d.x,0,offset[2]+d.z];}
     start+=beat.duration;
    });this.rows.set(actor.id,rows);
   }
   for(const entry of this.catalog.values()){
    const rows=this.rows.get(entry.actor.id)!.filter(r=>r.vehicle===entry.id&&(r.beat.vehicleSeat??'operator')==='operator');
    const row=rows.find(r=>time>=r.start&&time<r.end)??[...rows].reverse().find(r=>time>=r.end)??rows[0];
-   const sample=Math.max(row.start,Math.min(row.end,time)),point=this.nominal(row,sample),at=timelineAt(project,sample,entry.actor),active=time>=row.start&&time<row.end||time>=trackDuration(entry.actor)&&row===this.rows.get(entry.actor.id)!.at(-1)&&!clipById.get(row.beat.clip)?.vehicleTransition;
+   // A parked vehicle keeps its pose from the end of its last action; at that action's very end the timeline is already
+   // in the next one, which may face elsewhere.
+   const sample=Math.max(row.start,Math.min(row.end-1e-6,time)),point=this.nominal(row,sample),at=timelineAt(project,sample,entry.actor),active=time>=row.start&&time<row.end||time>=trackDuration(entry.actor)&&row===this.rows.get(entry.actor.id)!.at(-1)&&!clipById.get(row.beat.clip)?.vehicleTransition;
    const clip=clipById.get(row.beat.clip)!,scale=bodies.get(entry.actor.id)?.scale??1;let flying=false,visible=row.beat.showVehicle??entry.actor.vehicle!=='none',phase=active?at.phase:clip.duration;
    // Abandoned in the air: the empty aircraft flies on, climbing away, and leaves the shot.
    if(!active&&manoeuvre(row.beat.clip)==='bailout'&&time>=row.end){
@@ -53,7 +59,7 @@ export class VehicleStage {
   }
  }
  private nominal(row:Row,time:number):StagePoint{
-  const at=timelineAt(this.project,time,row.actor),body=this.bodies.get(row.actor.id)??fallback,yaw=row.actor.yaw+at.turn,o=offsetAt(at,body.scale),path=turn(o.x,o.z,row.actor.yaw),shift=turn(row.offset[0],row.offset[2],yaw),d={x:path.x+shift.x,z:path.z+shift.z};
+  const at=timelineAt(this.project,time,row.actor),body=this.bodies.get(row.actor.id)??fallback,yaw=row.actor.yaw+at.turn,o=offsetAt(at,body.scale),path=turn(o.x,o.z,row.actor.yaw),shift=turn(row.offset[0],row.offset[2],row.actor.yaw),d={x:path.x+shift.x,z:path.z+shift.z};
   return{x:row.actor.x+d.x,y:row.actor.y+at.y*body.scale+helicopterHeight(row.actor,row.index,time)+aerialHeight(row.actor,row.index,time,this.project.actors),z:row.actor.z+d.z,yaw};
  }
  private seat(row:Row,vehicle:StagedVehicle):{shift:Vec3;stand?:[number,number]}{

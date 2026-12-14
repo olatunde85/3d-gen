@@ -223,8 +223,15 @@ export const offsetAt = (at: Pick<TimelinePoint, 'x' | 'z' | 'fx' | 'fz'>, scale
 export const travelledAt = (at: Pick<TimelinePoint, 'distance' | 'fdistance'>, scale: number) => at.distance * scale + at.fdistance;
 /** Each action's facing relative to the actor's yaw: the last face set, or 0. */
 export function beatTurns(actor: Pick<ActorTrack, 'yaw' | 'beats'>): number[] {
-  let turn = 0;
-  return actor.beats.map(b => { const face = b.path ? pathFacing(b, Infinity) : b.face; if (face !== undefined) turn = wrapTurn(face - actor.yaw); return turn; });
+  // Getting back into a vehicle left parked faces it the way it was left, whichever way the walk back faced.
+  let turn = 0;const parked = new Map<string, number>();
+  return actor.beats.map(b => {
+    const face = b.path ? pathFacing(b, pathLength(b)) : b.face; if (face !== undefined) turn = wrapTurn(face - actor.yaw);
+    const model = VEHICLE_FOR_CLIP[b.clip], key = b.vehicleId ?? model, direction = clipById.get(b.clip)?.vehicleTransition?.direction;
+    if (model && direction === 'board' && face === undefined && parked.has(key)) turn = parked.get(key)!;
+    if (model && direction === 'alight') parked.set(key, turn);
+    return turn;
+  });
 }
 const wrapTurn = (deg: number) => ((deg % 360) + 540) % 360 - 180;
 const pathPoints = (b: Beat) => [{ x: 0, z: 0 }, ...b.path!.map(([x, z]) => ({ x, z }))];
