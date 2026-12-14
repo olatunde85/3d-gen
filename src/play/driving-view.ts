@@ -1,5 +1,6 @@
 import {Raycaster,Vector3,type Mesh} from 'three';
 import {contactShadow} from './contact-shadow';
+import {reflectSky} from './outdoor-environment';
 import type {VehicleSurface} from './vehicle-surfaces';
 /** Existing fitted pickup geometry and controls, anchored independently of its driver. */
 import {Vehicle} from '../core/props/vehicle';
@@ -48,6 +49,7 @@ export class DrivingView {
   this.settings={...settings};this.feel=new VehicleFeel(settings.model==='motorcycle'||settings.model==='scooter',settings.model==='motorboat');
   const model=settings.model??'pickup',base=driveBase(model),body=(VEHICLE_BODIES as readonly string[]).includes(model)?model as VehicleBody:undefined;this.vehicle=new Vehicle(base,actor.render.character.rig!,actor.render.animator,clipById.get(VEHICLE_CLIP[base])!,{...vehicleStyleForChoice(base,DEFAULT_VEHICLE_STYLE),color:settings.color,...style},{body});this.vehicle.filmMotion=true;if(actor.render.character.params.weapon!=='none')this.vehicle.group.traverse(o=>{if(o.name.startsWith('Window_'))o.scale.y=.001;});
   this.fit=model==='pickup'?measurePickup(this.vehicle,actor.render.character.rig!,radius,passengerRadius):measureDriveVehicle(this.vehicle,actor.render.character.rig!,radius,model);
+  reflectSky(this.vehicle.group);
   // A soft footprint grounds road vehicles; boats sit on water and keep none.
   if(model!=='motorboat'){this.shadow=contactShadow(this.fit.box);this.vehicle.group.add(this.shadow);}
  }

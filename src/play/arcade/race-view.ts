@@ -5,6 +5,7 @@
  */
 import * as T from 'three';
 import { DrivingView } from '../driving-view';
+import { useCarSky } from '../outdoor-environment';
 import type { CarState } from '../driving';
 import type { GameActor } from '../actor';
 import type { Body } from '../runtime';
@@ -57,7 +58,7 @@ export class RaceView {
     const track = game.track, theme = RACE_THEMES[track.theme];
     // Neon streets are always at night; snow falls where rain would.
     if (theme.night) atmosphere = { time: 'night', weather: atmosphere?.weather ?? 'clear' };
-    if (renderer) this.scene.environment = reflections(renderer);
+    if (renderer) {this.scene.environment = reflections(renderer);useCarSky(renderer);}
     const hemi = new T.HemisphereLight('#fff6e8', '#4b4a44', 1.05);this.scene.add(hemi);
     this.sun = new T.DirectionalLight('#fff0d6', 2.3);
     // Time and weather tint the theme; fog that closes in also shortens the draw distance.

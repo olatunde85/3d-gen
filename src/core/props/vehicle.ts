@@ -5,6 +5,7 @@ import {buildJet,buildTank} from './vehicle-special';
 /** One fitted, customizable vehicle implementation for preview, films and game exports. */
 import * as T from 'three';
 import {mergeVehicleParts} from './vehicle-merge';
+import {LampGlow,type LampAnchors} from './vehicle-lights';
 import {Bicycle} from './bicycle';
 import {buildCar,buildMotorcycle} from './vehicle-land';
 import {buildHelicopter} from './vehicle-helicopter';
@@ -69,12 +70,26 @@ export class Vehicle{
   if(this.id==='jet')this.setFlight(motion?.retract??0,motion?motion.throttle:transition||parked?0:.15);
   this.group.updateMatrixWorld(true);
  }
- private lamps?:{head:T.MeshStandardMaterial[];tail:T.MeshStandardMaterial[]};
- /** Lamps for driving: 0..1 brake (tail lamps brighten) and 0..1 headlights (night and dusk). */
- setLights(brake:number,headlights=0){
-  if(!this.lamps){const head=new Set<T.MeshStandardMaterial>(),tail=new Set<T.MeshStandardMaterial>();this.group.traverse(o=>{const m=(o as T.Mesh).material;for(const mat of Array.isArray(m)?m:m?[m]:[])if(mat instanceof T.MeshStandardMaterial){if(mat.name==='Vehicle headlight')head.add(mat);if(mat.name==='Vehicle tail lamps')tail.add(mat);}});this.lamps={head:[...head],tail:[...tail]};}
+ private lamps?:{head:T.MeshStandardMaterial[];tail:T.MeshStandardMaterial[];left:T.MeshStandardMaterial[];right:T.MeshStandardMaterial[];reverse:T.MeshStandardMaterial[];glow?:LampGlow};
+ /**
+  * Lamps for driving: 0..1 brake (tail lamps brighten), 0..1 headlights (night and dusk), and the indicators and
+  * reversing lamps, already flashed by the caller (see blinkOn). At night the headlamps glow and light the road.
+  */
+ setLights(brake:number,headlights=0,signals:{left?:boolean;right?:boolean;reverse?:boolean}={}){
+  if(!this.lamps){
+   const by=new Map<string,Set<T.MeshStandardMaterial>>();this.group.traverse(o=>{const m=(o as T.Mesh).material;for(const mat of Array.isArray(m)?m:m?[m]:[])if(mat instanceof T.MeshStandardMaterial){const set=by.get(mat.name)??new Set();set.add(mat);by.set(mat.name,set);}});
+   const list=(name:string)=>[...by.get(name)??[]];
+   // The glow rides with the body's motion (stunts, crashes) like the lamps themselves.
+   const anchors=this.group.userData.lamps as LampAnchors|undefined,glow=anchors?new LampGlow(anchors):undefined;if(glow)this.stuntRoot.add(glow.group,glow.ground);
+   this.lamps={head:list('Vehicle headlight'),tail:list('Vehicle tail lamps'),left:list('Vehicle indicator left'),right:list('Vehicle indicator right'),reverse:list('Vehicle reversing lamp'),glow};
+  }
+  const tail=Math.max(brake,headlights*.4);
   for(const m of this.lamps.head)m.emissiveIntensity=.9+2.6*headlights;
-  for(const m of this.lamps.tail)m.emissiveIntensity=.55+2.4*Math.max(brake,headlights*.4);
+  for(const m of this.lamps.tail)m.emissiveIntensity=.55+2.4*tail;
+  for(const m of this.lamps.left)m.emissiveIntensity=signals.left?3.2:.04;
+  for(const m of this.lamps.right)m.emissiveIntensity=signals.right?3.2:.04;
+  for(const m of this.lamps.reverse)m.emissiveIntensity=signals.reverse?2.6:.03;
+  this.lamps.glow?.set(headlights,brake*(.12+.88*headlights)+headlights*.4);
  }
  /** Aircraft state from a film: 0..1 gear retraction and engine throttle (0 idle, 1 take-off power). */
  setFlight(retract:number,throttle:number){
@@ -92,7 +107,7 @@ export class Vehicle{
   if(!this.shape)this.shape=new T.Box3().setFromObject(this.group).applyMatrix4(this.group.matrixWorld.clone().invert());
   return this.shape.clone().applyMatrix4(this.group.matrixWorld);
  }
- dispose(){if(this.bicycle)this.bicycle.dispose();else this.kit!.dispose();}
+ dispose(){this.lamps?.glow?.dispose();if(this.bicycle)this.bicycle.dispose();else this.kit!.dispose();}
 
  /** Rigid components become separate joints, keeping steering, paddles and wheels editable. */
  asset():{mesh:MeshData;rig:Rig;bake:(clip?:Clip)=>BakedClip}{

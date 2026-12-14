@@ -22,6 +22,8 @@ function parts(){
 export function contactShadow(box:{minX:number;maxX:number;minZ:number;maxZ:number}){
  const {geometry,material}=parts(),mesh=new T.Mesh(geometry,material);
  mesh.name='Contact_shadow';mesh.renderOrder=-1;mesh.raycast=()=>{};
+ // Stays flat on the road while the body leans (see levelGroundParts).
+ mesh.userData.level=true;
  mesh.scale.set((box.maxX-box.minX)*.9,1,(box.maxZ-box.minZ)*1.02);mesh.position.set((box.minX+box.maxX)/2,.012,(box.minZ+box.maxZ)/2);
  return mesh;
 }
