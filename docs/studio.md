@@ -233,6 +233,8 @@ Choosing a riding or driving action brings its vehicle, fitted to that character
 
 Enable **Move through the set** on the operator’s action and adjust **Travel speed (m/s)**: for example motorcycle 5.4 m/s, car/SUV 4.8 m/s, motorboat 4.2 m/s, helicopter 12 m/s and jet 18 m/s. The rider and vehicle travel together and the animation keeps its timing. Shared passengers follow automatically. Vehicles don’t stop at walls, furniture or other characters, so stage a clear route.
 
+Cars work their own lamps while someone drives them. At dusk and night the headlamps shine and light the road ahead. The brake lamps glow as the car slows and while it stands, the indicators flash from a couple of seconds before a turn, and the reversing lamps light when it backs up. A parked car, or one being boarded or left, has its lamps off.
+
 ### Entering and leaving vehicles
 
 Choose **Board…**, the riding/driving action, then **Alight from…**. All fourteen vehicles have entry/exit actions, with driver and passenger roles for the convertible, sports car, SUV and pickup. Give each entry/exit its full length (1.6–2.2 seconds; jet 2.8 s, tank 4.2 s) with **Move through the set** off; they contain their own footwork. Car doors, the jet canopy, the tank hatch and the motorboat’s gate open and close with the action.

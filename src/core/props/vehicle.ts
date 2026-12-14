@@ -86,8 +86,8 @@ export class Vehicle{
   const tail=Math.max(brake,headlights*.4);
   for(const m of this.lamps.head)m.emissiveIntensity=.9+2.6*headlights;
   for(const m of this.lamps.tail)m.emissiveIntensity=.55+2.4*tail;
-  for(const m of this.lamps.left)m.emissiveIntensity=signals.left?3.2:.04;
-  for(const m of this.lamps.right)m.emissiveIntensity=signals.right?3.2:.04;
+  for(const m of this.lamps.left)m.emissiveIntensity=signals.left?.9:.04;
+  for(const m of this.lamps.right)m.emissiveIntensity=signals.right?.9:.04;
   for(const m of this.lamps.reverse)m.emissiveIntensity=signals.reverse?2.6:.03;
   this.lamps.glow?.set(headlights,brake*(.12+.88*headlights)+headlights*.4);
  }

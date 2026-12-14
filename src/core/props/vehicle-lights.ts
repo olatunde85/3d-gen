@@ -51,6 +51,8 @@ export class LampGlow{
  }
  dispose(){for(const g of [this.group,this.ground])g.traverse(o=>{const m=o as T.Mesh;if(m.isMesh)m.geometry.dispose();});this.ground.removeFromParent();this.head.dispose();this.tail.dispose();this.road.dispose();this.group.removeFromParent();}
 }
+/** Headlights by time of day. */
+export const headlightLevel=(time?:string)=>time==='night'?1:time==='dusk'?.7:time==='dawn'?.5:0;
 /** Indicator flashing: on for half of each 0.75 s cycle. */
 export const blinkOn=(time:number)=>time%.75<.375;
 

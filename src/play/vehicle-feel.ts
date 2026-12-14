@@ -37,5 +37,3 @@ export class VehicleFeel {
  }
  reset(){this.ready=false;this.roll=this.pitch=this.brake=0;this.signal=this.signalHold=0;}
 }
-/** Headlights by time of day. */
-export const headlightLevel=(time?:string)=>time==='night'?1:time==='dusk'?.7:time==='dawn'?.5:0;
