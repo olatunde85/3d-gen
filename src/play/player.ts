@@ -133,6 +133,8 @@ function cityCard(event:{type:string;text:string}){const t=event.type,x=event.te
  else if(t==='penthouse-heat')showCard('NOT WITH THE POLICE ON YOU','Lose the heat, then take the lift','lost',2600);
  else if(t==='penthouse-relaxed')showCard('REFRESHED',`Health ${Math.round(game.playerCombat.health)} / ${game.playerCombat.maxHealth}`,'won',2200);
  else if(t==='run-start'){scene.views.lookAlong(game.player.yaw);showCard('PARK RUN',`Run through the ${game.parkRun?.points.length??''} green rings in ${game.parkRun?.limit??''}s · hold Shift to sprint`,'info',3400);}
+ else if(t==='hub-offer')showCard(rootProject.chapters?.[pendingChapter-1]?.identity.title?.toUpperCase()??'NEXT MISSION','E to start the mission · Esc or drive away for not now','info',4200);
+ else if(t==='hub-declined')showCard('NOT NOW','Drive on, or press E to get out','info',2400);
  else if(t==='run-gate')showCard(x.replace('.','').toUpperCase(),'Keep running','info',1100);
  else if(t==='run-done')showCard(x.includes('new best')?'NEW BEST':'PARK RUN DONE',x.split(' · ').slice(1).join(' · ').replace(/\.$/,''),'won',3600);
  else if(t==='run-end')showCard('TOO SLOW','Park run over · try again from the green ring at the park gate','lost',3200);
@@ -315,6 +317,7 @@ function switchCamera(view?:CameraView,direction=1){
 button('cycle-view').onclick=()=>switchCamera();select('player-view').onchange=()=>switchCamera(select('player-view').value as CameraView);
 // Keyboard input never steals arrows, Space or E from forms and native dialogs.
 window.addEventListener('keydown',e=>{if(suspended||setup?.open||instructions.open||loading)return;
+ if(!e.repeat&&e.code==='Escape'&&!mapOpen&&!shopOpen&&game.declineHubMission()){e.preventDefault();return;}
  if(!e.repeat&&(e.code==='KeyM'||mapOpen&&e.code==='Escape')){e.preventDefault();toggleMap(e.code==='KeyM'?!mapOpen:false);return;}if(shopOpen&&['Digit1','Digit2','Digit3','Escape'].includes(e.code)){e.preventDefault();if(e.code==='Escape')shopOpen=false;else buy((['pistol','rifle','ammo']as const)[Number(e.code.slice(5))-1]);return;}engineSound.unlock();pursuitSound.unlock();scene.combat.unlock();if(game.vehicleBusy&&(game.car?.phase!=='driving'||['KeyG','KeyC'].includes(e.code))&&['KeyQ','KeyF','KeyR','KeyG','KeyC'].includes(e.code)){e.preventDefault();return;}if(e.key==='Escape'&&game.status==='playing'){e.preventDefault();if(grenadeMode){grenadeMode=false;scene.grenades.aim=undefined;}else setPaused(!paused);return;}if((e.target as HTMLElement).closest('input,select,textarea,button,a'))return;
  if(e.code==='KeyJ'&&!e.repeat&&inHub&&game.city.radio&&game.car?.phase==='driving'){e.preventDefault();radio.next();return;}
  if(inHub&&game.city.weaponSwitch&&!e.repeat&&['Digit1','Digit2','Digit3'].includes(e.code)){e.preventDefault();selectWeapon(e.code==='Digit1'?'none':e.code==='Digit2'?'pistol':'rifle');return;}
