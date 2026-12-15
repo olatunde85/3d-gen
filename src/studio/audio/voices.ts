@@ -6,6 +6,9 @@ export const ARA_VOICE_SOURCE = '[FM][1-5]';
 export const isAraVoice = (id: string): id is AraVoice => /^[FM][1-5]$/.test(id);
 /** Ara's voices in a sentence, for guides and messages. */
 export const ARA_VOICE_TEXT = 'F1 to F5 (women) and M1 to M5 (men)';
+/** The browser cache Ara's voice model is kept in once downloaded, and how much the first download is, as messages say it. */
+export const VOICE_CACHE = 'ara-voices-v2';
+export const VOICE_DOWNLOAD = 'about 195 MB';
 
 /** The languages Ara's voices speak (Supertonic 3's): code, English name and own name. */
 export const VOICE_LANGUAGES = [

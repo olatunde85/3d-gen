@@ -5,6 +5,7 @@
 import { putAsset, wavBlob, type AudioAsset, type SpeechOrigin } from './assets';
 import { speakCloud, voiceProvider } from '../../app/keys/voices';
 import { shownText } from './expressions';
+import { VOICE_CACHE } from './voices';
 /** Which model voices a line, recorded with what it made (lines from an earlier model are made again). */
 export const MODEL_REVISION='supertonic-3-3cadd1ee-f16';
 /** Where the site serves Ara's copy of the model (public/media, from the media release), and the files it serves in
@@ -12,6 +13,15 @@ export const MODEL_REVISION='supertonic-3-3cadd1ee-f16';
 export const MODEL_PATH='media/voices/supertonic-3';
 export const MODEL_PARTS:Record<string,number>={'onnx/vector_estimator.onnx':6,'onnx/vocoder.onnx':3};
 let worker:Worker|undefined,busy=false;
+/** Whether Ara's voice model is already saved on this device (so voicing lines needs no download). */
+export async function araVoicesSaved():Promise<boolean>{
+  try{
+    const own=import.meta.env.VITE_STUDIO_TTS_MODEL_URL,base=(own||new URL(import.meta.env.BASE_URL+MODEL_PATH,location.href).href).replace(/\/$/,''),cache=await caches.open(VOICE_CACHE);
+    const files=['duration_predictor','text_encoder','vector_estimator','vocoder'].flatMap(name=>{const path=`onnx/${name}.onnx`,count=own?0:MODEL_PARTS[path]??0;return count?Array.from({length:count},(_,i)=>`${path}.part${i}`):[path];});
+    for(const file of files)if(!await cache.match(`${base}/${file}`))return false;
+    return true;
+  }catch{return false;}
+}
 /** Why Ara's voices couldn't run: these stop a batch of lines, since the next line would fail the same way. */
 export const ENGINE_UNLOADED='Ara’s voices couldn’t load. Reload the page (your film is kept) and voice the lines again.';
 export const ENGINE_STOPPED='Ara’s voices stopped, most likely short of memory. Close other tabs, reload the page (your film is kept) and voice the lines again.';

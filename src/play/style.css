@@ -522,3 +522,11 @@ body[data-map-open=true] .map-wrap{position:fixed;inset:50% auto auto 50%;transf
 body[data-map-open=true] .map-wrap>span{display:none}
 body[data-map-open=true] .map-wrap{padding:0;overflow:hidden;border-radius:12px}
 #offer{position:absolute;left:50%;bottom:23%;transform:translateX(-50%);z-index:25;width:min(340px,88vw);padding:14px 18px;background:#172b32f0;border:1px solid #91afac;border-radius:12px;box-shadow:0 12px 40px #0008;color:#f5f4ec;display:flex;flex-direction:column;gap:8px;text-align:center}#offer[hidden]{display:none}#offer h3{margin:0;font:900 18px/1.1 system-ui,sans-serif;letter-spacing:.08em}#offer p{margin:0;font-size:12px}#offer .offer-actions{display:flex;gap:8px;justify-content:center}#offer button{flex:1;border:0;border-radius:6px;background:#dce6df;color:#25403d;padding:10px 12px;font:700 13px system-ui,sans-serif;cursor:pointer}#offer button.primary{background:#f2c94c;color:#1d2a2e}
+/* While a game loads: a moving bar along the foot of the start button, and Cancel for a saved or linked game. */
+#start{position:relative;overflow:hidden}.load-meter{display:none}
+#stage[data-loading] .load-meter{display:block;position:absolute;left:0;right:0;bottom:0;height:3px;background:#09090b1f}
+#stage[data-loading] .load-meter::after{content:'';position:absolute;inset:0 auto 0 0;width:32%;background:currentColor;animation:load-slide 1.3s ease-in-out infinite}
+@keyframes load-slide{from{transform:translateX(-100%)}to{transform:translateX(320%)}}
+@media(prefers-reduced-motion:reduce){#stage[data-loading] .load-meter::after{animation:none}}
+.load-cancel{margin-top:12px;padding:8px 12px;border-radius:8px;border:1px solid #ffffff2e;background:transparent;color:inherit;font-size:12px;font-weight:600}
+.load-cancel:hover:not(:disabled){border-color:#ffffff73}.load-cancel[hidden]{display:none}

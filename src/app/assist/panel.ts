@@ -13,7 +13,9 @@ import { thinking } from '../keys/thinking';
 import '../keys/keys.css';
 
 /** What the build is doing, for the progress view: a stage line, how far along (0–1, or unknown) and optional parts, such as the cast. */
-export interface BuildProgress { stage: string; fraction?: number; items?: { label: string; state: 'waiting' | 'active' | 'done' }[] }
+export interface BuildProgress { stage: string; fraction?: number; items?: { label: string; state: 'waiting' | 'active' | 'done' | 'skipped' }[] }
+/** A yes-or-no question shown on the build card before an optional step, such as voicing dialogue: yes runs it. */
+export interface BuildQuestion { title: string; text: string; hint?: string; yes: string; no: string }
 
 /** A result built straight away: how to undo it, and anything that couldn't be made (voices, sounds). */
 export interface Applied { undo(): Promise<void>; note?: string }
@@ -50,8 +52,9 @@ export interface AssistConfig<T> {
   example(id?: string): unknown;
   /** Several examples to choose from: "Try an example" becomes a list. */
   examples?: { id: string; label: string }[];
-  /** Applies the result, reporting progress as it goes; throws a readable error if it can't. */
-  build(value: T, progress: (p: BuildProgress) => void): Promise<void>;
+  /** Applies the result, reporting progress as it goes; throws a readable error if it can't. `ask` is there when a
+   * person is watching the build card (Build); a build for Ask Ara has none and decides for itself. */
+  build(value: T, progress: (p: BuildProgress) => void, ask?: (q: BuildQuestion) => Promise<boolean>): Promise<void>;
   canOpen(): boolean | Promise<boolean>;
   /** Optional local preparation of a validated reply before building (Studio dialogue). */
   prepare?: {
@@ -143,6 +146,8 @@ export function assistPanel<T>(cfg: AssistConfig<T>) {
         <p class="ai-building-headline" data-r="building-headline"></p>
         <div class="ai-meter" data-r="building-meter" role="progressbar" aria-label="Build progress" aria-valuemin="0" aria-valuemax="100"><span data-r="building-bar"></span></div>
         <p class="ai-building-stage" data-r="building-stage"></p>
+        <div class="ai-building-question" data-r="building-question" hidden><p class="ai-building-question-title" data-r="question-title"></p><p data-r="question-text"></p><p class="ai-note" data-r="question-hint"></p>
+          <div class="ai-row"><button type="button" class="ai-btn ai-primary" id="${id}-question-yes" data-r="question-yes"></button><button type="button" class="ai-btn" id="${id}-question-no" data-r="question-no"></button></div></div>
         <ol class="ai-building-items" data-r="building-items"></ol>
         <p class="ai-note">${html(cfg.recoveryNote??'Undo brings back what you had before.')}</p>
       </div>
@@ -418,7 +423,20 @@ export function assistPanel<T>(cfg: AssistConfig<T>) {
     meter.classList.toggle('unknown', p.fraction === undefined);
     if (p.fraction === undefined) meter.removeAttribute('aria-valuenow');
     else { const percent = Math.round(Math.min(1, Math.max(0, p.fraction)) * 100); bar.style.width = `${percent}%`; meter.setAttribute('aria-valuenow', String(percent)); }
-    if (p.items) items.innerHTML = p.items.map(item => `<li class="${item.state}"><span class="ai-state" aria-hidden="true"></span><span>${html(item.label)}</span><span class="sr-only">${item.state === 'done' ? 'ready' : item.state === 'active' ? 'building' : 'waiting'}</span></li>`).join('');
+    if (p.items) items.innerHTML = p.items.map(item => `<li class="${item.state}"><span class="ai-state" aria-hidden="true"></span><span>${html(item.label)}</span><span class="sr-only">${item.state === 'done' ? 'ready' : item.state === 'active' ? 'building' : item.state === 'skipped' ? 'skipped' : 'waiting'}</span></li>`).join('');
+  }
+  const question = $('building-question');
+  /** Shows a question on the build card in place of the progress bar until it is answered. */
+  function ask(q: BuildQuestion) {
+    $('question-title').textContent = q.title; $('question-text').textContent = q.text; $('question-hint').textContent = q.hint ?? ''; $('question-hint').hidden = !q.hint;
+    const yes = $<HTMLButtonElement>('question-yes'), no = $<HTMLButtonElement>('question-no');
+    yes.textContent = q.yes; no.textContent = q.no;
+    // The panel's controls are locked while building; the question's own buttons are the exception.
+    yes.disabled = no.disabled = false; question.hidden = false; meter.hidden = true; $('building-stage').hidden = true; yes.focus();
+    return new Promise<boolean>(resolve => {
+      const answer = (value: boolean) => { yes.onclick = no.onclick = null; yes.disabled = no.disabled = true; question.hidden = true; meter.hidden = false; $('building-stage').hidden = false; resolve(value); };
+      yes.onclick = () => answer(true); no.onclick = () => answer(false);
+    });
   }
   function showBuilding(value: T) {
     dialog.scrollTop = 0; dialog.classList.add('is-building'); view.hidden = false;
@@ -438,13 +456,13 @@ export function assistPanel<T>(cfg: AssistConfig<T>) {
     try {
       check();
       if (!parsed) return;
-      await cfg.build(parsed, progress);
+      await cfg.build(parsed, progress, ask);
       progress({ stage: `Ready. Opening your ${noun}…`, fraction: 1 });
       await new Promise(r => setTimeout(r, 300));
       dialog.close();
     }
     catch (e) { error = (e as Error).message; parsed = undefined; showResult(); }
-    finally { building = false; view.hidden = true; dialog.classList.remove('is-building'); if(error)showResult();else check(); persist(); }
+    finally { building = false; view.hidden = true; question.hidden = true; meter.hidden = false; $('building-stage').hidden = false; dialog.classList.remove('is-building'); if(error)showResult();else check(); persist(); }
   });
 
   // ---- Describe ----

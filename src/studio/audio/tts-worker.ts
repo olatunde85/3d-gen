@@ -2,7 +2,7 @@
 import * as ort from 'onnxruntime-web/wasm';
 import { spokenText } from './expressions';
 import { speakNumbers } from './numbers';
-import { ARA_VOICE_IDS } from './voices';
+import { ARA_VOICE_IDS, VOICE_CACHE } from './voices';
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import wasmModuleUrl from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
 ort.env.wasm.numThreads=1;ort.env.wasm.wasmPaths={wasm:new URL(wasmUrl,import.meta.url).href,mjs:new URL(wasmModuleUrl,import.meta.url).href};
@@ -10,7 +10,7 @@ type Config={ae:{sample_rate:number;base_chunk_size:number};ttl:{latent_dim:numb
 type Style={style_ttl:{dims:number[];data:unknown[]};style_dp:{dims:number[];data:unknown[]}};
 let ready:Promise<void>|undefined,base='',parts:Record<string,number>={},config:Config,indexer:number[],sessions:ort.InferenceSession[]=[];
 /** The cache the model is kept in, and earlier ones (an older model) that are only taking up room. */
-const CACHE='ara-voices-v2',OLD_CACHES=['ara-studio-tts-v1'];
+const CACHE=VOICE_CACHE,OLD_CACHES=['ara-studio-tts-v1'];
 const send=(value:unknown)=>self.postMessage(value);
 /** A model file: in one piece, or joined from the parts it's split into (the site serves files of up to 25 MB). */
 async function resource(path:string):Promise<ArrayBuffer>{
