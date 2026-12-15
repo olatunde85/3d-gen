@@ -66,7 +66,7 @@ HOW IT WORKS
 - Positions are metres on the floor: x left to right, z from the back of the set (negative) to the front (positive). Facing is in degrees: 0 faces the front (towards the default camera), 90 faces +x, 180 faces the back, -90 faces -x.
 - Each character: a unique id, a character (below), detail "medium", "start": { x, z } (where its first action begins) and its actions ("beats") in order from 0 seconds.
 - Each action: clip, duration in seconds (at most 12) and move (true when a walking or running clip should travel). Optional:
-  - "to": { x, z } walks or runs straight there; its facing, travel and duration are worked out for you (leave duration out).
+  - "to": { x, z } walks or runs there, round furniture, walls and parked vehicles; its facing, travel and duration are worked out for you (leave duration out). After board_<vehicle>, "to" on a drive (drive_suv, drive_car and other land vehicles) drives there along the roads; film_guide topic coordinates-and-travel-calculation explains drives.
   - "face": the direction to face from this action on (later actions keep it).
   - "hidden": true keeps the character off stage for that action: not drawn, not framed and not staging-checked. Use it before an entrance and after an exit. A character goes off stage by walking out of an open side of the set.
   - "expression": ${EXPRESSIONS.join(', ')}; it lasts until another action sets one.

@@ -2,6 +2,17 @@
 
 Releases of the `ara3d` package (command-line tool, browser library, `<ara-character>` embed and MCP server) and of `ara3d-data`, the character data the library loads. Versions follow [semantic versioning](https://semver.org/). While the version starts with 0, a minor release (0.6 → 0.7) can change how something behaves; patch releases only fix things.
 
+## 0.29.0 — 2026-12-14
+
+- **Drives with `"to"`:** after `board_<vehicle>`, a drive action of a land vehicle (`drive_car`, `drive_sports_car`, `drive_suv`, `drive_pickup`, `drive_tank`, `ride_motorcycle`, `ride_bicycle` or `ride_horse`) can take `"to": { x, z }`. `create_film` plans the route on the set's roads, in the right-hand lane, round walls, furniture and parked props by the vehicle's whole body. It makes U-turns where they fit, eases the speed in and out, and stops just short if the vehicle wouldn't fit at the point. The route is saved on the drive as `path`. Drives that follow each other run through each point without stopping. Use `"to"` for a driver riding alone; with passengers, give the drive a duration so their actions line up.
+- **Walks after getting out:** a walk or run with `"to"` after `alight_<vehicle>` starts at the door, goes round the parked vehicle and ends exactly on its point. A walk back to a parked vehicle ends at its door, and the vehicle waits where it was left, facing the same way.
+- **Time and weather:** each scene takes `time` (`"day"`, `"dusk"` or `"night"`) and, on outdoor sets, `weather` (`"clear"`, `"rain"` or `"fog"`). At night the lamp posts near the cast light up, signs and lit shop windows glow, and lamps out of shot light the cast where no lamp post is near.
+- **Cars in films** work their own lamps: headlamps at dusk and night, brake lamps, indicators before a turn and reversing lamps. Front wheels steer with the route.
+- **Grenades:** a character with a grenade who plays the throw clip throws it about 6.5 m ahead, where it explodes, with sound in the film's mix.
+- **Vehicles:** the sports car, saloon and muscle car have new bodies and their drivers and passengers sit low in them. The SUV and pickup are refined. All five have new wheels.
+- **Characters:** long dresses and gowns move in one piece, and shoes come out under the hem when walking and sitting; straps no longer show skin through them. Face paint moves with the mouth.
+- **Staging:** sofa and armchair seats sit at the cushion top. Staging checks follow a vehicle's small turns instead of flagging a full circle round it.
+
 ## 0.28.0 — 2026-12-09
 
 - **Routes round furniture:** a film action's `"to"` walks straight when the way is clear, and otherwise round the set's furniture, walls and water, ending exactly at the point (so a walk up to a chair can end in a sit). The route is saved on the action as `path`: `[x, z]` points in metres from where the action starts, along the set's axes. The character follows it over the action's duration, facing along it. `ara3d schema film` includes `path`.
