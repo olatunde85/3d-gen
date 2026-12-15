@@ -40,9 +40,11 @@ export function cityLandmarks(settings:CitySettings){
 export type CityLandmarks=ReturnType<typeof cityLandmarks>;
 export const CITY_SHOPS={repair:{x:-23,z:32,front:-19.8,side:-1},gun:{x:23,z:32,front:19.8,side:1}} as const;
 export const cityPedestrianPosition=(index:number,time:number,extent=300,count=2)=>{const rows=Math.ceil(count/2),base=Math.min(42,extent*.35),stride=Math.min(57,(extent-base-12)/Math.max(1,rows-1)),sway=Math.min(7,stride*.2);return {x:index%2?18:-18,z:(index%2?-1:1)*(base+Math.floor(index/2)*stride)+Math.sin(time*.22+index*2.1)*sway,yaw:Math.cos(time*.22+index*2.1)>0?0:Math.PI};};
+/** Every city district setting a game file may hold. */
+export const CITY_KEYS=['freeRoam','size','pedestrians','traffic','movingTraffic','police','repairShop','gunShop','races','paramedic','foodDelivery','vice','penthouse','pedestrianFights','pedestrianHostility','weaponSwitch','radio','radioCountry'] as const satisfies readonly (keyof CitySettings)[];
 export function parseCity(raw:unknown):CitySettings {
  if(raw===undefined)return defaultCity();if(!raw||typeof raw!=='object'||Array.isArray(raw))throw Error('Use valid city district settings.');
- const p=raw as Record<string,unknown>;if(Object.keys(p).some(key=>!['freeRoam','size','pedestrians','traffic','movingTraffic','police','repairShop','gunShop','races','paramedic','foodDelivery','vice','penthouse','pedestrianFights','pedestrianHostility','weaponSwitch','radio','radioCountry'].includes(key)))throw Error('Unsupported city district setting.');
+ const p=raw as Record<string,unknown>;if(Object.keys(p).some(key=>!(CITY_KEYS as readonly string[]).includes(key)))throw Error('Unsupported city district setting.');
  const result={...defaultCity(),...p};if(!['local','district','vast'].includes(String(result.size)))throw Error('City size must be Local, District or Vast.');
  // The densest settings are retired for performance; older setups that chose them get the next level down.
  if(Number(result.pedestrians)===8)result.pedestrians=4;if(Number(result.traffic)===12)result.traffic=8;if(Number(result.movingTraffic)===12)result.movingTraffic=8;

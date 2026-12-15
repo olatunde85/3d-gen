@@ -2,6 +2,11 @@
 
 Releases of the `ara3d` package (command-line tool, browser library, `<ara-character>` embed and MCP server) and of `ara3d-data`, the character data the library loads. Versions follow [semantic versioning](https://semver.org/). While the version starts with 0, a minor release (0.6 → 0.7) can change how something behaves; patch releases only fix things.
 
+## 0.29.1 — 2026-12-15
+
+- **Game voices:** `create_game` accepts story lines in every Ara voice, F1 to F5 and M1 to M5; it took only F1, F2, M1 and M2. A voice that doesn't exist gets an error that names the voices to choose from.
+- **Game guide:** `game_guide` describes the city settings `freeRoam` (off: each chapter leads straight to the next), `penthouse` and `vice`, says the taxi rank and the Ara Cabs depot are always part of the city, and lists every city default.
+
 ## 0.29.0 — 2026-12-14
 
 - **Drives with `"to"`:** after `board_<vehicle>`, a drive action of a land vehicle (`drive_car`, `drive_sports_car`, `drive_suv`, `drive_pickup`, `drive_tank`, `ride_motorcycle`, `ride_bicycle` or `ride_horse`) can take `"to": { x, z }`. `create_film` plans the route on the set's roads, in the right-hand lane, round walls, furniture and parked props by the vehicle's whole body. It makes U-turns where they fit, eases the speed in and out, and stops just short if the vehicle wouldn't fit at the point. The route is saved on the drive as `path`. Drives that follow each other run through each point without stopping. Use `"to"` for a driver riding alone; with passengers, give the drive a duration so their actions line up.
