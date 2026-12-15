@@ -15,6 +15,9 @@ export const GARAGE={x0:24.6,x1:32.6,z0:-88,z1:-80,door:-84,doorWidth:4.2,height
 export const SUITE={x0:38,x1:51.4,z0:-105.4,z1:-98,gap:[43,47.5]} as const;
 export const POOL={x0:41,x1:50.5,z0:-94.5,z1:-81.5} as const;
 export const LOUNGERS=[{x:35.6,z:-87.5},{x:35.6,z:-83.5}] as const;
+/** A lounger's cushion top above the roof and its headrest's place along it (toward -z of its middle). Lying, a
+ * character's head is LOUNGE_HEAD of their height ahead of where they stand. */
+export const LOUNGER_TOP=.38,LOUNGER_HEADREST=-.9,LOUNGE_HEAD=.63;
 /** Where the player stands to use each part, and where the lift leaves them. */
 export const PENTHOUSE_SPOTS={
  up:{x:31.9,z:-98},down:{x:36.9,z:-98},swim:{x:40.1,z:-88},lounge:{x:36.9,z:-85.5},

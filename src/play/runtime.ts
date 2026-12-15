@@ -26,7 +26,7 @@ import {trafficLoops,placeTraffic,trafficStep,trafficRects,type TrafficCar,type 
 import {planCityRaces,planWaterRace,gridRivals,raceStep,startRun,type CityRace,type RaceRun,type RaceResult} from './city-races';
 import {KITCHEN,takeOrder,roundStep,SHIFT_ORDERS,type Round} from './food-delivery';
 import {DICE_BET,WHEEL_BET,TIP,viceSpotAt} from './vice';
-import {PENTHOUSE_SPOTS,ROOF,POOL,LOUNGERS,GARAGE,LIFT_SECONDS,SWIM_LAP,penthouseSpotAt} from './penthouse';
+import {PENTHOUSE_SPOTS,ROOF,POOL,LOUNGERS,LOUNGER_TOP,LOUNGER_HEADREST,LOUNGE_HEAD,GARAGE,LIFT_SECONDS,SWIM_LAP,penthouseSpotAt} from './penthouse';
 import {RUN_PRIZE,START_REACH,runStart,startRun as startParkRun,runStep,type ParkRun} from './park-run';
 import {SHIFT_FARES,nextFare,taxiStep,type TaxiShift} from './taxi';
 import {cityPlaces,type CityPlace} from './city-places';
@@ -304,7 +304,8 @@ export class EscapeGame {
    if(lift.time>=LIFT_SECONDS){this.penthouseLift=undefined;if(roof)this.emit('penthouse-arrive','Ara Heights penthouse. Swim or lie in the sun to recover.');}
    return;}
   const r=this.relax;if(!r)return;r.time+=dt;const c=this.playerCombat;c.health=Math.min(c.maxHealth,c.health+(r.kind==='swim'?15:25)*dt);
-  if(r.kind==='lounge'){const l=LOUNGERS[1];Object.assign(p,{x:l.x,z:l.z-.25,y:ROOF+.42,vy:0,grounded:true,yaw:0,speed:0});return;}
+  // Lying on the cushion's top with the head on the headrest, for any height.
+  if(r.kind==='lounge'){const l=LOUNGERS[1];Object.assign(p,{x:l.x,z:l.z+LOUNGER_HEADREST+LOUNGE_HEAD*p.height,y:ROOF+LOUNGER_TOP,vy:0,grounded:true,yaw:0,speed:0});return;}
   const laps=2*SWIM_LAP,x0=POOL.x0+1.1,x1=POOL.x1-1.1,lane=S.swim.z,deep=ROOF+.45;
   if(r.time<1){const k=r.time;Object.assign(p,{x:S.swim.x+(x0-S.swim.x)*k,z:lane,y:ROOF+(deep-ROOF)*k,yaw:Math.PI/2});}
   else if(r.time<1+laps){const u=(r.time-1)/SWIM_LAP,lap=Math.floor(u),f=u-lap,out=lap%2===0;Object.assign(p,{x:out?x0+(x1-x0)*f:x1-(x1-x0)*f,z:lane,y:deep,yaw:out?Math.PI/2:-Math.PI/2});}
