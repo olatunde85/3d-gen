@@ -126,6 +126,14 @@
 .dev-use-grid article { background: var(--bg-2); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
 .dev-use-grid h3 { margin-bottom: 8px; }
 .dev-use-grid p { color: var(--muted); font-size: 15px; }
+.dev-built { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 22px; align-items: center; margin-top: 14px; padding: 18px; background: var(--bg-2); border: 1px solid var(--line); border-radius: 14px; color: inherit; text-decoration: none; transition: border-color .2s; }
+.dev-built:hover { border-color: var(--line-2); }
+.dev-built-text { display: flex; flex-direction: column; gap: 8px; }
+.dev-built-text b { font-size: 20px; }
+.dev-built-text > span { color: var(--muted); font-size: 15px; }
+.dev-built-text .dev-built-go { color: var(--text); font-weight: 600; }
+.dev-built-pics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.dev-built-pics img { width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 8px; display: block; }
 .dev-embed { max-width: 1240px; margin: 0 auto; padding: 40px clamp(16px, 4vw, 48px); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: center; scroll-margin-top: 70px; }
 .dev-embed p { color: var(--muted); margin: 14px 0 20px; }
 .dev-embed .dev-terminal { margin-bottom: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -184,6 +192,7 @@
 }
 @media (max-width: 560px) {
   .dev-use-grid, .dev-next-grid { grid-template-columns: minmax(0, 1fr); }
+  .dev-built { grid-template-columns: minmax(0, 1fr); }
   .pg-view { aspect-ratio: 4 / 5; min-height: 0; }
   .install-line code { font-size: 13px; }
 }
