@@ -57,6 +57,7 @@ export default defineConfig({
         developers: resolve(import.meta.dirname, 'developers/index.html'),
         characters: resolve(import.meta.dirname, 'characters/index.html'),
         sets: resolve(import.meta.dirname, 'sets/index.html'),
+        builtWith: resolve(import.meta.dirname, 'built-with/index.html'),
         // Engine-side GLB check page: only built for `npm run test:gltf`, not for the public site.
         ...(process.env.STUDIO_AUDIO_CHECK?{studioAudioCheck:resolve(import.meta.dirname,'studio-audio-check.html')} : {}),
         ...(process.env.GLTF_CHECK ? { gltfCheck: resolve(import.meta.dirname, 'gltf-check.html') } : {}),
