@@ -13,7 +13,7 @@ import { buildHuman, type Character } from '../../../src/core/human';
 import { equipCharacter } from '../../../src/core/props/equip';
 import { readModel } from './models';
 import { triangleCount } from '../../../src/core/mesh';
-import { DETAILS, PRESETS, type HumanParams } from '../../../src/core/params';
+import { DETAILS, PRESETS, newFace, type HumanParams } from '../../../src/core/params';
 import { CLIPS } from '../../../src/core/anim/clips';
 import { animationGroup } from '../../../src/core/anim/groups';
 import { WEAPONS } from '../../../src/core/props/weapons';
@@ -53,7 +53,7 @@ const OUT = process.env.ARA3D_OUT || join(homedir(), 'ara3d-characters');
 const INSTRUCTIONS = `ara3d makes realistic, rigged and animated 3D humans on this machine and can write GLB, FBX or OBJ files.
 create_character returns a builder link and writes no file unless you pass formats. After making a character, ask the user whether they want a file and in which format (GLB for the web, Godot or Blender; FBX for Unity or Unreal; OBJ for a static model; or all of them); pass formats only when they ask for one.
 For a height in centimetres, pass height_cm: Ara sets the height slider to match.
-Start from a preset (list_presets), a random seed, a share link from the Ara builder, or a character you design: call character_schema for every field, then pass { preset, params } to create_character. A rigged model from another tool on this machine (GLB, glTF, VRM or FBX, such as a Mixamo character) goes in model: it keeps its own look and takes Ara's animations, packs and props.
+Start from a preset (list_presets), a random seed, a share link from the Ara builder, or a character you design: call character_schema for every field, then pass { preset, params } to create_character. For a different face on any of these, with everything else kept, add new_face with a whole number (a new number for each face): five different people from one preset are five calls with new_face 1 to 5. A rigged model from another tool on this machine (GLB, glTF, VRM or FBX, such as a Mixamo character) goes in model: it keeps its own look and takes Ara's animations, packs and props.
 When writing files, choose only the animations needed (list_animations): every clip makes the file bigger and the build slower.
 Each result includes a link that opens the character in the Ara builder, so the user can see it and keep editing.
 Films: call film_guide once with the brief and the set's location. It returns a short quickstart (the format, a worked example, sets, presets and everyday clips) and that set's map; it is enough for most films. Give characters a start point and walk them with "to" points; Ara works out facing, travel and timing. Use hidden for entrances and exits, and builder links from create_character for characters made earlier. Then call create_film: it checks the film as Studio does (including the staging check), saves it and returns a Studio link; fix anything it reports and call it again. Read further film_guide topics only when the film needs them. Never ask the user to export a set's map. A set the user made in Blender (an Ara Studio set file, .glb) goes in set_files, given to film_guide and create_film alike: its ID (author/set) is then a location, with its own staging note and map. The user imports the same file in Studio (Import a set…) to see the film there.
@@ -94,6 +94,7 @@ const TOOLS = [
         preset: { type: 'string', description: 'A preset name from list_presets.' },
         random: { type: 'integer', minimum: 0, maximum: 1_000_000_000, description: 'A seed for a random character; the same seed always gives the same person.' },
         share_link: { type: 'string', description: 'A share link from the Ara builder (https://ara3dgen.com/app/#c=...).' },
+        new_face: { type: 'integer', minimum: 0, maximum: 1_000_000_000, description: 'A different face for the preset, random, shared or designed character: new face features and brows, everything else kept. The same number gives the same face; use a new number for each new face (several different people from one preset).' },
         character: { type: 'object', description: 'A designed character: { "preset": "The Adventurer", "params": { ...changes } }, with fields from character_schema.' },
         model: { type: 'string', description: 'The path of a rigged character model from another tool on this machine: GLB, glTF, VRM or FBX (Mixamo, Ready Player Me, VRoid, Character Creator and others). It keeps its own look; animations, packs and props go on it, and its textures are found in its folder. Write it with formats.' },
         name: { type: 'string', description: 'A name for the character, used for the file names.' },
@@ -186,6 +187,10 @@ async function heightFor(lib: AssetLibrary, params: HumanParams, metres: number)
 async function createCharacter(args: Args, progress: (done: number, message: string) => void) {
   const sources = (['preset', 'random', 'share_link', 'character', 'model'] as const).filter((k) => args[k] !== undefined);
   if (sources.length !== 1) throw Error('Give exactly one of preset, random, share_link, character or model.');
+  if (args.new_face !== undefined) {
+    if (args.model !== undefined) throw Error('new_face changes Ara characters; an imported model keeps its own face.');
+    if (!Number.isInteger(args.new_face) || (args.new_face as number) < 0 || (args.new_face as number) > 1e9) throw Error('new_face takes a whole number from 0 to 1,000,000,000.');
+  }
   if (args.model !== undefined) return modelCharacter(args, progress);
   const formats = (args.formats as ExportFormat[] | undefined) ?? [];
   for (const f of formats) if (!FORMATS.includes(f)) throw Error(`Unknown format "${f}". Use ${FORMATS.join(', ')}.`);
@@ -196,6 +201,7 @@ async function createCharacter(args: Args, progress: (done: number, message: str
   const input: CharacterInput = args.preset !== undefined ? String(args.preset) : args.random !== undefined ? { random: Number(args.random) }
     : args.share_link !== undefined ? String(args.share_link) : args.character as Record<string, unknown>;
   let params: HumanParams = characterParams(lib, input);
+  if (args.new_face !== undefined) params = newFace(params, Number(args.new_face), lib.catalog);
   params = {
     ...params,
     ...(typeof args.name === 'string' && args.name.trim() ? { name: args.name.trim() } : {}),

@@ -4,7 +4,7 @@ import { basename, join, resolve as resolvePath } from 'node:path';
 import { parseArgs } from 'node:util';
 import { buildHuman } from '../../../src/core/human';
 import { triangleCount } from '../../../src/core/mesh';
-import { DEFAULT_PARAMS, DETAILS, PRESETS, randomParams, type HumanParams } from '../../../src/core/params';
+import { DEFAULT_PARAMS, DETAILS, PRESETS, newFace, randomParams, type HumanParams } from '../../../src/core/params';
 import { planExport, runExport, type ExportFormat, type ExportSettings } from '../../../src/export';
 import { CLIPS } from '../../../src/core/anim/clips';
 import { animationGroup } from '../../../src/core/anim/groups';
@@ -61,6 +61,9 @@ Export options
   --preset <name>        A preset, such as "The Soldier" (see ara3d presets)
   --all-presets          Every preset
   --random <seed|a-b>    Random characters from a seed or a range, such as 1-200
+  --new-face <seed|a-b>  A different face for each preset, random or --params character, from
+                         a seed or a range: --preset "The Soldier" --new-face 1-5 gives five
+                         different soldiers. Everything else is kept
   --params <file>        A character file (repeatable): a params.json from an export, or an
                          "ara-character" file from ara3d new or an AI assistant
   --model <file>         A rigged character model from another tool (repeatable): GLB, glTF or
@@ -96,11 +99,11 @@ CC0 (MakeHuman data); see https://ara3dgen.com/docs/ for engines, rigging and fo
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'character';
 
-function seeds(value: string) {
+function seeds(value: string, flag = '--random') {
   const range = /^(\d+)-(\d+)$/.exec(value);
-  if (!range) { if (!/^\d+$/.test(value)) throw new UserError(`--random takes a seed or a range such as 1-200, not "${value}".`);return [Number(value)]; }
+  if (!range) { if (!/^\d+$/.test(value)) throw new UserError(`${flag} takes a seed or a range such as 1-200, not "${value}".`);return [Number(value)]; }
   const [a, b] = [Number(range[1]), Number(range[2])];
-  if (b < a || b - a >= 10_000) throw new UserError('--random ranges go low to high and cover at most 10,000 seeds.');
+  if (b < a || b - a >= 10_000) throw new UserError(`${flag} ranges go low to high and cover at most 10,000 seeds.`);
   return Array.from({ length: b - a + 1 }, (_, i) => a + i);
 }
 
@@ -155,7 +158,7 @@ async function exportCommand(args: string[]) {
     formats: { type: 'string', default: 'glb' }, detail: { type: 'string' }, animations: { type: 'string' }, 'no-animations': { type: 'boolean' },
     'root-motion': { type: 'boolean' }, 'separate-clips': { type: 'boolean' }, out: { type: 'string', default: 'ara3d-out' },
     weapon: { type: 'string' }, carry: { type: 'string' }, vehicle: { type: 'string' }, 'separate-props': { type: 'boolean' },
-    pack: { type: 'string', multiple: true }, model: { type: 'string', multiple: true },
+    pack: { type: 'string', multiple: true }, model: { type: 'string', multiple: true }, 'new-face': { type: 'string' },
   } });
   await usePackFiles(values.pack ?? []);
   const formats = values.formats!.split(',').map((f) => f.trim()) as ExportFormat[];
@@ -188,6 +191,13 @@ async function exportCommand(args: string[]) {
     // Both an "ara-character" file and a builder export's params.json are accepted.
     try { jobs.push({ ...parseCharacterInput(readFileSync(file, 'utf8'), lib.catalog), ...overrides }); }
     catch (error) { throw new UserError(`${file}: ${(error as Error).message}`); }
+  }
+  // New faces: each Ara character once per face seed, named after it.
+  if (values['new-face']) {
+    if (!jobs.length) throw new UserError('--new-face changes Ara characters: use it with --preset, --all-presets, --random or --params.');
+    const faces = seeds(values['new-face'], '--new-face'), base = jobs.splice(0);
+    if (base.length * faces.length > 10_000) throw new UserError('--new-face makes at most 10,000 characters in one run.');
+    for (const job of base) for (const seed of faces) jobs.push({ ...newFace(job, seed, lib.catalog), name: `${job.name}_face${seed}` });
   }
 
   // Imported models: named after their files; they keep their own look and rig, and take the props asked for (all but

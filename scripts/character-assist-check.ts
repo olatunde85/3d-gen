@@ -36,3 +36,9 @@ console.log('Saved character settings: all presets round-trip with complete edit
 {const fem=(params:object)=>parseCharacterInput(JSON.stringify({kind:'ara-character',version:1,preset:'Detective',params}),cat).facialHair;
  assert.equal(fem({gender:0}),'none','a male preset turned female drops its facial hair');assert.equal(fem({gender:0,facialHair:'stubble'}),'stubble','an explicit choice is kept');assert.equal(fem({}),PRESETS.Detective.facialHair,'male presets keep theirs');
  console.log('Female characters made from male presets lose the preset facial hair unless asked for.');}
+{const base={kind:'ara-character',version:1,preset:'The Soldier'},plain=parseCharacterInput(JSON.stringify(base),cat),faced=parseCharacterInput(JSON.stringify({...base,newFace:3}),cat);
+ assert.notEqual(JSON.stringify(faced.modifiers),JSON.stringify(plain.modifiers),'newFace changes the face');assert.equal(faced.outfit,plain.outfit,'newFace keeps the outfit');
+ assert.equal(parseCharacterInput(JSON.stringify({...base,newFace:3,params:{eyebrows:'eyebrow009'}}),cat).eyebrows,'eyebrow009','params apply on top of newFace');
+ for(const bad of [-1,1.5,'3'])assert.throws(()=>parseCharacterInput(JSON.stringify({...base,newFace:bad}),cat),/newFace takes a whole number/);
+ assert.ok((characterSchema(cat) as {properties:Record<string,unknown>}).properties.newFace,'the schema lists newFace');
+ console.log('newFace gives a preset a different face, keeps the rest, and lets params apply on top.');}

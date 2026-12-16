@@ -2,7 +2,7 @@
 import { EYE_MAKEUP, LIPSTICKS } from '../core/looks/makeup';
 import { BROW_SHAVES } from '../core/looks/brows';
 import type { Catalog } from '../core/assets';
-import { DEFAULT_PARAMS, PRESETS, DETAILS, OUTFIT_PATTERNS, sanitizeParams, yearsToAge, type HumanParams } from '../core/params';
+import { DEFAULT_PARAMS, PRESETS, DETAILS, OUTFIT_PATTERNS, newFace, sanitizeParams, yearsToAge, type HumanParams } from '../core/params';
 import { GARMENTS, OUTFIT_SETS, PATTERNS } from '../core/garments';
 import { HAIRSTYLES, FACIAL_HAIR, EARRINGS, TATTOOS } from '../core/looks';
 import { EXPRESSIONS } from '../core/face';
@@ -102,8 +102,10 @@ export function parseCharacterInput(source:string,cat:Catalog,initial:HumanParam
   let patch:Record<string,unknown>,base=structuredClone(initial);
   if('kind'in raw){
     if(raw.kind!=='ara-character'||raw.version!==1)throw Error('Use ara-character version 1. Studio film JSON belongs in Ara Studio.');
-    for(const key of Object.keys(raw))if(!['$schema','kind','version','preset','params'].includes(key))throw Error(`Unsupported character field: ${key}.`);
+    for(const key of Object.keys(raw))if(!['$schema','kind','version','preset','newFace','params'].includes(key))throw Error(`Unsupported character field: ${key}.`);
     if('preset'in raw){if(typeof raw.preset!=='string'||!Object.hasOwn(PRESETS,raw.preset))throw Error('Choose an exact character preset from the guide.');base={...base,...structuredClone(PRESETS[raw.preset]),name:raw.preset};}
+    // A different face for the base, before params: what params sets (face sliders or brows included) still applies.
+    if('newFace'in raw){if(!Number.isInteger(raw.newFace)||(raw.newFace as number)<0||(raw.newFace as number)>1e9)throw Error('newFace takes a whole number from 0 to 1,000,000,000.');base=newFace(base,raw.newFace as number,cat);}
     if(raw.params===undefined&&!('preset'in raw))throw Error('Provide a preset or params.');
     if(raw.params!==undefined&&!object(raw.params))throw Error('params must be an object.');patch=(raw.params??{})as Record<string,unknown>;
   }else patch=raw; // Also accepts the builder's existing .params.json exports.
@@ -137,7 +139,7 @@ export function characterSchema(cat:Catalog){
   properties.modifiers={type:'object',additionalProperties:false,maxProperties:400,properties:Object.fromEntries([...modifierRanges(cat)].map(([id,range])=>[id,{type:'number',minimum:range.minimum,maximum:range.maximum,description:range.label}]))};
   properties.garmentStyles={type:'object',maxProperties:60,propertyNames:{enum:[...new Set([...GARMENTS.map(g=>g.id),...OUTFIT_SETS.map(s=>s.id),...Object.keys(CARRY_STYLES),...Object.values(PRESETS).flatMap(p=>Object.keys(p.garmentStyles??{}))])]},additionalProperties:{type:'object',additionalProperties:false,properties:{pattern:enumeration(PATTERNS),color:{type:'string',pattern:'^#[a-fA-F0-9]{6}$'},color2:{type:'string',pattern:'^#[a-fA-F0-9]{6}$'},number:{type:'integer',minimum:0,maximum:99,description:'Jersey number (football_shirt, basketball_jersey).'}}}};
   for(const [key,description] of Object.entries(FIELD_NOTES))if(properties[key])properties[key]={...(properties[key] as object),description};
-  return{$schema:'https://json-schema.org/draft/2020-12/schema',title:'Ara character input',type:'object',additionalProperties:false,required:['kind','version'],anyOf:[{required:['preset']},{required:['params']}],properties:{$schema:{type:'string',description:'Optional link to this schema, for editors.'},kind:{const:'ara-character'},version:{const:1},preset:enumeration(Object.keys(PRESETS)),params:{type:'object',additionalProperties:false,properties,not:{required:['age','ageYears']}}}};
+  return{$schema:'https://json-schema.org/draft/2020-12/schema',title:'Ara character input',type:'object',additionalProperties:false,required:['kind','version'],anyOf:[{required:['preset']},{required:['params']}],properties:{$schema:{type:'string',description:'Optional link to this schema, for editors.'},kind:{const:'ara-character'},version:{const:1},preset:enumeration(Object.keys(PRESETS)),newFace:{type:'integer',minimum:0,maximum:1_000_000_000,description:'A different face for the preset or character: new face features and brows, with everything else kept. The same number gives the same face. params still apply on top.'},params:{type:'object',additionalProperties:false,properties,not:{required:['age','ageYears']}}}};
 }
 /** Rows as a compact table for assistants: a header line naming the columns, then one line per row (lists comma-separated). */
 export function table(rows:readonly Record<string,unknown>[],columns:readonly string[]):string{
@@ -206,7 +208,7 @@ ${json(CARRY_STYLES)}`;
 export function generateCharacterGuide(cat:Catalog,brief='',current?:HumanParams){
   const json=(value:unknown)=>JSON.stringify(value,null,2);
   return `ARA 3D GEN — CHARACTER LLM ASSIST (version 1)
-Create ONE character, not a Studio film. Return only a complete JSON object using kind ara-character and version 1. Choose an optional preset as the base, then override its settings with params. Omitted fields keep the preset values or the listed defaults; arrays and maps replace their base values when supplied. The user will paste or open this JSON in Ara 3D Gen. Do not invent asset IDs, sliders, fields or new geometry. If a request exceeds the available builder, explain and suggest a supported alternative before returning JSON.
+Create ONE character, not a Studio film. Return only a complete JSON object using kind ara-character and version 1. Choose an optional preset as the base, then override its settings with params. Omitted fields keep the preset values or the listed defaults; arrays and maps replace their base values when supplied. For a different face on the same character (the user asks for a new, different or random face, or several different people from one preset), add a top-level newFace with any whole number from 0 to 1000000000: it gives new face features and brows and keeps everything else, and the same number always gives the same face; use a different number for each new face. params still apply on top of it. The user will paste or open this JSON in Ara 3D Gen. Do not invent asset IDs, sliders, fields or new geometry. If a request exceeds the available builder, explain and suggest a supported alternative before returning JSON.
 
 USER'S BRIEF
 ${brief.trim()||'[Describe the character you want here.]'}
