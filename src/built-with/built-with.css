@@ -46,6 +46,8 @@
 .bw-cta p { color: var(--muted); max-width: 620px; margin-top: 12px; }
 .bw-cta-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px !important; }
 .bw-note { font-size: 13.5px; color: var(--faint) !important; margin-top: 22px !important; }
+.bw-note a { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.bw-note a:hover { color: var(--text, #fff); }
 
 .bw-zoom { max-width: 96vw; padding: 0; border: 0; background: transparent; color: #f4f4f5; }
 .bw-zoom::backdrop { background: rgba(0, 0, 0, 0.94); }
