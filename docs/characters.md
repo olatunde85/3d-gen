@@ -17,9 +17,10 @@ The sidebar has two modes, switched at its top. The app remembers which one you 
   7. **Vehicle:** pick one of fourteen vehicles to preview its matching riding/driving action. Choose a body/coat colour, Standard/Sport style and finish; Detailed has trim/mane and seat/tack colours. On foot returns to idle without a vehicle. Vehicle selection follows the active animation, including choices made in the animation bar.
   8. **Action:** play an animation, including moves for what's in hand and boarding/riding/alighting for the current vehicle.
 - **Ready-made characters:** start from any preset, then change anything.
+- **New face:** the same character with a different face: new eyes, nose, lips, chin, cheekbones, ears and brows, with everything you chose kept. Press it again for another; Undo brings the last face back.
 - **Never stuck:**
   - **Undo and Redo** cover every change, in both modes (also Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z).
-  - **Surprise me** randomises everything you haven't picked yourself.
+  - **Surprise me** randomises everything you haven't picked yourself, the face included unless you kept one with New face.
   - **Start over** goes back to a plain character.
   - **Unavailable options** are dimmed and say why when tapped. For example: tattoos and swimwear are for adults; a women's outfit needs a woman.
   - **Automatic changes are explained:** switching gender swaps the outfit for its counterpart (a pantsuit for a business suit) and says so.
