@@ -8,7 +8,7 @@
  * the character, however it was made: here, in Detailed, from a ready-made character or a link.
  */
 import { clipById } from '../../core/anim/clips';
-import { DEFAULT_PARAMS, PRESETS, yearsToAge, type HumanParams, type OutfitPattern } from '../../core/params';
+import { DEFAULT_PARAMS, PRESETS, newFace, yearsToAge, type HumanParams, type OutfitPattern } from '../../core/params';
 import type { Ctx } from './context';
 import { $, el } from './dom';
 import type { History } from './history';
@@ -353,6 +353,15 @@ export function quickBuild(ctx: Ctx, hist: History): void {
     action: () => clipById.get(clip)?.name ?? 'Bind pose',
   };
 
+  /** The same character with a different face; Surprise me keeps it from then on. */
+  function freshFace() {
+    const next = newFace(p(), Math.floor(Math.random() * 1e6), cat);
+    chosen.add('face');
+    store.set({ seed: next.seed, modifiers: next.modifiers, eyebrows: next.eyebrows });
+    store.emit('sync');
+    toast('A new face, keeping everything you chose. Undo brings the last one back.');
+  }
+
   // --- Surprise me, Start over, ready-made characters ----------------------------------------
   const pickOne = <T,>(a: readonly T[]): T => a[Math.floor(Math.random() * a.length)];
   /** Random choices for every row not picked here, valid together (one rebuild). */
@@ -386,7 +395,8 @@ export function quickBuild(ctx: Ctx, hist: History): void {
       set({ eyes: pickOne(dark ? ['blackbrown', 'darkbrown', 'brown'] : Q.EYES.map((e) => e.id)) });
     }
     if (free('expression')) set({ expression: pickOne(['neutral', 'neutral', 'happy', 'determined'] as const) });
-    store.replaceAll({ ...q, name: 'character', seed: Math.floor(Math.random() * 1e6) });
+    const seed = Math.floor(Math.random() * 1e6);
+    store.replaceAll({ ...(free('face') ? newFace(q, seed, cat) : q), name: 'character', seed });
     toast(chosen.size ? 'New random picks, keeping the ones you chose.' : 'A random character. Tap anything below to change it.');
   }
 
@@ -448,9 +458,11 @@ export function quickBuild(ctx: Ctx, hist: History): void {
     redo.addEventListener('click', () => hist.redo());
     const surpriseBtn = el('button', { className: 'qb-act primary', textContent: '🎲 Surprise me', title: 'Random picks for everything you haven\'t chosen yet' });
     surpriseBtn.addEventListener('click', surprise);
+    const faceBtn = el('button', { className: 'qb-act', textContent: '☺ New face', title: 'A different face, keeping everything you chose' });
+    faceBtn.addEventListener('click', freshFace);
     const restart = el('button', { className: 'qb-act', textContent: 'Start over', title: 'Back to a plain starting character' });
     restart.addEventListener('click', () => replace({ ...DEFAULT_PARAMS, name: 'character', detail: q.detail }, 'Started over. Undo brings your character back.'));
-    for (const [b, k] of [[undo, 'act:undo'], [redo, 'act:redo'], [surpriseBtn, 'act:surprise'], [restart, 'act:restart']] as const) b.dataset.k = k;
+    for (const [b, k] of [[undo, 'act:undo'], [redo, 'act:redo'], [surpriseBtn, 'act:surprise'], [faceBtn, 'act:new-face'], [restart, 'act:restart']] as const) b.dataset.k = k;
 
     const steps = STEPS.map((s, i) => {
       const done = ROWS[s.id].some((r) => chosen.has(r));
@@ -471,7 +483,7 @@ export function quickBuild(ctx: Ctx, hist: History): void {
     root.replaceChildren(
       el('section', { className: 'qb-summary' },
         el('div', { className: 'qb-kicker', textContent: 'Your character' }), sentence(q),
-        el('div', { className: 'qb-actions' }, undo, redo, surpriseBtn, restart),
+        el('div', { className: 'qb-actions' }, undo, redo, surpriseBtn, faceBtn, restart),
         el('div', { className: 'qb-hint', textContent: 'Tap any option below: the character updates as you go. Tap a highlighted word above to jump to it.' })),
       readyMade(),
       ...steps,

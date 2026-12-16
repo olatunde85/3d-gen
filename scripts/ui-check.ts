@@ -273,6 +273,26 @@ try {
     await tap('hairColour:natural');
     await waitFor(`JSON.parse(localStorage.getItem('3dgen.human')).hairTint === '#ffffff'`, 'natural hair', 5000);
   });
+  await step('Quick build New face changes only the face, Surprise me keeps it, and Undo brings the last face back', async () => {
+    type Saved = { gender: number; african: number; outfit: string; hair: string; modifiers: Record<string, number>; eyebrows: string; eyelashes: string };
+    const raw = () => evaluate<string>("localStorage.getItem('3dgen.human')"), saved = async () => JSON.parse(await raw()) as Saved;
+    const face = (s: Saved) => JSON.stringify(Object.entries(s.modifiers).filter(([k]) => /^(forehead|eyebrows|eyes|nose|mouth|chin|cheek|ears|head)\//.test(k)).sort());
+    const undoTo = async (text: string, what: string) => {
+      await evaluate("[...document.querySelectorAll('.qb-act')].find((b) => b.textContent.includes('Undo')).click()");
+      await waitFor(`localStorage.getItem('3dgen.human') === ${JSON.stringify(text)}`, what, 10000);
+    };
+    const beforeText = await raw(), before = JSON.parse(beforeText) as Saved;
+    let stats = await statsNow();
+    await tap('act:new-face'); await builtAfter(stats, 'a new face');
+    const afterText = await raw(), after = JSON.parse(afterText) as Saved;
+    if (face(after) === face(before)) throw Error('New face left the face as it was');
+    for (const k of ['gender', 'african', 'outfit', 'hair', 'eyelashes'] as const) if (after[k] !== before[k]) throw Error(`New face changed ${k}`);
+    stats = await statsNow();
+    await tap('act:surprise'); await builtAfter(stats, 'a surprise after a new face');
+    if (face(await saved()) !== face(after)) throw Error('Surprise me replaced the face the user picked with New face');
+    await undoTo(afterText, 'undo of the surprise');
+    await undoTo(beforeText, 'undo back to the first face');
+  });
   await step('Quick build vehicles pair animations, simplify styling and read back Detailed edits',async()=>{
     const saved=()=>evaluate<{vehicle:string;vehicleStyle:{color:string;variant:string;finish:string}}>("JSON.parse(localStorage.getItem('3dgen.human'))");
     let before=await statsNow();await tap('vehicle:sports_car');await builtAfter(before,'Quick sports car');

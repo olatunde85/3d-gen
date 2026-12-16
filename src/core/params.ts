@@ -847,6 +847,55 @@ export function randomParams(seed: number, cat: Catalog, base: HumanParams = DEF
 }
 
 /**
+ * The face features a new face varies, and how far (roughly one standard deviation, on the -1..1 slider). Small,
+ * even changes across the whole face make a believable new person; features that read as age, weight, a mood or
+ * fantasy (eye bags, a double chin, a brow angle that frowns, pointed ears) are left as they are.
+ */
+const FACE_SPREAD: Record<string, number> = {
+  'forehead/forehead-scale-vert': 0.3, 'forehead/forehead-temple': 0.3,
+  'eyebrows/eyebrows-trans': 0.2,
+  'eyes/eye-height2': 0.3, 'eyes/eye-scale': 0.25, 'eyes/eye-trans': 0.25, 'eyes/eye-corner1': 0.3, 'eyes/eye-corner2': 0.3,
+  'eyes/eye-eyefold': 0.3, 'eyes/eye-push1': 0.2,
+  'nose/nose-scale-horiz': 0.3, 'nose/nose-scale-vert': 0.3, 'nose/nose-scale-depth': 0.25, 'nose/nose-point-width': 0.3,
+  'nose/nose-nostrils-width': 0.3, 'nose/nose-hump': 0.35, 'nose/nose-curve': 0.3, 'nose/nose-volume': 0.3, 'nose/nose-point': 0.3,
+  'nose/nose-flaring': 0.3,
+  'mouth/mouth-scale-horiz': 0.3, 'mouth/mouth-scale-vert': 0.25, 'mouth/mouth-upperlip-volume': 0.35, 'mouth/mouth-lowerlip-volume': 0.35,
+  'mouth/mouth-cupidsbow': 0.35, 'mouth/mouth-angles': 0.3, 'mouth/mouth-upperlip-height': 0.25, 'mouth/mouth-lowerlip-height': 0.25,
+  'chin/chin-prominent': 0.3, 'chin/chin-width': 0.25, 'chin/chin-height': 0.25, 'chin/chin-bones': 0.2, 'chin/chin-jaw-drop': 0.2,
+  'cheek/cheek-bones': 0.3, 'cheek/cheek-volume': 0.2,
+  'ears/ear-scale': 0.25, 'ears/ear-rot': 0.25, 'ears/ear-lobe': 0.3,
+};
+/** Brows a new face picks from: fuller, straighter ones for men, finer, arched ones for women. */
+const FACE_BROWS = { man: ['eyebrow001', 'eyebrow003', 'eyebrow004', 'eyebrow008', 'eyebrow009', 'eyebrow012'], woman: ['eyebrow002', 'eyebrow003', 'eyebrow005', 'eyebrow006', 'eyebrow010', 'eyebrow011'] };
+/** Head shapes a new face may lean towards, a little. */
+const HEAD_SHAPES = ['oval', 'round', 'rectangular', 'square', 'triangular', 'invertedtriangular', 'diamond'].map((s) => `head/head-${s}`);
+
+/**
+ * A different face for the same character: new face features and brows, with everything else kept (body, heritage,
+ * age, clothes, hair, lashes, expression, attractiveness, and face settings it doesn't vary). The same seed gives the
+ * same face.
+ */
+export function newFace(p: HumanParams, seed: number, cat: Catalog): HumanParams {
+  const r = rng(seed);
+  const bell = (sd: number) => (r() + r() + r() - 1.5) * 2 * sd; // ~normal, mean 0, standard deviation ~sd
+  // Each varied slider, and any other slider that drives the same morph targets (the left-eye and left-ear groups
+  // repeat the right ones under another name), so an old value can't add to the new one.
+  const all = cat.sliders.flatMap((g) => g.sliders), key = (s: (typeof all)[number]) => JSON.stringify(s.targets.map((t) => [...t].sort()).sort());
+  const varied = all.filter((s) => s.id in FACE_SPREAD || HEAD_SHAPES.includes(s.id)), keys = new Set(varied.map(key));
+  const modifiers = Object.fromEntries(Object.entries(p.modifiers).filter(([id]) => { const s = all.find((x) => x.id === id); return !s || !keys.has(key(s)); }));
+  for (const s of varied) if (s.id in FACE_SPREAD) modifiers[s.id] = Math.max(-0.9, Math.min(0.9, bell(FACE_SPREAD[s.id])));
+  const shapes = varied.filter((s) => HEAD_SHAPES.includes(s.id));
+  if (shapes.length) modifiers[shapes[Math.floor(r() * shapes.length)].id] = 0.05 + 0.2 * r();
+  // African-led faces keep the soft, natural brows (the drawn styles look carved on them).
+  const african = p.african / (p.african + p.asian + p.caucasian || 1) >= 0.6 && cat.eyebrows.some((e) => e.id === 'eyebrow001');
+  const brows = FACE_BROWS[p.gender >= 0.5 ? 'man' : 'woman'].filter((id) => id !== p.eyebrows && cat.eyebrows.some((e) => e.id === id));
+  return {
+    ...p, seed, modifiers,
+    eyebrows: p.eyebrows === 'none' ? 'none' : african ? 'eyebrow001' : brows.length ? brows[Math.floor(r() * brows.length)] : p.eyebrows,
+  };
+}
+
+/**
  * Make untrusted params (e.g. from a shared link) safe to build: unknown keys are dropped,
  * numbers are clamped, and enumerated options fall back to their defaults.
  */
