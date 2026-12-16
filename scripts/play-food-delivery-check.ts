@@ -17,11 +17,14 @@ const solids=missionObstacles(g.world,1);
 for(let seed=1;seed<=60;seed++){const o=takeOrder(g.trafficPaths,seed%SHIFT_ORDERS,seed);assert.ok(!blocked(o.to,.8,solids),`door ${seed} is on open ground`);const d=distance(o.to,KITCHEN.bay);assert.ok(d>35&&d<205,`door ${seed} is a ride away (${d.toFixed(0)} m)`);assert.ok(o.limit>=18&&o.limit<100,`order ${seed} time ${o.limit}s`);}
 Object.assign(g.car!,KITCHEN.bay,{phase:'driving',speed:0});assert.ok(!g.deliveryReady,'only the delivery bike starts a round');
 Object.assign(g.vehicleSettings,{model:'motorcycle',livery:'delivery'});assert.ok(g.deliveryReady,'the bike at the kitchen starts a round');
-g.update(1/60,{...idle,interact:true,brake:true});assert.ok(g.round?.order.collected,'the first order starts in the box');
+const press=()=>{g.update(1/60,{...idle,interact:true,brake:true});g.update(1/60,{...idle,brake:true});};
+press();assert.equal(g.jobOffer,'delivery','the first E asks first');press();assert.ok(g.round?.order.collected,'the first order starts in the box');
 const first=g.round!.order,before=g.cash;Object.assign(g.car!,first.to,{speed:0});for(let i=0;i<90&&g.round?.delivered===0;i++)g.update(1/60,{...idle,brake:true});
 assert.equal(g.round!.delivered,1,'stopping at the door delivers');assert.ok(g.cash-before>60,'a delivery pays a fee and a tip');
 const next=g.round!.order;assert.ok(!next.collected,'the next order waits at the kitchen');Object.assign(g.car!,KITCHEN.bay,{speed:0});for(let i=0;i<90&&!next.collected;i++)g.update(1/60,{...idle,brake:true});assert.ok(next.collected,'the kitchen hands over the next order');
 next.elapsed=next.limit+.1;g.update(1/60,{...idle,brake:true});assert.ok(!g.round,'a late order ends the round');
+// Quitting from the pause card ends a round and keeps what it paid.
+{press();press();assert.ok(g.round);const cash=g.cash;assert.equal(g.job,'delivery');assert.equal(g.quitJob(),true);assert.ok(!g.round&&!g.job,'quit ends the round');assert.equal(g.cash,cash,'quitting keeps the pay');assert.match(g.events.at(-1)!.text,/^Round ended/);}
 Object.assign(g.vehicleSettings,{model:'suv',livery:'ambulance'});assert.ok(!g.deliveryReady,'the ambulance is not a delivery bike');
 console.log(`OK kitchen, bike bay, 60 reachable doors, collect, $${g.cash-before} delivery and a late order`);
 console.log('Food delivery contracts passed.');
