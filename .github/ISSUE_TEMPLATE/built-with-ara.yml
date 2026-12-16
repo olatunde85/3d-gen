@@ -1,0 +1,57 @@
+name: Built with Ara
+description: Add a game, app or tool you made with Ara to the Built with Ara page
+title: "Built with Ara: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing your project. Once we've checked the link and the credit, it goes on [Built with Ara](https://ara3dgen.com/built-with/).
+  - type: input
+    id: name
+    attributes:
+      label: Project name
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What is it?
+      description: One or two sentences, such as "A browser football manager that plays matches in 3D".
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How does it use Ara?
+      description: For example, characters exported from the builder, the ara3d library, the embed tag, the command line or an AI assistant.
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Where can people play or try it?
+      description: A web address. Leave it empty if there isn't one yet.
+  - type: input
+    id: source
+    attributes:
+      label: Source code
+      description: A repository link, if the project is open source.
+  - type: input
+    id: credit
+    attributes:
+      label: Where is Ara credited?
+      description: A link to the credits page, readme or file that names Ara 3D Gen.
+    validations:
+      required: true
+  - type: textarea
+    id: pictures
+    attributes:
+      label: Pictures
+      description: Drag in one to three screenshots that show the characters.
+  - type: checkboxes
+    id: ok
+    attributes:
+      label: Permission
+      options:
+        - label: The pictures are mine to share, and Ara may show them on the Built with Ara page.
+          required: true

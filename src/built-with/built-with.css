@@ -1,0 +1,58 @@
+/* Built with Ara: projects that credit Ara, as cards with a swipeable picture strip, in the landing page's style. */
+.bw { max-width: var(--wide); margin: 0 auto; padding: 56px var(--gutter) 96px; }
+.bw-head { max-width: 760px; }
+.bw-eyebrow { color: var(--accent-2); font-size: 13px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 14px; }
+.bw-head h1 { font-size: clamp(36px, 5.5vw, 64px); }
+.bw-lede { color: var(--muted); font-size: 18px; margin-top: 18px; max-width: 640px; }
+.bw-stats { display: flex; flex-wrap: wrap; gap: 14px 40px; margin: 30px 0 0; }
+.bw-stats div { display: flex; flex-direction: column-reverse; }
+.bw-stats dt { color: var(--faint); font-size: 14px; }
+.bw-stats dd { margin: 0; font: 600 34px/1.1 var(--display); letter-spacing: -0.02em; }
+.bw-jump { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 30px; }
+.bw-jump a { height: 32px; display: inline-flex; align-items: center; padding: 0 13px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--muted); font-size: 13.5px; text-decoration: none; transition: color .15s, border-color .15s; }
+.bw-jump a:hover { color: var(--text); border-color: rgba(255, 255, 255, 0.24); }
+
+.bw-band { padding-top: 72px; scroll-margin-top: 60px; }
+.bw-band h2 { font-size: clamp(26px, 3.4vw, 36px); }
+.bw-sub { color: var(--muted); margin: 10px 0 24px; max-width: 640px; }
+.bw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 18px; }
+.bw-card { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+
+.bw-strip { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; background: #18181b; }
+.bw-strip::-webkit-scrollbar { display: none; }
+.bw-strip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.bw-strip figure { position: relative; flex: 0 0 100%; margin: 0; scroll-snap-align: start; }
+.bw-strip img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; object-position: 50% 0; cursor: zoom-in; }
+.bw-strip figcaption { position: absolute; left: 10px; bottom: 10px; max-width: calc(100% - 20px); padding: 3px 9px; border-radius: 6px; background: rgba(9, 9, 11, 0.74); color: #f4f4f5; font-size: 12.5px; }
+.bw-count { position: absolute; right: 10px; top: 10px; padding: 2px 9px; border-radius: 999px; background: rgba(9, 9, 11, 0.74); color: #f4f4f5; font-size: 12.5px; }
+
+.bw-body { display: flex; flex-direction: column; gap: 8px; flex: 1; padding: 16px 18px 18px; }
+.bw-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.bw-top h3 { margin: 0; font: 600 19px/1.2 var(--display); letter-spacing: -0.01em; }
+.bw-kind { flex: none; color: var(--faint); font-size: 13px; }
+.bw-what { margin: 0; color: var(--muted); font-size: 15px; }
+.bw-ara { margin: 0; padding-left: 11px; border-left: 2px solid var(--text); font-size: 15px; }
+.bw-links { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: auto 0 0; padding-top: 6px; font-size: 14px; }
+.bw-links a { color: var(--muted); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+.bw-links a:hover { color: var(--text); text-decoration-color: currentColor; }
+
+.bw-more { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+.bw-more li { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; }
+.bw-more b { font-weight: 600; }
+.bw-more span:not(.bw-links) { color: var(--muted); font-size: 14.5px; }
+
+.bw-cta { margin-top: 88px; padding: 40px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
+.bw-cta h2 { font-size: clamp(26px, 3.4vw, 36px); }
+.bw-cta p { color: var(--muted); max-width: 620px; margin-top: 12px; }
+.bw-cta-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px !important; }
+.bw-note { font-size: 13.5px; color: var(--faint) !important; margin-top: 22px !important; }
+.bw-note a { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+.bw-note a:hover { color: var(--text, #fff); }
+
+.bw-zoom { max-width: 96vw; padding: 0; border: 0; background: transparent; color: #f4f4f5; }
+.bw-zoom::backdrop { background: rgba(0, 0, 0, 0.94); }
+.bw-zoom img { display: block; max-width: 96vw; max-height: 84vh; border-radius: 10px; }
+.bw-zoom p { margin: 10px 0 0; font-size: 14px; }
+.bw-zoom-close { position: fixed; top: 14px; right: 18px; width: 40px; height: 40px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.12); color: #fff; font-size: 24px; line-height: 1; cursor: pointer; }
+
+@media (max-width: 640px) { .bw-cta { padding: 26px 22px; } }
