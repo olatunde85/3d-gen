@@ -258,6 +258,21 @@ try {
     await tap('act:surprise');
     await builtAfter(before, 'the surprise build');
   });
+  await step('Quick build dyes every hairstyle any colour, and the colour stays when the hairstyle changes', async () => {
+    const tint = () => evaluate<string>("JSON.parse(localStorage.getItem('3dgen.human')).hairTint");
+    let before = await statsNow();
+    await tap('hair:long01'); await builtAfter(before, 'long hair');
+    for (const c of ['blonde', 'platinum', 'red']) if ((await evaluate<string>(`${quick('hairColour:' + c)}.ariaDisabled`)) === 'true') throw Error(`long hair blocks ${c}`);
+    await tap('hairColour:black');
+    await waitFor(`JSON.parse(localStorage.getItem('3dgen.human')).hairTint === '#16120f'`, 'black hair saved as black', 5000);
+    await tap('hairColour:blonde');
+    await waitFor(`JSON.parse(localStorage.getItem('3dgen.human')).hairTint === '#b39563'`, 'blonde hair saved as blonde', 5000);
+    before = await statsNow();
+    await tap('hair:afro01'); await builtAfter(before, 'an afro');
+    if ((await tint()) !== '#b39563' || (await evaluate<string>(`${quick('hairColour:blonde')}.ariaPressed`)) !== 'true') throw Error('the colour was lost when the hairstyle changed');
+    await tap('hairColour:natural');
+    await waitFor(`JSON.parse(localStorage.getItem('3dgen.human')).hairTint === '#ffffff'`, 'natural hair', 5000);
+  });
   await step('Quick build vehicles pair animations, simplify styling and read back Detailed edits',async()=>{
     const saved=()=>evaluate<{vehicle:string;vehicleStyle:{color:string;variant:string;finish:string}}>("JSON.parse(localStorage.getItem('3dgen.human'))");
     let before=await statsNow();await tap('vehicle:sports_car');await builtAfter(before,'Quick sports car');

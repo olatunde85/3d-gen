@@ -21,7 +21,7 @@ The sidebar has two modes, switched at its top. The app remembers which one you 
   - **Undo and Redo** cover every change, in both modes (also Ctrl/Cmd+Z and Shift+Ctrl/Cmd+Z).
   - **Surprise me** randomises everything you haven't picked yourself.
   - **Start over** goes back to a plain character.
-  - **Unavailable options** are dimmed and say why when tapped. For example: tattoos and swimwear are for adults; a women's outfit needs a woman; a hair colour lighter than the hairstyle can take.
+  - **Unavailable options** are dimmed and say why when tapped. For example: tattoos and swimwear are for adults; a women's outfit needs a woman.
   - **Automatic changes are explained:** switching gender swaps the outfit for its counterpart (a pantsuit for a business suit) and says so.
 - **Fine-tune:** each step links to its full controls in Detailed.
 

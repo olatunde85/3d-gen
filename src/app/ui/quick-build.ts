@@ -262,16 +262,12 @@ export function quickBuild(ctx: Ctx, hist: History): void {
     const hc = Q.hairColourOf(q);
     return [
       row('hair', 'Hairstyle', Q.HAIRS.map((h) => ({ ...h, thumb: `quick-thumbs/hair-${h.id}.png`, on: h.id === q.hair })), (id) => {
-        // A colour the new hairstyle can't take goes back to natural.
-        const next = { ...p(), hair: id };
-        const colour = Q.hairColourOf(p());
-        const keep = colour && !Q.hairColours(next).find((c) => c.id === colour)?.blocked;
-        apply('hair', { hair: id, ...(keep ? Q.applyHairColour(next, colour) : Q.applyHairColour(next, 'natural')) },
-          colour && colour !== 'natural' && !keep ? [`${Q.HAIRS.find((h) => h.id === id)!.label} can't be made ${Q.HAIR_COLOURS.find((c) => c.id === colour)!.label.toLowerCase()}, so it has its natural colour.`] : []);
+        // Every hairstyle takes every colour, so the colour stays.
+        apply('hair', { hair: id });
       }, 'thumbs'),
       // Bald: the colour row colours the beard, if there is one.
       ...(q.hair !== 'none'
-        ? [row('hairColour', 'Hair colour', Q.hairColours(q).map((c) => ({ ...c, on: c.id === hc })), (id) => apply('hairColour', Q.applyHairColour(p(), id)), 'swatches', undefined, (id) => Q.hairColours(p()).find((c) => c.id === id)?.blocked)]
+        ? [row('hairColour', 'Hair colour', Q.HAIR_COLOURS.map((c) => ({ ...c, on: c.id === hc })), (id) => apply('hairColour', Q.applyHairColour(id)), 'swatches')]
         : man && q.facialHair !== 'none'
           ? [row('hairColour', 'Beard colour', Q.HAIR_COLOURS.map((c) => ({ ...c, on: c.id === Q.beardColourOf(q) })), (id) => apply('hairColour', Q.applyBeardColour(id)), 'swatches')]
           : []),
@@ -381,8 +377,8 @@ export function quickBuild(ctx: Ctx, hist: History): void {
       }
     if (free('hair')) set({ hair: pickOne(Q.SURPRISE_HAIR[g]) });
     if (free('hairColour')) {
-      const ok = Q.hairColours(q).filter((c) => !c.blocked && !['pink', 'blue', 'purple'].includes(c.id));
-      set(Q.applyHairColour(q, Math.random() < 0.5 || !ok.length ? 'natural' : pickOne(ok).id));
+      const ok = Q.HAIR_COLOURS.filter((c) => !['pink', 'blue', 'purple'].includes(c.id));
+      set(Q.applyHairColour(Math.random() < 0.5 ? 'natural' : pickOne(ok).id));
     }
     if (free('beard')) set({ facialHair: g === 'man' ? pickOne(['none', 'none', 'stubble', 'mustache', 'goatee', 'short_beard', 'full_beard'] as const) : 'none' });
     if (free('eyes')) {
