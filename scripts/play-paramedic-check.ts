@@ -18,7 +18,8 @@ for(let seed=1;seed<=60;seed++){const p=callPatient(g.trafficPaths,seed%SHIFT_PA
 // Driving the ambulance into the bay offers a shift; a plain car does not.
 Object.assign(g.car!,g.landmarks.hospital.bay,{phase:'driving',speed:0});assert.ok(!g.paramedicReady,'only the ambulance starts a shift');
 Object.assign(g.vehicleSettings,{model:'suv',livery:'ambulance'});assert.ok(g.paramedicReady,'the ambulance in the bay starts a shift');
-g.update(1/60,{...idle,interact:true,brake:true});assert.ok(g.shift,'shift started');
+const press=()=>{g.update(1/60,{...idle,interact:true,brake:true});g.update(1/60,{...idle,brake:true});};
+press();assert.equal(g.jobOffer,'paramedic','the first E asks first');assert.equal(g.job,undefined,'the first E does not start a shift');press();assert.ok(g.shift,'E again starts the shift');
 const patient=g.shift!.patient;Object.assign(g.car!,patient.at,{speed:0});for(let i=0;i<240&&!patient.picked;i++)g.update(1/60,{...idle,brake:true});assert.ok(patient.picked,'stopping beside the patient loads them');
 const before=g.cash;Object.assign(g.car!,g.landmarks.hospital.bay,{speed:0});g.update(1/60,{...idle,brake:true});assert.equal(g.shift!.served,1,'the bay takes the patient');assert.ok(g.cash-before>=150,'a saved patient pays');
 const next=g.shift!.patient;assert.ok(next!==patient&&!next.picked,'the next call comes in');next.elapsed=next.limit+.1;g.update(1/60,{...idle,brake:true});assert.ok(!g.shift,'a lost patient ends the shift');

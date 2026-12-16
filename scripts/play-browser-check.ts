@@ -381,7 +381,7 @@ const roadGap=(t:string)=>evaluate<number>(`(()=>{const t=${t};let best=1e9;for(
   });
   // Food delivery: on the kitchen's bike, the first order in the box, riding up to the customer's door.
   await hubShot('roam-delivery',async()=>{
-   await board(`x=>x.livery==='delivery'`);await press('KeyE');await wait('!!araPlay.game.round','round starts',15000);
+   await board(`x=>x.livery==='delivery'`);await press('KeyE');await wait(`araPlay.game.jobOffer==='delivery'`,'round offered',15000);await press('KeyE');await wait('!!araPlay.game.round','round starts',15000);
    await runUp('araPlay.game.round.order.to',60,11,0.55,6);
    await rec('roam-delivery',async()=>{await wait('araPlay.game.round?.delivered>=1','delivered',40000);await sleep(1400);});
   });
@@ -389,7 +389,7 @@ const roadGap=(t:string)=>evaluate<number>(`(()=>{const t=${t};let best=1e9;for(
   await hubShot('roam-paramedic',async()=>{
    await board(`x=>x.livery==='ambulance'`);
    // A call near a road with traffic, so the ambulance can pull up beside the patient: other calls are passed on.
-   for(let i=0;i<12;i++){await press('KeyE');await wait('!!araPlay.game.shift','shift starts',15000);if(await roadGap('araPlay.game.shift.patient.at')<4.5)break;await evaluate('araPlay.game.shift=undefined;1');await sleep(300);}
+   for(let i=0;i<12;i++){await press('KeyE');await wait(`araPlay.game.jobOffer==='paramedic'`,'shift offered',15000);await press('KeyE');await wait('!!araPlay.game.shift','shift starts',15000);if(await roadGap('araPlay.game.shift.patient.at')<4.5)break;await evaluate('araPlay.game.shift=undefined;1');await sleep(300);}
    // The ambulance pulls up in its lane level with the patient, who walks round to the side door.
    await runUp('araPlay.game.shift.patient.at',70,13,-0.8,8.5,0,0.6);
    await rec('roam-paramedic',async()=>{await wait('araPlay.game.shift?.patient.picked','patient aboard',40000);await sleep(1200);});
