@@ -206,7 +206,7 @@ export const PALETTE: Option[] = [
   ['green', 'Green', '#2f6b3a'], ['olive', 'Olive', '#5d5b3e'], ['teal', 'Teal', '#2a6f73'], ['blue', 'Blue', '#2b55a8'],
   ['navy', 'Navy', '#1d2a4a'], ['purple', 'Purple', '#5a2f7a'], ['pink', 'Pink', '#e08aa8'],
 ].map(([id, label, swatch]) => ({ id, label, swatch }));
-/** Tints only darken an outfit's own colours, so they're light. */
+/** Outfit colours: a colour dyes the outfit (keeping its folds and print); As made keeps its own. */
 export const TINTS: Option[] = [
   ['natural', 'As made', '#ffffff'], ['ivory', 'Ivory', '#f2ece0'], ['red', 'Red', '#b0182a'], ['rose', 'Rose', '#e8a0b4'], ['gold', 'Gold', '#c9a24a'],
   ['green', 'Emerald', '#1f6a48'], ['teal', 'Teal', '#1f7a7a'], ['blue', 'Blue', '#1f3f8a'], ['purple', 'Purple', '#5a2a7a'], ['grey', 'Grey', '#8a8a8e'], ['dark', 'Black', '#1a1a1e'],
@@ -288,47 +288,25 @@ const hairPhrase: Record<string, string> = {
 export const DEFAULT_HAIR: Record<Gender, string> = { man: 'short02', woman: 'long01' };
 
 /**
- * Hair colours. Ready-made hairstyles carry their own colour and a tint can only darken it, so a
- * colour is offered for them only when it's no lighter than the hairstyle's own (in every channel).
- * Procedural styles (buzz cut, braids, mohawk) take any colour.
+ * Hair colours. A colour dyes a ready-made hairstyle's grey copy (keeping its strands), so every
+ * hairstyle takes every colour. Procedural styles (buzz cut, braids, mohawk) are coloured directly.
  */
 export const HAIR_COLOURS: Option[] = [
   ['natural', 'Natural', ''], ['black', 'Black', '#16120f'], ['darkbrown', 'Dark brown', '#2e2019'], ['brown', 'Brown', '#4a3226'],
   ['auburn', 'Auburn', '#6a2f1e'], ['lightbrown', 'Light brown', '#7c5c42'], ['blonde', 'Blonde', '#b39563'], ['platinum', 'Platinum', '#d6cdbb'],
   ['grey', 'Grey', '#8c8c8a'], ['red', 'Red', '#8c2a1c'], ['pink', 'Pink', '#c86a96'], ['blue', 'Blue', '#3b5aa8'], ['purple', 'Purple', '#7a4aa8'],
 ].map(([id, label, swatch]) => ({ id, label, swatch }));
-/** Each ready-made hairstyle's own average colour (measured from its texture). */
-const HAIR_BASE: Record<string, [number, number, number]> = {
-  afro01: [15, 5, 5], bob01: [38, 31, 33], bob02: [159, 151, 136], braid01: [24, 19, 16], long01: [49, 28, 21],
-  ponytail01: [86, 59, 41], short01: [27, 27, 27], short02: [75, 60, 50], short03: [79, 51, 43], short04: [36, 36, 36],
-};
-const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
-const hex = (c: number[]) => '#' + c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
-/** A light hairstyle for a colour (the suggestion when one can't take it). */
-const LIGHT_HAIR = 'Bob (fair), Buzz cut, Cornrows, Box braids or Mohawk';
-
-export function hairColours(p: HumanParams): Option[] {
-  const base = HAIR_BASE[p.hair], name = HAIRS.find((h) => h.id === p.hair)?.label ?? 'This hairstyle';
-  return HAIR_COLOURS.map((c) => {
-    if (c.id === 'natural' || !base) return c;
-    const t = rgb(c.swatch!);
-    const ok = t.every((v, i) => v <= base[i] * 1.15 + 6);
-    return ok ? c : { ...c, blocked: `${name} is naturally darker than ${c.label.toLowerCase()}, and its colour can only be darkened. For ${c.label.toLowerCase()} hair, pick ${LIGHT_HAIR}.` };
-  });
-}
-/** The settings for a hair colour on this hairstyle (beards follow the hair). */
-export function applyHairColour(p: HumanParams, id: string): Patch {
+/** The settings for a hair colour (beards follow the hair). */
+export function applyHairColour(id: string): Patch {
   const c = HAIR_COLOURS.find((x) => x.id === id)!;
   if (id === 'natural') return { hairTint: '#ffffff', hairColor: DEFAULT_PARAMS.hairColor, beardColor: DEFAULT_PARAMS.beardColor };
-  const base = HAIR_BASE[p.hair];
-  const tint = base ? hex(rgb(c.swatch!).map((v, i) => Math.min(1, v / Math.max(1, base[i])) * 255)) : '#ffffff';
-  return { hairTint: tint, hairColor: c.swatch!, beardColor: c.swatch! };
+  return { hairTint: c.swatch!, hairColor: c.swatch!, beardColor: c.swatch! };
 }
 /** Which hair colour the character has (undefined: one picked elsewhere). */
 export function hairColourOf(p: HumanParams): string | undefined {
   if (isProceduralHair(p.hair)) return p.hairColor === DEFAULT_PARAMS.hairColor ? 'natural' : HAIR_COLOURS.find((c) => c.swatch === p.hairColor)?.id;
   if (p.hairTint === '#ffffff') return 'natural';
-  return HAIR_COLOURS.find((c) => c.swatch && applyHairColour(p, c.id).hairTint === p.hairTint)?.id;
+  return HAIR_COLOURS.find((c) => c.swatch === p.hairTint)?.id;
 }
 
 /** Beard colour on its own (bald characters). */
