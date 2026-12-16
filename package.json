@@ -57,6 +57,7 @@
     "test:traffic": "tsx scripts/play-traffic-check.ts",
     "test:vehicles": "tsx scripts/vehicle-check.ts && tsx scripts/vehicle-export-check.ts",
     "test:characters": "tsx scripts/characters-check.ts",
+    "test:hair-dye": "tsx scripts/hair-dye-check.ts",
     "test:presets": "node --import tsx scripts/preset-expansion-check.ts",
     "test:parcel": "tsx scripts/parcel-check.ts",
     "test:fitness": "tsx scripts/fitness-check.ts",
