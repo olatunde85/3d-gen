@@ -105,7 +105,7 @@ Vehicle bodies, traffic and the district's look grow together; every addition ke
 - A parked motorcycle can be boarded again from either clear side. Its handlebar stays fixed to the bike when the rider aims. The marker names the motorcycle. Press **J** while driving to switch radio stations.
 - Repair and gun shops are labelled, walkable buildings with doors that open on approach and close after departure. Their purchase markers sit inside the shops.
 - Pedestrian hostility can be peaceful, retaliatory, mixed at random, or hostile. Street fights now take more than one hit; pedestrians can pursue and punch back. The fight-for-cash option still controls whether peaceful pedestrians can be attacked.
-- LLM Assist has a **Generate missing dialogue audio during preview** checkbox beside the pasted JSON controls. Turning it off keeps recorded audio and uses device speech for missing lines.
+- LLM Assist asks before voicing spoken lines that have no recordings. **Skip voices** keeps recorded audio and uses device speech for missing lines.
 - `npm run test:play` runs the focused gameplay checks; `npm run test:play:full` retains the exhaustive map and campaign matrix. The focused command uses `node --import tsx` so it runs without the `tsx` IPC server.
 
 ## Placement audit

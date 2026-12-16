@@ -153,6 +153,12 @@ dialog.ai-assist.is-building { overflow: hidden; }
 .ai-assist .ai-meter > span { position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; background: var(--ai-accent); transition: width .35s ease; }
 .ai-assist .ai-meter.unknown > span { width: 32% !important; animation: ai-slide 1.3s ease-in-out infinite; }
 .ai-assist .ai-building-stage { margin: 10px 0 18px; min-height: 1.5em; font-size: 12px; color: var(--ai-text); }
+.ai-assist .ai-building-question { margin: 0 0 18px; padding: 16px; border: 1px solid var(--ai-line); border-radius: 12px; background: var(--ai-field); }
+.ai-assist .ai-building-question[hidden] { display: none; }
+.ai-assist .ai-building-question p { margin: 0 0 8px; font-size: 13px; line-height: 1.55; }
+.ai-assist .ai-building-question .ai-building-question-title { font-weight: 650; font-size: 15px; }
+.ai-assist .ai-building-question .ai-row { margin: 14px 0 0; }
+.ai-assist .ai-building-items li.skipped { color: var(--ai-muted); text-decoration: line-through; }
 .ai-assist .ai-building-items { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 2px; }
 .ai-assist .ai-building-items li { display: flex; align-items: center; gap: 11px; padding: 7px 10px; border-radius: 8px; color: var(--ai-muted); }
 .ai-assist .ai-building-items li.active { background: var(--ai-raised); color: var(--ai-text); }

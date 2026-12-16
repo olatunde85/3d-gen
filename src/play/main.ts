@@ -4,7 +4,8 @@ import {saveSetup,openSetup} from './project-bundle';
 import {clearLinkedFile,hasLinkedFile,linkedFile} from '../app/links';
 import {finishLoading,paintLoading,savedGame} from './loading';
 import {storyEditor} from './story-editor';
-import {generateImportedVoices} from './voice-import';
+import {generateImportedVoices,unvoicedLines,voicePlan,voiceQuestion} from './voice-import';
+import {cancelledLoad,gameLoading,isCancelled,type StepState} from './game-loading';
 import {objectiveEditor} from './objective-editor';
 import {needsCompanion} from './objectives';
 import {defaultEnvironment,type EnvironmentSettings} from './environment';
@@ -88,7 +89,9 @@ installSetupChoices(setup);
 setup.addEventListener('input',()=>{wholeDraft();paintSetupSummary(setup,draft);paintChapters();});setup.addEventListener('change',()=>{wholeDraft();paintSetupSummary(setup,draft);paintChapters();});
 let radioCountriesLoaded=false;
 async function loadRadioCountries(){if(radioCountriesLoaded)return;radioCountriesLoaded=true;const countries=await availableRadioCountries(),field=select('city-radio-country'),selected=(draftRoot.city??defaultCity()).radioCountry;field.replaceChildren(...countries.map(country=>new Option(country.name,country.code)));if(!countries.some(country=>country.code===selected))field.add(new Option(selected,selected));field.value=selected;}
-function showSetup(){resetDraft(project);castRole='player';enemyIndex=0;individualEnemies=false;showSetupPage('mission');paintDraft();player.openSettings();void loadRadioCountries();}
+/** A saved game whose loading was cancelled: Game setup opens on it until another game is put in place. */
+let setupSeed:PlayProject|undefined;
+function showSetup(){resetDraft(setupSeed??project);castRole='player';enemyIndex=0;individualEnemies=false;showSetupPage('mission');paintDraft();player.openSettings();void loadRadioCountries();if(setupSeed)$('setup-note').textContent=`${setupSeed.identity.title||'Your saved game'} wasn’t loaded. Press Preview game to play it, or Start over.`;}
 button('settings').onclick=showSetup;setup.addEventListener('close',()=>{stopMusicPreview();applyTheme(project.theme);applyHowToPlay(project.howToPlay);
  // Start after the native dialog finishes closing, so its cleanup cannot clear
  // the first movement/interaction input or reclaim focus from the canvas.
@@ -190,10 +193,29 @@ select('enemy-member').onchange=()=>{enemyIndex=Number(select('enemy-member').va
 button('customize-enemies').onclick=()=>{individualEnemies=!individualEnemies;paintEnemies();};
 select('enemy-aggression').onchange=()=>{for(const enemy of individualEnemies?[enemySettings()]:draft.enemies)enemy.aggression=select('enemy-aggression').value as Aggression;paintEnemies();};
 button('import-character').onclick=()=>{fileMode='character';$<HTMLInputElement>('file').click();};button('import-companion').onclick=()=>{fileMode='companion';$<HTMLInputElement>('file').click();};button('import-enemy').onclick=()=>{fileMode='enemy';$<HTMLInputElement>('file').click();};button('open-project').onclick=()=>{fileMode='project';$<HTMLInputElement>('file').click();};
-$<HTMLInputElement>('file').onchange=async e=>{const file=(e.target as HTMLInputElement).files?.[0];if(!file)return;try{if(fileMode==='project'){const imported=await openSetup(file,lib.catalog),voices=await generateImportedVoices(imported,message=>$('setup-note').textContent=message);resetDraft(imported);paintDraft();$('setup-note').textContent=voices.failed?`Loaded ${file.name}. ${voices.generated} voices generated; ${voices.failed} will use device speech (${voices.error}). Apply to preview.`:`Loaded ${file.name}. ${voices.generated} voices generated. Apply to preview.`;}else{if(file.size>100000)throw Error('Choose character settings smaller than 100 KB.');const params=playable(readCharacterSettings(await file.text(),lib.catalog));if(fileMode==='enemy')setEnemyCharacter(params);else if(fileMode==='companion')draft.companion.character=params;else draft.character=params;}if(fileMode!=='project'){paintDraft();$('setup-note').textContent=`Loaded ${file.name}. Apply to preview these settings.`;}}catch(error){$('setup-note').textContent=(error as Error).message;}(e.target as HTMLInputElement).value='';};
+const loader=gameLoading();
+/** Opens a game file into Game setup. Spoken lines without recordings are voiced first, if the player agrees. */
+async function openGameFile(file:File){
+ const imported=await openSetup(file,lib.catalog),title=imported.identity.title||file.name;
+ if(!unvoicedLines(imported).length){resetDraft(imported);paintDraft();$('setup-note').textContent=`Loaded ${file.name}. Press Preview game to play ${title}.`;return;}
+ const signal=loader.start(title,`Opening ${file.name}`,['Read the game file','Voice the dialogue']);
+ try{
+  loader.step(0,'done');loader.step(1,'active');
+  const plan=await voicePlan(imported),question=voiceQuestion(plan);loader.step(1,'active',`${plan.lines} line${plan.lines===1?'':'s'}`);
+  const voice=await loader.ask(question);if(signal.aborted)throw cancelledLoad();
+  let voices;
+  if(voice){voices=await generateImportedVoices(imported,(text,fraction)=>loader.stage(text,fraction),undefined,loader.skippable());loader.endSkippable();if(signal.aborted)throw cancelledLoad();}
+  loader.step(1,voices?.generated?'done':'skipped');
+  resetDraft(imported);paintDraft();
+  const left=voices?voices.failed+voices.skipped:plan.lines,device=left?` ${left} line${left===1?'':'s'} will use your device’s voice${voices?.failed?` (${voices.error})`:''}.`:'';
+  $('setup-note').textContent=`Loaded ${file.name}.${voices?.generated?` ${voices.generated} line${voices.generated===1?'':'s'} voiced.`:''}${device} Press Preview game to play ${title}.`;
+ }catch(error){if(!isCancelled(error))throw error;$('setup-note').textContent=`Opening ${file.name} was cancelled. Your setup is unchanged.`;}
+ finally{loader.finish();}
+}
+$<HTMLInputElement>('file').onchange=async e=>{const file=(e.target as HTMLInputElement).files?.[0];if(!file)return;try{if(fileMode==='project')await openGameFile(file);else{if(file.size>100000)throw Error('Choose character settings smaller than 100 KB.');const params=playable(readCharacterSettings(await file.text(),lib.catalog));if(fileMode==='enemy')setEnemyCharacter(params);else if(fileMode==='companion')draft.companion.character=params;else draft.character=params;}if(fileMode!=='project'){paintDraft();$('setup-note').textContent=`Loaded ${file.name}. Press Preview game to play these settings.`;}}catch(error){$('setup-note').textContent=(error as Error).message;}(e.target as HTMLInputElement).value='';};
 async function downloadSetup(){try{const saved=await saveSetup(wholeDraft()),url=URL.createObjectURL(saved.data),a=document.createElement('a');a.href=url;a.download=gameStem(draftRoot.identity.title)+saved.extension;a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);$('setup-note').textContent='Setup saved, including attached story media.';}catch(error){$('setup-note').textContent=(error as Error).message;}}
 button('save-project').onclick=downloadSetup;
-button('clear-project').onclick=()=>{if(!confirm('Clear every setting and start a fresh game setup? Save setup first to keep this one.'))return;resetDraft(defaultProject());castRole='player';enemyIndex=0;individualEnemies=false;showSetupPage('mission');paintDraft();try{localStorage.removeItem(storage);}catch{/* optional persistence */}$('setup-note').textContent='Setup cleared. Preview game to play the fresh setup.';};
+button('clear-project').onclick=()=>{if(!confirm('Clear every setting and start a fresh game setup? Save setup first to keep this one.'))return;setupSeed=undefined;resetDraft(defaultProject());castRole='player';enemyIndex=0;individualEnemies=false;showSetupPage('mission');paintDraft();try{localStorage.removeItem(storage);}catch{/* optional persistence */}$('setup-note').textContent='Setup cleared. Preview game to play the fresh setup.';};
 setup.addEventListener('cancel',e=>{if(applying)e.preventDefault();});
 async function prepareGame(p:PlayProject,progress:(text:string)=>void){
  const previous=castActors(gameCast),next=await prepareGameCast(p,engine,f=>lib.textureUrl(f),progress,{...gameCast,project});
@@ -208,9 +230,19 @@ let generateAssistAudio=true;
 let assistVoices=ARA_VOICE_GUIDE;
 const assist=assistPanel<PlayProject>({dialog:$<HTMLDialogElement>('play-assist-dialog'),id:'pa',name:'LLM Assist',app:'ARA PLAY',noun:'game',buildLabel:'Preview game',title:'An idea. A playable game.',intro:'Plan your game with Claude, ChatGPT or any assistant. Bring its JSON back here to review and play.',placeholder:'A military rescue with three aggressive guards, two grenades, a pickup getaway and spy music.',contextLabel:'Include my current setup to refine it',guideFile:'ara-play-llm-guide.txt',maxBytes:512_000,
  guide:(brief,current)=>generatePlayGuide(lib.catalog,brief,current?wholeDraft():undefined,assistVoices),parse:json=>parsePlayInput(json,lib.catalog),describe:describeGame,example:playExample,canOpen:async()=>{assistVoices=await voiceGuide().catch(()=>assistVoices);return !loading&&!applying;},storageKey:'ara.play.assist.v1',snapshot:()=>structuredClone(wholeDraft()),peek:peekGame,launcher:'play-assist-open',commit:()=>commitPreview(),footnote:'The guide includes supported missions, equipment and custom character recipes. Ara arranges the map and routes. Preview first; download the game from Game setup.',recoveryNote:'Your current game stays available if preparation fails.',
- async build(nextProject,progress){stopMusicPreview();applying=true;$<HTMLFieldSetElement>('setup-fields').disabled=true;try{progress({stage:'Preparing dialogue and cast…'});const voices=generateAssistAudio?await generateImportedVoices(nextProject,text=>progress({stage:text})):undefined,next=await prepareGame(nextProject,text=>progress({stage:text}));assistedPreview={project:nextProject,cast:next};progress({stage:voices?.failed?`Game ready. ${voices.failed} voiced lines will use device speech: ${voices.error}`:generateAssistAudio?'Your game and dialogue are ready.':'Game ready. Missing recordings will use device speech.',fraction:1});}finally{applying=false;$<HTMLFieldSetElement>('setup-fields').disabled=false;}}
+ async build(nextProject,progress,ask){stopMusicPreview();applying=true;$<HTMLFieldSetElement>('setup-fields').disabled=true;try{
+  // Spoken lines without recordings are voiced first, once the player has said yes (Ask Ara decides for itself).
+  const lines=unvoicedLines(nextProject).length,items=(voice:StepState,cast:StepState)=>[...(lines?[{label:`Voice the dialogue · ${lines} line${lines===1?'':'s'}`,state:voice}]:[]),{label:'Build the cast and world',state:cast}];
+  let generate=generateAssistAudio;
+  if(lines&&ask){progress({stage:'',items:items('active','waiting')});const q=voiceQuestion(await voicePlan(nextProject));generate=await ask({title:q.title,text:q.text,hint:q.skip,yes:q.voice,no:'Skip voices'});}
+  const voices=lines&&generate?(progress({stage:'Preparing dialogue…',fraction:0,items:items('active','waiting')}),await generateImportedVoices(nextProject,(text,fraction)=>progress({stage:text,fraction}))):undefined;
+  progress({stage:'Preparing cast…',items:items(voices?.generated?'done':'skipped','active')});
+  const next=await prepareGame(nextProject,text=>progress({stage:text}));assistedPreview={project:nextProject,cast:next};setupSeed=undefined;
+  const left=voices?voices.failed:lines;
+  progress({stage:voices?.failed?`Game ready. ${voices.failed} voiced line${voices.failed===1?'':'s'} will use your device’s voice: ${voices.error}`:left?`Game ready. ${left} line${left===1?'':'s'} will use your device’s voice.`:voices?'Your game and dialogue are ready.':'Your game is ready.',fraction:1,items:items(voices?.generated?'done':'skipped','done')});
+ }finally{applying=false;$<HTMLFieldSetElement>('setup-fields').disabled=false;}}
 });
-const audioChoice=document.createElement('label');audioChoice.className='ai-check ai-audio-choice';const audioToggle=document.createElement('input');audioToggle.type='checkbox';audioToggle.id='pa-generate-audio';audioToggle.checked=true;audioToggle.onchange=()=>generateAssistAudio=audioToggle.checked;audioChoice.append(audioToggle,document.createTextNode('Generate missing dialogue audio during preview'));assist.dialog.querySelector('.ai-review .ai-row')!.append(audioChoice);
+// Ask Ara builds without a person at the build card, so it decides about voices itself (see its apply).
 const campaignTry=document.createElement('button');campaignTry.type='button';campaignTry.id='pa-campaign-example';campaignTry.className='ai-link';campaignTry.textContent='Try a campaign';assist.dialog.querySelector('.ai-review .ai-row')!.append(campaignTry);campaignTry.onclick=()=>{assist.restore({...assist.state(),json:JSON.stringify(campaignExample(),null,2)});$<HTMLTextAreaElement>('pa-json').dispatchEvent(new Event('input'));};
 for(const [id,label,example] of [['pa-locations-example','Try every location',locationsExample],['pa-race-example','Try a race cup',raceExample],['pa-runner-example','Try a runner',runnerExample]]as const){const b=document.createElement('button');b.type='button';b.id=id;b.className='ai-link';b.textContent=label;assist.dialog.querySelector('.ai-review .ai-row')!.append(b);b.onclick=()=>{assist.restore({...assist.state(),json:JSON.stringify(example(),null,2)});$<HTMLTextAreaElement>('pa-json').dispatchEvent(new Event('input'));};}
 const placementCheck=document.createElement('button');placementCheck.type='button';placementCheck.id='pa-check-placements';placementCheck.className='ai-link';placementCheck.textContent='Check placements';assist.dialog.querySelector('.ai-review .ai-row')!.append(placementCheck);placementCheck.onclick=()=>{try{const report=checkPlayPlacements($<HTMLTextAreaElement>('pa-json').value,lib.catalog),blob=new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='ara-play-placements.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),5000);placementCheck.textContent=report.valid?'Placements checked ✓':'Placement issues found · report saved';}catch(error){placementCheck.textContent=(error as Error).message;}};
@@ -240,12 +272,13 @@ const applyLabel=button('apply').innerHTML;
 button('apply').onclick=async()=>{
  if(applying)return;stopMusicPreview();applying=true;const fields=$<HTMLFieldSetElement>('setup-fields');fields.disabled=true;
  try{
-  const nextProject=parseProject(JSON.stringify(wholeDraft()),lib.catalog);
-  const next=await prepareGame(nextProject,text=>{button('apply').textContent='Preparing cast…';$('setup-note').textContent=text;});
-  project=nextProject;pendingCast=next;try{localStorage.setItem(storage,JSON.stringify(project));clearLinkedFile('game');}catch{/* optional persistence */}
+  loader.start(draftRoot.identity.title||'Your game','Preview from Game setup',['Check the setup','Build the cast and world'],250);
+  const nextProject=parseProject(JSON.stringify(wholeDraft()),lib.catalog);loader.step(0,'done');loader.step(1,'active');
+  const next=await prepareGame(nextProject,text=>{if(loader.cancelled)throw cancelledLoad();button('apply').textContent='Preparing cast…';loader.stage(text);});
+  loader.finish();project=nextProject;pendingCast=next;setupSeed=undefined;try{localStorage.setItem(storage,JSON.stringify(project));clearLinkedFile('game');}catch{/* optional persistence */}
   restartAfterSetup=true;setup.close();
- }catch(error){$('setup-note').textContent=(error as Error).message;}
- finally{fields.disabled=false;button('apply').innerHTML=applyLabel;applying=false;}
+ }catch(error){$('setup-note').textContent=isCancelled(error)?'Preview cancelled. Your setup is unchanged.':(error as Error).message;}
+ finally{loader.finish();fields.disabled=false;button('apply').innerHTML=applyLabel;applying=false;}
 };
 for(const [id,field]of [['edit-character','character'],['edit-enemy','enemy'],['edit-companion','companion']]as const){$<HTMLAnchorElement>(id).onclick=e=>{if(applying){e.preventDefault();return;}$<HTMLAnchorElement>(id).href=`../app/#c=${encodeCharacter(field==='enemy'?enemySettings().character:field==='companion'?draft.companion.character:draft.character)}`;};}
 const cameraInputs=new Map<CameraView,HTMLInputElement>();
@@ -277,14 +310,25 @@ async function init(){
  try{
   scene=new GameScene(canvas);
   const assets=new URL(`${import.meta.env.BASE_URL}assets/`,location.href).href;lib=await new AssetLibrary(fetchSource(assets)).initCatalog();engine=new Engine(lib,assets);
-  try{const saved=localStorage.getItem(storage);if(saved)project=parseProject(saved,lib.catalog);}catch{/* invalid/stale local drafts do not block play */}
+  // A saved or linked game can be large (a campaign, a whole city): its loading can be cancelled for the starter game.
+  let resumed=false;
+  try{const saved=localStorage.getItem(storage);if(saved){project=parseProject(saved,lib.catalog);resumed=true;}}catch{/* invalid/stale local drafts do not block play */}
   // A link can carry a game (#game=…, or #src= for a hosted file). It plays in place of the saved setup, which stays
   // stored until a change is applied; it is checked like a file opened from disk.
   let linkNote='';
-  if(hasLinkedFile(location.hash,'game')){try{const text=await linkedFile(location.hash,'game');if(text){project=parsePlayInput(text,lib.catalog);linkNote='Opened the game from the link.';}}catch(error){linkNote=(error as Error).message;}}
+  if(hasLinkedFile(location.hash,'game')){try{const text=await linkedFile(location.hash,'game');if(text){project=parsePlayInput(text,lib.catalog);resumed=true;linkNote='Opened the game from the link.';}}catch(error){linkNote=(error as Error).message;}}
   applyTheme(project.theme);applyHowToPlay(project.howToPlay);
   const linked=new URLSearchParams(location.hash.slice(1)).get('c');if(linked){const character=decodeCharacter(linked,'medium');if(character?.imported)linkNote='Characters imported from model files play in the builder and Studio; the game keeps its own hero.';else if(character)project.character=playable(character);}
-  const cast=await prepareGameCast(project,engine,f=>lib.textureUrl(f),text=>{$('load-note').textContent=text;});gameCast=cast;loading=false;
+  const stop=new AbortController(),cancel=button('load-cancel');cancel.hidden=!resumed;
+  cancel.onclick=()=>{stop.abort();cancel.disabled=true;cancel.textContent='Stopping…';$('load-note').textContent='Stopping after the current step…';};
+  let cast:PlayCast|undefined;
+  try{cast=await prepareGameCast(project,engine,f=>lib.textureUrl(f),text=>{if(stop.signal.aborted)throw cancelledLoad();$('load-note').textContent=text;});}
+  catch(error){if(!isCancelled(error))throw error;}
+  // Cancelled (or finished just as Cancel was pressed): the starter game loads, and the game stays in Game setup.
+  if(stop.signal.aborted){if(cast)for(const actor of castActors(cast))actor.dispose();setupSeed=project;project=defaultProject();applyTheme(project.theme);applyHowToPlay(project.howToPlay);paintLoading(project);
+   linkNote=`Stopped loading ${setupSeed.identity.title||'your game'}. It’s kept in Game setup: open it and press Preview game to play it.`;cast=undefined;}
+  cancel.hidden=true;
+  cast??=await prepareGameCast(project,engine,f=>lib.textureUrl(f),text=>{$('load-note').textContent=text;});gameCast=cast;loading=false;
   player=mountPlayer(scene,project,cast,{stopPreview:stopMusicPreview,renderMusicStatus,unlockPreview:()=>musicPreview.unlock(),audioChanged:enabled=>{musicPreview.setMuted(!enabled);renderMusicStatus();}});
   finishLoading();if(linkNote)player.announce(linkNote);
   if(import.meta.env.DEV||new URLSearchParams(location.hash.slice(1)).has('demo'))Object.defineProperty(window,'araPlay',{get:()=>({...player.state,musicPreview})});

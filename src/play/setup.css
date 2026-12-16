@@ -35,3 +35,31 @@
 @media(max-width:700px){.campaign-editor{padding:9px 17px 8px}.campaign-head{margin-bottom:4px}#chapter-cards{gap:6px}#chapter-cards button{min-width:112px;max-width:180px;padding:8px 10px}.campaign-context{gap:5px;flex-wrap:wrap;margin-top:3px}#mission-edit-context{flex-basis:100%}#chapter-tools{margin-left:auto;gap:15px}#setup .setup-header p{display:none}}
 @media(max-width:370px){.campaign-editor{padding-inline:13px}#chapter-cards button{min-width:104px;max-width:160px}#editing-chapter{font-size:9px}#editing-section{font-size:9px}}
 @media(max-height:500px){.campaign-editor{padding-block:6px}.campaign-head{margin-bottom:2px}#chapter-cards{padding-bottom:2px}#chapter-cards button{padding-block:6px}.campaign-context{margin-top:1px;min-height:19px}.campaign-head button{padding-block:2px}#chapter-tools button{padding-block:1px}}
+/* The loading panel for a game opened or previewed from Game setup: steps, progress, the voices question and Cancel. */
+#game-loading{width:480px;max-width:calc(100vw - 32px);padding:0;border:1px solid #2a2a31;border-radius:18px;background:#111114;color:#f4f4f5;box-shadow:0 30px 110px #09090b88}
+#game-loading::backdrop{background:#09090bb0;backdrop-filter:blur(6px)}
+#game-loading .gl-card{padding:30px 30px 24px}
+#game-loading h2{margin:10px 0 4px;font:650 27px/1.15 -apple-system,BlinkMacSystemFont,'SF Pro Display','Inter','Segoe UI',Roboto,system-ui,sans-serif;letter-spacing:-.6px;overflow-wrap:anywhere}
+#game-loading .gl-from{margin:0 0 20px;color:#a1a1aa;font-size:12px;overflow-wrap:anywhere}
+.gl-steps{list-style:none;margin:0 0 18px;padding:0;display:grid;gap:2px}
+.gl-steps li{display:grid;grid-template-columns:16px 1fr;column-gap:11px;align-items:center;padding:8px 10px;border-radius:8px;color:#8b8b93;font-size:13px}
+.gl-steps li small{grid-column:2;font-size:11px;color:#a1a1aa}.gl-steps li small:empty{display:none}
+.gl-steps li.active{background:#1a1a1f;color:#f4f4f5}.gl-steps li.done,.gl-steps li.skipped{color:#d4d4d8}
+.gl-state{width:16px;height:16px;border-radius:50%;border:1.5px solid #2a2a31;display:grid;place-items:center;box-sizing:border-box}
+.gl-steps .active .gl-state{border:2px solid #2a2a31;border-top-color:#f4f4f5;animation:gl-spin .8s linear infinite}
+.gl-steps .done .gl-state{border-color:#7fc99a;background:#7fc99a}.gl-steps .done .gl-state::after{content:'';width:4px;height:7px;margin-top:-2px;border:solid #111114;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.gl-steps .skipped .gl-state{border-color:#52525b}.gl-steps .skipped .gl-state::after{content:'';width:7px;border-top:2px solid #71717a}
+.gl-meter{position:relative;height:6px;border-radius:99px;overflow:hidden;background:#1a1a1f}
+.gl-meter>span{position:absolute;inset:0 auto 0 0;width:0;border-radius:inherit;background:#f4f4f5;transition:width .35s ease}
+.gl-meter.unknown>span{width:32%!important;animation:gl-slide 1.3s ease-in-out infinite}
+.gl-stage{margin:10px 0 0;min-height:3em;font-size:12px;line-height:1.5;color:#d4d4d8;overflow-wrap:anywhere}
+.gl-question{padding:18px;border:1px solid #2a2a31;border-radius:12px;background:#0b0b0e}
+.gl-question h3{margin:0 0 8px;font-size:16px;letter-spacing:-.2px}.gl-question p{margin:0 0 10px;font-size:13px;line-height:1.55;color:#d4d4d8}.gl-question .gl-hint{font-size:12px;color:#a1a1aa;margin-bottom:16px}
+.gl-row{display:flex;flex-wrap:wrap;gap:8px}
+#game-loading .primary{width:auto;flex:1 1 auto;justify-content:center;min-height:42px;padding:11px 16px;border-radius:10px;background:#f4f4f5;color:#09090b}
+#game-loading .primary:hover{background:#fff}
+.gl-secondary{min-height:42px;padding:11px 16px;border-radius:10px;border:1px solid #2a2a31;background:#151519;color:#e4e4e7;font-size:13px;font-weight:600}
+.gl-secondary:hover:not(:disabled){border-color:#71717a;background:#1a1a1f}
+.gl-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+@keyframes gl-spin{to{transform:rotate(360deg)}}@keyframes gl-slide{from{transform:translateX(-100%)}to{transform:translateX(320%)}}
+@media(prefers-reduced-motion:reduce){.gl-meter>span{transition:none}.gl-meter.unknown>span,.gl-steps .active .gl-state{animation:none}}
