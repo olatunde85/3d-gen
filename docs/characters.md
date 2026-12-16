@@ -25,6 +25,7 @@ The sidebar has two modes, switched at its top. The app remembers which one you 
   - **Unavailable options** are dimmed and say why when tapped. For example: tattoos and swimwear are for adults; a women's outfit needs a woman.
   - **Automatic changes are explained:** switching gender swaps the outfit for its counterpart (a pantsuit for a business suit) and says so.
 - **Fine-tune:** each step links to its full controls in Detailed.
+- **Keyboard and screen readers:** Tab moves from row to row and the arrow keys move along a row (Home and End go to its ends); Enter or Space picks. Screen readers read the character's new description after each change, along with any change made for you, and say why an unavailable option can't be picked.
 
 Quick build always reflects the current character, however it was made: in Detailed, from a preset or from a shared link. An outfit it doesn't offer shows as the character's own.
 
