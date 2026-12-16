@@ -25,6 +25,7 @@ The sidebar has two modes, switched at its top. The app remembers which one you 
   - **Unavailable options** are dimmed and say why when tapped. For example: tattoos and swimwear are for adults; a women's outfit needs a woman.
   - **Automatic changes are explained:** switching gender swaps the outfit for its counterpart (a pantsuit for a business suit) and says so.
 - **Fine-tune:** each step links to its full controls in Detailed.
+- **Keyboard and screen readers:** Tab moves from row to row and the arrow keys move along a row (Home and End go to its ends); Enter or Space picks. Screen readers read the character's new description after each change, along with any change made for you, and say why an unavailable option can't be picked.
 
 Quick build always reflects the current character, however it was made: in Detailed, from a preset or from a shared link. An outfit it doesn't offer shows as the character's own.
 
@@ -46,7 +47,7 @@ Quick build always reflects the current character, however it was made: in Detai
 
 The guide includes the installed asset IDs, all body and face controls, clothing and fabric options, equipment, presets, rig and detail settings, a JSON schema and a valid example.
 
-Character input uses `{"kind":"ara-character","version":1,"preset":"The Adventurer","params":{"name":"Desert explorer","ageYears":34,"hair":"cornrows","carry":"backpack"}}`. A preset is optional; omitted parameters keep preset values or the builder defaults. Supplied arrays and maps replace their base values. Use `ageYears` (12–90) or normalized `age`, not both. Full `.params.json` exports can also be opened. Invalid fields, asset IDs, ranges and garment patterns are rejected before building.
+Character input uses `{"kind":"ara-character","version":1,"preset":"The Adventurer","params":{"name":"Desert explorer","ageYears":34,"hair":"cornrows","carry":"backpack"}}`. A preset is optional; omitted parameters keep preset values or the builder defaults. Supplied arrays and maps replace their base values. Use `ageYears` (12–90) or normalized `age`, not both. A top-level `newFace` with any whole number gives the preset or character a different face (new face features and brows, everything else kept); the same number always gives the same face, and `params` still apply on top. Full `.params.json` exports can also be opened. Invalid fields, asset IDs, ranges and garment patterns are rejected before building.
 
 **Build character** updates the normal builder controls and mesh. Undo restores the previous character, and the normal Studio button can return an edited actor to its film. Draft briefs and pasted JSON survive reloads. This mode accepts character settings only; film JSON, subtitles, text and camera shots belong in [Ara Studio](studio.md). Studio can also embed this character JSON in an actor’s `character` field, or use the same `preset`/`params` fields directly on an actor.
 

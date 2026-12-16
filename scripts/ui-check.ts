@@ -293,6 +293,29 @@ try {
     await undoTo(afterText, 'undo of the surprise');
     await undoTo(beforeText, 'undo back to the first face');
   });
+  await step('Quick build works by keyboard: one Tab stop per row, arrows along it, Enter picks, and the change is read aloud', async () => {
+    const key = async (k: string, code: string, vk: number, text?: string) => {
+      for (const type of [text ? 'keyDown' : 'rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: vk, ...(type === 'keyDown' ? { text, unmodifiedText: text } : {}) });
+    };
+    const focusedKey = () => evaluate<string>('document.activeElement?.dataset?.k ?? ""');
+    const stops = await evaluate<number>("[...document.querySelectorAll('#quick .qb-opt')].filter((b) => b.tabIndex === 0).length");
+    const rows = await evaluate<number>("document.querySelectorAll('#quick .qb-opts').length");
+    if (stops !== rows) throw Error(`${stops} Tab stops for ${rows} rows`);
+    await evaluate("document.querySelector('[data-step=body] .qb-opts .qb-opt[tabindex=\"0\"]').focus()");
+    const first = await focusedKey();
+    await key('ArrowRight', 'ArrowRight', 39);
+    const next = await focusedKey();
+    if (!next.startsWith('gender:') || next === first) throw Error(`the right arrow went from ${first} to ${next}`);
+    const stats = await statsNow();
+    await key('Enter', 'Enter', 13, '\r');
+    await builtAfter(stats, 'the option picked with Enter');
+    if (await focusedKey() !== next) throw Error(`focus moved to ${await focusedKey()} after the redraw`);
+    await waitFor("(() => { const l = document.querySelector('#quick [data-k=live]').textContent; return !!l && l.startsWith(document.querySelector('.qb-sentence').textContent); })()", 'the new description read aloud', 5000);
+    await key('Tab', 'Tab', 9);
+    if (!(await focusedKey()).startsWith('age:')) throw Error(`Tab went to ${await focusedKey()}, not the Age row`);
+    await evaluate("[...document.querySelectorAll('.qb-act')].find((b) => b.textContent.includes('Undo')).click()");
+    await waitFor(`document.querySelector('[data-k=${JSON.stringify(first)}]')?.classList.contains('on')`, 'undo of the keyboard pick', 10000);
+  });
   await step('Quick build vehicles pair animations, simplify styling and read back Detailed edits',async()=>{
     const saved=()=>evaluate<{vehicle:string;vehicleStyle:{color:string;variant:string;finish:string}}>("JSON.parse(localStorage.getItem('3dgen.human'))");
     let before=await statsNow();await tap('vehicle:sports_car');await builtAfter(before,'Quick sports car');

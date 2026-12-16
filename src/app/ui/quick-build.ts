@@ -6,6 +6,9 @@
  *
  * It reads everything back from the character's settings (quick-data.ts), so it always matches
  * the character, however it was made: here, in Detailed, from a ready-made character or a link.
+ *
+ * By keyboard, Tab moves between rows and the arrow keys move along a row; Enter or Space picks.
+ * Screen readers hear the character's new description after each change, and why a tap did nothing.
  */
 import { clipById } from '../../core/anim/clips';
 import { DEFAULT_PARAMS, PRESETS, newFace, yearsToAge, type HumanParams, type OutfitPattern } from '../../core/params';
@@ -59,6 +62,13 @@ export function quickBuild(ctx: Ctx, hist: History): void {
   for (const [m, label, hint] of [['quick', 'Quick build', 'Tap to build'], ['detailed', 'Detailed', 'Every setting']] as const) {
     const b = el('button', { role: 'tab', title: hint }, el('b', { textContent: label }), el('span', { textContent: hint }));
     b.addEventListener('click', () => setMode(m));
+    b.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const other = m === 'quick' ? 'detailed' : 'quick';
+      setMode(other);
+      tabs.get(other)!.focus();
+    });
     tabs.set(m, b);
     switcher.append(b);
   }
@@ -67,6 +77,7 @@ export function quickBuild(ctx: Ctx, hist: History): void {
     document.body.dataset.mode = m;
     tabs.forEach((b, k) => {
       b.ariaSelected = String(k === m);
+      b.tabIndex = k === m ? 0 : -1;
       b.classList.toggle('on', k === m);
     });
     if (save) {
@@ -92,9 +103,21 @@ export function quickBuild(ctx: Ctx, hist: History): void {
   }
 
   // --- Changes -----------------------------------------------------------------------------
-  const toastEl = el('div', { className: 'qb-toast', role: 'status', ariaLive: 'polite' });
-  let toastTimer = 0;
+  // The toast is for eyes; screen readers hear the same words through `live`, with the character's new description.
+  const toastEl = el('div', { className: 'qb-toast', ariaHidden: 'true' });
+  const live = el('div', { className: 'sr-only', role: 'status', ariaLive: 'polite' });
+  live.dataset.k = 'live';
+  let toastTimer = 0, sayTimer = 0, note = '', changed = false;
+  /** Read aloud by screen readers (cleared first, so the same words are read again). */
+  function say(text: string) {
+    live.textContent = '';
+    clearTimeout(sayTimer);
+    sayTimer = window.setTimeout(() => (live.textContent = text), 80);
+  }
   function toast(text: string, kind: 'info' | 'why' = 'info') {
+    // A reason is read straight away (nothing changed); a note is read with the description that follows.
+    if (kind === 'why') say(text);
+    else note = text;
     toastEl.textContent = text;
     toastEl.dataset.kind = kind;
     toastEl.classList.remove('show');
@@ -338,6 +361,7 @@ export function quickBuild(ctx: Ctx, hist: History): void {
       row('action', 'Play', Q.actions(q,clip).map((a) => ({ id: a.id, label: clipById.get(a.id)?.name.replace(/ \((chair|low ready|guard)\)$/, '') ?? a.id, on: a.id === clip })), (id) => {
         chosen.add('action');
         ctx.playClip(id);
+        say(`Playing ${clipById.get(id)?.name ?? id}.`);
       }, 'pills', 'All animations are in the bar above the character.'),
     ];
   }
@@ -449,9 +473,15 @@ export function quickBuild(ctx: Ctx, hist: History): void {
   }
 
   function render() {
-    if (document.body.dataset.mode !== 'quick') return;
+    if (document.body.dataset.mode !== 'quick') {
+      changed = false;
+      note = '';
+      return;
+    }
     const q = p();
-    const focused = (document.activeElement as HTMLElement | null)?.dataset?.k;
+    // Focus comes back to the same control after the redraw (some rows share keys, so by position too).
+    const active = document.activeElement as HTMLElement | null, focused = root.contains(active) ? active?.dataset?.k : undefined;
+    const focusedAt = focused ? [...root.querySelectorAll(`[data-k="${CSS.escape(focused)}"]`)].indexOf(active!) : -1;
     const undo = el('button', { className: 'qb-act', textContent: '↶ Undo', title: 'Undo (Ctrl/Cmd+Z)', disabled: !hist.canUndo() });
     undo.addEventListener('click', () => hist.undo());
     const redo = el('button', { className: 'qb-act', textContent: '↷ Redo', title: 'Redo (Shift+Ctrl/Cmd+Z)', disabled: !hist.canRedo() });
@@ -467,8 +497,8 @@ export function quickBuild(ctx: Ctx, hist: History): void {
     const steps = STEPS.map((s, i) => {
       const done = ROWS[s.id].some((r) => chosen.has(r));
       const head = el('div', { className: 'qb-head' },
-        el('span', { className: `qb-num${done ? ' done' : ''}`, textContent: done ? '✓' : String(i + 1), ariaLabel: done ? 'Chosen' : `Step ${i + 1}` }),
-        el('h2', { textContent: s.title }), el('span', { className: 'qb-now', textContent: nowText[s.id]?.(q) ?? '' }));
+        el('span', { className: `qb-num${done ? ' done' : ''}`, textContent: done ? '✓' : String(i + 1), ariaHidden: 'true' }),
+        el('h2', {}, s.title, ...(done ? [el('span', { className: 'sr-only', textContent: ' (chosen)' })] : [])), el('span', { className: 'qb-now', textContent: nowText[s.id]?.(q) ?? '' }));
       const sec = el('section', { className: 'qb-step' }, head, ...build[s.id](q));
       sec.dataset.step = s.id;
       if (s.detailed) {
@@ -496,9 +526,37 @@ export function quickBuild(ctx: Ctx, hist: History): void {
           return b;
         })()),
       toastEl,
+      live,
     );
-    if (focused) root.querySelector<HTMLElement>(`[data-k="${CSS.escape(focused)}"]`)?.focus({ preventScroll: true });
+    // One stop per row for Tab: the picked option, or the first.
+    for (const list of root.querySelectorAll<HTMLElement>('.qb-opts')) {
+      const opts = [...list.querySelectorAll<HTMLElement>('.qb-opt')];
+      const stop = opts.find((b) => b.classList.contains('on')) ?? opts[0];
+      for (const b of opts) b.tabIndex = b === stop ? 0 : -1;
+    }
+    if (focused) {
+      const same = root.querySelectorAll<HTMLElement>(`[data-k="${CSS.escape(focused)}"]`);
+      (same[focusedAt] ?? same[0])?.focus({ preventScroll: true });
+    }
+    if (changed) say([Q.summary(q).map((x) => x.text).join(' ').replace(/ ([,.])/g, '$1'), note].filter(Boolean).join(' '));
+    changed = false;
+    note = '';
   }
+  // Arrow keys move along a row, Home and End to its ends; the focused option becomes the row's Tab stop.
+  root.addEventListener('keydown', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('.qb-opts .qb-opt');
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!b || e.altKey || e.ctrlKey || e.metaKey || (step === undefined && e.key !== 'Home' && e.key !== 'End')) return;
+    const opts = [...b.closest('.qb-opts')!.querySelectorAll<HTMLElement>('.qb-opt')], i = opts.indexOf(b);
+    const next = opts[e.key === 'Home' ? 0 : e.key === 'End' ? opts.length - 1 : (i + step! + opts.length) % opts.length];
+    e.preventDefault();
+    next.focus();
+  });
+  root.addEventListener('focusin', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('.qb-opts .qb-opt');
+    if (!b) return;
+    for (const o of b.closest('.qb-opts')!.querySelectorAll<HTMLElement>('.qb-opt')) o.tabIndex = o === b ? 0 : -1;
+  });
 
   let queued = 0;
   const later = () => {
@@ -525,4 +583,8 @@ export function quickBuild(ctx: Ctx, hist: History): void {
     }
   };
   setMode((stored(MODE_KEY) as Mode | null) ?? (stored('3dgen.human') !== null ? 'detailed' : 'quick'), false);
+  // From here on, a change to the character (a tap, Undo, a link or Assist) is described aloud.
+  store.on('params', () => {
+    if (document.body.dataset.mode === 'quick') changed = true;
+  });
 }

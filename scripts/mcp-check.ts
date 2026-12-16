@@ -72,6 +72,13 @@ try {
   const designed = await call('create_character', { character: { preset: 'The Adventurer', params: { name: 'Desert scout', ageYears: 40 } }, animations: [], detail: 'low' });
   assert.equal(designed.isError, false, designed.content[0].text);assert.match(designed.content[0].text, /Made Desert scout/);
   console.log('OK designed character:', designed.content[0].text.split('\n')[0]);
+  // new_face: the same preset with a different face, and the same number gives the same face; not for imported models.
+  const faceOf = async (args: Record<string, unknown>) => { const r = await call('create_character', { preset: 'The Soldier', animations: [], detail: 'low', ...args }); assert.equal(r.isError, false, r.content[0].text); const p = decodeCharacter(/#c=([\w-]+)/.exec(r.content[0].text)![1], 'low')!; return { face: JSON.stringify(p.modifiers), outfit: p.outfit }; };
+  const [plainFace, face7, face7again, face8] = [await faceOf({}), await faceOf({ new_face: 7 }), await faceOf({ new_face: 7 }), await faceOf({ new_face: 8 })];
+  assert.notEqual(face7.face, plainFace.face, 'new_face changes the face');assert.equal(face7.outfit, plainFace.outfit, 'new_face keeps the outfit');
+  assert.equal(face7again.face, face7.face, 'the same new_face gives the same face');assert.notEqual(face8.face, face7.face, 'another new_face gives another face');
+  const modelFace = await call('create_character', { model: 'hero.glb', new_face: 1 });assert.equal(modelFace.isError, true);assert.match(modelFace.content[0].text, /imported model keeps its own face/);
+  console.log('OK new_face: a different face, the same for the same number, refused for imported models');
   // A model from another tool (the GLB just written stands in for one): a rifle and animations on it, written as GLB.
   const modelFile = join(out, readdirSync(out).find((f) => f.endsWith('.glb'))!);
   const model = await call('create_character', { model: modelFile, name: 'Imported hero', weapon: 'rifle', animations: ['idle', 'rifle_aim'], formats: ['glb'], out_dir: 'models' }), modelText = model.content[0].text;

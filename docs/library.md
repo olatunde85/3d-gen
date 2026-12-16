@@ -44,6 +44,7 @@ It's written in TypeScript and ships its types, so editors autocomplete every op
   ```js
   await createCharacter({ preset: 'The Bride', params: { name: 'Ada', ageYears: 30 } });
   ```
+  Add `newFace` with any whole number for the same character with a different face (new face features and brows, everything else kept); the same number always gives the same face, so `{ preset: 'The Soldier', newFace: 1 }` to `newFace: 5` are five different soldiers.
 - **Character settings:** the `params.json` from any export, or your own values. See the [character schema](https://ara3dgen.com/schemas/character.v1.json) for every field and what it means.
 - **A rigged model from another tool:** a GLB, glTF, VRM or FBX file, such as a Mixamo, Ready Player Me or VRoid character. It keeps its own look, and Ara's animations, [content packs](packs.md), weapon, carried item and vehicle go on it, as in the builder (see [Your own characters](import-characters.md)):
   ```js
