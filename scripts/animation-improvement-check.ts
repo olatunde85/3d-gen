@@ -81,3 +81,17 @@ for(const rig of ['game','game_lite','full']as const)for(const restPose of ['A',
  console.log('OK',label);
 }
 console.log(`Animation improvements: ${checks} clip/body checks across 18 bodies/rigs/binds passed.`);
+// Toes stay out of the floor in keyframed clips (raised heels, falls, lying face down), except in water and vehicle seats.
+for(const [name,body]of [['average',{}],['short female',{gender:0,height:.15,weight:.3,proportions:.2}]]as const){
+ const ch=await buildHuman(lib,{...DEFAULT_PARAMS,...body,rig:'game',detail:'low',outfit:'none',hair:'none',faceShapes:false,weapon:'none'});
+ const B=ch.rig!.bones,A=new Animator(ch.rig!),scale=ch.height/1.8,tips=['LeftToe_End','RightToe_End'].map(n=>B.findIndex(b=>b.name===n));
+ let clips=0;
+ for(const c of CLIPS){
+  if((c as {mocap?:unknown}).mocap||c.category==='Swimming')continue;
+  for(let i=0;i<=48;i++){const t=c.duration*i/48;if(c.category==='Vehicles'&&(c.liftWeight?.(t)??1)>=.01)continue;
+   const p=A.positions(A.frame(c,t)),low=Math.min(...tips.map(j=>p[j][1]))/scale;
+   assert.ok(low>-.015,`${name} ${c.id}: toes ${(-low*100).toFixed(1)} cm into the floor at ${t.toFixed(2)} s`);}
+  clips++;
+ }
+ console.log(`Toes stay out of the floor in ${clips} keyframed clips (${name}).`);
+}
