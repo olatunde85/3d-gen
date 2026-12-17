@@ -942,7 +942,60 @@ export class Animator {
         for (const p of pos) p[1] += need;
       }
     }
+    // Not in water, nor in a vehicle's seat, where y = 0 isn't the ground.
+    if (!s.mocap && clip.category !== 'Swimming' && (clip.category !== 'Vehicles' || (clip.liftWeight?.(time) ?? 1) < 0.01)) this.liftToes(world, pos, rot);
     return { frame: { rot, rootPos }, world, pos };
+  }
+
+  /** Points on each sole, for liftToes: [bone, offset from its head in its rest frame]. */
+  private solePoints = new Map<'Left' | 'Right', [number, Vec3][]>();
+  /**
+   * Keyframed clips, once the body is placed: a foot that would go more than 1 cm into the floor (toes, or the edges
+   * of the toes and ball) while its ankle is above it turns at the ankle until it is no deeper, by up to 75°. Feet
+   * resting flat are left alone.
+   * The rig's toe joint sits mid-foot, so bending the toes there would fold the foot; the ankle turns smoothly.
+   */
+  private liftToes(world: Q[], pos: Vec3[], rot: Q[]) {
+    const B = this.rig.bones, k = this.scale;
+    for (const side of ['Left', 'Right'] as const) {
+      const a = this.idx.get(`${side}Foot`), t = this.idx.get(`${side}ToeBase`);
+      if (a === undefined || t === undefined) continue;
+      let pts = this.solePoints.get(side);
+      if (!pts) {
+        // The rest pose stands on y = 0: the toe tip, the edges of the toes and of the ball of the foot, on the sole.
+        const end = B.findIndex((b) => b.parent === t), tip = end >= 0 ? B[end].tail : B[t].tail, ball = B[t].head;
+        const at = (i: number, p: Vec3): [number, Vec3] => [i, qrot(qconj(this.restWorld[i]), sub3(p, B[i].head))];
+        pts = [at(t, [tip[0], 0, tip[2]]), at(t, [tip[0] + 0.025 * k, 0.004 * k, tip[2] - 0.02 * k]), at(t, [tip[0] - 0.025 * k, 0.004 * k, tip[2] - 0.02 * k]),
+          at(a, [ball[0] + 0.045 * k, 0, ball[2] + 0.06 * k]), at(a, [ball[0] - 0.045 * k, 0, ball[2] + 0.06 * k])];
+        this.solePoints.set(side, pts);
+      }
+      const ankle = pos[a];
+      if (ankle[1] <= 0) continue;
+      let budget = 75;
+      const sink = 0.01 * k;
+      for (let pass = 0; pass < 3 && budget > 0.5; pass++) {
+        let low: Vec3 | null = null;
+        for (const [i, o] of pts) {
+          const w = qrot(world[i], o), p: Vec3 = [pos[i][0] + w[0], pos[i][1] + w[1], pos[i][2] + w[2]];
+          if (p[1] < (low?.[1] ?? -sink)) low = p;
+        }
+        if (!low) break;
+        const v = sub3(low, ankle), L = Math.hypot(...v), dy = (-sink - ankle[1]) / L, h = Math.hypot(v[0], v[2]) || 1e-6, s = Math.sqrt(Math.max(0, 1 - dy * dy)) / h;
+        let q = qfromTo([v[0] / L, v[1] / L, v[2] / L], [v[0] * s, dy, v[2] * s]);
+        const angle = 2 * Math.acos(Math.min(1, Math.abs(q[3]))) * 180 / Math.PI;
+        if (angle > budget) q = qslerp(QI, q, budget / angle);
+        budget -= Math.min(angle, budget);
+        // The foot and everything below it turn about the ankle.
+        const moved = new Set([a]);
+        for (let j: number = a; j < B.length; j++) {
+          if (j !== a && !moved.has(B[j].parent)) continue;
+          moved.add(j);
+          world[j] = qmul(q, world[j]);
+          if (j !== a) { const o = qrot(q, sub3(pos[j], ankle)); pos[j] = [ankle[0] + o[0], ankle[1] + o[1], ankle[2] + o[2]]; }
+        }
+      }
+      rot[a] = qmul(qconj(world[B[a].parent]), world[a]);
+    }
   }
 
   /** Fist thumb: aim the thumb across the front of the index/middle fingers. */
