@@ -18,6 +18,10 @@ Requirements: Node 20+ and git, on Windows, macOS or Linux. `npm run test:gltf` 
 
 ## Before you open a pull request
 
+Keep each pull request to one change: a garment, a clip, a fix or a docs page. For anything bigger, open an issue or a
+discussion first so we can agree the approach before you write a lot of code. Comment on an issue to claim it, so two
+people don't do the same work.
+
 ```bash
 npm run typecheck   # types, and that src/core stands alone
 npm test            # builds 259 characters and validates GLB, FBX, OBJ and every export mode
