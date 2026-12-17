@@ -9,14 +9,14 @@
  */
 import { BufferAttribute, DoubleSide, Matrix3, Vector3, type BufferGeometry, type Material as ThreeMaterial, type Mesh, type Object3D, type SkinnedMesh, type Texture } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { Vec3 } from '../math';
-import type { Character } from '../human';
-import type { Material, MeshData, MeshGroup } from '../mesh';
-import { DEFAULT_PARAMS, type HumanParams } from '../params';
-import { placeBones, type Rig } from '../rig/rig';
+import type { Vec3 } from '../../core/math';
+import type { Character } from '../../core/human';
+import type { Material, MeshData, MeshGroup } from '../../core/mesh';
+import { DEFAULT_PARAMS, type HumanParams } from '../../core/params';
+import { placeBones, type Rig } from '../../core/rig/rig';
 import { boneMapFor, plainJointName } from '../anim/take-three';
-import { qfromTo, qmul, qrot, type Q } from '../anim/quat';
-import { FACE_SHAPE_NAMES } from '../face';
+import { qfromTo, qmul, qrot, type Q } from '../../core/anim/quat';
+import { FACE_SHAPE_NAMES } from '../../core/face';
 
 /** Bones of Ara's game rig that a model's bones can take the names of (Mixamo's names), beyond the animated ones. */
 const RIG_NAMES = new Set([

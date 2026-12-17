@@ -8,7 +8,7 @@ import {buildHuman} from '../src/core/human';
 import {DEFAULT_PARAMS} from '../src/core/params';
 import {Animator} from '../src/core/anim/evaluate';
 import {clipById,CLIPS} from '../src/core/anim/clips';
-import {Vehicle} from '../src/core/props/vehicle';
+import {Vehicle} from '../src/three/props/vehicle';
 import {VEHICLE_FITS,VEHICLE_FOR_CLIP,DEFAULT_VEHICLE_STYLE} from '../src/core/props/vehicles';
 import {exportGLB} from '../src/export/glb';
 import {exportFBX} from '../src/export/fbx';

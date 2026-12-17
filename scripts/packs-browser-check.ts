@@ -17,7 +17,7 @@ import { build } from 'vite';
 import { fileLink } from '../src/app/links';
 import { buildHuman } from '../src/core/human';
 import { DEFAULT_PARAMS, PRESETS } from '../src/core/params';
-import { buildPack } from '../src/core/packs/build';
+import { buildPack } from '../src/three/packs/build';
 import { DEFAULT_EXPORT, planExport, runExport } from '../src/export';
 import { presetCode } from '../src/studio/project';
 import { nodeLibrary } from './node-assets';

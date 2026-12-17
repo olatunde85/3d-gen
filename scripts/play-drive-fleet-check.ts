@@ -4,7 +4,7 @@ import {buildHuman} from '../src/core/human';
 import {DEFAULT_PARAMS} from '../src/core/params';
 import {Animator} from '../src/core/anim/evaluate';
 import {clipById} from '../src/core/anim/clips';
-import {Vehicle} from '../src/core/props/vehicle';
+import {Vehicle} from '../src/three/props/vehicle';
 import {VEHICLE_CLIP,DEFAULT_VEHICLE_STYLE} from '../src/core/props/vehicles';
 import {measureDriveVehicle,measurePickup} from '../src/play/driving-view';
 import {DRIVE,DRIVE_VEHICLES,driveBase,driveStep,parseDriving,topSpeed,driverStand,carPoint,defaultCarFit,type CarFit,type DriveVehicle,type CarState} from '../src/play/driving';

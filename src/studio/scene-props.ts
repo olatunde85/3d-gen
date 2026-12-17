@@ -4,7 +4,7 @@
  * preview, stills and the exported film.
  */
 import * as THREE from 'three';
-import { christmasTree, disposeChristmasTree } from '../core/props/christmas-tree';
+import { christmasTree, disposeChristmasTree } from '../three/props/christmas-tree';
 
 export const SCENE_PROP_KINDS = ['christmas-tree'] as const;
 export type ScenePropKind = typeof SCENE_PROP_KINDS[number];

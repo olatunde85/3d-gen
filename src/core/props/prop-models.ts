@@ -2,11 +2,11 @@
  * Prop files: props modelled outside Ara (in Blender, by script or by hand), one GLB each with its details in the
  * extras (`ara_prop`). A prop names the Ara vehicle it stands in for (its base), so it keeps that vehicle's riders,
  * animations and boarding, and it tags its parts: its seats, wheels, steering wheel and exhausts as nodes, its
- * lamps and paint as materials (`ara_role`). Apps read prop files and register them here; a vehicle style that
- * names a registered prop (VehicleStyle.model) is built from it (see vehicle-imported.ts). No DOM.
+ * lamps and paint as materials (`ara_role`). Apps load prop files (src/three/props/prop-loader.ts) and register them
+ * here; a vehicle style that names a registered prop (VehicleStyle.model) is built from it. This file holds what the
+ * rest of Ara needs to know about a prop, without its 3D model. No DOM.
  */
-import * as T from 'three';
-import { imageBytes, modelCost, readGlb, withoutImages, type ModelCost } from '../glb';
+import { imageBytes, modelCost, readGlb, type ModelCost } from '../glb';
 
 export const PROP_BASES = ['car', 'sports_car', 'suv', 'pickup'] as const;
 export type PropBase = typeof PROP_BASES[number];
@@ -25,16 +25,20 @@ export interface PropManifest {
   preview?: number;
 }
 
-/** A prop ready to place: its details, a model to copy for each use, and its tagged parts. */
-export interface PropModel {
+/** A point in a prop's own frame, in metres. */
+export interface PropPoint { x: number; y: number; z: number }
+
+/** What Ara knows about a loaded prop: its details, its cost, its seats and its paint. The 3D model rides along with it
+ * (see PropModel in src/three/props/prop-loader.ts). */
+export interface PropInfo {
   manifest: PropManifest; cost: ModelCost;
-  /** The model as loaded, in metres, facing +Z; each use takes a copy (see clonePropModel). */
-  template: T.Object3D;
   /** The seated hips of the driver and passenger, in the model's frame. */
-  seats: { driver: T.Vector3; passenger?: T.Vector3 };
+  seats: { driver: PropPoint; passenger?: PropPoint };
+  /** The paint colour the prop is designed in, as #rrggbb (its material tagged paint), if it has one. */
+  paint?: string;
 }
 
-const fail = (why: string): never => { throw Error(`That prop file can't be used: ${why}.`); };
+export const fail = (why: string): never => { throw Error(`That prop file can't be used: ${why}.`); };
 const text = (v: unknown, max: number) => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
 
 function manifestOf(extras: Record<string, unknown> | undefined, images: number): PropManifest {
@@ -62,38 +66,13 @@ export function readPropFile(bytes: ArrayBuffer): { manifest: PropManifest; cost
   return { manifest, cost, ...(preview ? { preview } : {}) };
 }
 
-/** Builds a prop from its file. `textures: false` reads its geometry alone (outside a browser). */
-export async function loadPropModel(bytes: ArrayBuffer, options: { textures?: boolean } = {}): Promise<PropModel> {
-  const { manifest, cost } = readPropFile(bytes);
-  const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
-  const gltf = await new GLTFLoader().parseAsync(options.textures === false ? withoutImages(bytes) : bytes, '');
-  const template = gltf.scene;
-  template.updateMatrixWorld(true);
-  // Vehicles batch their static parts by material: every mesh keeps the same data (position, normal, uv).
-  template.traverse((o) => {
-    const g = (o as T.Mesh).geometry;
-    if (!g) return;
-    for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
-    g.morphAttributes = {};
-  });
-  const role = (name: string) => { let found: T.Object3D | undefined;template.traverse((o) => { if (!found && o.userData.ara_role === name) found = o; });return found; };
-  const at = (o?: T.Object3D) => o && o.getWorldPosition(new T.Vector3());
-  const driver = at(role('seat_driver'));
-  if (!driver) fail('it has no driver\'s seat (an empty with ara_role "seat_driver")');
-  let wheels = 0;
-  template.traverse((o) => { if (o.userData.ara_role === 'wheel') wheels++; });
-  if (wheels < 3) fail('its wheels aren\'t tagged (objects with ara_role "wheel")');
-  const passenger = at(role('seat_passenger'));
-  return { manifest, cost, template, seats: { driver: driver!, ...(passenger ? { passenger } : {}) } };
-}
-
 // The props loaded in this page or process.
-const models = new Map<string, PropModel>(), listeners = new Set<() => void>();
+const models = new Map<string, PropInfo>(), listeners = new Set<() => void>();
 export const propModel = (id: string | undefined) => (id ? models.get(id) : undefined);
 export const propModels = () => [...models.values()];
 /** Props standing in for this vehicle. */
 export const propModelsFor = (base: string) => propModels().filter((m) => m.manifest.base === base);
-export function registerPropModel(model: PropModel) { models.set(model.manifest.id, model);for (const fn of listeners) fn(); }
+export function registerPropModel(model: PropInfo) { models.set(model.manifest.id, model);for (const fn of listeners) fn(); }
 export function unregisterPropModel(id: string) { if (models.delete(id)) for (const fn of listeners) fn(); }
 /** Calls `fn` when props are added or removed; returns a function that stops. */
 export function onPropModelsChange(fn: () => void) { listeners.add(fn);return () => listeners.delete(fn); }

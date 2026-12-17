@@ -1,7 +1,7 @@
-import { stagePropFor, stageScenery, placeStageProp } from '../core/props/stage-props';
-import { Blood } from '../core/props/blood';
+import { stagePropFor, stageScenery, placeStageProp } from '../three/props/stage-props';
+import { Blood } from '../three/props/blood';
 import * as THREE from 'three';
-import {Vehicle} from '../core/props/vehicle';
+import {Vehicle} from '../three/props/vehicle';
 import {DEFAULT_VEHICLE_STYLE,vehicleFor,vehicleLift,type VehicleChoice,type VehicleStyle} from '../core/props/vehicles';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';

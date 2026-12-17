@@ -7,7 +7,7 @@ import {buildHuman} from '../src/core/human';
 import {DEFAULT_PARAMS} from '../src/core/params';
 import {Animator} from '../src/core/anim/evaluate';
 import {clipById,CLIPS} from '../src/core/anim/clips';
-import {Vehicle} from '../src/core/props/vehicle';
+import {Vehicle} from '../src/three/props/vehicle';
 import {VEHICLE_CLIP,VEHICLE_FOR_CLIP,vehicleLift,DEFAULT_VEHICLE_STYLE} from '../src/core/props/vehicles';
 import {vehicleStunt} from '../src/core/props/vehicle-stunt';
 import {qrot} from '../src/core/anim/quat';

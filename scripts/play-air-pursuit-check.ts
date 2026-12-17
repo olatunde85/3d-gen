@@ -10,7 +10,7 @@ import {carTouchesPerson,defaultCarFit,carClear,defaultDriving} from '../src/pla
 import {nodeLibrary} from './node-assets';
 import {buildHuman} from '../src/core/human';
 import {DEFAULT_PARAMS,PRESETS} from '../src/core/params';
-import {RiderFit} from '../src/core/props/vehicle-kit';
+import {RiderFit} from '../src/three/props/vehicle-kit';
 import {Animator} from '../src/core/anim/evaluate';
 import {boardingScale} from '../src/core/props/vehicle-actions';
 import {vehicleLift} from '../src/core/props/vehicles';

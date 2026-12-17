@@ -3,7 +3,7 @@
  * <img>, and encoded as PNG or JPEG (at most 2048 pixels across) for the viewer and the exporters.
  */
 import { Texture, TextureLoader, type Texture as ThreeTexture } from 'three';
-import type { EncodedTexture } from '../../core/characters/model';
+import type { EncodedTexture } from '../../three/characters/model';
 
 // Workers have no <img>: three's TextureLoader (used for FBX textures) decodes through fetch and createImageBitmap
 // instead. glTF already uses ImageBitmapLoader, which works there.

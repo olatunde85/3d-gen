@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { Texture, TextureLoader } from 'three';
-import { ANIMATION_FILE_TYPES, animationNames, buildPack, cleanName, guessCategory, idFrom, importAnimations, parsePackSource, readAnimationFile, type AnimationSource, type ImportFile } from '../../../src/core/packs/build';
+import { ANIMATION_FILE_TYPES, animationNames, buildPack, cleanName, guessCategory, idFrom, importAnimations, parsePackSource, readAnimationFile, type AnimationSource, type ImportFile } from '../../../src/three/packs/build';
 import { PACK_CATEGORIES, PACK_EXTENSION, PACK_ID, parsePack, type Pack } from '../../../src/core/packs/format';
 import { loadPack, registerPack, type LoadedPack } from '../../../src/core/packs';
 import { finish, note, result, status } from './status';

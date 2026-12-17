@@ -7,7 +7,6 @@ export const VEHICLE_LABELS:Record<VehicleChoice,string>={none:'None',auto:'Matc
 import {TRANSITION_BY_CLIP,STUNT_BY_CLIP,ridingClip} from './vehicle-actions';
 import {VEHICLE_MANOEUVRES} from './vehicle-motion';
 import {PROP_ID,SEATED_HIP,propModel,propModelsFor} from './prop-models';
-import {propPaint} from './vehicle-imported';
 export const RIDING_VEHICLES:Readonly<Record<string,VehicleId>>={ride_bicycle:'bicycle',drive_car:'car',sit_passenger:'car',drive_sports_car:'sports_car',sit_sports_car_passenger:'sports_car',drive_suv:'suv',sit_suv_passenger:'suv',ride_motorcycle:'motorcycle',ride_horse:'horse',paddle_canoe:'canoe',paddle_kayak:'kayak',row_boat:'rowboat',drive_boat:'motorboat',fly_helicopter:'helicopter',drive_pickup:'pickup',sit_pickup_passenger:'pickup',drive_tank:'tank',fly_jet:'jet'};
 export const VEHICLE_FOR_CLIP:Readonly<Record<string,VehicleId>>={...RIDING_VEHICLES,...Object.fromEntries(Object.entries(STUNT_BY_CLIP).map(([id,t])=>[id,RIDING_VEHICLES[t.ride]])),...Object.fromEntries(Object.entries(TRANSITION_BY_CLIP).map(([id,t])=>[id,RIDING_VEHICLES[t.ride]])),...Object.fromEntries(Object.entries(VEHICLE_MANOEUVRES).map(([id,m])=>[id,RIDING_VEHICLES[m.ride]]))};
 export const VEHICLE_CLIP:Record<VehicleId,string>={bicycle:'ride_bicycle',car:'drive_car',sports_car:'drive_sports_car',suv:'drive_suv',motorcycle:'ride_motorcycle',horse:'ride_horse',canoe:'paddle_canoe',kayak:'paddle_kayak',rowboat:'row_boat',motorboat:'drive_boat',helicopter:'fly_helicopter',pickup:'drive_pickup',tank:'drive_tank',jet:'fly_jet'};
@@ -94,6 +93,6 @@ export function vehicleModelValue(id:VehicleId,style:VehicleStyle){const prop=im
 export function vehicleStyleForModel(id:VehicleId,value:string,style:VehicleStyle):VehicleStyle{
  if(value.startsWith('prop:')){const next=vehicleStyleForBody(id,undefined,style);next.model=value.slice(5);
   // A prop arrives in its own paint, unless the colour was chosen by hand.
-  const paint=propModel(next.model)&&propPaint(propModel(next.model)!);if(paint&&FACTORY_COLORS.has(style.color))next.color=paint;return next;}
+  const paint=propModel(next.model)?.paint;if(paint&&FACTORY_COLORS.has(style.color))next.color=paint;return next;}
  return vehicleStyleForBody(id,(value||undefined)as VehicleBody|undefined,style);
 }

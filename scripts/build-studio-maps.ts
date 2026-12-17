@@ -10,7 +10,7 @@ import {buildHuman} from '../src/core/human';
 import {DEFAULT_PARAMS} from '../src/core/params';
 import {Animator} from '../src/core/anim/evaluate';
 import {clipById} from '../src/core/anim/clips';
-import {Vehicle} from '../src/core/props/vehicle';
+import {Vehicle} from '../src/three/props/vehicle';
 import {VEHICLE_IDS,VEHICLE_CLIP,DEFAULT_VEHICLE_STYLE} from '../src/core/props/vehicles';
 const noop=()=>{},context=new Proxy({createImageData:(w:number,h:number)=>({data:new Uint8ClampedArray(w*h*4)}),measureText:()=>({width:100})},{get:(target,key)=>Reflect.get(target,key)??noop});
 Object.assign(globalThis,{document:{createElement:()=>({width:1,height:1,getContext:()=>context})}});

@@ -5,7 +5,7 @@
  */
 import * as T from 'three';
 import {VehicleKit,v,type V,type Contacts} from './vehicle-kit';
-import {TROT,trotBob,trotPitch} from './horse-gait';
+import {TROT,trotBob,trotPitch} from '../../core/props/horse-gait';
 
 /** A cross-section: centre, lateral and "up" axes, half-sizes, squareness and how much narrower its top is. */
 interface Ring{c:V;u:V;w:V;a:number;b:number;n?:number;taper?:number}

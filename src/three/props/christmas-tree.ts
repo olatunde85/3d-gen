@@ -7,7 +7,7 @@
  * Metres, standing on the floor at the origin.
  */
 import * as T from 'three';
-import { rng } from '../math';
+import { rng } from '../../core/math';
 
 export interface ChristmasTreeOptions {
   /** Total height in metres, star included (default 2.1). */

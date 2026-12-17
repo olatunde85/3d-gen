@@ -13,9 +13,10 @@ import { buildHuman } from '../src/core/human';
 import { DEFAULT_PARAMS } from '../src/core/params';
 import { Animator } from '../src/core/anim/evaluate';
 import { clipById } from '../src/core/anim/clips';
-import { loadPropModel, propModel, readPropFile, registerPropModel, SEATED_HIP, unregisterPropModel } from '../src/core/props/prop-models';
+import { propModel, readPropFile, registerPropModel, SEATED_HIP, unregisterPropModel } from '../src/core/props/prop-models';
+import { isPropModel, loadPropModel } from '../src/three/props/prop-loader';
 import { DEFAULT_VEHICLE_STYLE, sanitizeVehicleStyle, vehicleLift, vehicleModelChoices, vehicleModelValue, vehicleName, vehicleStyleForModel } from '../src/core/props/vehicles';
-import { Vehicle } from '../src/core/props/vehicle';
+import { Vehicle } from '../src/three/props/vehicle';
 
 const byRole = (root: T.Object3D, role: string) => { let found: T.Object3D | undefined;root.traverse((o) => { if (!found && o.userData.ara_role === role) found = o; });return found!; };
 const buffer = (bytes: Uint8Array) => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -66,7 +67,7 @@ assert.equal(byRole(car.group, 'steering').visible, false, 'the driver steers Ar
 const passenger = new Vehicle('sports_car', ch.rig!, animator, clipById.get('sit_sports_car_passenger')!, style);
 assert.equal(byRole(passenger.group, 'steering').visible, true, 'a passenger sees the prop\'s wheel');
 // The prop's own model is left whole for the next car.
-let parts = 0;propModel(PROP_FIXTURE_ID)!.template.traverse((o) => { if ((o as T.Mesh).isMesh && (o as T.Mesh).geometry.getAttribute('position')) parts++; });assert.equal(parts, 7);
+let parts = 0;const loaded = propModel(PROP_FIXTURE_ID);assert.ok(isPropModel(loaded));loaded.template.traverse((o) => { if ((o as T.Mesh).isMesh && (o as T.Mesh).geometry.getAttribute('position')) parts++; });assert.equal(parts, 7);
 console.log('OK the imported car seats its rider, stands on its wheels, turns them, lights its lamps and takes its paint');
 
 // Not loaded: Ara's own sports car, with Ara's lift.

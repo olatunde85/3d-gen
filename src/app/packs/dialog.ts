@@ -6,7 +6,7 @@
 import '../keys/keys.css';
 import './packs.css';
 import { loadedPack, loadedPacks, onPacksChange, PACK_CATEGORIES, PACK_EXTENSION } from '../../core/packs';
-import type { ImportFile } from '../../core/packs/build';
+import type { ImportFile } from '../../three/packs/build';
 import { addPack, editablePack, editPack, importFiles, packFile, removePack, restorePacks, unusablePacks } from './store';
 import { droppedFiles } from '../files';
 

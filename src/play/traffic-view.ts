@@ -9,15 +9,15 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import {Vehicle} from '../core/props/vehicle';
+import {Vehicle} from '../three/props/vehicle';
 import {clipById} from '../core/anim/clips';
 import {VEHICLE_CLIP,DEFAULT_VEHICLE_STYLE,vehicleStyleForChoice} from '../core/props/vehicles';
-import {VEHICLE_BODIES,type VehicleBody} from '../core/props/vehicle-bodies';
+import {VEHICLE_BODIES,type VehicleBody} from '../three/props/vehicle-bodies';
 import {driveBase,type CarFit,type DriveVehicle} from './driving';
 import {measureDriveVehicle} from './driving-view';
 import {contactShadow} from './contact-shadow';
 import {reflectSky} from './outdoor-environment';
-import {LampGlow,blinkOn,type LampAnchors} from '../core/props/vehicle-lights';
+import {LampGlow,blinkOn,type LampAnchors} from '../three/props/vehicle-lights';
 import type {GameActor} from './actor';
 import type {TrafficCar,TrafficLoop} from './traffic';
 

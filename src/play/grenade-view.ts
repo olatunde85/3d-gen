@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {MeshAssembler} from '../core/mesh';
-import {blastTexture,Burst} from '../core/fx/blast';
+import {blastTexture,Burst} from '../three/fx/blast';
 import {buildWeapon} from '../core/props/weapons';
 import {GRENADE,predictGrenade} from './grenades';
 import {solidVolumes} from './mission';

@@ -11,15 +11,15 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { Animator } from '../src/core/anim/evaluate';
 import { CLIPS, clipById } from '../src/core/anim/clips';
 import { qaxis, qmul } from '../src/core/anim/quat';
-import { guessBoneMap } from '../src/core/anim/take-three';
-import { characterFromFile, characterFromModel, unityTints } from '../src/core/characters/model';
+import { guessBoneMap } from '../src/three/anim/take-three';
+import { characterFromFile, characterFromModel, unityTints } from '../src/three/characters/model';
 import { buildHuman, meshWithoutWeapon, type Character } from '../src/core/human';
 import { CARRIED } from '../src/core/props/carry';
 import { equipCharacter, handJoints } from '../src/core/props/equip';
 import { WEAPONS } from '../src/core/props/weapons';
 import { socketBone } from '../src/core/rig/socket';
 import { DEFAULT_PARAMS, PRESETS } from '../src/core/params';
-import { readAnimationFile } from '../src/core/packs/build';
+import { readAnimationFile } from '../src/three/packs/build';
 import { DEFAULT_EXPORT, planExport, runExport } from '../src/export';
 import { nodeLibrary } from './node-assets';
 

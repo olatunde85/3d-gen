@@ -1,9 +1,9 @@
 /** Original jet and enclosed tracked tank, measured around real operator contacts. */
 import * as T from 'three';
 import {VehicleKit,v,type V} from './vehicle-kit';
-import {tankRoof} from './vehicle-actions';
-import {clipById} from '../anim/clips';
-import {TANK_GUN} from '../anim/clips/vehicles';
+import {tankRoof} from '../../core/props/vehicle-actions';
+import {clipById} from '../../core/anim/clips/index';
+import {TANK_GUN} from '../../core/anim/clips/vehicles';
 function shell(k:VehicleKit,rings:{z:number;y:number;w:number;h:number}[],mat:T.Material,lower=false){
  const p:number[]=[],ix:number[]=[],N=40;
  for(const r of rings)for(let j=0;j<=N;j++){const a=(lower?Math.PI:0)+j/N*(lower?Math.PI:Math.PI*2);p.push(Math.cos(a)*r.w,r.y+Math.sin(a)*r.h,r.z);}

@@ -1,5 +1,5 @@
 /** A readable plan view plus portable evidence for the next conversation with an assistant. */
-import {Vehicle} from '../core/props/vehicle';
+import {Vehicle} from '../three/props/vehicle';
 import {VEHICLE_CLIP,type VehicleId} from '../core/props/vehicles';
 import {clipById} from '../core/anim/clips';
 import {boneFor} from '../core/rig/poses';

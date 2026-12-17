@@ -1,22 +1,12 @@
 /**
- * A car built from an imported prop (see prop-models.ts) in place of Ara's own body for its base vehicle: the rider,
+ * A car built from an imported prop (see prop-loader.ts) in place of Ara's own body for its base vehicle: the rider,
  * animations and boarding stay the base car's. The prop is placed so its seat is under the rider's hips (its lift,
  * from vehicleLift, brings the hips down or up to it) with its wheels on the ground; its wheels turn as it travels,
  * its lamps join the vehicle's lights and its paint takes the style's colour.
  */
 import * as T from 'three';
-import type { PropModel } from './prop-models';
+import type { PropModel } from './prop-loader';
 import type { VehicleKit } from './vehicle-kit';
-
-/** The paint colour a prop is designed in, as #rrggbb (its material tagged paint), if it has one. */
-export function propPaint(prop: PropModel): string | undefined {
-  let colour: string | undefined;
-  prop.template.traverse((o) => {
-    const mats = (o as T.Mesh).material;
-    for (const m of (Array.isArray(mats) ? mats : mats ? [mats] : []) as T.MeshStandardMaterial[]) if (!colour && m.userData.ara_role === 'paint' && m.color) colour = `#${m.color.getHexString(T.SRGBColorSpace)}`;
-  });
-  return colour;
-}
 
 export function buildImportedCar(k: VehicleKit, prop: PropModel, passenger: boolean) {
   const s = k.fit.scale, model = prop.template.clone(true);

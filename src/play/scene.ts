@@ -1,4 +1,4 @@
-import {headlightLevel} from '../core/props/vehicle-lights';
+import {headlightLevel} from '../three/props/vehicle-lights';
 import {AirView} from './air-view';
 import {CITY_SHOPS,cityWater} from './city';
 import {RIVAL_CARS,RIVAL_BOAT,RACE_CHECKPOINT,rivalColor} from './city-races';

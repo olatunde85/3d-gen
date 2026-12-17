@@ -2,7 +2,7 @@
  * Turns a character model (GLB, glTF, VRM or FBX) into an Ara character off the main thread, textures included (see
  * textures.ts).
  */
-import { characterFromFile, type ImportedCharacter } from '../../core/characters/model';
+import { characterFromFile, type ImportedCharacter } from '../../three/characters/model';
 import { encodeTexture, workerTextures } from './textures';
 
 export type CharacterImportRequest = { id: string; name: string; bytes: Uint8Array; /** Files beside it, by lower-case name (textures). */ files?: [string, Uint8Array][] };

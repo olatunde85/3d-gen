@@ -44,4 +44,4 @@ export function poolTexture() {
 /** An additive material for light decals laid on the road. */
 export const glowMaterial = (map: T.Texture, color: string, opacity: number) => new T.MeshBasicMaterial({ map, color, transparent: true, opacity, blending: T.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 
-export { Precipitation, type Particles } from '../../core/precipitation';
+export { Precipitation, type Particles } from '../../three/precipitation';

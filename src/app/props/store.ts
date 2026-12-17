@@ -3,7 +3,8 @@
  * packs. Each app calls restoreProps() once before it opens saved work; a character or film that names a prop this
  * browser doesn't have keeps its name and shows Ara's own vehicle until the prop file is imported.
  */
-import { loadPropModel, propModel, registerPropModel, unregisterPropModel, type PropManifest } from '../../core/props/prop-models';
+import { propModel, registerPropModel, unregisterPropModel, type PropManifest } from '../../core/props/prop-models';
+import { loadPropModel } from '../../three/props/prop-loader';
 
 interface Kept { id: string; manifest: PropManifest; bytes: ArrayBuffer; added: number }
 let database: Promise<IDBDatabase> | undefined;

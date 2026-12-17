@@ -3,7 +3,7 @@ import {contactShadow} from './contact-shadow';
 import {reflectSky} from './outdoor-environment';
 import type {VehicleSurface} from './vehicle-surfaces';
 /** Existing fitted pickup geometry and controls, anchored independently of its driver. */
-import {Vehicle} from '../core/props/vehicle';
+import {Vehicle} from '../three/props/vehicle';
 import {clipById} from '../core/anim/clips';
 import {wheelHands} from '../core/anim/clips/vehicles';
 import {boardingScale,boardingStand,boardProgress,doorOpenAt} from '../core/props/vehicle-actions';
@@ -14,7 +14,7 @@ import type {GameActor} from './actor';
 import type {CompanionState} from './companion';
 import {fitPassenger,fitPickupCabin} from './passenger-view';
 import {DRIVE,driveBase,type CarState,type CarFit,type DrivingSettings,type DriveVehicle} from './driving';
-import {VEHICLE_BODIES,type VehicleBody} from '../core/props/vehicle-bodies';
+import {VEHICLE_BODIES,type VehicleBody} from '../three/props/vehicle-bodies';
 import {VehicleFeel} from './vehicle-feel';
 export function drivingClip(steer:number,model:DriveVehicle='pickup'){const clip=clipById.get(VEHICLE_CLIP[driveBase(model)])!;return model==='pickup'?{...clip,sample:()=>({...clip.sample(0),ik:wheelHands([0,-.34,.42],.18,28,5*Math.sin(1)+steer*80)})}:clip;}
 /** Measure deck heights from the same rendered mesh, including a passenger-raised cabin. */

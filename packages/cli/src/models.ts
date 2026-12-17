@@ -5,8 +5,8 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { AssetLibrary } from '../../../src/core/assets';
-import { characterFromFile, type ImportedCharacter } from '../../../src/core/characters/model';
-import { isModelFile } from '../../../src/core/packs/build';
+import { characterFromFile, type ImportedCharacter } from '../../../src/three/characters/model';
+import { isModelFile } from '../../../src/three/packs/build';
 import { nodeLoaders, textureBytes } from './pack';
 
 /**
