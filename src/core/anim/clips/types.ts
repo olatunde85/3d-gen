@@ -81,6 +81,11 @@ export interface Sample {
    * hips and twisting stances don't slide it. For clips that don't travel; fade a foot out before it steps or kicks.
    */
   plant?: { Left?: number; Right?: number };
+  /**
+   * Heels up on planted feet (metres at 1.8 m): the ankle rises by this much, rolling back over the ball of the foot,
+   * as the back foot does at the bottom of a lunge.
+   */
+  heelLift?: { Left?: number; Right?: number };
   /** How firmly each hand follows its IK target (0..1, default 1): fades a hand onto or off a contact. */
   ikWeight?: { Left?: number; Right?: number };
   feet?: { Left?: FootTarget; Right?: FootTarget };

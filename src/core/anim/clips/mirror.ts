@@ -22,7 +22,7 @@ export function mirrorSample(s: Sample): Sample {
   return {
     ...s, bones, face,
     root: { ...r, x: neg(r.x), yaw: neg(r.yaw), roll: neg(r.roll) },
-    ik: swap(s.ik, flipHand), ikWeight: swap(s.ikWeight), feet: swap(s.feet, flipFoot), plant: swap(s.plant), thumbs: swap(s.thumbs),
+    ik: swap(s.ik, flipHand), ikWeight: swap(s.ikWeight), feet: swap(s.feet, flipFoot), plant: swap(s.plant), heelLift: swap(s.heelLift), thumbs: swap(s.thumbs),
     gaze: s.gaze && [-s.gaze[0], s.gaze[1]],
     blend: s.blend && { ...s.blend, sample: mirrorSample(s.blend.sample) },
   };
