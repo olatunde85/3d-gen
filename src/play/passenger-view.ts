@@ -1,6 +1,6 @@
 /** Fit a guest to the driver's actual passenger seat, preserving every bone length. */
 import {Mesh,Matrix4,Vector3} from 'three';
-import {RiderFit} from '../core/props/vehicle-kit';
+import {RiderFit} from '../three/props/vehicle-kit';
 import {clipById} from '../core/anim/clips';
 import {boardingFrame} from '../core/anim/boarding';
 import {boardingScale,boardProgress} from '../core/props/vehicle-actions';
@@ -9,7 +9,7 @@ import {boneFor} from '../core/rig/poses';
 import {qmul,type Q} from '../core/anim/quat';
 import type {Animator,Frame} from '../core/anim/evaluate';
 import type {Vec3} from '../core/math';
-import type {Vehicle} from '../core/props/vehicle';
+import type {Vehicle} from '../three/props/vehicle';
 import type {CompanionState} from './companion';
 import {DRIVE,type CarState} from './driving';
 export interface PassengerPose {shift:Vec3;floor:number;stand:[number,number]}

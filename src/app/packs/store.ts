@@ -4,7 +4,7 @@
  * on this device. Each app calls restorePacks() once before it opens saved work.
  */
 import { loadPack, loadedPack, loadedPacks, onPacksChange, PACK_EXTENSION, parsePack, registerPack, unregisterPack, type LoadedPack, type Pack } from '../../core/packs';
-import type { ImportFile, ImportResult } from '../../core/packs/build';
+import type { ImportFile, ImportResult } from '../../three/packs/build';
 import type { ImportReply, ImportRequest } from './import-worker';
 
 interface Saved { id: string; url?: string; text: string; added: number }

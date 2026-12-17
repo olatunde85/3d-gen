@@ -3,7 +3,7 @@
  * textures included. It's its own file, loaded the first time a model is converted, as the model readers are large
  * and most pages never need them.
  */
-import { characterFromFile, type ImportedCharacter } from '../../../../src/core/characters/model';
+import { characterFromFile, type ImportedCharacter } from '../../../../src/three/characters/model';
 import { encodeTexture, workerTextures } from '../../../../src/app/characters/textures';
 import type { ModelInput } from './generate';
 

@@ -15,7 +15,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import AraWorker from './library/worker?worker&inline';
 import type { CharacterInput as WorkerInput, Generated, GenerateOptions, ModelInput } from './library/generate';
 import type { ModelReply, ModelRequest } from './library/model-worker';
-import type { ImportedCharacter } from '../../../src/core/characters/model';
+import type { ImportedCharacter } from '../../../src/three/characters/model';
 import type { CharacterColors } from './library/colors';
 import { parseSteps, type SequenceStep } from './library/sequence';
 import { lipSync, locomotion, lookControls, type LipSync, type LipSyncSource, type Locomotion, type LocomotionOptions, type LookOptions } from './library/motion';

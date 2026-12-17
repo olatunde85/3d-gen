@@ -5,8 +5,8 @@
  * and its occupants alike so seats and hands stay in contact.
  */
 import type {Object3D} from 'three';
-import type {Vehicle} from '../core/props/vehicle';
-import {blinkOn,levelGroundParts} from '../core/props/vehicle-lights';
+import type {Vehicle} from '../three/props/vehicle';
+import {blinkOn,levelGroundParts} from '../three/props/vehicle-lights';
 const wrap=(a:number)=>Math.atan2(Math.sin(a),Math.cos(a));
 export class VehicleFeel {
  private speed=0;private yaw=0;private ready=false;private roll=0;private pitch=0;private brake=0;

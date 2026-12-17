@@ -4,9 +4,9 @@
  * smaller, and a model opened later gets any improvements to the converter.
  */
 import type { AssetLibrary } from '../../core/assets';
-import type { ImportedCharacter } from '../../core/characters/model';
+import type { ImportedCharacter } from '../../three/characters/model';
 import type { Equipment } from '../../core/props/equip';
-import { isModelFile } from '../../core/packs/build';
+import { isModelFile } from '../../three/packs/build';
 import type { CharacterImportReply, CharacterImportRequest } from './import-worker';
 
 /**

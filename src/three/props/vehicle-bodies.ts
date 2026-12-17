@@ -8,7 +8,7 @@ import {VehicleKit,raceNumber,v} from './vehicle-kit';
 import {buildCoveredCar} from './vehicle-car';
 import {ConvexGeometry} from 'three/examples/jsm/geometries/ConvexGeometry.js';
 
-import {VEHICLE_BODIES,BODY_BASE,type VehicleBody} from './vehicles';
+import {VEHICLE_BODIES,BODY_BASE,type VehicleBody} from '../../core/props/vehicles';
 export {VEHICLE_BODIES,BODY_BASE,type VehicleBody};
 
 /** A side wall in the car's length (z) and height (y), with wheel arches cut from its lower edge. */

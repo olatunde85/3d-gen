@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
-import { Precipitation } from '../core/precipitation';
+import { Precipitation } from '../three/precipitation';
 import { BAKED_LAYER, type SetManifest } from './set-files';
 
 export type Atmosphere = NonNullable<SetManifest['atmosphere']>;

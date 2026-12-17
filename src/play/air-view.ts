@@ -1,7 +1,7 @@
 /** Studio's shared aircraft (or, at the harbour, its motorboat), native entry and fitted passenger performance. */
 import {Group,SpotLight} from 'three';
-import {Vehicle} from '../core/props/vehicle';
-import {RiderFit} from '../core/props/vehicle-kit';
+import {Vehicle} from '../three/props/vehicle';
+import {RiderFit} from '../three/props/vehicle-kit';
 import {clipById} from '../core/anim/clips';
 import {boardingFrame} from '../core/anim/boarding';
 import {boardingScale,boardingStand} from '../core/props/vehicle-actions';

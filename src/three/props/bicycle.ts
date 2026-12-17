@@ -5,13 +5,13 @@
  * Preview only (three.js); units are metres, the character faces +Z, +X is its left.
  */
 import * as THREE from 'three';
-import type { Animator } from '../anim/evaluate';
-import type { Clip } from '../anim/clips';
-import type { Vec3 } from '../math';
-import { boneFor } from '../rig/poses';
-import type { Rig } from '../rig/rig';
+import type { Animator } from '../../core/anim/evaluate';
+import type { Clip } from '../../core/anim/clips/index';
+import type { Vec3 } from '../../core/math';
+import { boneFor } from '../../core/rig/poses';
+import type { Rig } from '../../core/rig/rig';
 
-import {DEFAULT_VEHICLE_STYLE,type VehicleStyle} from './vehicles';
+import {DEFAULT_VEHICLE_STYLE,type VehicleStyle} from '../../core/props/vehicles';
 
 export const BICYCLE_CLIP = 'ride_bicycle';
 

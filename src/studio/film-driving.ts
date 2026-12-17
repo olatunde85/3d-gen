@@ -6,7 +6,7 @@
  * before a turn until it straightens out, and the reversing lamps light while it backs up. A parked vehicle, or one
  * being boarded or left, has its lamps off.
  */
-import {blinkOn} from '../core/props/vehicle-lights';
+import {blinkOn} from '../three/props/vehicle-lights';
 import type {StudioProject} from './project';
 import {VehicleStage,type StagedVehicle,type VehicleBody} from './vehicle-stage';
 

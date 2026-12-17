@@ -5,9 +5,9 @@
  * two instanced meshes and a few small meshes per character.
  */
 import * as T from 'three';
-import type { Clip, Wound } from '../anim/clips/types';
-import type { Animator } from '../anim/evaluate';
-import { boneFor } from '../rig/poses';
+import type { Clip, Wound } from '../../core/anim/clips/types';
+import type { Animator } from '../../core/anim/evaluate';
+import { boneFor } from '../../core/rig/poses';
 
 const DROPS = 42, MAX_HITS = 4, GRAVITY = 9.8;
 const BLOOD = new T.Color('#6a0408'), DARK = new T.Color('#3a0204'), WOUND = new T.Color('#2c0103');

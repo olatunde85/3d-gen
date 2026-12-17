@@ -15,7 +15,7 @@ import { encodeCharacter } from '../src/app/share';
 import { DEFAULT_PARAMS, PRESETS } from '../src/core/params';
 import { Texture, TextureLoader } from 'three';
 import { buildHuman } from '../src/core/human';
-import { buildPack } from '../src/core/packs/build';
+import { buildPack } from '../src/three/packs/build';
 import { DEFAULT_EXPORT, planExport, runExport } from '../src/export';
 import { nodeLibrary } from './node-assets';
 

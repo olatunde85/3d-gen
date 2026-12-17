@@ -7,7 +7,7 @@ import {Animator} from '../src/core/anim/evaluate';
 import {clipById} from '../src/core/anim/clips';
 import {defaultWeaponYaw,PADDLING_CLIPS,ENCLOSED_CLIPS,supportsWeaponAim} from '../src/core/anim/riding-weapons';
 import {VEHICLE_FITS,vehicleLift,DEFAULT_VEHICLE_STYLE,isCar} from '../src/core/props/vehicles';
-import {Vehicle} from '../src/core/props/vehicle';
+import {Vehicle} from '../src/three/props/vehicle';
 import {boneFor} from '../src/core/rig/poses';
 import {qmul,qrot,qaxis,type Q} from '../src/core/anim/quat';
 import {newProject,parseProject} from '../src/studio/project';

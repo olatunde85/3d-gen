@@ -17,9 +17,11 @@ src/core/
   mesh.ts      MeshData (multi-material, triangles + original polygons)
   garments/    procedural clothing (shells, hull rings, generated fabrics)
   looks/       tattoos + stubble/shaved scalps (skin overlay), procedural hairstyles, beards, earrings
-  props/       weapons, carried bags/parcel, fitted procedural vehicles and animated rigid prop exports
+  props/       weapons, carried bags/parcel, vehicle choices, seats and motion, imported-prop details
   rig/         skeletons, auto-skinning, T-pose, WeaponR socket
   anim/        clips, motion-capture retargeting, and the shared evaluator (FK, arm IK, grounding)
+src/three/     three.js models built from the core's data: vehicles and props, weather, blasts, imported
+               characters and plug-in packs
 src/export/    glb.ts, fbx.ts (binary writer), obj.ts, plan.ts, index.ts (bundling)
 src/app/       three.js viewer, generation worker
   ui/          the app's UI, one module per part (sidebar, animation bar, export panel, share dialog,
@@ -28,6 +30,45 @@ src/studio/    scene recipes, fixed-time direction, procedural sets, video encod
 src/landing/   the landing page
 src/sets/      the sets pages' search and filters
 ```
+
+## Coding principles
+
+**The core stands alone.** `src/core` holds what a character, an animation or a vehicle *is*: plain data and the
+maths on it. It imports only other core files and `fflate`, never three.js, the DOM or the layers around it, so the
+same code runs in Node (the command line, tests), in a browser worker and in the app. Everything else depends inward:
+`src/three` turns core data into three.js models, and the app, Studio, Play, the exporters and the command line build
+on both. `npm run typecheck` runs `scripts/layers-check.ts`, which fails if a core file imports anything else. When
+core code needs something from the outside (a loaded model, a file), the outside hands it in as plain data: an
+imported prop registers its seats and paint colour with the core, and its 3D model stays in `src/three`.
+
+**Procedural and repeatable.** Characters, clothing, hair, animations and sets are generated from parameters, not
+stored as hand-made files. The same parameters and seed give the same result on every machine, which is what lets a
+share link, a saved scene or a test name a character instead of carrying it.
+
+**One list for each thing.** Garments, animations, vehicles and voices each have one registry (such as `GARMENTS` in
+`garments/catalog.ts` or the clip index in `anim/clips/index.ts`). Menus, the exporters and the command line read
+from it rather than keeping their own copy; where a copy can't be avoided (a docs page or the MCP guide listing the
+choices), it changes in the same pull request as the registry.
+
+**Check at the edges, trust inside.** Input from people and files (parameters, share links, saved scenes, imported
+models, packs) is checked and cleaned once where it arrives, with a message that says what to fix. Code inside works
+with values it can rely on.
+
+**Local first.** Ara works offline and in the browser with nothing to sign up for. Building, exporting and filming
+happen on the user's machine; no outside service is needed to use it.
+
+**Free to use.** The code is MIT; bodies are built from CC0 MakeHuman data and animations come from the CMU motion
+capture database, so characters can be used in commercial work. Anything added (data, textures, fonts, models) must
+keep that true.
+
+**Small modules, plain functions.** A file does one job and exports functions and data rather than class
+hierarchies. UI parts talk through the store's events instead of calling each other.
+
+**Comments say why.** Names say what code does; a comment explains a choice, a limit or a measurement that the code
+alone can't show.
+
+**Docs and checks change with the code.** A pull request updates the guides in `docs/` it affects, and runs the
+checks for the areas it touches (see [CONTRIBUTING](../CONTRIBUTING.md)).
 
 ## How a character is built
 

@@ -1,7 +1,7 @@
 /** An original four-seat light helicopter, fitted around the pilot rather than enclosing a solid body. */
 import * as T from 'three';
 import {VehicleKit,v} from './vehicle-kit';
-import {HELICOPTER as H} from './helicopter-layout';
+import {HELICOPTER as H} from '../../core/props/helicopter-layout';
 /** Smooth longitudinal shell; end rings close without a faceted wedge or a solid cabin interior. */
 function loft(k:VehicleKit,rings:{z:number;x:number;y:number;w:number;h:number}[],material:T.Material,half?:'lower'|'upper'){
  const N=32,positions:number[]=[],indices:number[]=[];

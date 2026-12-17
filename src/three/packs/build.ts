@@ -6,10 +6,10 @@
  * them skip the textures some animation files carry.
  */
 import type { AnimationClip, Object3D } from 'three';
-import { bakeMocap, mocapClip, parseBvh, mirrorBvh, bvhTake, uprightTake, MOCAP_BONES, type MocapOptions, type Take } from '../anim/mocap';
+import { bakeMocap, mocapClip, parseBvh, mirrorBvh, bvhTake, uprightTake, MOCAP_BONES, type MocapOptions, type Take } from '../../core/anim/mocap';
 import { boneMapFor, jointNames, jointParents, keyRate, takeFromClip } from '../anim/take-three';
-import { qmul, qconj, type Q } from '../anim/quat';
-import { ITEM_ID, PACK_CATEGORIES, PACK_ID, PACK_KIND, PACK_VERSION, parsePack, type Pack, type PackAnimation } from './format';
+import { qmul, qconj, type Q } from '../../core/anim/quat';
+import { ITEM_ID, PACK_CATEGORIES, PACK_ID, PACK_KIND, PACK_VERSION, parsePack, type Pack, type PackAnimation } from '../../core/packs/format';
 
 /** One animation of a pack, as written in a pack's pack.json. */
 export interface AnimationSource {

@@ -29,7 +29,7 @@
     "dev": "vite",
     "build": "npm run build:studio-maps && npm run media:fetch && tsc --noEmit && vite build && tsx scripts/build-docs.ts && tsx scripts/build-schemas.ts",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsx scripts/layers-check.ts",
     "export": "tsx scripts/export-cli.ts",
     "test": "tsx scripts/selftest.ts",
     "setup-assets": "tsx scripts/setup-assets.ts && npm run media:fetch",

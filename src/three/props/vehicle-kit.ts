@@ -1,12 +1,12 @@
 /** Geometry toolkit and measured rider contacts shared by every vehicle. No renderer or DOM. */
 import * as T from 'three';
 import {RoundedBoxGeometry} from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import {Animator,type Frame} from '../anim/evaluate';
-import type {Clip} from '../anim/clips';
-import {qmul,qconj,type Q} from '../anim/quat';
-import {boneFor} from '../rig/poses';
-import type {Rig} from '../rig/rig';
-import {vehicleLift,type VehicleId,type VehicleStyle} from './vehicles';
+import {Animator,type Frame} from '../../core/anim/evaluate';
+import type {Clip} from '../../core/anim/clips/index';
+import {qmul,qconj,type Q} from '../../core/anim/quat';
+import {boneFor} from '../../core/rig/poses';
+import type {Rig} from '../../core/rig/rig';
+import {vehicleLift,type VehicleId,type VehicleStyle} from '../../core/props/vehicles';
 export type V=T.Vector3;
 export const v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
 export interface Contacts{headTop:V;hip:V;left:V;right:V;footLeft:V;footRight:V;kneeLeft:V;kneeRight:V;chest:T.Quaternion}

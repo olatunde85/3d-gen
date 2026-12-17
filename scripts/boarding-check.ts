@@ -8,7 +8,7 @@ import {clipById,CLIPS} from '../src/core/anim/clips';
 import {VEHICLE_FOR_CLIP,vehicleLift,DEFAULT_VEHICLE_STYLE,VEHICLE_FITS} from '../src/core/props/vehicles';
 import {VEHICLE_TRANSITIONS,boardingStand,boardingScale} from '../src/core/props/vehicle-actions';
 import {boneFor} from '../src/core/rig/poses';
-import {Vehicle} from '../src/core/props/vehicle';
+import {Vehicle} from '../src/three/props/vehicle';
 import {studioTravel} from '../src/studio/motion';
 import {newProject,parseProject,timelineAt} from '../src/studio/project';
 import {vehicleStateAt} from '../src/studio/vehicle-state';

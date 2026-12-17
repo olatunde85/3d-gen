@@ -1,4 +1,4 @@
-import {BODY_BASE,VEHICLE_BODIES,type VehicleBody} from '../core/props/vehicle-bodies';
+import {BODY_BASE,VEHICLE_BODIES,type VehicleBody} from '../three/props/vehicle-bodies';
 /** Deterministic pickup dynamics and oriented collision, shared by preview and exports. */
 import type {VehicleSurface} from './vehicle-surfaces';
 import {blocked,clearPath,distance,type Point,type Rect} from './world';

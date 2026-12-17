@@ -8,9 +8,9 @@ import { exportFBX } from './fbx';
 import { exportGLB } from './glb';
 import { exportOBJ } from './obj';
 import { exportClipName, planExport, stemOf, type ExportPlan, type ExportSettings, type PlannedFile } from './plan';
-import {Vehicle} from '../core/props/vehicle';
+import {Vehicle} from '../three/props/vehicle';
 import {vehicleFor,vehicleLift} from '../core/props/vehicles';
-import { stagePropMesh } from '../core/props/stage-props';
+import { stagePropMesh } from '../three/props/stage-props';
 
 export * from './plan';
 

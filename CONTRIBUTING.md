@@ -19,13 +19,18 @@ Requirements: Node 20+ and git, on Windows, macOS or Linux. `npm run test:gltf` 
 ## Before you open a pull request
 
 ```bash
-npm run typecheck
+npm run typecheck   # types, and that src/core stands alone
 npm test            # builds 259 characters and validates GLB, FBX, OBJ and every export mode
 npm run test:gltf   # loads exported GLBs with three.js in headless Chrome (rig/animation changes)
 npm run test:ui     # drives the app in headless Chrome: build, slider, preset, animation browser, export (UI changes)
 ```
 
 For visual changes (garments, hair, tattoos, animation), please attach a screenshot or a short clip.
+
+## How the code is written
+
+Read the [coding principles](docs/architecture.md#coding-principles) before a larger change. The main rule: `src/core`
+is plain data and maths that runs anywhere, and never imports three.js or the app; `npm run typecheck` checks it.
 
 ## Where things live
 
@@ -36,6 +41,7 @@ For visual changes (garments, hair, tattoos, animation), please attach a screens
 | Procedural clothing | `src/core/garments/catalog.ts` (one entry per garment) |
 | Hair, beards, tattoos, earrings | `src/core/looks/` |
 | Weapons | `src/core/props/weapons.ts`, socket in `src/core/rig/socket.ts` |
+| Vehicles | `src/core/props/vehicles.ts` (choices, seats, styles), 3D models in `src/three/props/` |
 | Skeletons and skinning | `src/core/rig/` |
 | Animation clips / evaluator | `src/core/anim/clips/` (one file per set), `src/core/anim/evaluate.ts` |
 | Exporters | `src/export/` (`plan.ts` decides the files, `glb.ts`, `fbx.ts`, `obj.ts` write them) |

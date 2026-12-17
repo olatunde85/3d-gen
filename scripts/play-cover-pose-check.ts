@@ -5,7 +5,7 @@ import {buildHuman} from '../src/core/human';
 import {DEFAULT_PARAMS,PRESETS} from '../src/core/params';
 import {Animator} from '../src/core/anim/evaluate';
 import {clipById} from '../src/core/anim/clips';
-import {Vehicle} from '../src/core/props/vehicle';
+import {Vehicle} from '../src/three/props/vehicle';
 import {vehicleStyleForChoice,DEFAULT_VEHICLE_STYLE} from '../src/core/props/vehicles';
 import {crouchLocomotion,defeatClip,seatedDefeatFrame} from '../src/play/stance-animation';
 import {combatClip} from '../src/play/combat-animation';

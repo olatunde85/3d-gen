@@ -4,7 +4,7 @@
  * three.js images, and animations don't need them).
  */
 import { ImageBitmapLoader, Texture, TextureLoader } from 'three';
-import { importAnimations, type ImportFile, type ImportResult } from '../../core/packs/build';
+import { importAnimations, type ImportFile, type ImportResult } from '../../three/packs/build';
 import type { Pack } from '../../core/packs/format';
 
 export type ImportRequest = { files: ImportFile[]; into?: Pack; name?: string; takenIds: string[] };

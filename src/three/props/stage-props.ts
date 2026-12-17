@@ -4,12 +4,12 @@
  * them and the export can include them as separate prop files.
  */
 import * as T from 'three';
-import { LADDER, LEDGE, VAULT } from '../anim/clips/climbing';
-import { COVER, TAKE_COVER_STEP } from '../anim/clips/cover';
-import { FOOTBALL_RADIUS, footballAt, stagePropFor, type StageProp } from '../anim/stage';
-import type { Material, MeshData } from '../mesh';
+import { LADDER, LEDGE, VAULT } from '../../core/anim/clips/climbing';
+import { COVER, TAKE_COVER_STEP } from '../../core/anim/clips/cover';
+import { FOOTBALL_RADIUS, footballAt, stagePropFor, type StageProp } from '../../core/anim/stage';
+import type { Material, MeshData } from '../../core/mesh';
 
-export { STAGE_PROP_LABELS, stagePropFor, type StageProp } from '../anim/stage';
+export { STAGE_PROP_LABELS, stagePropFor, type StageProp } from '../../core/anim/stage';
 
 const metal = () => new T.MeshStandardMaterial({ name: 'Ladder aluminium', color: '#b9bec4', roughness: 0.35, metalness: 0.7 });
 const concrete = () => new T.MeshStandardMaterial({ name: 'Concrete', color: '#8e8a82', roughness: 0.92 });

@@ -6,9 +6,9 @@
  * which is exactly what a BVH channel set at zero describes, so every source retargets the same way.
  */
 import { AnimationMixer, Quaternion, Vector3, type AnimationClip, type Object3D } from 'three';
-import type { Vec3 } from '../math';
-import { CMU_MAP, MOCAP_BONES, REQUIRED_MOCAP_BONES, type Take, type TakeJoint } from './mocap';
-import type { Q } from './quat';
+import type { Vec3 } from '../../core/math';
+import { CMU_MAP, MOCAP_BONES, REQUIRED_MOCAP_BONES, type Take, type TakeJoint } from '../../core/anim/mocap';
+import type { Q } from '../../core/anim/quat';
 
 /** A joint name without a tool's prefix: "mixamorig:Hips", "mixamorig1Hips" and "Armature|Hips" are all Hips. */
 export const plainJointName = (name: string) => name.replace(/^mixamorig\d*:?/i, '').replace(/^.*[:|]/, '');

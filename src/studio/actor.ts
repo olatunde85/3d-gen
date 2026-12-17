@@ -1,7 +1,7 @@
 import {flightHeight} from './helicopter-flight';
 import {jetAttitude,type JetAttitude} from './jet-flight';
-import {placeBall,stagePropFor,stageScenery} from '../core/props/stage-props';
-import {Blood,type BloodHit} from '../core/props/blood';
+import {placeBall,stagePropFor,stageScenery} from '../three/props/stage-props';
+import {Blood,type BloodHit} from '../three/props/blood';
 import {manoeuvre} from '../core/props/vehicle-motion';
 /** Studio's render adapter. Uses the generator's unmodified mesh, materials and Animator. */
 import * as THREE from 'three';
@@ -10,7 +10,7 @@ import { Animator, type Frame } from '../core/anim/evaluate';
 import { clipById, type Clip } from '../core/anim/clips';
 import { localTransform, quatOf } from '../core/rig/rig';
 import type { ActorTrack, StudioProject, Beat } from './project';
-import {Vehicle} from '../core/props/vehicle';
+import {Vehicle} from '../three/props/vehicle';
 import {vehicleFor,vehicleLift,VEHICLE_FOR_CLIP,type VehicleChoice} from '../core/props/vehicles';
 import { boneFor } from '../core/rig/poses';
 import { beatTurns, timelineAt } from './project';
@@ -22,7 +22,7 @@ import { GRENADE_FUSE, GRENADE_RELEASE, grenadeThrows } from './blasts';
 import {VehicleStage,type VehicleBody} from './vehicle-stage';
 import {passengerFrame} from './vehicle-performance';
 import {FilmDrivingReader} from './film-driving';
-import {headlightLevel} from '../core/props/vehicle-lights';
+import {headlightLevel} from '../three/props/vehicle-lights';
 import {sceneTime} from './time-of-day';
 import {doorOpenAt,boardProgress} from '../core/props/vehicle-actions';
 import {ridingClip,boardingScale} from '../core/props/vehicle-actions';

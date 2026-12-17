@@ -7,7 +7,7 @@ import {buildHuman} from '../src/core/human';
 import {DEFAULT_PARAMS} from '../src/core/params';
 import {Animator} from '../src/core/anim/evaluate';
 import {clipById} from '../src/core/anim/clips';
-import {Vehicle} from '../src/core/props/vehicle';
+import {Vehicle} from '../src/three/props/vehicle';
 import {DEFAULT_VEHICLE_STYLE,VEHICLE_FOR_CLIP,VEHICLE_FITS,VEHICLE_BODIES,BODY_BASE,VEHICLE_CLIP,sanitizeVehicleStyle,vehicleStyleForBody,vehicleFor,vehicleLift} from '../src/core/props/vehicles';
 import {DEFAULT_EXPORT,planExport,runExport} from '../src/export';
 import {unzipSync} from 'fflate';

@@ -1,6 +1,6 @@
 /** Ara's existing wound, droplet and pool effect, bounded to four actual impacts per actor. */
 import {Matrix4} from 'three';
-import {Blood,type BloodHit} from '../core/props/blood';
+import {Blood,type BloodHit} from '../three/props/blood';
 import type {Clip} from '../core/anim/clips';
 import type {StudioActor} from '../studio/actor';
 import type {Combatant} from './combat';

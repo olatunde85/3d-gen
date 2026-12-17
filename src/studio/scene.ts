@@ -18,9 +18,9 @@ import { onMouthReady, prepareMouths } from './mouths';
 import { SetAtmosphere } from './atmosphere';
 import { sceneWeather, weatherLight, WET_AREA } from './weather';
 import { Glow } from './glow';
-import { blastGlow, blastTexture, Burst } from '../core/fx/blast';
+import { blastGlow, blastTexture, Burst } from '../three/fx/blast';
 import { glowAt, glowSet, lightFor, litWindows, naturalTime, relit, sceneTime, STUDIO_LAMP, windowView } from './time-of-day';
-import { headlightLevel } from '../core/props/vehicle-lights';
+import { headlightLevel } from '../three/props/vehicle-lights';
 
 /** Where the lamps sit round the cast on a night set without lamp posts: high, to either side, as if from street lamps out of shot. */
 const OFF_CAMERA_LAMPS = [[3.2, 4.6, 2.6], [-3.4, 4.8, -2.8]] as const;

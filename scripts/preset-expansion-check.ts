@@ -10,7 +10,7 @@ import { sanitizeVehicleStyle } from '../src/core/props/vehicles';
 import { parseCharacterInput } from '../src/app/character-assist';
 import { Animator } from '../src/core/anim/evaluate';
 import { clipById } from '../src/core/anim/clips';
-import { Vehicle } from '../src/core/props/vehicle';
+import { Vehicle } from '../src/three/props/vehicle';
 import { DEFAULT_EXPORT, planExport, runExport } from '../src/export';
 import { unzipSync } from 'fflate';
 

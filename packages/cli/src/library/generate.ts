@@ -16,7 +16,7 @@ import type { BakedClip } from '../../../../src/core/anim/evaluate';
 import { vehicleStyleForChoice } from '../../../../src/core/props/vehicles';
 import { applyColors, colorsOf, type CharacterColors } from './colors';
 import { carryForClipList, carryNeeded } from '../../../../src/core/props/clip-carry';
-import type { ImportedCharacter } from '../../../../src/core/characters/model';
+import type { ImportedCharacter } from '../../../../src/three/characters/model';
 import { equipCharacter } from '../../../../src/core/props/equip';
 import type { Character } from '../../../../src/core/human';
 

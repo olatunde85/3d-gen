@@ -16,7 +16,7 @@ import {buildHuman} from '../src/core/human';
 import {DEFAULT_PARAMS} from '../src/core/params';
 import {Animator} from '../src/core/anim/evaluate';
 import {boneFor} from '../src/core/rig/poses';
-import {Vehicle} from '../src/core/props/vehicle';
+import {Vehicle} from '../src/three/props/vehicle';
 import {nodeLibrary} from './node-assets';
 import type {LocationMap,Rect,SpatialPose,VehicleEnvelope} from '../src/studio/spatial-types';
 
