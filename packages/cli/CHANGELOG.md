@@ -2,6 +2,17 @@
 
 Releases of the `ara3d` package (command-line tool, browser library, `<ara-character>` embed and MCP server) and of `ara3d-data`, the character data the library loads. Versions follow [semantic versioning](https://semver.org/). While the version starts with 0, a minor release (0.6 → 0.7) can change how something behaves; patch releases only fix things.
 
+## 0.30.0 — 2026-12-17 (with ara3d-data 1.3.1)
+
+- **New face:** the same character with a different face (new face features and brows, everything else kept). The same number always gives the same face, so `newFace` 1 to 5 on one preset gives five different people.
+  - Character input (library, `--params` files, the builder's Assist): a top-level `newFace` with any whole number, such as `{ preset: 'The Soldier', newFace: 3 }`. `params` still apply on top.
+  - `ara3d export --new-face <seed|a-b>`: `--preset "The Soldier" --new-face 1-5` writes five different soldiers.
+  - MCP: `create_character` takes `new_face`.
+- **Hair colours** (needs `ara3d-data` 1.3.1): braids and mostly dark hair dye evenly in light colours, without dark patches, so `hairTint` gives every hairstyle any colour. The character guide and schema describe `hairTint` as a dye; they used to say it could only darken.
+- **Animations:**
+  - Push-ups and plank rest on the tips of the feet instead of folding them at the arch, which crumpled bare feet and most shoes. In lunges the back heel lifts and the foot rolls onto its toes.
+  - Toes stay out of the floor: feet that sank into it turn at the ankle instead. This covers falls, deaths, slides and rolls, fighting stances, sword moves, throws, kicks and crouch-walking.
+
 ## 0.29.1 — 2026-12-15
 
 - **Game voices:** `create_game` accepts story lines in every Ara voice, F1 to F5 and M1 to M5; it took only F1, F2, M1 and M2. A voice that doesn't exist gets an error that names the voices to choose from.
