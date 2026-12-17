@@ -59,11 +59,11 @@ function lungeLeft(t: number): Sample {
   const front = k([0, 48, 36, 86, 36, 48, 0]), frontKnee = k([0, -72, -20, -92, -20, -72, 0]);
   side(out, 'UpLeg', [front, 0, 3], [k([0, -4, -14, -6, -14, -4, 0]), 0, 3]);
   side(out, 'Leg', [frontKnee, 0, 0], [k([0, -4, -8, -100, -8, -4, 0]), 0, 0]);
-  side(out, 'Foot', [-(front + frontKnee), 0, 0], [k([0, 0, 8, 40, 8, 0, 0]), 0, 0]);
-  side(out, 'ToeBase', [0, 0, 0], [k([0, 0, 30, 78, 30, 0, 0]), 0, 0]);
+  side(out, 'Foot', [-(front + frontKnee), 0, 0], [k([0, 0, 8, 55, 8, 0, 0]), 0, 0]);
+  side(out, 'ToeBase', [0, 0, 0], [k([0, 0, 8, 15, 8, 0, 0]), 0, 0]);
   fingers(out, 10);
   const ik = pair(onHip);
-  return { bones: out, ik, root: { ground: true, z: k([0, 0.12, 0.3, 0.34, 0.3, 0.12, 0]) }, plant: { Right: 1 } };
+  return { bones: out, ik, root: { ground: true, z: k([0, 0.12, 0.3, 0.34, 0.3, 0.12, 0]) }, plant: { Right: 1 }, heelLift: { Right: k([0, 0, 0.028, 0.11, 0.028, 0, 0]) } };
 }
 /** Alternating forward lunges: left leg, then right. */
 export const lunge: Clip = {
@@ -98,12 +98,13 @@ export const pushUp: Clip = {
     const out: Record<string, Ch> = { Spine: [-2, 0, 0], Neck: [-14 - 6 * d, 0, 0], Head: [-10, 0, 0] };
     both(out, 'UpLeg', [0, 0, 3]);
     both(out, 'Leg', [-2, 0, 0]);
-    both(out, 'Foot', [52, 0, 0]);
-    both(out, 'ToeBase', [60, 0, 0]);
+    // Up on the tips of the feet. The toe joint sits mid-foot, so bending it much folds the foot at the arch.
+    both(out, 'Foot', [30, 0, 0]);
+    both(out, 'ToeBase', [15, 0, 0]);
     both(out, 'Arm', [70, 0, 18]);
     fingers(out, 6);
     const ik = pair(hand(v(0.24, 0.06, PUSH_HANDS_Z), v(0.8, 0.4, -1), v(0, 0, 1), v(0, -1, 0), 'floor'));
-    return { bones: out, ik, root: { drop: 0.74 + 0.18 * d, pitch: 72 + 12 * d, z: 0.42 + 0.06 * d, floor: true, reach: true } };
+    return { bones: out, ik, root: { drop: 0.74 + 0.18 * d, pitch: 79 + 12 * d, z: 0.42 + 0.06 * d, floor: true, reach: true } };
   },
 };
 /** Where push-up hands are planted (floor space, metres at 1.8 m): under the shoulders at the top of the push-up. */
@@ -117,13 +118,14 @@ export const plank: Clip = {
     const out: Record<string, Ch> = { Spine: [-2 + 0.8 * b, 0, 0], Spine1: [-1 + 0.8 * b, 0, 0], Neck: [-10, 0, 0], Head: [-8, 0, 0] };
     both(out, 'UpLeg', [0, 0, 3]);
     both(out, 'Leg', [-2, 0, 0]);
-    both(out, 'Foot', [56, 0, 0]);
-    both(out, 'ToeBase', [60, 0, 0]);
+    // Up on the tips of the feet, as in push-ups.
+    both(out, 'Foot', [30, 0, 0]);
+    both(out, 'ToeBase', [15, 0, 0]);
     both(out, 'Arm', [80, 0, 14]);
     fist(out);
     // Loose fists on their little-finger edges, thumbs up, the forearms angled in towards each other.
     const ik = pair(hand(v(0.09, 0.09, PLANK_HANDS_Z), v(0.4, -1, -0.6), v(-0.35, 0, 1), v(-1, 0, -0.35), 'floor'));
-    return { bones: out, ik, root: { drop: 0.92, pitch: 82, z: 0.46, floor: true }, thumbs: { Left: 1, Right: 1 } };
+    return { bones: out, ik, root: { drop: 0.92, pitch: 85, z: 0.46, floor: true }, thumbs: { Left: 1, Right: 1 } };
   },
 };
 const PLANK_HANDS_Z = 1.25;

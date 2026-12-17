@@ -695,7 +695,11 @@ export class Animator {
     const feet = { ...s.feet };
     for (const side of ['Left', 'Right'] as const) {
       const w = s.plant![side];
-      if (w && !feet[side]) feet[side] = { pos: start[side].map((x) => x / this.scale) as Vec3, pole: [0, 0, 0], weight: w };
+      if (!w || feet[side]) continue;
+      // A lifted heel rolls the ankle up and back over the ball of the foot (about 15 cm ahead of it).
+      const up = Math.min(0.14, s.heelLift?.[side] ?? 0), back = 0.15 - Math.sqrt(0.15 ** 2 - up ** 2);
+      const at = start[side].map((x) => x / this.scale) as Vec3;
+      feet[side] = { pos: [at[0], at[1] + up, at[2] - back], pole: [0, 0, 0], weight: w };
     }
     return { ...s, feet };
   }
