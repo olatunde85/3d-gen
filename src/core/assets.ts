@@ -11,6 +11,8 @@ export interface AssetMaterial {
   metalness: number;
   diffuse?: string; // texture file name in assets/textures
   normal?: string;
+  /** Skins: `diffuse` without the short hair painted on the scalp, for shaved heads and short cuts (see scripts/bare-scalp.ts). */
+  bare?: string;
   /** Outfits and hair: a light grey copy of `diffuse` that a chosen colour dyes (see scripts/outfit-dye.ts). */
   dye?: string;
   /** Outfits: `dye` with the print flattened away, for a plain fabric. */

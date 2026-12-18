@@ -12,13 +12,37 @@ import { pchip, rng, smoothstep, type Vec3 } from '../math';
 import type { Layer, Paint } from './overlay';
 
 export const HAIRSTYLES = [
+  { id: 'skin_cut', name: 'Skin cut' },
   { id: 'buzz', name: 'Buzz cut' },
   { id: 'mohawk', name: 'Punk mohawk' },
   { id: 'cornrows', name: 'Cornrows' },
   { id: 'box_braids', name: 'Box braids' },
+  { id: 'crop_taper', name: 'Crop with taper' },
+  { id: 'waves', name: '360 waves' },
 ] as const;
 export type HairstyleId = (typeof HAIRSTYLES)[number]['id'];
 export const isProceduralHair = (id: string): id is HairstyleId => HAIRSTYLES.some((h) => h.id === id);
+
+/** The short cuts, whose sides and hairline can be chosen. */
+export const SHORT_CUTS: readonly string[] = ['buzz', 'crop_taper', 'waves'];
+export const isShortCut = (hair: string) => SHORT_CUTS.includes(hair);
+/**
+ * Hairstyles that show the scalp's own skin: the skin cut (shaved clean) and the short cuts. They are drawn on a copy of
+ * the skin texture without the short hair some skins have painted on the scalp (the skin material's `bare`).
+ */
+export const showsScalp = (hair: string) => hair === 'skin_cut' || isShortCut(hair);
+/** How a short cut's sides and back are cut: as the style comes (auto), full length, tapered, or faded to the skin. */
+export const HAIR_SIDES = ['auto', 'full', 'taper', 'skin'] as const;
+export type HairSides = (typeof HAIR_SIDES)[number];
+export const HAIR_SIDE_LABELS: Record<HairSides, string> = { auto: 'As styled', full: 'Full', taper: 'Taper', skin: 'Skin fade' };
+/** A short cut's front hairline: the natural rounded one, or a straight line-up with sharp corners at the temples. */
+export const HAIRLINES = ['natural', 'straight'] as const;
+export type Hairline = (typeof HAIRLINES)[number];
+export const HAIRLINE_LABELS: Record<Hairline, string> = { natural: 'Natural', straight: 'Straight (line-up)' };
+export interface Cut { sides: Exclude<HairSides, 'auto'>; line: Hairline }
+/** A short cut as chosen: the buzz cut comes with full sides, the crop and waves tapered. */
+export const cutFor = (hair: string, sides: HairSides = 'auto', line: Hairline = 'natural'): Cut => ({ sides: sides === 'auto' ? (hair === 'buzz' ? 'full' : 'taper') : sides, line });
+const NATURAL: Cut = { sides: 'full', line: 'natural' };
 
 export const FACIAL_HAIR = ['none', 'stubble', 'mustache', 'mustache_stubble', 'goatee', 'short_beard', 'full_beard', 'long_beard'] as const;
 export type FacialHairId = (typeof FACIAL_HAIR)[number];
@@ -37,14 +61,59 @@ const hairline = pchip(
   [8.02, 7.98, 7.82, 7.5, 7.22, 7.4, 7.42, 7.15, 6.86, 6.72],
 );
 
-/** Scalp coverage 0..1 at a base-body point. */
-export function scalpMask(p: Vec3): number {
+// A line-up: level across the forehead (straight seen from the front), turning sharply down at the temples into the
+// natural line from the sideburns back.
+const straightLine = pchip(
+  [0, 0.6, 0.66, 0.74, 0.9, 1.1, 1.25, 1.45, 1.7, 2.0, 2.4, Math.PI],
+  [7.99, 7.99, 7.97, 7.78, 7.62, 7.5, 7.22, 7.4, 7.42, 7.15, 6.86, 6.72],
+);
+
+/** Scalp coverage 0..1 at a base-body point, inside the natural hairline or a straight (crisp, even) one. */
+export function scalpMask(p: Vec3, line: Hairline = 'natural'): number {
   const x = Math.abs(p[0]), y = p[1], z = p[2];
   if (y < 6.55 || isEar(x, y, z)) return 0;
   const th = Math.atan2(x, z - 0.45);
+  if (line === 'straight') {
+    const h = straightLine(th);
+    return smoothstep(h - 0.008, h + 0.014, y);
+  }
   const j = (noise3(p[0] * 9, p[1] * 9, p[2] * 9) - 0.5) * 0.07;
   const h = hairline(th) + j;
   return smoothstep(h - 0.04, h + 0.05, y);
+}
+
+/** Hair paint over a short cut's scalp: its colour and cover (null where there is none). */
+const hairPaint = (c: readonly number[], a: number): Paint => (a > 0.003 ? [c[0], c[1], c[2], a] : null);
+
+/**
+ * How long a short cut is at a base-body point, as a share of its length on top: 1 over the top and front. A taper
+ * shortens down the sides and back (from just above the ear, lower at the back of the head) to the skin at the
+ * hairline; a skin fade is higher, leaves the lower part bare and blends into the hair over a shorter band.
+ */
+export function sidesKeep(p: Vec3, sides: Cut['sides']): number {
+  if (sides === 'full') return 1;
+  const x = Math.abs(p[0]), y = p[1], z = p[2];
+  const th = Math.atan2(x, z - 0.45);
+  // The cut wraps the sides and back, from the temples round.
+  const around = smoothstep(0.85, 1.2, th);
+  if (around <= 0) return 1;
+  const back = smoothstep(1.7, 2.7, th);
+  if (sides === 'skin') {
+    const top = 7.95 + (7.72 - 7.95) * back, bottom = Math.min(hairline(th), top - 0.2), bare = bottom + 0.45 * (top - bottom);
+    return 1 - around * (1 - smoothstep(bare, top, y) ** 1.2);
+  }
+  const top = 7.82 + (7.6 - 7.82) * back, bottom = Math.min(hairline(th), top - 0.2);
+  return 1 - around * (1 - smoothstep(bottom, top, y) ** 1.6);
+}
+
+/** The crown, where 360 waves spiral out from (base body, a little behind the top of the head). */
+const CROWN: Vec3 = [0, 8.38, 0.05];
+/** 360 waves: 1 on a ripple's crest, 0 in the trough between. The ripples ring the crown about 1.2 cm apart and turn a little as they go round. */
+export function waveRipple(p: Vec3): number {
+  const dx = p[0] - CROWN[0], dy = p[1] - CROWN[1], dz = p[2] - CROWN[2];
+  const d = Math.hypot(dx, dy, dz), turn = Math.atan2(dx, dz + 0.4 * dy);
+  // One whole turn of the spiral per lap, so the rings meet at the back.
+  return 0.5 + 0.5 * Math.cos(2 * Math.PI * (d / 0.12) + turn);
 }
 
 const cheekLine = pchip([0, 0.15, 0.25, 0.4, 0.55, 0.68, 0.76], [6.88, 6.87, 6.84, 6.86, 6.95, 7.15, 7.3]);
@@ -130,17 +199,40 @@ function beardLength(p: Vec3, style: FacialHairId): number {
 const speckle = (p: Vec3, k: number, fill: number) => (hash3(Math.floor(p[0] * k), Math.floor(p[1] * k), Math.floor(p[2] * k)) < fill ? 1 : 0.3);
 
 /** Overlay paint for the scalp (buzzed / shaved) and facial stubble under any beard. */
-export function hairLayers(hairstyle: string, facial: FacialHairId, color: string, beardColor: string): Layer[] {
+export function hairLayers(hairstyle: string, facial: FacialHairId, color: string, beardColor: string, cut: Cut = NATURAL): Layer[] {
   const c = rgb(color), bc = rgb(beardColor);
   const layers: Layer[] = [];
   const scalpAlpha: Partial<Record<HairstyleId, number>> = { buzz: 0.93, mohawk: 0.42, cornrows: 0.55, box_braids: 0.7 };
-  const sa = isProceduralHair(hairstyle) ? scalpAlpha[hairstyle] : undefined;
-  if (sa)
+  if (hairstyle === 'crop_taper' || hairstyle === 'waves') {
+    // The scalp is painted to the same taper as the hairs over it, so the two shorten together down to the skin. Waves
+    // are brushed flat: their crests catch the light and the troughs between show darker.
+    const waves = hairstyle === 'waves', light = c.map((v) => Math.min(255, v * 1.6 + 18)) as typeof c;
     layers.push({
-      key: `scalp:${hairstyle}:${color}:${beardColor}`,
+      key: `scalp:${hairstyle}:${color}:${cut.sides}:${cut.line}`,
       bounds: [-99, 6.5, -99, 99, 99, 99],
       regions: [REGION.head, REGION.neck],
       paint(p): Paint {
+        const k = sidesKeep(p, cut.sides), m = scalpMask(p, cut.line) * (waves ? k ** 1.2 : smoothstep(0, 0.55, k));
+        if (m <= 0) return null;
+        if (!waves) return hairPaint(c, m * 0.95 * speckle(p, 230, 0.8));
+        const r = waveRipple(p) * smoothstep(0.35, 0.7, m);
+        const shine = r * r * 0.75;
+        return hairPaint([c[0] + (light[0] - c[0]) * shine, c[1] + (light[1] - c[1]) * shine, c[2] + (light[2] - c[2]) * shine], m * (0.72 + 0.26 * r) * speckle(p, 260, 0.85));
+      },
+    });
+  }
+  const sa = isProceduralHair(hairstyle) ? scalpAlpha[hairstyle] : undefined;
+  if (sa)
+    layers.push({
+      key: `scalp:${hairstyle}:${color}:${beardColor}${hairstyle === 'buzz' ? `:${cut.sides}:${cut.line}` : ''}`,
+      bounds: [-99, 6.5, -99, 99, 99, 99],
+      regions: [REGION.head, REGION.neck],
+      paint(p): Paint {
+        // A buzz cut with its sides tapered or its hairline lined up.
+        if (hairstyle === 'buzz' && (cut.sides !== 'full' || cut.line !== 'natural')) {
+          const covered = scalpMask(p, cut.line) * sidesKeep(p, cut.sides) ** 1.4;
+          return hairPaint(c, covered * sa * speckle(p, 230, 0.75));
+        }
         let m = scalpMask(p);
         if (m <= 0) return null;
         // Mohawk: (dyed) crest down the middle, shaved sides in the natural colour.
@@ -719,14 +811,14 @@ export function browCards(c: HeadCtx): PolyMesh | undefined {
  * little, so the hairline and the head's outline get soft fuzz instead of a flat painted edge.
  * About 8k triangles at medium detail; none at low detail (game LOD), where the painted scalp is enough.
  */
-export function buzzCards(c: HeadCtx): PolyMesh | undefined {
+export function buzzCards(c: HeadCtx, cut: Cut = NATURAL): PolyMesh | undefined {
   if (c.low) return undefined;
   const back: V = [0, -0.35, -1];
   return scatterCards(c, {
     seed: c.seed * 53 + 11,
     regions: [REGION.head],
     density: 9 * 100,
-    mask: (p) => scalpMask(p),
+    mask: (p) => scalpMask(p, cut.line) * (cut.sides === 'full' ? 1 : Math.max(0, sidesKeep(p, cut.sides) - 0.3) / 0.7),
     // Thinner toward the hairline.
     keep: (m) => m * m,
     strand({ root, N, m, r }) {
@@ -745,6 +837,73 @@ export function buzzCards(c: HeadCtx): PolyMesh | undefined {
         point: (s) => add(add(base0, mul(S, L * s)), add(mul(N, -L * 0.35 * s * s), mul(W, curl * s * 3))),
         taper: (s) => 1 - 0.4 * s,
       };
+    },
+  });
+}
+
+/**
+ * Crop with taper: textured hair about 3 cm long on top, brushed forward into a short fringe, in loose clumps; down
+ * the sides and back it shortens with the cut's sides (a taper unless chosen otherwise). Cards rise off the scalp and lie forward, so the top
+ * has some volume. None at low detail (game LOD), where the painted scalp is enough.
+ */
+export function cropCards(c: HeadCtx, cut: Cut): PolyMesh | undefined {
+  if (c.low) return undefined;
+  return scatterCards(c, {
+    seed: c.seed * 61 + 7,
+    regions: [REGION.head],
+    density: 12 * 100,
+    // Thinning out down the taper, the last few hairs short, where the painted scalp takes over.
+    mask: (p) => scalpMask(p, cut.line) * smoothstep(0.25, 0.9, sidesKeep(p, cut.sides)),
+    keep: (m) => m * m,
+    strand({ root, N, bp, m, r }) {
+      // Forward over the top, down and back on the sides; clumps (low-frequency noise) turn together.
+      const side = smoothstep(0.85, 1.4, Math.atan2(Math.abs(bp[0]), bp[2] - 0.45));
+      const want: V = norm(add(mul([Math.sign(bp[0]) * 0.15, -0.1, 1], 1 - side), mul([Math.sign(bp[0]) * 0.2, -1, -0.5], side)));
+      let D = sub(want, mul(N, dot(want, N)));
+      D = Math.hypot(...D) < 0.2 ? norm(cross(N, [1, 0, 0])) : norm(D);
+      const clump = (noise3(bp[0] * 4, bp[1] * 4, bp[2] * 4) - 0.5) * 1.6;
+      D = norm(add(D, mul(cross(N, D), clump + (r() - 0.5) * 0.5)));
+      const lift = (0.35 + 0.3 * r()) * (0.4 + 0.6 * m);
+      const S = norm(add(mul(D, Math.cos(lift)), mul(N, Math.sin(lift))));
+      // Longest at the front (the fringe), a little shorter toward the crown.
+      const front = smoothstep(0.6, 1.3, bp[2]);
+      const L = (0.2 + 0.06 * front + 0.07 * r()) * m ** 1.5;
+      const W = mul(norm(cross(N, S)), (0.012 + 0.008 * r()) / 2);
+      const base0 = add(root, mul(N, -0.004));
+      return {
+        segs: 2, W,
+        // Rises off the scalp, then bends down to lie along it.
+        point: (s) => add(add(base0, mul(S, L * s)), mul(N, -L * 0.55 * s * s)),
+        taper: (s) => 1 - 0.55 * s,
+      };
+    },
+  });
+}
+
+/**
+ * 360 waves: very short hair brushed flat along the ripples (round the crown), over the painted ripple pattern; it
+ * shortens on the sides and back like the crop. None at low detail.
+ */
+export function waveCards(c: HeadCtx, cut: Cut): PolyMesh | undefined {
+  if (c.low) return undefined;
+  return scatterCards(c, {
+    seed: c.seed * 67 + 3,
+    regions: [REGION.head],
+    density: 8 * 100,
+    mask: (p) => scalpMask(p, cut.line) * Math.max(0, sidesKeep(p, cut.sides) - 0.3) / 0.7,
+    keep: (m) => m * m,
+    strand({ root, N, bp, m, r }) {
+      // Along the ripple: round the crown, turning outward a little as the waves do.
+      const out = sub(bp, CROWN), around = cross([0, 1, 0.3], out);
+      let D = add(norm(around), mul(norm(out), 0.45));
+      D = sub(D, mul(N, dot(D, N)));
+      D = Math.hypot(...D) < 0.2 ? norm(cross(N, [1, 0, 0])) : norm(D);
+      D = norm(add(D, mul(cross(N, D), (r() - 0.5) * 0.4)));
+      const S = norm(add(mul(D, Math.cos(0.18)), mul(N, Math.sin(0.18))));
+      const L = (0.04 + 0.025 * r()) * (0.5 + 0.5 * m);
+      const W = mul(norm(cross(N, S)), (0.014 + 0.006 * r()) / 2);
+      const base0 = add(root, mul(N, -0.002));
+      return { segs: 1, W, point: (s) => add(add(base0, mul(S, L * s)), mul(N, -L * 0.25 * s * s)), taper: (s) => 1 - 0.4 * s };
     },
   });
 }

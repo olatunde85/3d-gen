@@ -5,7 +5,8 @@
  */
 import type { Catalog } from '../../core/assets';
 import { garmentById, setById, sharedPieces } from '../../core/garments';
-import { EARRINGS, EARRING_LABELS, FACIAL_HAIR, FACIAL_HAIR_LABELS, TATTOOS, TATTOO_LABELS, isProceduralHair, type EarringId, type FacialHairId, type TattooId } from '../../core/looks';
+import { cutFor, EARRINGS, EARRING_LABELS, FACIAL_HAIR, FACIAL_HAIR_LABELS, HAIR_SIDE_LABELS, HAIRLINE_LABELS, HAIRLINES, isShortCut, TATTOOS, TATTOO_LABELS, isProceduralHair, type EarringId, type FacialHairId, type TattooId } from '../../core/looks';
+export { cutFor, isShortCut };
 import { EXPRESSIONS, EXPRESSION_LABELS, type ExpressionId } from '../../core/face';
 import { ageToYears, DEFAULT_PARAMS, PRESETS, type HumanParams } from '../../core/params';
 import { CARRIED, CARRY_LABELS, type CarryId } from '../../core/props/carry';
@@ -264,7 +265,10 @@ export function colourTargets(p: HumanParams): ColourTarget[] {
 /** Hairstyles (each pictured in public/quick-thumbs/hair-<id>.png). */
 export const HAIRS: { id: string; label: string }[] = [
   { id: 'none', label: 'Bald' },
+  { id: 'skin_cut', label: 'Skin cut' },
   { id: 'buzz', label: 'Buzz cut' },
+  { id: 'crop_taper', label: 'Crop with taper' },
+  { id: 'waves', label: '360 waves' },
   { id: 'short01', label: 'Short crop' },
   { id: 'short02', label: 'Short tousled' },
   { id: 'short03', label: 'Short side part' },
@@ -280,10 +284,13 @@ export const HAIRS: { id: string; label: string }[] = [
   { id: 'ponytail01', label: 'Ponytail' },
 ];
 const hairPhrase: Record<string, string> = {
-  none: 'bald', buzz: 'with a buzz cut', short01: 'with short hair', short02: 'with short hair', short03: 'with short hair', short04: 'with short hair',
+  none: 'bald', skin_cut: 'with a skin cut', buzz: 'with a buzz cut', crop_taper: 'with a tapered crop', waves: 'with 360 waves', short01: 'with short hair', short02: 'with short hair', short03: 'with short hair', short04: 'with short hair',
   afro01: 'with an afro', cornrows: 'with cornrows', box_braids: 'with box braids', mohawk: 'with a mohawk', bob01: 'with a bob', bob02: 'with a bob',
   braid01: 'with a long braid', long01: 'with long hair', ponytail01: 'with a ponytail',
 };
+/** A short cut's sides and hairline (Quick build shows them under the hairstyle). */
+export const SIDES: { id: string; label: string }[] = (['full', 'taper', 'skin'] as const).map((s) => ({ id: s, label: HAIR_SIDE_LABELS[s] }));
+export const HAIRLINE_OPTIONS: { id: string; label: string }[] = HAIRLINES.map((l) => ({ id: l, label: HAIRLINE_LABELS[l] }));
 /** Hairstyles that suit each gender when one is picked for you. */
 export const DEFAULT_HAIR: Record<Gender, string> = { man: 'short02', woman: 'long01' };
 
@@ -458,6 +465,6 @@ export function heritagePatch(id: string, chosen: Set<string>): Patch {
 
 /** Hairstyles Surprise me picks from, per gender. */
 export const SURPRISE_HAIR: Record<Gender, string[]> = {
-  man: ['none', 'buzz', 'short01', 'short02', 'short03', 'short04', 'afro01', 'cornrows', 'box_braids'],
+  man: ['none', 'skin_cut', 'buzz', 'crop_taper', 'waves', 'short01', 'short02', 'short03', 'short04', 'afro01', 'cornrows', 'box_braids'],
   woman: ['bob01', 'bob02', 'braid01', 'long01', 'ponytail01', 'afro01', 'cornrows', 'box_braids'],
 };

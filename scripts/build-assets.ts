@@ -20,6 +20,7 @@ import { encodePack } from '../src/core/pack';
 import { REGION } from '../src/core/garments/body';
 import { addRacerCasualShirtTexture, addSportsuitRacerVariant } from './sportsuit-racer-variant';
 import { addHairDyes, addOutfitDyes } from './outfit-dye';
+import { addBareScalps } from './bare-scalp';
 
 const ROOT = join(import.meta.dirname, '..');
 const MH = join(ROOT, 'vendor/mh/makehuman/data');
@@ -486,7 +487,9 @@ async function main() {
       thumb: t ? await thumb(join(d, t), `skin_${id}`) : undefined,
     });
   }
-  log(`skins: ${skins.length}`);
+  const baseObj = parseObj(join(MH, '3dobjs/base.obj'));
+  await addBareScalps(OUT, skins, { positions: baseObj.v, faces: baseObj.faces.filter((f) => f.group === 'body'), uvs: baseObj.vt });
+  log(`skins: ${skins.length} (${skins.filter((s) => s.material?.bare).length} with a shaved-scalp copy)`);
 
   const eyes: CatalogItem[] = [];
   const eyeDir = join(SYS, 'eyes/materials');

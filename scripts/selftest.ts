@@ -20,7 +20,7 @@ import { MOCAP_DATA } from '../src/core/anim/clips/mocap-data';
 import { nodeLibrary } from './node-assets';
 import { boneFor } from '../src/core/rig/poses';
 import { WEAPONS } from '../src/core/props/weapons';
-import { EARRINGS, FACIAL_HAIR, HAIRSTYLES, TATTOOS } from '../src/core/looks';
+import { EARRINGS, FACIAL_HAIR, HAIRSTYLES, showsScalp, TATTOOS } from '../src/core/looks';
 import { decodeCharacter, encodeCharacter } from '../src/app/share';
 import { EXPRESSIONS } from '../src/core/face';
 import { spawn } from 'node:child_process';
@@ -345,6 +345,8 @@ for (const weapon of WEAPONS.filter((w) => w !== 'none'))
 for (const h of HAIRSTYLES)
   for (const detail of DETAILS) cases.push([`look hair ${h.id} ${detail}`, { ...DEFAULT_PARAMS, hair: h.id, detail, seed: 3 }]);
 cases.push(['look mohawk under hat', { ...DEFAULT_PARAMS, hair: 'mohawk', hat: 'fedora01' }]);
+// Short cuts with their sides and hairline chosen, on a darker skin (its scalp painted back to skin where they leave it bare).
+for (const hair of ['skin_cut', 'buzz', 'crop_taper', 'waves']) cases.push([`look cut ${hair} skin fade, line-up`, { ...DEFAULT_PARAMS, hair, hairSides: 'skin', hairline: 'straight', african: 0.9, asian: 0.05, caucasian: 0.05, seed: 5 }]);
 for (const f of FACIAL_HAIR) cases.push([`look beard ${f}`, { ...DEFAULT_PARAMS, facialHair: f, faceBones: true, detail: f === 'full_beard' ? 'high' : 'medium' }]);
 cases.push(['look all tattoos', { ...DEFAULT_PARAMS, outfit: 'none', tattoos: [...TATTOOS], detail: 'high', restPose: 'T' }]);
 cases.push(['look tattoos under clothes', { ...DEFAULT_PARAMS, tattoos: [...TATTOOS] }]);
@@ -401,6 +403,11 @@ for (const [label, p] of cases.filter((_, i) => i % shards === shard)) {
       if (['mustache', 'mustache_stubble', 'goatee', 'short_beard', 'full_beard', 'long_beard'].includes(p.facialHair) !== mats.includes('Beard')) fail(`${label}: beard cards`);
       if ((p.earrings !== 'none') !== (mats.includes('Silver') || mats.includes('Gold'))) fail(`${label}: earrings`);
       if (['mohawk', 'cornrows', 'box_braids'].includes(p.hair) && !p.hat?.startsWith('fedora') && !mats.some((m) => m === 'Braids' || m === 'Hair spikes')) fail(`${label}: hair geometry missing`);
+      // The short cuts grow hair cards except at low detail (game LOD), where the painted scalp stands in.
+      if (['crop_taper', 'waves'].includes(p.hair) && (p.detail !== 'low') !== mats.some((m) => m === 'Short hair' || m === 'Waves')) fail(`${label}: short hair cards`);
+      // The skin cut and the short cuts show the scalp's own skin (the skin texture without hair painted on the scalp).
+      const skinMap = ch.mesh.materials.find((m) => m.name === 'Skin')?.map ?? '';
+      if (showsScalp(p.hair) !== skinMap.endsWith('_bare.jpg')) fail(`${label}: shaved-scalp skin (${skinMap})`);
     }
     // Every clip evaluates to finite, unit quaternions on every rig.
     if (ch.rig && label.startsWith('rig'))

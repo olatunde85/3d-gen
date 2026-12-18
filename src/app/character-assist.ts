@@ -4,7 +4,7 @@ import { BROW_SHAVES } from '../core/looks/brows';
 import type { Catalog } from '../core/assets';
 import { DEFAULT_PARAMS, PRESETS, DETAILS, OUTFIT_PATTERNS, newFace, sanitizeParams, yearsToAge, type HumanParams } from '../core/params';
 import { GARMENTS, OUTFIT_SETS, PATTERNS } from '../core/garments';
-import { HAIRSTYLES, FACIAL_HAIR, EARRINGS, TATTOOS } from '../core/looks';
+import { HAIRSTYLES, FACIAL_HAIR, EARRINGS, TATTOOS, HAIR_SIDES, HAIRLINES } from '../core/looks';
 import { EXPRESSIONS } from '../core/face';
 import { WEAPONS } from '../core/props/weapons';
 import { CARRIED, CARRY_STYLES } from '../core/props/carry';
@@ -40,6 +40,8 @@ Object.assign(FIELD_NOTES,{
   skinTint:'#RRGGBB multiplied over the skin texture: it can only darken. #ffffff leaves it unchanged.',
   hairTint:'#RRGGBB dye for a textured hairstyle, keeping its strands: any colour works, so dark hair can be made blonde. #ffffff leaves it as made.',
   hairColor:'#RRGGBB colour of the generated hairstyles, such as braids, buzz cuts and spikes.',
+  hairSides:'A short cut\'s sides and back (buzz, crop_taper, waves): auto as the style comes (the buzz cut full, the others tapered), full, taper, or skin (a skin fade, bare low on the sides). Ignored with other hairstyles.',
+  hairline:'A short cut\'s front hairline (buzz, crop_taper, waves): natural (rounded) or straight (a line-up, level across the forehead with sharp temple corners).',
   outfitTint:'#RRGGBB colour for a MakeHuman outfit: dyes the fabric that colour, keeping its folds and print as shading. #ffffff leaves the outfit as made.',
   outfitPattern:'MakeHuman outfit fabric: as-made keeps its print; solid makes it one plain colour (outfitTint, or the outfit\'s own average colour when outfitTint is #ffffff).',
   outfit:'A complete outfit or outfit set ID, or none to dress with separate pieces (top, jacket, bottom, shoes, hat).',
@@ -69,7 +71,7 @@ export function characterRules(cat:Catalog){
     top:enumeration(['none',...garments('top')]),jacket:enumeration(['none',...garments('jacket')]),bottom:enumeration(['none',...garments('bottom')]),
     shoes:enumeration(['none','sandals','combat_boots','flipflops',...items('shoes'),...garments('feet')]),hat:enumeration(['none',...items('hats'),...garments('hat')]),
     detail:enumeration(DETAILS),rig:enumeration(['none','game','game_lite','full']),restPose:enumeration(['A','T']),weapon:enumeration(WEAPONS),carry:enumeration(CARRIED),
-    vehicle:enumeration(VEHICLE_CHOICES),expression:enumeration(EXPRESSIONS),facialHair:enumeration(FACIAL_HAIR),earrings:enumeration(EARRINGS),lipstick:enumeration(LIPSTICKS),outfitPattern:enumeration(OUTFIT_PATTERNS),eyeMakeup:enumeration(EYE_MAKEUP),browShave:enumeration(BROW_SHAVES),earringMetal:enumeration(['gold','silver']),teeth:enumeration(['none',...items('teeth')]),
+    vehicle:enumeration(VEHICLE_CHOICES),expression:enumeration(EXPRESSIONS),facialHair:enumeration(FACIAL_HAIR),hairSides:enumeration(HAIR_SIDES),hairline:enumeration(HAIRLINES),earrings:enumeration(EARRINGS),lipstick:enumeration(LIPSTICKS),outfitPattern:enumeration(OUTFIT_PATTERNS),eyeMakeup:enumeration(EYE_MAKEUP),browShave:enumeration(BROW_SHAVES),earringMetal:enumeration(['gold','silver']),teeth:enumeration(['none',...items('teeth')]),
     accessories:{type:'array'},tattoos:{type:'array'},modifiers:{type:'object'},garmentStyles:{type:'object'},
   });
   return rules;
@@ -195,6 +197,7 @@ ${json(Object.fromEntries((['skins','eyes','eyebrows','eyelashes','hair','outfit
 
 PROCEDURAL HAIR
 ${json(HAIRSTYLES)}
+skin_cut is a head shaved clean to the skin, smooth on every skin tone; hair "none" keeps the short hair or stubble some skin textures paint on the scalp.
 
 GARMENTS AND ALLOWED PATTERNS
 ${table(GARMENTS.map(g=>({id:g.id,name:g.label,slot:g.slot,patterns:g.patterns,color:g.color,color2:g.color2})),['id','name','slot','patterns','color','color2'])}

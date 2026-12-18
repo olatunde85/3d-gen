@@ -14,7 +14,7 @@ function describe(p: HumanParams) {
   const outfit = p.outfit !== 'none' ? p.outfit : [p.top, p.jacket, p.bottom].filter(x => x !== 'none').join(' + ') || 'no clothing';
   return {
     headline: `${p.name || 'Unnamed character'} · ${age}-year-old ${gender}`,
-    facts: [label(outfit), p.hair === 'none' ? 'no hair' : `${label(p.hair)} hair`,
+    facts: [label(outfit), p.hair === 'none' ? 'no hair' : p.hair === 'skin_cut' ? 'skin cut' : `${label(p.hair)} hair`,
       ...(p.facialHair && p.facialHair !== 'none' ? [label(p.facialHair)] : []),
       ...(p.carry !== 'none' ? [label(p.carry)] : []), ...(p.weapon !== 'none' ? [label(p.weapon)] : []),
       `${p.detail} detail`, `${p.rig === 'none' ? 'no' : label(p.rig)} rig`],

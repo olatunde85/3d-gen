@@ -121,7 +121,7 @@ Online character generators are convenient, but you rent them. Ara 3D Gen is you
 - **Quick build:** tap options (body, heritage, 44 outfit styles, colours, hair, extras, vehicles and an action) and watch the character update, with undo and *Surprise me*. *Detailed* has every slider.
 - **78 presets:** the Chef, Footballer, Doctor, Airline Pilot, Getaway Driver, Female Executive, Yoruba Warrior and more, on the [characters page](https://ara3dgen.com/characters/) with search, filters and a one-click .glb download, plus reproducible random characters.
 - **Clothing:** MakeHuman outfits, or mix-and-match tops, bottoms, uniforms and 30+ accessories in recolourable fabrics, from denim, linen and leather to camo and printed patterns.
-- **Hair and looks:** MakeHuman hairstyles plus buzz cut, punk mohawk, cornrows and box braids; stubble, mustaches and beards; tattoos and earrings.
+- **Hair and looks:** MakeHuman hairstyles plus skin cut, buzz cut, crop with taper, 360 waves, punk mohawk, cornrows and box braids; stubble, mustaches and beards; tattoos and earrings.
 - **Faces that come alive:** blinking and glances, 9 expressions with teeth and tongue, a talking clip and lip-sync mouth shapes, exported as blend shapes.
 - **Auto-rigging:** a game rig with Mixamo bone names (Unity Humanoid, Unreal and Mixamo compatible), lite or full skeleton, A- or T-pose, optional face bones and a `WeaponR` socket.
 - **Props and vehicles:** rifles, pistols, a sword, knife and grenade, bags, a phone, a parachute and climbing props; fourteen vehicles fitted to the rider, from a bicycle and a horse to a helicopter, a tank and a jet, each with boarding and alighting.
