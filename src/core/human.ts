@@ -17,7 +17,7 @@ import { MeshAssembler, pickGroups, type Material, type MeshData } from './mesh'
 import { applyTargets, targetWeights } from './morph';
 import type { Pack } from './pack';
 import { ageToYears, type HumanParams } from './params';
-import { buildLooks } from './looks';
+import { buildLooks, showsScalp } from './looks';
 import { skinRoughness } from './skin-rough';
 import { calibrateBlinks, EXPRESSION_WEIGHTS, faceDeltas, faceShapeDelta, faceShapeNames, sealLips, weightsArray } from './face';
 
@@ -408,7 +408,9 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   // own lit-sphere shader; as a multiplier it darkens the painted texture to about a fifth, so
   // the texture is used as painted.
   const skinBase = skin.material!.color.toLowerCase() === '#808080' ? '#ffffff' : skin.material!.color;
-  const skinMaterial: Material = { ...toMaterial(skin.material!), name: 'Skin', color: tint(skinBase, p.skinTint), roughness: 0.66, roughnessMap: skinRoughness(lib) };
+  // The skin cut and the short cuts show the scalp's own skin: the texture without the short hair painted on it.
+  const skinMat = showsScalp(p.hair) && skin.material!.bare ? { ...skin.material!, diffuse: skin.material!.bare } : skin.material!;
+  const skinMaterial: Material = { ...toMaterial(skinMat), name: 'Skin', color: tint(skinBase, p.skinTint), roughness: 0.66, roughnessMap: skinRoughness(lib) };
   // Inside the mouth: the texture paints it an even red, lit like the face, which shows as red walls in the corners
   // of an open mouth. Real mouths are in shadow past the lips, so the inner part of that patch gets a darker copy of
   // the skin material; its outer ring (the inside of the lips) stays as painted.

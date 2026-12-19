@@ -1,5 +1,5 @@
 /** Sidebar: hair, tattoos, earrings, the held weapon, bags and the ride. */
-import { EARRINGS, EARRING_LABELS, HAIRSTYLES, TATTOOS, TATTOO_LABELS, isProceduralHair, type EarringId, type Metal, type TattooId } from '../../core/looks';
+import { cutFor, EARRINGS, EARRING_LABELS, HAIR_SIDE_LABELS, HAIRLINE_LABELS, HAIRLINES, HAIRSTYLES, isShortCut, TATTOOS, TATTOO_LABELS, isProceduralHair, type EarringId, type HairSides, type Hairline, type Metal, type TattooId } from '../../core/looks';
 import { ageToYears } from '../../core/params';
 import { CARRIED, CARRY_LABELS, type CarryId } from '../../core/props/carry';
 import { GYM_CLIPS } from '../../core/anim/clips/fitness';
@@ -15,16 +15,20 @@ export function hairPanel(ctx: Ctx) {
   const { store } = ctx;
   const tint = color(ctx, 'Hair tint', 'hairTint');
   const own = color(ctx, 'Hair colour', 'hairColor', false);
+  // A short cut's sides and hairline.
+  const sides = selectRow(ctx, 'Sides', (['full', 'taper', 'skin'] as const).map((s) => [s, HAIR_SIDE_LABELS[s]]), () => cutFor(store.params.hair, store.params.hairSides).sides, (v) => store.set({ hairSides: v as HairSides }));
+  const line = selectRow(ctx, 'Hairline', HAIRLINES.map((l) => [l, HAIRLINE_LABELS[l]]), () => store.params.hairline, (v) => store.set({ hairline: v as Hairline }));
   const show = () => {
     const proc = isProceduralHair(store.params.hair);
     tint.style.display = proc || store.params.hair === 'none' ? 'none' : '';
-    own.style.display = proc ? '' : 'none';
+    own.style.display = proc && store.params.hair !== 'skin_cut' ? '' : 'none';
+    sides.style.display = line.style.display = isShortCut(store.params.hair) ? '' : 'none';
   };
   store.on('sync', show);
   show();
   const grid = picker(ctx, ctx.cat.hair, 'hair', [...none('quick-thumbs/hair-none.png'), ...HAIRSTYLES.map((h) => ({ ...h, src: thumb(`quick-thumbs/hair-${h.id}.png`) }))]);
   grid.addEventListener('click', () => requestAnimationFrame(show));
-  return el('div', {}, grid, tint, own);
+  return el('div', {}, grid, tint, own, sides, line);
 }
 
 export function tattooPanel(ctx: Ctx) {

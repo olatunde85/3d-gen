@@ -4,7 +4,7 @@ import type { RigType } from './rig/skeletons';
 import { CARRIED, type CarryId } from './props/carry';
 import { DEFAULT_VEHICLE_STYLE, VEHICLE_CHOICES, sanitizeVehicleStyle, type VehicleChoice, type VehicleStyle } from './props/vehicles';
 import { WEAPONS, type WeaponId } from './props/weapons';
-import { EARRINGS, FACIAL_HAIR, TATTOOS, type EarringId, type FacialHairId, type Metal, type TattooId } from './looks';
+import { EARRINGS, FACIAL_HAIR, HAIR_SIDES, HAIRLINES, TATTOOS, type EarringId, type FacialHairId, type HairSides, type Hairline, type Metal, type TattooId } from './looks';
 import { EXPRESSIONS, type ExpressionId } from './face';
 import { EYE_MAKEUP, LIPSTICKS, type EyeMakeup, type Lipstick } from './looks/makeup';
 import { BROW_SHAVES, type BrowShave } from './looks/brows';
@@ -49,11 +49,15 @@ export interface HumanParams {
   eyes: string;
   eyebrows: string; // id or 'none'
   eyelashes: string;
-  /** MakeHuman hair id, a procedural style ('buzz', 'mohawk', 'cornrows', 'box_braids') or 'none'. */
+  /** MakeHuman hair id, a procedural style (HAIRSTYLES in looks/hair.ts: buzz cut, crop with taper, 360 waves…) or 'none'. */
   hair: string;
   hairTint: string;
   /** Colour of procedural hairstyles (buzz cut, spikes, braids). */
   hairColor: string;
+  /** A short cut's sides (buzz cut, crop, waves): as styled, full, taper or skin fade. */
+  hairSides: HairSides;
+  /** A short cut's front hairline: natural or straight (a line-up). */
+  hairline: Hairline;
   facialHair: FacialHairId;
   beardColor: string;
   /** Tattoo designs (adults 18+ only; ignored for younger characters). */
@@ -144,6 +148,8 @@ export const DEFAULT_PARAMS: HumanParams = {
   hair: 'short02',
   hairTint: '#ffffff',
   hairColor: '#2a1e16',
+  hairSides: 'auto',
+  hairline: 'natural',
   facialHair: 'none',
   beardColor: '#241a13',
   tattoos: [],
@@ -930,6 +936,8 @@ export function sanitizeParams(raw: unknown, base: HumanParams = DEFAULT_PARAMS)
   out.carry = oneOf(src.carry, CARRIED, base.carry);
   out.vehicle = oneOf(src.vehicle, VEHICLE_CHOICES, base.vehicle);
   out.vehicleStyle=sanitizeVehicleStyle(src.vehicleStyle??base.vehicleStyle);
+  out.hairSides = oneOf(src.hairSides, HAIR_SIDES, base.hairSides ?? 'auto');
+  out.hairline = oneOf(src.hairline, HAIRLINES, base.hairline ?? 'natural');
   out.facialHair = oneOf(src.facialHair, FACIAL_HAIR, base.facialHair);
   out.earrings = oneOf(src.earrings, EARRINGS, base.earrings);
   out.lipstick = oneOf(src.lipstick, LIPSTICKS, base.lipstick ?? 'auto');

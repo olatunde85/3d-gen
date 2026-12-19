@@ -6,7 +6,7 @@ import type { AssetLibrary } from '../assets';
 import { compact, type PolyMesh } from '../geometry';
 import type { Material } from '../mesh';
 import { ageToYears, type HumanParams } from '../params';
-import { beardCards, boxBraids, browCards, buzzCards, cornrows, hairLayers, isProceduralHair, spikes, type HeadCtx } from './hair';
+import { beardCards, boxBraids, browCards, buzzCards, cornrows, cropCards, cutFor, hairLayers, isProceduralHair, isShortCut, spikes, waveCards, type HeadCtx } from './hair';
 import { mouthShadeLayer } from './mouth';
 import { earringPearls, earrings, metalMaterial } from './jewelry';
 import { baseBody, paintOverlay, overlaySurface, type Layer } from './overlay';
@@ -19,7 +19,7 @@ import { merge } from '../garments/ring';
 
 export { TATTOOS, TATTOO_LABELS, type TattooId } from './tattoos';
 export { greyBrows } from './brows';
-export { FACIAL_HAIR, FACIAL_HAIR_LABELS, HAIRSTYLES, isProceduralHair, type FacialHairId, type HairstyleId } from './hair';
+export { cutFor, FACIAL_HAIR, FACIAL_HAIR_LABELS, HAIR_SIDE_LABELS, HAIR_SIDES, HAIRLINE_LABELS, HAIRLINES, HAIRSTYLES, isProceduralHair, isShortCut, SHORT_CUTS, showsScalp, type FacialHairId, type HairSides, type Hairline, type HairstyleId } from './hair';
 export { EARRINGS, EARRING_LABELS, type EarringId, type Metal } from './jewelry';
 
 export interface LooksInput {
@@ -105,15 +105,16 @@ export async function buildLooks(lib: AssetLibrary, i: LooksInput): Promise<Look
   const hairColor = p.hairColor ?? '#2a1e16';
   const beardColor = p.beardColor ?? '#241a13';
   const proc = isProceduralHair(p.hair) ? p.hair : '';
+  const cut = isShortCut(p.hair) ? cutFor(p.hair, p.hairSides, p.hairline) : undefined;
 
   // --- Skin overlay ---
   // Makeup's shades follow the skin: deeper with more African in the mix (adults only).
   const makeup = adult ? +(p.makeup ?? 0).toFixed(2) : 0, eth = p.african + p.asian + p.caucasian || 1, depth = +Math.min(1, (p.african / eth) * 1.1).toFixed(2);
   const made = makeupLayer(base, makeup, depth, p.lipstick ?? 'auto', p.eyeMakeup ?? 'soft'), shaved = p.browShave === 'shaved' ? browStubbleLayer(base, p.beardColor ?? '#241a13') : undefined;
-  const layers: Layer[] = [mouthShadeLayer(base), ...(shaved ? [shaved] : []), ...(made ? [made] : []), ...hairLayers(proc, facial, hairColor, beardColor), ...tattooLayers(base, tattoos, p.tattooInk ?? '#1c2128')];
+  const layers: Layer[] = [mouthShadeLayer(base), ...(shaved ? [shaved] : []), ...(made ? [made] : []), ...hairLayers(proc, facial, hairColor, beardColor, cut), ...tattooLayers(base, tattoos, p.tattooInk ?? '#1c2128')];
   if (layers.length) {
     const size = i.low ? 1024 : 2048;
-    const key = `look_${hashKey(JSON.stringify([tattoos, p.tattooInk, proc, facial, hairColor, beardColor, size, makeup ? [makeup, depth, p.lipstick ?? 'auto', p.eyeMakeup ?? 'soft'] : 0, shaved ? p.beardColor : 0]))}`;
+    const key = `look_${hashKey(JSON.stringify([tattoos, p.tattooInk, proc, cut && cut.sides !== 'full' || cut?.line === 'straight' ? cut : 0, facial, hairColor, beardColor, size, makeup ? [makeup, depth, p.lipstick ?? 'auto', p.eyeMakeup ?? 'soft'] : 0, shaved ? p.beardColor : 0]))}`;
     const map = `${key}.png`;
     let cache = paintedFaces.get(lib);
     if (!cache) paintedFaces.set(lib, (cache = new Map()));
@@ -158,8 +159,12 @@ export async function buildLooks(lib: AssetLibrary, i: LooksInput): Promise<Look
     const m = grown('box_braids', () => boxBraids(ctx, i.neckY + 0.25));
     if (m) out.hair.push([m, hairMat('Braids', tex(lib, 'gen_hair_braid', braidTexture))]);
   }
+  if (proc === 'crop_taper' || proc === 'waves') {
+    const m = grown(`${proc}:${cut!.sides}:${cut!.line}`, () => (proc === 'waves' ? waveCards(ctx, cut!) : cropCards(ctx, cut!)));
+    if (m) out.hair.push([m, hairMat(proc === 'waves' ? 'Waves' : 'Short hair', tex(lib, 'gen_hair_card', hairCardTexture), { alpha: 'mask', doubleSided: true, roughness: proc === 'waves' ? 0.6 : 0.8 })]);
+  }
   if (proc === 'buzz') {
-    const m = grown('buzz', () => buzzCards(ctx));
+    const m = grown(cut!.sides === 'full' && cut!.line === 'natural' ? 'buzz' : `buzz:${cut!.sides}:${cut!.line}`, () => buzzCards(ctx, cut));
     if (m) out.hair.push([m, hairMat('Buzz cut', tex(lib, 'gen_hair_card', hairCardTexture), { alpha: 'mask', doubleSided: true, roughness: 0.8 })]);
   }
   const beard = facial === 'none' || facial === 'stubble' ? undefined : grown(`beard:${facial}`, () => beardCards(ctx, facial));

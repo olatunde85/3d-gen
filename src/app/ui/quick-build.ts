@@ -40,7 +40,7 @@ const ROWS: Record<StepId, string[]> = {
   heritage: ['heritage'],
   outfit: ['style'],
   colours: ['colours'],
-  hair: ['hair', 'hairColour', 'beard', 'eyes', 'expression'],
+  hair: ['hair', 'sides', 'hairline', 'hairColour', 'beard', 'eyes', 'expression'],
   extras: ['glasses', 'jewellery', 'earrings', 'hat', 'tattoos', 'bag', 'held'],
   vehicle: ['vehicle', 'vehicleColour', 'vehicleDesign', 'vehicleFinish', 'vehicleVariant'],
   action: ['action'],
@@ -288,8 +288,15 @@ export function quickBuild(ctx: Ctx, hist: History): void {
         // Every hairstyle takes every colour, so the colour stays.
         apply('hair', { hair: id });
       }, 'thumbs'),
-      // Bald: the colour row colours the beard, if there is one.
-      ...(q.hair !== 'none'
+      // A short cut's sides and front hairline.
+      ...(Q.isShortCut(q.hair)
+        ? [
+          row('sides', 'Sides', Q.SIDES.map((s) => ({ ...s, on: s.id === Q.cutFor(q.hair, q.hairSides).sides })), (id) => apply('sides', { hairSides: id as HumanParams['hairSides'] })),
+          row('hairline', 'Hairline', Q.HAIRLINE_OPTIONS.map((l) => ({ ...l, on: l.id === q.hairline })), (id) => apply('hairline', { hairline: id as HumanParams['hairline'] })),
+        ]
+        : []),
+      // Bald or a skin cut: the colour row colours the beard, if there is one.
+      ...(q.hair !== 'none' && q.hair !== 'skin_cut'
         ? [row('hairColour', 'Hair colour', Q.HAIR_COLOURS.map((c) => ({ ...c, on: c.id === hc })), (id) => apply('hairColour', Q.applyHairColour(id)), 'swatches')]
         : man && q.facialHair !== 'none'
           ? [row('hairColour', 'Beard colour', Q.HAIR_COLOURS.map((c) => ({ ...c, on: c.id === Q.beardColourOf(q) })), (id) => apply('hairColour', Q.applyBeardColour(id)), 'swatches')]
@@ -409,6 +416,8 @@ export function quickBuild(ctx: Ctx, hist: History): void {
         else set({ garmentStyles: { ...q.garmentStyles, [t.key]: { pattern: pickOne(t.patterns), color: pickOne(Q.PALETTE).swatch, color2: pickOne(Q.PALETTE).swatch } } });
       }
     if (free('hair')) set({ hair: pickOne(Q.SURPRISE_HAIR[g]) });
+    if (free('sides')) set({ hairSides: pickOne(['auto', 'auto', 'taper', 'skin'] as const) });
+    if (free('hairline')) set({ hairline: Math.random() < 0.3 ? 'straight' : 'natural' });
     if (free('hairColour')) {
       const ok = Q.HAIR_COLOURS.filter((c) => !['pink', 'blue', 'purple'].includes(c.id));
       set(Q.applyHairColour(Math.random() < 0.5 ? 'natural' : pickOne(ok).id));
