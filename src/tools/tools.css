@@ -1,4 +1,4 @@
-/* Retarget animations: steps on the left; the preview and the Download button on the right, sized to fit
+/* The tools pages. Retarget animations: steps on the left; the preview and the Download button on the right, sized to fit
    the window and kept in view while the steps scroll. */
 .cv { max-width: var(--wide); margin: 0 auto; padding: 34px var(--gutter) 80px; }
 .cv-crumb { color: var(--faint); font-size: 13px; margin-bottom: 14px; }
