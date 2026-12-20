@@ -24,7 +24,9 @@ import { characterSchema } from '../../../src/app/character-assist';
 import { encodeCharacter } from '../../../src/app/share';
 import { planExport, runExport, type ExportFormat, type ExportSettings } from '../../../src/export';
 import { carryForClips, characterParams, clipIds, type CharacterInput } from './library/generate';
-import { usePackFiles } from './pack';
+import { convertAnimationFiles, usePackFiles } from './pack';
+import { registerPack } from '../../../src/core/packs';
+import { PACK_EXTENSION } from '../../../src/core/packs/format';
 import { applyColors, COLOR_SLOTS, colorsOf, type CharacterColors } from './library/colors';
 import { loadLibrary } from './data';
 import { explain, writeSafely } from './safety';
@@ -53,6 +55,7 @@ const OUT = process.env.ARA3D_OUT || join(homedir(), 'ara3d-characters');
 const INSTRUCTIONS = `ara3d makes realistic, rigged and animated 3D humans on this machine and can write GLB, FBX or OBJ files.
 create_character returns a builder link and writes no file unless you pass formats. After making a character, ask the user whether they want a file and in which format (GLB for the web, Godot or Blender; FBX for Unity or Unreal; OBJ for a static model; or all of them); pass formats only when they ask for one.
 For a height in centimetres, pass height_cm: Ara sets the height slider to match.
+Animation files on this machine (Mixamo FBX downloads, GLB, glTF, BVH) go onto the user's own rigged character or a preset with retarget_animations, which writes the files straight away.
 Start from a preset (list_presets), a random seed, a share link from the Ara builder, or a character you design: call character_schema for every field, then pass { preset, params } to create_character. For a different face on any of these, with everything else kept, add new_face with a whole number (a new number for each face): five different people from one preset are five calls with new_face 1 to 5. A rigged model from another tool on this machine (GLB, glTF, VRM or FBX, such as a Mixamo character) goes in model: it keeps its own look and takes Ara's animations, packs and props.
 When writing files, choose only the animations needed (list_animations): every clip makes the file bigger and the build slower.
 Each result includes a link that opens the character in the Ara builder, so the user can see it and keep editing.
@@ -104,12 +107,33 @@ const TOOLS = [
         height_cm: { type: 'number', minimum: 50, maximum: 230, description: 'The height in centimetres (shoes included), such as 158. Sets the height slider to match.' },
         detail: { enum: DETAILS, description: 'low (about 25-50k triangles dressed; for crowds), medium (default, about 45-65k) or high (about 130-170k).' },
         root_motion: { type: 'boolean', description: 'Walks and runs move forward instead of playing in place.' },
+        separate_clips: { type: 'boolean', description: 'The character plus one file per clip, in a zip; the clip files hold only the skeleton and its motion (Unity\'s model@clip style).' },
         weapon: { enum: WEAPONS, description: 'A weapon in the hand; "none" takes away a preset\'s own.' },
         carry: { enum: CARRIED, description: 'Something to carry; "none" takes away a preset\'s own.' },
         vehicle: { enum: VEHICLE_CHOICES, description: 'A vehicle fitted to the rider; include its riding clip in animations.' },
         colors: { type: 'object', properties: Object.fromEntries(COLOR_SLOTS.map((s) => [s, { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }])), additionalProperties: false, description: 'New colours for the outfit, top, jacket, bottom, shoes, carried item or vehicle, such as { "outfit": "#1d2a44" }.' },
         out_dir: { type: 'string', description: `The folder to write to (default ${OUT}).` },
       },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'retarget_animations',
+    description: 'Puts animation files on this machine (FBX such as Mixamo downloads, GLB, glTF or BVH motion capture) onto the user\'s own rigged character (model) or an Ara preset, retargeted to its skeleton, and writes GLB, FBX or zip files. Give exactly one of model or preset.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        files: { type: 'array', items: { type: 'string' }, minItems: 1, description: 'Paths of animation files or folders of them.' },
+        model: { type: 'string', description: 'The path of a rigged character from another tool: GLB, glTF, VRM or FBX.' },
+        preset: { type: 'string', description: 'A preset name from list_presets.' },
+        formats: { type: 'array', items: { enum: ['glb', 'fbx', 'zip'] }, description: 'glb (web, Godot, Blender), fbx (Unity, Unreal) or zip (both). Default glb.' },
+        separate_clips: { type: 'boolean', description: 'The character plus one file per animation, in a zip; the animation files hold only the skeleton and its motion (Unity\'s model@clip style).' },
+        root_motion: { type: 'boolean', description: 'Walks and runs move forward instead of playing in place.' },
+        name: { type: 'string', description: 'What to call the animations\' group (default: the folder\'s name).' },
+        save_pack: { type: 'boolean', description: 'Also write the animations as a content pack (.ara-pack.json), to use again in Ara or in create_character\'s packs.' },
+        out_dir: { type: 'string', description: `The folder to write to (default ${OUT}).` },
+      },
+      required: ['files'],
       additionalProperties: false,
     },
   },
@@ -184,17 +208,17 @@ async function heightFor(lib: AssetLibrary, params: HumanParams, metres: number)
 }
 
 /** Builds the character and writes its files; reports progress to the assistant as it goes. */
-async function createCharacter(args: Args, progress: (done: number, message: string) => void) {
+async function createCharacter(args: Args, progress: (done: number, message: string) => void, extraPacks: readonly string[] = []) {
   const sources = (['preset', 'random', 'share_link', 'character', 'model'] as const).filter((k) => args[k] !== undefined);
   if (sources.length !== 1) throw Error('Give exactly one of preset, random, share_link, character or model.');
   if (args.new_face !== undefined) {
     if (args.model !== undefined) throw Error('new_face changes Ara characters; an imported model keeps its own face.');
     if (!Number.isInteger(args.new_face) || (args.new_face as number) < 0 || (args.new_face as number) > 1e9) throw Error('new_face takes a whole number from 0 to 1,000,000,000.');
   }
-  if (args.model !== undefined) return modelCharacter(args, progress);
+  if (args.model !== undefined) return modelCharacter(args, progress, extraPacks);
   const formats = (args.formats as ExportFormat[] | undefined) ?? [];
   for (const f of formats) if (!FORMATS.includes(f)) throw Error(`Unknown format "${f}". Use ${FORMATS.join(', ')}.`);
-  const packs = (await usePackFiles(Array.isArray(args.packs) ? args.packs.map(String) : [])).map((p) => p.pack.id);
+  const packs = [...(await usePackFiles(Array.isArray(args.packs) ? args.packs.map(String) : [])).map((p) => p.pack.id), ...extraPacks];
   const clips = clipIds(args.animations === undefined ? 'all' : args.animations as string[], packs);
   progress(0.05, 'Loading the character data');
   const lib = await data();
@@ -228,7 +252,7 @@ async function createCharacter(args: Args, progress: (done: number, message: str
     progress(0.35 + (0.6 * i) / formats.length, `Writing ${format.toUpperCase()}`);
     const settings: ExportSettings = {
       mode: !character.rig || format === 'obj' ? 'static' : params.animations ? 'animated' : 'rigged', format: format === 'zip' ? 'all' : format,
-      clips, packaging: 'embedded', clipMesh: false, rootMotion: !!args.root_motion, loopSuffix: false, weaponFile: 'held', stageProps: false,
+      clips, packaging: args.separate_clips ? 'separate' : 'embedded', clipMesh: false, rootMotion: !!args.root_motion, loopSuffix: false, weaponFile: 'held', stageProps: false,
     };
     const file = await runExport(lib, character, planExport(character, settings));
     const path = join(out, file.name);
@@ -244,14 +268,14 @@ async function createCharacter(args: Args, progress: (done: number, message: str
 }
 
 /** A model from another tool, with the props asked for, written in the formats asked for. */
-async function modelCharacter(args: Args, progress: (done: number, message: string) => void) {
+async function modelCharacter(args: Args, progress: (done: number, message: string) => void, extraPacks: readonly string[] = []) {
   const file = resolve(String(args.model));
   if (!/\.(glb|gltf|vrm|fbx)$/i.test(file)) throw Error('model: give the path of a GLB, glTF, VRM or FBX file.');
   if (!existsSync(file)) throw Error(`model: there's no file at ${file}.`);
   for (const key of ['height_cm', 'colors'] as const) if (args[key] !== undefined) throw Error(`${key} changes Ara's own characters; a model from another tool keeps its own look.`);
   const formats = (args.formats as ExportFormat[] | undefined) ?? [];
   for (const f of formats) if (!FORMATS.includes(f)) throw Error(`Unknown format "${f}". Use ${FORMATS.join(', ')}.`);
-  const packs = (await usePackFiles(Array.isArray(args.packs) ? args.packs.map(String) : [])).map((p) => p.pack.id);
+  const packs = [...(await usePackFiles(Array.isArray(args.packs) ? args.packs.map(String) : [])).map((p) => p.pack.id), ...extraPacks];
   const clips = clipIds(args.animations === undefined ? 'all' : args.animations as string[], packs);
   progress(0.05, 'Loading the character data');
   const lib = await data(), started = performance.now();
@@ -268,7 +292,7 @@ async function modelCharacter(args: Args, progress: (done: number, message: stri
     progress(0.35 + (0.6 * i) / formats.length, `Writing ${format.toUpperCase()}`);
     const settings: ExportSettings = {
       mode: format === 'obj' ? 'static' : character.params.animations ? 'animated' : 'rigged', format: format === 'zip' ? 'all' : format,
-      clips, packaging: 'embedded', clipMesh: false, rootMotion: !!args.root_motion, loopSuffix: false, weaponFile: 'held', stageProps: false,
+      clips, packaging: args.separate_clips ? 'separate' : 'embedded', clipMesh: false, rootMotion: !!args.root_motion, loopSuffix: false, weaponFile: 'held', stageProps: false,
     };
     const result = await runExport(lib, character, planExport(character, settings)), path = join(out, result.name);
     writeSafely(path, result.data);written.push(`${path} (${(result.data.length / 1e6).toFixed(1)} MB)`);
@@ -278,6 +302,29 @@ async function modelCharacter(args: Args, progress: (done: number, message: stri
     ...(imported.report.notes.length ? [`Notes:\n  ${imported.report.notes.join('\n  ')}`] : []),
     written.length ? `Files:\n  ${written.join('\n  ')}` : 'No files written. Ask the user which format they want: GLB (web, Godot, Blender), FBX (Unity, Unreal), OBJ (static) or all of them, and call create_character again with formats.',
     'A model from another tool has no builder link: the user can open the file in the Ara builder with Open character (or drop it on the view) to see it there and use it in Studio.',
+  ].join('\n\n');
+}
+
+/** Animation files converted as for a pack, then baked into the character as create_character does. */
+async function retargetAnimations(args: Args, progress: (done: number, message: string) => void) {
+  const files = Array.isArray(args.files) ? args.files.map(String) : [];
+  if (!files.length) throw Error('files: give the paths of animation files or folders.');
+  if ((args.model === undefined) === (args.preset === undefined)) throw Error('Give exactly one of model (the user\'s own rigged character) or preset.');
+  if (args.preset !== undefined && !PRESETS[String(args.preset)]) throw Error(`Unknown preset "${String(args.preset)}". Use one from list_presets.`);
+  progress(0.02, 'Converting the animations');
+  const { pack, skipped } = await convertAnimationFiles(files.map((f) => resolve(f)), typeof args.name === 'string' && args.name.trim() ? args.name.trim() : undefined);
+  registerPack(pack, { replace: true });
+  const saved: string[] = [];
+  if (args.save_pack) {
+    const path = join(outDir(args), `${pack.id}${PACK_EXTENSION}`);
+    writeSafely(path, new TextEncoder().encode(JSON.stringify(pack)));saved.push(`Pack: ${path}`);
+  }
+  const made = await createCharacter({ ...(args.model !== undefined ? { model: args.model } : { preset: args.preset }), animations: [pack.id], formats: args.formats ?? ['glb'], separate_clips: args.separate_clips, root_motion: args.root_motion, out_dir: args.out_dir }, progress, [pack.id]);
+  return [
+    `Converted ${pack.animations!.length} animation${pack.animations!.length === 1 ? '' : 's'}: ${pack.animations!.map((a) => `${a.name} (${a.motion.duration.toFixed(1)} s${a.motion.loop ? ', loops' : ''})`).join(', ')}.`,
+    ...(skipped.length ? [`Skipped:\n  ${skipped.map((s) => `${s.file}: ${s.reason}`).join('\n  ')}`] : []),
+    ...saved,
+    made,
   ].join('\n\n');
 }
 
@@ -365,6 +412,7 @@ async function callTool(name: string, args: Args, progress: (done: number, messa
     return `${parts[n - 1]}${parts.length > 1 ? `\n\n(Part ${n} of ${parts.length}.${n < parts.length ? ` Continue with { "part": ${n + 1} }.` : ''})` : ''}`;
   }
   if (name === 'create_character') return createCharacter(args, progress);
+  if (name === 'retarget_animations') return retargetAnimations(args, progress);
   const brief = typeof args.brief === 'string' ? args.brief : '';
   if (name === 'film_guide') {
     const sets = await loadSetFiles(setFiles(args));

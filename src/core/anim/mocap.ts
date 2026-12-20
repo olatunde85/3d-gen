@@ -270,6 +270,58 @@ export interface MocapOptions {
    * such as a foot rolled onto its edge in a lean.
    */
   levelFeet?: boolean;
+  /**
+   * Keep the ground level when the recording's floor drifts (a capture floor that isn't level, or markers that slip):
+   * the height the body comes down to is followed over the clip and a steady rise or fall is taken out of the hips.
+   */
+  levelGround?: boolean;
+}
+
+/**
+ * The ground under a recording, as a straight line over frames (`at` + `slope` × frame), or undefined for a clip too
+ * short to tell. The lowest point of each `window` frames (where a foot, or whatever the body rests on, comes down) is
+ * fitted with a line; lows more than `air` above it (a jump's flight) or half that below it (a toe that dips through
+ * the floor for a moment) are left out and the line fitted again.
+ */
+export function groundLine(low: readonly number[], c0: number, c1: number, window: number, air: number): { at: number; slope: number } | undefined {
+  const points: [number, number][] = [];
+  for (let a = c0; a <= c1; a += Math.max(1, window)) {
+    let best = a;
+    for (let f = a; f <= Math.min(c1, a + window - 1); f++) if (low[f] < low[best]) best = f;
+    points.push([best, low[best]]);
+  }
+  if (points.length < 3) return undefined;
+  let use = points, slope = 0, at = 0;
+  for (let pass = 0; pass < 4; pass++) {
+    const n = use.length, mx = use.reduce((s, p) => s + p[0], 0) / n, my = use.reduce((s, p) => s + p[1], 0) / n;
+    const sxx = use.reduce((s, p) => s + (p[0] - mx) ** 2, 0);
+    slope = sxx ? use.reduce((s, p) => s + (p[0] - mx) * (p[1] - my), 0) / sxx : 0;
+    at = my - slope * mx;
+    const kept = points.filter((p) => p[1] <= at + slope * p[0] + air && p[1] >= at + slope * p[0] - air / 2);
+    if (kept.length < 3 || (kept.length === use.length && kept.every((p, i) => p === use[i]))) break;
+    use = kept;
+  }
+  return { at, slope };
+}
+
+/**
+ * The finger bones of hands whose fingers stay in the rig's rest pose through the whole take: a recording without
+ * finger capture, saved on a rig that has fingers. That rest pose (often straight, spread fingers) doesn't fit ours, so
+ * these hands get the relaxed pose, as recordings without fingers do. Fingers held in a pose of their own (a fist, a
+ * grip) are kept.
+ */
+export function stillFingers(mapped: [string, number][], poses: { world: Q[] }[]): Set<string> {
+  const still = new Set<string>();
+  for (const side of ['Left', 'Right']) {
+    const hand = mapped.find(([g]) => g === `${side}Hand`)?.[1];
+    const fs = mapped.filter(([g]) => new RegExp(`^${side}Hand(Thumb|Index|Middle|Ring|Pinky)\\d$`).test(g));
+    if (hand === undefined || !fs.length) continue;
+    const inHand = (P: { world: Q[] }, k: number) => qmul(qconj(P.world[hand]), P.world[k]);
+    // Take rotations are relative to the rest pose, so a finger at rest turns with its hand: within 2 degrees of it, throughout.
+    const atRest = fs.every(([, k]) => poses.every((P) => Math.abs(inHand(P, k)[3]) > Math.cos((1 * Math.PI) / 180)));
+    if (atRest) for (const [g] of fs) still.add(g);
+  }
+  return still;
 }
 
 export function mocapClip(source: Bvh | Take, o: MocapOptions): Clip {
@@ -280,7 +332,9 @@ export function mocapClip(source: Bvh | Take, o: MocapOptions): Clip {
   const poses = smooth(take.poses.map((P) => ({ world: [...P.world], hips: P.hips })), Math.round(0.025 / ft));
   const map = o.map ?? CMU_MAP;
   // One joint per bone: the first (a repeated name further down is a helper of that joint).
-  const mapped = joints.map((j, k) => [map[j.name], k] as const).filter(([g], i, all) => !!g && all.findIndex(([h]) => h === g) === i) as [string, number][];
+  const matched = joints.map((j, k) => [map[j.name], k] as const).filter(([g], i, all) => !!g && all.findIndex(([h]) => h === g) === i) as [string, number][];
+  const still = stillFingers(matched, poses);
+  const mapped = matched.filter(([g]) => !still.has(g));
   const jointOf = (g: string) => mapped.find(([m]) => m === g)?.[1] ?? -1;
   /** The foot joints of each side: the ankle and the joints below it (toes). */
   const footChain = (side: string) => { const k = jointOf(`${side}Foot`);return k < 0 ? [] : [k, ...joints[k].kids]; };
@@ -391,6 +445,11 @@ export function mocapClip(source: Bvh | Take, o: MocapOptions): Clip {
   });
   // Floor and foot calibration come from the cut, or the whole take for chained cuts.
   const [c0, c1] = fr >= 0 ? [0, poses.length - 1] : [f0, f1];
+  // Level ground: a drifting floor is taken out of the hips (under half a centimetre per metre of leg counts as level).
+  const ground = o.levelGround ? groundLine(bodyLow, c0, c1, Math.round(0.5 / ft), 0.05 * leg) : undefined;
+  if (ground && Math.abs(ground.slope * (c1 - c0)) >= 0.005 * leg) {
+    poses.forEach((P, f) => { const d = ground.slope * (Math.max(c0, Math.min(c1, f)) - c0);P.hips = [P.hips[0], P.hips[1] - d, P.hips[2]];bodyLow[f] -= d;for (const ys of ankleY) ys[f] -= d; });
+  }
   const floor = Math.min(...bodyLow.slice(c0, c1 + 1));
   // Closed legs: the swinging leg turns out at the hip as its foot lifts (most at its highest, as
   // it passes the other), so the feet clear each other and still land on the line.
@@ -412,7 +471,9 @@ export function mocapClip(source: Bvh | Take, o: MocapOptions): Clip {
     // Only the limbs and fingers differ in rest posture (CMU: arms out, legs apart). The trunk,
     // clavicles and head keep our own rest directions, which follow this body's anatomy.
     if (!/(Arm|Hand|Leg|Hand(Thumb|Index|Middle|Ring|Pinky)\d)$/.test(g) && !(o.levelFeet === false && /Foot$/.test(g))) continue;
-    const tip = joints[k].tip ?? [0, 1, 0];
+    // A last joint without an end bone (fingertips and thumb tips in many FBX files) carries on the way it points from
+    // its parent; any fixed direction would bend it out of line.
+    const own = joints[k].offset, tip = joints[k].tip ?? (Math.hypot(...own) > 1e-9 ? own : [0, 1, 0]);
     const l = Math.hypot(...tip) || 1;
     dir[g] = [tip[0] / l, tip[1] / l, tip[2] / l];
   }

@@ -40,10 +40,18 @@ export function side(out: Record<string, Ch>, bone: string, left: Ch, right: Ch)
   out[`Right${bone}`] = [right[0], -right[1], -right[2]];
 }
 
+/** Per finger: share of the curl and the turn toward the middle finger (degrees). */
+const RELAXED: [string, number, number][] = [['Index', 0.85, 10], ['Middle', 1, 4], ['Ring', 1.08, -4], ['Pinky', 1.17, -10]];
+/** Share of the curl at the knuckle, middle and end joints. */
+const JOINT_CURL = [1.15, 1.25, 0.7];
+
 /** Relaxed, slightly curled fingers (game rig). */
 export function fingers(out: Record<string, Ch>, curl = 12) {
-  for (const f of ['Index', 'Middle', 'Ring', 'Pinky'])
-    for (let k = 1; k <= 3; k++) side(out, `Hand${f}${k}`, [curl * (k === 1 ? 0.8 : 1.1), 0, 0], [curl * (k === 1 ? 0.8 : 1.1), 0, 0]);
+  // A hand at rest: the curl grows from the index to the little finger and sits mostly in the knuckles (bent tips
+  // read as a claw); the fingers close their fan a little and the thumb rests beside the index finger.
+  for (const [f, more, toward] of RELAXED)
+    for (let k = 1; k <= 3; k++) { const c: Ch = [curl * more * JOINT_CURL[k - 1], 0, k === 1 ? toward : 0]; side(out, `Hand${f}${k}`, c, c); }
+  side(out, 'HandThumb1', [14, 0, 10], [14, 0, 10]);
   side(out, 'HandThumb2', [8, 0, 0], [8, 0, 0]);
 }
 

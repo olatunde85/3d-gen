@@ -209,6 +209,19 @@ function endsWhereItStarts(take: Take, map: Readonly<Record<string, string>>): b
 const LOOPING_GROUPS = new Set<string>(['Locomotion', 'Idle & stance', 'Fitness']);
 const LOOPING_WORDS = /\b(loop\w*|cycle|idle|danc\w*|samba|salsa|walk\w*|run\w*|jog\w*|sprint\w*|strafe\w*|swim\w*|tread\w*|breath\w*|wait\w*|talk\w*|clap\w*|cheer\w*)\b/i;
 
+/**
+ * How many frames a recording opens with before its motion starts: a motion capture calibration frame (the actor's
+ * rest pose) jumps into the first real pose, over 10 degrees on average across the joints from one frame to the next,
+ * which no movement does. Up to 5 such frames are left out.
+ */
+export function restLead(take: Take): number {
+  const jump = (a: Take['poses'][number], b: Take['poses'][number]) =>
+    a.world.reduce((sum, q, k) => sum + (2 * Math.acos(Math.min(1, Math.abs(qmul(q, qconj(b.world[k]))[3]))) * 180) / Math.PI, 0) / a.world.length;
+  let n = 0;
+  while (n < 5 && n < take.poses.length - 2 && jump(take.poses[n], take.poses[n + 1]) > 10) n++;
+  return n;
+}
+
 /** One pack animation from a file's recording. */
 export function packAnimation(file: AnimationFile, fileName: string, source: AnimationSource): PackAnimation {
   const base = fileName.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '');
@@ -234,6 +247,8 @@ export function packAnimation(file: AnimationFile, fileName: string, source: Ani
     take = takeFromClip(file.root, clip, hips, Math.min(60, fps * 2));
     if (clip.duration < MIN_SECONDS) { pose = true;take = { ...take, frameTime: 1 / 30, poses: Array.from({ length: POSE_SECONDS * 30 + 1 }, () => take.poses[0]) }; }
   }
+  // Motion capture often opens on its calibration frame, then jumps into the motion: that frame is left out.
+  if (!pose && source.start === undefined) take = { ...take, poses: take.poses.slice(restLead(take)) };
   // Animations drive the body and fingers; other bones found (toes, eyes) follow their parents, as in Ara's own clips.
   map = Object.fromEntries(Object.entries(map).filter(([, bone]) => MOCAP_BONES.includes(bone)));
   take = uprightTake(take, map);
@@ -243,7 +258,7 @@ export function packAnimation(file: AnimationFile, fileName: string, source: Ani
   const options: MocapOptions = {
     id, name: source.name ?? base, category, loop, start: source.start, end: source.end, map,
     // CMU actors wore marker caps (their neutral head pose varies) and hold their arms in close; animated sources mean their poses.
-    neutralHead: cmu, levelFeet: cmu, armSpread: source.armSpread ?? (cmu ? 8 : 0), legSpread: source.legSpread ?? (cmu ? 4 : 0),
+    neutralHead: cmu, levelFeet: cmu, levelGround: true, armSpread: source.armSpread ?? (cmu ? 8 : 0), legSpread: source.legSpread ?? (cmu ? 4 : 0),
   };
   const clip = mocapClip(take, options);
   return { id, name: (source.name ?? base).slice(0, 60), category, motion: bakeMocap(clip, Math.max(24, Math.min(60, fps)), source.hands, source.ground) };

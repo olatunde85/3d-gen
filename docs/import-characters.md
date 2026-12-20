@@ -2,6 +2,8 @@
 
 A rigged character made in another tool, such as a Mixamo, Ready Player Me or VRoid character or one rigged in Blender, opens in the builder as an imported character. Every one of Ara's animations and any [content pack](packs.md) plays on it, and the Export panel writes it as GLB or FBX with the animations baked in. Together with content packs, Ara works as a bridge: anyone's animations on Ara's characters, and Ara's animations on anyone's characters.
 
+To retarget your own animation files (Mixamo, BVH motion capture, glTF) onto your character without opening the builder, use [Retarget animations](https://ara3dgen.com/tools/retarget-animations/).
+
 ## Open a character
 
 In the builder, **Open character** takes a GLB, glTF, VRM (VRoid and other VRM avatars, 0.x and 1.0) or FBX file, or drop the file on the view. A model whose textures are separate files (an FBX from a Unity or asset-store package, a glTF with its .bin) opens with them when you drop its whole folder, or choose the model and its texture files together: Ara finds each texture by the name the model gives it, wherever the model's own paths pointed. Ara converts it in the background, usually in a second or two, and shows it with its stats: height, bones and how many Ara animates, its rest pose and any face shapes it has.

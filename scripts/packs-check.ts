@@ -11,12 +11,12 @@ import { AnimationClip, Object3D, Texture, TextureLoader, type KeyframeTrack } f
 import { BUILT_IN_CLIPS, CLIPS, clipById, onClipsChange } from '../src/core/anim/clips';
 import { animationGroup } from '../src/core/anim/groups';
 import { Animator } from '../src/core/anim/evaluate';
-import { bvhTake, CMU_MAP, parseBvh, uprightTake, type Take } from '../src/core/anim/mocap';
+import { bvhTake, CMU_MAP, groundLine, parseBvh, stillFingers, uprightTake, type Take } from '../src/core/anim/mocap';
 import { qaxis, qmul, qconj, qrot } from '../src/core/anim/quat';
 import { boneMapFor, jointNames, takeFromClip } from '../src/three/anim/take-three';
 import { buildHuman } from '../src/core/human';
 import { DEFAULT_PARAMS, PRESETS, type HumanParams } from '../src/core/params';
-import { animationNames, buildPack, cleanName, guessCategory, idFrom, importAnimations, packAnimation, readAnimationFile, type AnimationFile } from '../src/three/packs/build';
+import { animationNames, buildPack, cleanName, guessCategory, idFrom, importAnimations, packAnimation, readAnimationFile, restLead, type AnimationFile } from '../src/three/packs/build';
 import { parsePack, PACK_CATEGORIES, type Pack } from '../src/core/packs/format';
 import { ensurePacks, loadedPacks, missingPackMessage, packRefsFor, readPackRefs, registerPack, syncPacks, unregisterPack } from '../src/core/packs';
 import { DEFAULT_EXPORT, exportClipName, planExport, runExport } from '../src/export';
@@ -130,6 +130,30 @@ await check('a skeleton facing the other way, lying along Z (as some tools expor
   unregisterPack('test-pack');
   assert.ok(err < 0.015, `${(err * 100).toFixed(1)} cm`);
 });
+await check('fingers: tips without end bones (as many FBX files have) stay in line; fingers left at rest get a relaxed hand', async () => {
+  const file = await readAnimationFile(glb.bytes, 'tips.glb') as Extract<AnimationFile, { root: unknown }>;
+  const opts = { file: 'tips.glb', clip: 'Walk', id: 'walk', category: 'Locomotion' as const };
+  const whole = packAnimation(file, 'tips.glb', opts);
+  file.root.traverse((o) => { if (/Hand(Thumb|Index|Middle|Ring|Pinky)3$/.test(o.name)) o.clear(); });
+  const tipless = packAnimation(file, 'tips.glb', opts);
+  registerPack(JSON.stringify(packOf([whole])));
+  const A = clipById.get('test-pack/walk')!;
+  registerPack(JSON.stringify(packOf([tipless], 'test-pack-2')));
+  const B = clipById.get('test-pack-2/walk')!;
+  const names = ch.rig!.bones.map((b) => b.name);
+  let worst = 0;
+  for (const t of [0.2, 0.6]) {
+    const a = animator.frame(A, t).rot, b = animator.frame(B, t).rot;
+    names.forEach((n, k) => { if (/Hand(Thumb|Index|Middle|Ring|Pinky)3$/.test(n)) worst = Math.max(worst, 2 * Math.acos(Math.min(1, Math.abs(a[k][0] * b[k][0] + a[k][1] * b[k][1] + a[k][2] * b[k][2] + a[k][3] * b[k][3]))) * 180 / Math.PI); });
+  }
+  unregisterPack('test-pack');unregisterPack('test-pack-2');
+  assert.ok(worst < 25, `fingertips turn ${worst.toFixed(1)} degrees without end bones`);
+  // Rest-relative rotations: a finger turning with its hand is at rest; one curled is held in a pose of its own.
+  const I: [number, number, number, number] = [0, 0, 0, 1], curled = qaxis([1, 0, 0], 40);
+  const bones: [string, number][] = [['LeftHand', 0], ['LeftHandIndex1', 1], ['RightHand', 2], ['RightHandIndex1', 3]];
+  const poses = [{ world: [qaxis([0, 1, 0], 30), qaxis([0, 1, 0], 30), I, curled] }];
+  assert.deepEqual([...stillFingers(bones, poses)], ['LeftHandIndex1']);
+});
 await check('helper joints that repeat a bone\'s name (FBX) are folded into the bone', async () => {
   const file = await readAnimationFile(glb.bytes, 'helpers.glb') as Extract<AnimationFile, { root: unknown }>;
   const map = boneMapFor(jointNames(file.root)), hips = Object.keys(map).find((k) => map[k] === 'Hips')!;
@@ -158,6 +182,21 @@ await check('CMU recordings keep their skeleton family and need no turning (the 
   const turned: Take = { ...take, joints: take.joints.map((j) => ({ ...j, offset: qrot(qaxis([0, 1, 0], 180), j.offset), ...(j.tip ? { tip: qrot(qaxis([0, 1, 0], 180), j.tip) } : {}) })), poses: take.poses.map((P) => ({ world: P.world.map((q) => qmul(qmul(qaxis([0, 1, 0], 180), q), qconj(qaxis([0, 1, 0], 180)))), hips: qrot(qaxis([0, 1, 0], 180), P.hips) })) };
   const back = uprightTake(turned, map);
   for (const [k, j] of back.joints.entries()) for (let d = 0; d < 3; d++) assert.ok(Math.abs(j.offset[d] - take.joints[k].offset[d]) < 1e-6, 'turned back');
+});
+await check('a recording\'s calibration frame is left out, and smooth motion keeps its start', () => {
+  let text: string;
+  try { text = readFileSync(bvhPath, 'utf8'); } catch { console.log('      (vendor/mocap not downloaded: run npm run setup-assets to include this check)');return; }
+  const take = bvhTake(parseBvh(text));
+  assert.equal(restLead(take), 1, 'CMU opens on one calibration frame');
+  assert.equal(restLead({ ...take, poses: take.poses.slice(1) }), 0, 'the motion itself');
+});
+await check('a floor that drifts is found and taken out; a jump\'s flight and a toe that dips through it are not the floor', () => {
+  // A walk on a floor rising 3 units over 300 frames, with a jump at frames 100-130 and a dip at frame 200.
+  const low = Array.from({ length: 300 }, (_, f) => f * 0.01 + (f % 30 < 15 ? 0 : 1) + (f >= 100 && f < 130 ? 8 : 0) - (f === 200 ? 2 : 0));
+  const line = groundLine(low, 0, 299, 30, 2)!;
+  assert.ok(Math.abs(line.slope - 0.01) < 0.002, `slope ${line.slope}`);
+  assert.ok(Math.abs(line.at) < 0.3, `ground ${line.at}`);
+  assert.equal(groundLine(low.slice(0, 40), 0, 39, 30, 2), undefined, 'too short to tell');
 });
 await check('a skeleton built lying down whose motion stands up (some BVH exporters) plays upright, facing +Z', () => {
   let text: string;

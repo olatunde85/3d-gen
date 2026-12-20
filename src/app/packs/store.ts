@@ -66,6 +66,26 @@ export async function removePack(id: string) {
 }
 
 /**
+ * Converts animation files (FBX, GLB, glTF, BVH) into a pack in a background worker, without loading or keeping it:
+ * added to `into` (a pack) or as a new pack named `name`, with an ID none of `takenIds` has.
+ */
+export async function convertFiles(files: readonly ImportFile[], options: { into?: Pack; name?: string; takenIds?: string[]; progress?: (done: number, total: number, label: string) => void } = {}): Promise<ImportResult> {
+  const worker = new Worker(new URL('./import-worker.ts', import.meta.url), { type: 'module' });
+  try {
+    return await new Promise<ImportResult>((resolve, reject) => {
+      worker.onmessage = ({ data }: MessageEvent<ImportReply>) => {
+        if (data.type === 'progress') options.progress?.(data.done, data.total, data.label);
+        else if (data.type === 'done') resolve(data.result);
+        else reject(Error(data.message));
+      };
+      worker.onerror = (event) => reject(Error(event.message || 'The import stopped unexpectedly.'));
+      const request: ImportRequest = { files: [...files], into: options.into, name: options.name, takenIds: options.takenIds ?? [] };
+      worker.postMessage(request, [...new Set(files.map((f) => f.bytes.buffer as ArrayBuffer))]);
+    });
+  } finally { worker.terminate(); }
+}
+
+/**
  * Imports animation files (FBX, GLB, glTF, BVH) as a pack, converted in a background worker: into an imported pack
  * (`into`, its ID), or as a new pack named `name`. The pack is kept in this browser like any other.
  */
@@ -74,20 +94,8 @@ export async function importFiles(files: readonly ImportFile[], options: { into?
   // Imported packs live only in this browser: ask it not to clear them when space runs low (it may decline).
   void navigator.storage?.persist?.().catch(() => false);
   const into = options.into ? loadedPack(options.into)?.pack : undefined;
-  const worker = new Worker(new URL('./import-worker.ts', import.meta.url), { type: 'module' });
-  try {
-    const result = await new Promise<ImportResult>((resolve, reject) => {
-      worker.onmessage = ({ data }: MessageEvent<ImportReply>) => {
-        if (data.type === 'progress') options.progress?.(data.done, data.total, data.label);
-        else if (data.type === 'done') resolve(data.result);
-        else reject(Error(data.message));
-      };
-      worker.onerror = (event) => reject(Error(event.message || 'The import stopped unexpectedly.'));
-      const request: ImportRequest = { files: [...files], into, name: options.name, takenIds: loadedPacks().map((p) => p.pack.id) };
-      worker.postMessage(request, [...new Set(files.map((f) => f.bytes.buffer as ArrayBuffer))]);
-    });
-    return { ...result, loaded: registerPack(JSON.stringify(result.pack), { replace: true }) };
-  } finally { worker.terminate(); }
+  const result = await convertFiles(files, { into, name: options.name, progress: options.progress, takenIds: loadedPacks().map((p) => p.pack.id) });
+  return { ...result, loaded: registerPack(JSON.stringify(result.pack), { replace: true }) };
 }
 
 /** Whether a pack can be edited here: one imported or added from a file (a hosted pack keeps its author's version). */
