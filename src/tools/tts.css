@@ -1,0 +1,39 @@
+/* Text to speech: the words and voices on the left; listening and the download on the right, kept in view. */
+.tts-text { display: block; width: 100%; min-height: 128px; resize: vertical; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--bg-2); color: var(--text); font: 16px/1.5 var(--sans); }
+.tts-text:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+.tts-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
+.tts-lang { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--muted); font-size: 13px; }
+.tts-lang select { min-width: 0; height: 34px; max-width: 240px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--raise); color: var(--text); font: 14px var(--sans); }
+.tts-count { flex: none; white-space: nowrap; color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tts-count.full { color: #fca5a5; }
+.tts-work .cv-hint { margin-top: 10px; }
+
+.tts-voices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.tts-voice { display: flex; align-items: center; gap: 6px; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); }
+.tts-voice:has([aria-checked="true"]) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: rgba(109, 141, 255, .08); }
+.tts-pick { flex: 1; min-width: 0; padding: 8px 6px; border: 0; background: none; color: var(--text); font: 14px var(--sans); text-align: left; cursor: pointer; }
+.tts-play { flex: none; width: 32px; height: 32px; border: 1px solid var(--line-2); border-radius: 50%; background: var(--raise); color: var(--text); cursor: pointer; display: grid; place-items: center; }
+.tts-play::before { content: ''; margin-left: 2px; border-style: solid; border-width: 5px 0 5px 8px; border-color: transparent transparent transparent currentColor; }
+.tts-play.on::before { margin: 0; width: 8px; height: 8px; border: 0; background: currentColor; border-radius: 1px; }
+.tts-play:hover { border-color: var(--accent); }
+
+.tts-out { display: block; padding: 18px; }
+.tts-out h2 { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 17px; letter-spacing: -0.01em; }
+.tts-wave { position: relative; height: 150px; border: 1px solid var(--line); border-radius: 10px; background: radial-gradient(ellipse at 50% 40%, #1d1d24, #111114 75%); }
+.tts-wave canvas { display: block; width: 100%; height: 100%; }
+.tts-wave p { position: absolute; inset: 0; display: grid; place-items: center; color: var(--faint); font-size: 14px; }
+.tts-wave p[hidden] { display: none; }
+.tts-out audio { display: block; width: 100%; margin-top: 10px; }
+.tts-out audio[hidden] { display: none; }
+.tts-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.tts-save { background: var(--raise); border: 1px solid var(--line-2); color: var(--text); }
+.tts-out .cv-status { margin-top: 10px; }
+
+@media (max-width: 900px) {
+  .tts-work .cv-side { display: block; order: 0; }
+  /* On phones Speak and Download stay at the bottom of the screen while the words and voices scroll. */
+  .tts-buttons { position: fixed; left: var(--gutter); right: var(--gutter); bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 20; margin: 0; }
+  .tts-buttons .cv-go { box-shadow: 0 10px 30px rgba(0, 0, 0, .6); }
+  .tts-save:disabled { background: var(--panel); opacity: 1; color: var(--faint); }
+  body:has(.tts-buttons) { padding-bottom: 76px; }
+}
