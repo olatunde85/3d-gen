@@ -144,3 +144,24 @@
 .tl-card p { color: var(--muted); font-size: 14px; margin-top: 8px; }
 .tl-card span { display: block; color: var(--faint); font-size: 12px; margin-top: 14px; }
 .tl-card code { font: 12px var(--mono); }
+
+/* Animate your character: Ara's animations to tick, and its props. */
+.an-find { display: flex; gap: 8px; }
+.an-find input, .an-find select, .an-props select { height: 36px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--bg-2); color: var(--text); font: 14px var(--sans); }
+.an-find input { flex: 1; min-width: 0; }
+.an-find select { flex: none; width: 44%; }
+.an-find input:focus, .an-find select:focus, .an-props select:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+.an-picked { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; font-size: 13px; color: var(--muted); min-height: 22px; }
+.an-link { padding: 2px 6px; border: 0; background: none; color: var(--muted); font: 13px var(--sans); text-decoration: underline; cursor: pointer; }
+.an-link:hover { color: var(--text); }
+.an-link[hidden] { display: none; }
+.an-list { margin-top: 6px; max-height: 360px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); padding: 4px; font-size: 14px; }
+.an-head { position: sticky; top: -4px; z-index: 1; margin: 0 -4px; padding: 8px 12px 6px; background: var(--bg-2); color: var(--faint); font: 600 11px var(--sans); letter-spacing: .06em; text-transform: uppercase; }
+.an-head[hidden], .an-row[hidden] { display: none; }
+.an-row { display: flex; align-items: center; gap: 2px; padding-left: 8px; border-radius: 8px; }
+.an-row.on { background: var(--raise); }
+.an-row input { flex: none; width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+.an-props { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.an-props label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); min-width: 0; }
+.an-props select { width: 100%; }
+.cv-step > .cv-check + .cv-check { margin-top: 8px; }

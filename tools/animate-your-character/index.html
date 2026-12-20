@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Animate Your Character: 261 Free Animations and Props for Your Rigged Model, GLB or FBX | Ara 3D Gen</title>
+    <meta name="description" content="Drop in your rigged character, pick from 261 free animations (walks, combat, sports, driving and more) and props, and download GLB or FBX for Unity, Unreal, Godot or Blender. In your browser." />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="canonical" href="https://ara3dgen.com/tools/animate-your-character/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://ara3dgen.com/tools/animate-your-character/" />
+    <meta property="og:site_name" content="Ara 3D Gen" />
+    <meta property="og:title" content="Animate your character" />
+    <meta property="og:description" content="261 free animations and props on your own rigged character, as GLB or FBX. In your browser." />
+    <meta property="og:image" content="https://ara3dgen.com/og.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#09090b" />
+    <link rel="stylesheet" href="/src/landing/landing.css" />
+    <link rel="stylesheet" href="/src/tools/tools.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the tool</a>
+    <header class="nav">
+      <a class="brand" href="../../" aria-label="Ara 3D Gen home"><span class="brand-mark">Ara</span> <span class="brand-sub">3D Gen</span></a>
+      <nav id="site-nav" aria-label="Main">
+        <div class="nav-group">
+          <button type="button" class="nav-drop-btn" aria-expanded="false" aria-controls="nav-products">Products <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
+          <div class="nav-drop" id="nav-products">
+            <a href="../../app/"><b>Builder</b><span>Make a realistic 3D character</span></a>
+            <a href="../../studio/"><b>Studio</b><span>Direct short films</span></a>
+            <a href="../../play/"><b>Play</b><span>Turn characters into games</span></a>
+            <a href="../../educate/"><b>Educate</b><span>Make lesson videos</span></a>
+          </div>
+        </div>
+        <div class="nav-group">
+          <button type="button" class="nav-drop-btn" aria-expanded="false" aria-controls="nav-library">Library <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
+          <div class="nav-drop" id="nav-library">
+            <a href="../../characters/"><b>Characters</b><span>78 ready-made characters</span></a>
+            <a href="../../sets/"><b>Sets</b><span>3D sets for your stories</span></a>
+            <a href="../../developers/"><b>Developers</b><span>Library, embed, CLI and MCP</span></a>
+            <a href="../../built-with/"><b>Built with Ara</b><span>Games and apps made with Ara</span></a>
+          </div>
+        </div>
+        <a href="../../tools/" aria-current="page">Tools</a>
+        <a href="../../#ai">Ask Ara</a>
+        <a href="../../docs/">Docs</a>
+        <a class="nav-extra" href="https://github.com/olatunde85/3d-gen">GitHub</a>
+        <ara-account class="menu-account"></ara-account>
+      </nav>
+      <div class="nav-end">
+        <ara-account class="nav-account"></ara-account>
+        <a class="nav-github" href="https://github.com/olatunde85/3d-gen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/></svg>GitHub</a>
+        <a class="btn btn-primary btn-sm" href="../../app/">Open Builder</a>
+        <button type="button" class="nav-menu" aria-expanded="false" aria-controls="site-nav" aria-label="Menu"><span></span><span></span></button>
+      </div>
+    </header>
+
+    <main id="main" class="cv">
+      <p class="cv-crumb"><a href="../">Tools</a> / Animate your character</p>
+      <h1>Animate your character</h1>
+      <p class="cv-lede">Drop in your rigged character, pick from Ara’s 261 animations and props, and download it as GLB or FBX for Unity, Unreal, Godot or Blender.</p>
+      <p class="cv-private"><i></i>Runs in your browser. Your files aren’t uploaded.</p>
+
+      <div class="cv-work">
+        <div class="cv-steps">
+          <section class="cv-step" aria-labelledby="an-char-h">
+            <h2 id="an-char-h"><span class="cv-num">1</span>Your character</h2>
+            <div class="cv-who" id="cv-who" aria-live="polite"></div>
+            <label class="cv-drop cv-drop-own" id="cv-model-drop">
+              <input type="file" id="cv-model-file" multiple accept=".glb,.gltf,.vrm,.fbx,.bin,.png,.jpg,.jpeg,.webp,.tga" hidden />
+              <b>Drop your rigged character here</b>, or choose a file
+              <small>GLB, glTF, VRM or FBX, with its textures if they’re separate</small>
+            </label>
+            <p class="cv-hint">Humanlike rigs from Mixamo, Ready Player Me, VRoid, Character Creator, Daz, Unreal and others. <a href="../../docs/import-characters/">What a model needs</a></p>
+          </section>
+
+          <section class="cv-step" aria-labelledby="an-anims-h">
+            <h2 id="an-anims-h"><span class="cv-num">2</span>Animations</h2>
+            <div class="an-find">
+              <input type="search" id="an-search" placeholder="Search animations" aria-label="Search animations" autocomplete="off" />
+              <select id="an-group" aria-label="Group"></select>
+            </div>
+            <div class="an-picked"><span id="an-count" aria-live="polite"></span><button type="button" class="an-link" id="an-clear">Clear</button></div>
+            <div class="an-list" id="an-list" role="list" aria-label="Animations"></div>
+            <p class="cv-hint">Click a name to preview it; tick the ones to download.</p>
+          </section>
+
+          <section class="cv-step" aria-labelledby="an-props-h">
+            <h2 id="an-props-h"><span class="cv-num">3</span>Props</h2>
+            <div class="an-props">
+              <label><span>In the right hand</span><select id="an-weapon"></select></label>
+              <label><span>To carry</span><select id="an-carry"></select></label>
+            </div>
+            <label class="cv-check"><input type="checkbox" id="an-vehicles" checked /> Vehicles with the riding and driving animations</label>
+            <label class="cv-check"><input type="checkbox" id="an-stage" checked /> Ladders, walls, cover and the football with the animations that use them</label>
+            <p class="cv-hint">Fitted to your character’s own hands and body. Vehicles and scenery are separate files, lined up with the character.</p>
+          </section>
+        </div>
+
+        <div class="cv-side">
+          <div class="cv-stage" id="cv-stage">
+            <canvas id="cv-view" aria-label="Preview of the selected animation"></canvas>
+            <p class="cv-tag" id="cv-tag"></p>
+            <div class="cv-tools"><button type="button" id="cv-skeleton" aria-pressed="false">Skeleton</button></div>
+            <div class="cv-empty" id="cv-empty">Drop your character here to see it move</div>
+            <div class="cv-bar" id="cv-bar" hidden><div class="cv-track"><b id="cv-progress"></b></div><span id="cv-time"></span></div>
+          </div>
+
+          <section class="cv-dl" aria-labelledby="cv-dl-h">
+            <h2 id="cv-dl-h" class="cv-sr">Download</h2>
+            <div class="cv-opts" role="radiogroup" aria-label="Format">
+              <label><input type="radio" name="cv-format" value="glb" checked /><span>GLB<small>Web, Godot, Blender</small></span></label>
+              <label><input type="radio" name="cv-format" value="fbx" /><span>FBX<small>Unity, Unreal</small></span></label>
+            </div>
+            <div class="cv-opts" role="radiogroup" aria-label="Files">
+              <label><input type="radio" name="cv-pack" value="embedded" checked /><span>One file<small>All animations inside</small></span></label>
+              <label><input type="radio" name="cv-pack" value="separate" /><span>One per animation<small>Skeleton only, in a zip</small></span></label>
+            </div>
+            <div class="cv-go-row">
+              <label class="cv-check"><input type="checkbox" id="cv-root" /> Walks and runs move forward (root motion)</label>
+              <button type="button" class="btn btn-primary cv-go" id="cv-download" disabled>Download</button>
+            </div>
+            <p class="cv-status" id="cv-dl-status" role="status"></p>
+          </section>
+        </div>
+      </div>
+
+      <div class="cv-more">
+        <section><h2>How it works</h2><p>Ara’s animations are made for its own rig and retargeted to your character’s skeleton, so they fit its proportions with its feet on the floor. Your character keeps its own look. <a href="../../docs/import-characters/">More</a></p></section>
+        <section><h2>Command line</h2><p>The same in a script or a build:</p><code>npx ara3d export --model hero.fbx --animations idle,walk,run --weapon pistol --formats fbx</code><p>With Ara’s <a href="../../docs/mcp/">MCP server</a>, an assistant does it with <b>create_character</b>. <a href="../../docs/cli/">Command line guide</a></p></section>
+        <section><h2>Your own animations</h2><p>Have Mixamo or motion capture files? <a href="../retarget-animations/">Retarget animations</a> puts them on your character. To change Ara’s own characters, open the <a href="../../app/">Builder</a>.</p></section>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-brand">
+        <a class="brand" href="../../"><span class="brand-mark">Ara</span> <span class="brand-sub">3D Gen</span></a>
+        <p><i>Ara</i> is Yoruba for “body”.</p>
+      </div>
+      <nav class="footer-cols" aria-label="Footer">
+        <div><h3>Make</h3><a href="../../app/">Builder</a><a href="../../characters/">Characters</a><a href="../../sets/">Sets</a><a href="../../studio/">Studio</a><a href="../../play/">Play</a><a href="../../educate/">Educate</a></div>
+        <div><h3>Guides</h3><a href="../../docs/">Docs</a><a href="../../docs/studio/">Studio</a><a href="../../docs/play/">Play</a><a href="../../docs/educate/">Educate</a><a href="../../docs/import-characters/">Your own characters</a><a href="../../docs/keys/">Your own AI and voices</a><a href="../../docs/hosting-games/">Hosting your game</a></div>
+        <div><h3>Develop</h3><a href="../../developers/">Developers</a><a href="../../built-with/">Built with Ara</a><a href="../../tools/">Tools</a><a href="../../docs/library/">Library</a><a href="../../docs/embed/">Embed</a><a href="../../docs/cli/">Command line</a><a href="../../docs/mcp/">MCP</a><a href="../../developers/#templates">Templates</a><a href="https://www.npmjs.com/package/ara3d">npm package</a></div>
+        <div><h3>Project</h3><a href="https://github.com/olatunde85/3d-gen">GitHub</a><a href="../../terms/">Terms</a><a href="../../privacy/">Privacy</a><a href="../../privacy/#cookies">Cookies</a></div>
+      </nav>
+      <p class="footer-credits">Code: MIT · Character data: CC0 (MakeHuman) · Motion capture: <a href="http://mocap.cs.cmu.edu">CMU Graphics Lab</a></p>
+    </footer>
+    <script type="module" src="/src/tools/animate.ts"></script>
+  </body>
+</html>

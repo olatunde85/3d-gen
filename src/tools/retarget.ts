@@ -14,9 +14,8 @@ import { DEFAULT_EXPORT, type ExportSettings } from '../export/plan';
 import { ANIMATION_FILE_TYPES } from '../three/packs/build';
 import { Engine } from '../app/engine';
 import { Viewer } from '../app/viewer';
-import { droppedFiles } from '../app/files';
 import { convertFiles } from '../app/packs/store';
-import { convertModel, registerTextures, SITE_MODEL_LIMIT } from '../app/characters/store';
+import { choice, chooseFiles, dropTarget, ext, MODEL_TYPES, openModel as readModel, saveFile, stageControls } from './stage';
 import { presetSlug } from '../characters/slug';
 import type { Character } from '../core/human';
 
@@ -29,8 +28,6 @@ const lib = await new AssetLibrary(fetchSource(assetsUrl)).initCatalog();
 const engine = new Engine(lib, assetsUrl);
 const viewer = new Viewer($<HTMLCanvasElement>('cv-view'), (f) => lib.textureUrl(f));
 
-const MODEL_TYPES = ['glb', 'gltf', 'vrm', 'fbx'];
-const ext = (name: string) => name.split('.').pop()!.toLowerCase();
 const isAnimation = (f: File) => (ANIMATION_FILE_TYPES as readonly string[]).includes(ext(f.name));
 
 /** The converted animations: one pack, kept on this page only. */
@@ -108,19 +105,13 @@ function play(id: string) {
 // --- Character ---------------------------------------------------------------------------------------------------
 
 async function openModel(files: File[]) {
-  const model = files.find((f) => MODEL_TYPES.includes(ext(f.name)));
-  if (!model) return showWho({ name: 'No model', error: 'Choose a GLB, glTF, VRM or FBX file.' });
-  if (model.size > SITE_MODEL_LIMIT) return showWho({ name: model.name, error: `${(model.size / 1e6).toFixed(0)} MB. The browser takes models up to ${SITE_MODEL_LIMIT / 1e6} MB; the command line takes bigger ones.` });
-  showWho({ name: model.name, note: 'Reading…' });
+  const name = files.find((f) => MODEL_TYPES.includes(ext(f.name)))?.name ?? 'No model';
+  showWho({ name, note: 'Reading…' });
   try {
-    const beside = await Promise.all(files.filter((f) => f !== model).map(async (f) => [f.name.toLowerCase(), new Uint8Array(await f.arrayBuffer())] as [string, Uint8Array]));
-    const result = await convertModel(`retarget-${Date.now().toString(36)}`, model.name, new Uint8Array(await model.arrayBuffer()), (label) => showWho({ name: model.name, note: label }), beside);
-    registerTextures(lib, result.textures);
-    const ch = await engine.use(result.character, result.textures);
-    const r = result.report;
-    showWho({ name: model.name, note: [`${(ch.height * 100).toFixed(0)} cm`, `${r.bones} bones`, r.faceShapes.length ? `${r.faceShapes.length} face shapes` : '', ...r.notes].filter(Boolean).join(' · ') });
-    show(ch, model.name, model.name.replace(/\.[^.]+$/, ''));
-  } catch (error) { showWho({ name: model.name, error: (error as Error).message }); }
+    const m = await readModel(files, engine, lib, (label) => showWho({ name, note: label }));
+    showWho({ name: m.name, note: m.facts });
+    show(m.ch, m.name, m.name.replace(/\.[^.]+$/, ''));
+  } catch (error) { showWho({ name, error: (error as Error).message }); }
 }
 
 const portrait = (name: string) => `${BASE}media/characters/${presetSlug(name)}.webp`;
@@ -185,8 +176,6 @@ picker.addEventListener('click', (e) => { if (e.target === picker) picker.close(
 
 // --- Download ----------------------------------------------------------------------------------------------------
 
-const choice = (name: string) => document.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)!.value;
-
 async function save() {
   if (!pack || !character || busy) return;
   busy = true;update();
@@ -195,12 +184,7 @@ async function save() {
     packaging: choice('cv-pack') as 'embedded' | 'separate', clipMesh: false, rootMotion: $<HTMLInputElement>('cv-root').checked,
   };
   try {
-    const file = await engine.export(settings, undefined, (label) => say(dlStatus, label));
-    const url = URL.createObjectURL(new Blob([file.data as BlobPart], { type: file.mime }));
-    const a = Object.assign(document.createElement('a'), { href: url, download: file.name });
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    say(dlStatus, `Downloaded ${file.name} (${(file.data.length / 1e6).toFixed(1)} MB).`);
+    say(dlStatus, saveFile(await engine.export(settings, undefined, (label) => say(dlStatus, label))));
   } catch (error) { say(dlStatus, (error as Error).message, true); }
   busy = false;update();
 }
@@ -219,36 +203,15 @@ function update() {
   tag.replaceChildren(...(character && who ? clip ? [Object.assign(document.createElement('b'), { textContent: clip.name }), ` on ${who.label}`] : [who.label] : []));
 }
 
-const progress = $<HTMLElement>('cv-progress'), time = $<HTMLSpanElement>('cv-time');
-const tick = () => {
-  const clip = viewer.playing;
-  if (clip && !bar.hidden) { progress.style.width = `${(100 * viewer.clipTime) / clip.duration}%`;time.textContent = `${viewer.clipTime.toFixed(1)} / ${clip.duration.toFixed(1)} s`; }
-  requestAnimationFrame(tick);
-};
-tick();
-
-const skeleton = $<HTMLButtonElement>('cv-skeleton');
-skeleton.addEventListener('click', () => { const on = skeleton.getAttribute('aria-pressed') !== 'true';skeleton.setAttribute('aria-pressed', String(on));viewer.setSkeleton(on); });
+stageControls(viewer, bar, $('cv-progress'), $('cv-time'), $('cv-skeleton'));
 
 // --- Files in: choose or drop ------------------------------------------------------------------------------------
 
-function dropTarget(el: HTMLElement, take: (files: File[], folder?: string) => void) {
-  el.addEventListener('dragover', (e) => { e.preventDefault();el.classList.add('over'); });
-  el.addEventListener('dragleave', () => el.classList.remove('over'));
-  el.addEventListener('drop', async (e) => {
-    e.preventDefault();el.classList.remove('over');
-    const { files, folder } = await droppedFiles(e.dataTransfer!);
-    take(files, folder);
-  });
-}
 dropTarget($('cv-anim-drop'), (files, folder) => void addAnimations(files, folder));
 dropTarget($('cv-stage'), (files, folder) => void addAnimations(files, folder));
 dropTarget($('cv-model-drop'), (files) => void openModel(files));
-$<HTMLInputElement>('cv-anim-files').addEventListener('change', (e) => { const input = e.target as HTMLInputElement;void addAnimations([...input.files!]);input.value = ''; });
-$<HTMLInputElement>('cv-model-file').addEventListener('change', (e) => { const input = e.target as HTMLInputElement;void openModel([...input.files!]);input.value = ''; });
-// Files dropped anywhere else on the page aren't opened by the browser in place of it.
-addEventListener('dragover', (e) => e.preventDefault());
-addEventListener('drop', (e) => e.preventDefault());
+chooseFiles($('cv-anim-files'), (files) => void addAnimations(files));
+chooseFiles($('cv-model-file'), (files) => void openModel(files));
 update();
 // Phones and tablets can't drop files.
 if (matchMedia('(pointer: coarse)').matches) hint.textContent = 'Add animations to see them on this character';

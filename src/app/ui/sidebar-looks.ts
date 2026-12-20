@@ -2,7 +2,7 @@
 import { cutFor, EARRINGS, EARRING_LABELS, HAIR_SIDE_LABELS, HAIRLINE_LABELS, HAIRLINES, HAIRSTYLES, isShortCut, TATTOOS, TATTOO_LABELS, isProceduralHair, type EarringId, type HairSides, type Hairline, type Metal, type TattooId } from '../../core/looks';
 import { ageToYears } from '../../core/params';
 import { CARRIED, CARRY_LABELS, type CarryId } from '../../core/props/carry';
-import { GYM_CLIPS } from '../../core/anim/clips/fitness';
+import { carryClip, WEAPON_IDLE } from '../../core/props/showcase';
 import { WEAPONS, WEAPON_LABELS, type WeaponId } from '../../core/props/weapons';
 import type { Ctx } from './context';
 import { color, none, picker, selectRow, thumb } from './controls';
@@ -67,12 +67,6 @@ export function earringPanel(ctx: Ctx) {
     selectRow(ctx, 'Earrings', EARRINGS.map((e) => [e, EARRING_LABELS[e]]), () => store.params.earrings, (v) => store.set({ earrings: v as EarringId })),
     selectRow(ctx, 'Metal', [['gold', 'Gold'], ['silver', 'Silver']], () => store.params.earringMetal, (v) => store.set({ earringMetal: v as Metal })));
 }
-
-/** Clip that shows off each weapon when it is picked. */
-export const WEAPON_IDLE: Partial<Record<WeaponId, string>> = { rifle: 'rifle_idle', pistol: 'pistol_idle', sword: 'sword_idle', knife: 'sword_idle', grenade:'throw_grenade' };
-
-/** Clip that shows off a carried item when it is picked. */
-export const carryClip = (v: CarryId): string | undefined => ({ parcel: 'carry_idle', head_load: 'head_load_idle', phone: 'phone_call', broom: 'sweep' } as Partial<Record<CarryId, string>>)[v] ?? GYM_CLIPS[v]?.[0];
 
 export function weaponPanel(ctx: Ctx) {
   const { store } = ctx;

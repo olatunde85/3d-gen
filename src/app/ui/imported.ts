@@ -14,7 +14,7 @@ import { equipmentOf } from '../characters/build';
 import type { Ctx } from './context';
 import { droppedFiles } from '../files';
 import { $, el } from './dom';
-import { carryClip, WEAPON_IDLE } from './sidebar-looks';
+import { carryClip, WEAPON_IDLE } from '../../core/props/showcase';
 
 export const MODEL_FILE = /\.(glb|gltf|vrm|fbx)$/i;
 const html = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
