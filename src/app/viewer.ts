@@ -235,6 +235,8 @@ export class Viewer {
   }
 
   private faceMode = false;
+  /** A clip that climbs (up or down a ladder) plays with the body raised: the full-body view frames it higher. */
+  private climbing = false;
 
   private frame() {
     const h = this.framedHeight || 1.75;
@@ -244,10 +246,10 @@ export class Viewer {
     } else if(this.ride){
       const box=this.ride.bounds,size=box.getSize(new THREE.Vector3()),centre=box.getCenter(new THREE.Vector3());centre.y=Math.max(centre.y,this.height*.55);const d=Math.max(size.x,size.y+this.height*.4,size.z)*1.4+.5;this.controls.target.copy(centre);this.camera.position.copy(centre).add(new THREE.Vector3(d*.4,d*.28,d));
     } else {
-      // Full body with a little headroom for jumps and raised weapons.
-      const dist = h * 2.45 + 0.5;
-      this.controls.target.set(0, h * 0.5, 0);
-      this.camera.position.set(dist * 0.33, h * 0.6, dist);
+      // Full body with a little headroom for jumps and raised weapons; a climb from the floor to the top of the reach.
+      const dist = this.climbing ? h * 3 + 0.5 : h * 2.45 + 0.5, mid = this.climbing ? h * 0.75 : h * 0.5;
+      this.controls.target.set(0, mid, 0);
+      this.camera.position.set(dist * 0.33, mid + h * 0.1, dist);
     }
   }
 
@@ -367,6 +369,8 @@ export class Viewer {
     }
     this.clip = clip;
     this.clipStart = performance.now() / 1000;
+    const climbing = !!clip?.travel?.[1];
+    if (climbing !== this.climbing) { this.climbing = climbing;if (!this.faceMode) this.frame(); }
     this.tick();
   }
 

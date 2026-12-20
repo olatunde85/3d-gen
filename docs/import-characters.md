@@ -2,7 +2,7 @@
 
 A rigged character made in another tool, such as a Mixamo, Ready Player Me or VRoid character or one rigged in Blender, opens in the builder as an imported character. Every one of Ara's animations and any [content pack](packs.md) plays on it, and the Export panel writes it as GLB or FBX with the animations baked in. Together with content packs, Ara works as a bridge: anyone's animations on Ara's characters, and Ara's animations on anyone's characters.
 
-To retarget your own animation files (Mixamo, BVH motion capture, glTF) onto your character without opening the builder, use [Retarget animations](https://ara3dgen.com/tools/retarget-animations/).
+Without opening the builder, [Animate your character](https://ara3dgen.com/tools/animate-your-character/) puts Ara's animations and props on your character and downloads it, and [Retarget animations](https://ara3dgen.com/tools/retarget-animations/) puts your own animation files (Mixamo, BVH motion capture, glTF) on it.
 
 ## Open a character
 
