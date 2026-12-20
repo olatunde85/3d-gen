@@ -791,6 +791,7 @@ export class Animator {
     if (g === undefined) {
       this.mocapGrounds.set(key, 0);
       let low = Infinity;
+      const lows: number[] = [];
       if (m.anchor) {
         // Chained cuts: the reference pose (feet planted) touches the floor.
         const { pos } = this.solve({ bones: {}, root: {}, mocap: { ...m, rot: m.anchor.rot, hips: m.anchor.hips } }, clip, 0, {});
@@ -805,7 +806,14 @@ export class Animator {
           // stands at rest. Only the body's own bones count (not hair, skirts or other extras).
           this.restTips ??= this.rig.bones.map((b, i) => qrot(qconj(this.animRest[i]), [b.tail[0] - b.head[0], b.tail[1] - b.head[1], b.tail[2] - b.head[2]]));
           pos.forEach((p, i) => { if (this.names[i] && !this.feet.includes(i)) low = Math.min(low, p[1] + this.restFootY, p[1] + qrot(world[i], this.restTips![i])[1] + this.restFootY); });
+          lows.push(low);low = Infinity;
         }
+      if (lows.length) {
+        // The floor is where the body comes down, not a toe that dips through it for a moment: when the lowest few
+        // samples (3%) sit more than 1.5 cm below the rest, they're left out.
+        const sorted = [...lows].sort((a, b) => a - b), typical = sorted[Math.floor(sorted.length * 0.03)];
+        low = typical - sorted[0] > 0.015 * this.scale ? typical : sorted[0];
+      }
       g = this.feet.length ? this.restFootY - low : 0;
       this.mocapGrounds.set(key, g);
     }

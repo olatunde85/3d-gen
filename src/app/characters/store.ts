@@ -33,8 +33,8 @@ async function run<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) => I
   return new Promise<T>((resolve, reject) => { const r = fn(store);r.onsuccess = () => resolve(r.result);r.onerror = () => reject(r.error ?? Error('Character storage failed.')); });
 }
 
-/** Converts a model in a worker. */
-function convert(id: string, name: string, bytes: Uint8Array, progress?: Progress, files?: [string, Uint8Array][]): Promise<ImportedCharacter> {
+/** Converts a model in a worker, without keeping it. */
+export function convertModel(id: string, name: string, bytes: Uint8Array, progress?: Progress, files?: [string, Uint8Array][]): Promise<ImportedCharacter> {
   const worker = new Worker(new URL('./import-worker.ts', import.meta.url), { type: 'module' });
   return new Promise<ImportedCharacter>((resolve, reject) => {
     worker.onmessage = ({ data }: MessageEvent<CharacterImportReply>) => { if (data.type === 'progress') progress?.(data.label);else if (data.type === 'done') resolve(data.result);else reject(Error(data.message)); };
@@ -53,7 +53,7 @@ export async function importCharacterFile(file: File, progress?: Progress, besid
   const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   // Files that came with it (its textures, a glTF's .bin), by name: the model finds the ones it names.
   const files = await Promise.all(beside.filter((f) => f !== file && isModelFile(f.name)).map(async (f) => [f.name.toLowerCase(), new Uint8Array(await f.arrayBuffer())] as [string, Uint8Array]));
-  const result = await convert(id, file.name, bytes, progress, files), name = result.character.params.name;
+  const result = await convertModel(id, file.name, bytes, progress, files), name = result.character.params.name;
   // Only the files it used are kept with it.
   const used = new Set(result.report.files ?? []), kept = files.filter(([n]) => used.has(n));
   void navigator.storage?.persist?.().catch(() => false);
@@ -71,7 +71,7 @@ export function openCharacter(id: string, progress?: Progress): Promise<OpenedCh
     p = (async () => {
       const saved = await run<SavedModel | undefined>('readonly', (s) => s.get(id));
       if (!saved) throw Error('That imported character is no longer in this browser. Open its file again.');
-      const result = await convert(id, saved.fileName, saved.bytes, progress, saved.files);
+      const result = await convertModel(id, saved.fileName, saved.bytes, progress, saved.files);
       result.character.params = { ...result.character.params, name: saved.name };
       return { ...result, id, name: saved.name, ...(saved.equipment ? { equipment: saved.equipment } : {}) };
     })();

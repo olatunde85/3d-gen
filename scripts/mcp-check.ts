@@ -5,7 +5,8 @@
  *   npx tsx scripts/mcp-check.ts
  */
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { unzipSync } from 'fflate';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -41,7 +42,7 @@ try {
   assert.equal(init.result.protocolVersion, '2025-06-18');assert.equal(init.result.serverInfo.name, 'ara3d');assert.ok(init.result.capabilities.tools);
   server.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
   const tools = (await request('tools/list')).result.tools.map((t: any) => t.name);
-  assert.deepEqual(tools, ['list_presets', 'list_animations', 'list_props', 'character_schema', 'create_character', 'film_guide', 'create_film', 'lesson_guide', 'create_lesson', 'game_guide', 'create_game']);
+  assert.deepEqual(tools, ['list_presets', 'list_animations', 'list_props', 'character_schema', 'create_character', 'retarget_animations', 'film_guide', 'create_film', 'lesson_guide', 'create_lesson', 'game_guide', 'create_game']);
   console.log('OK handshake and tools:', tools.join(', '));
 
   assert.match((await call('list_presets')).content[0].text, /^The Soldier$/m);
@@ -92,6 +93,30 @@ try {
     const r = await call('create_character', args);assert.equal(r.isError, true);assert.match(r.content[0].text, expected);
   }
   console.log('OK model from another tool:', modelText.split('\n')[0]);
+  // Animation files onto a character: motion capture (BVH) onto the model, and onto a preset as one file per clip.
+  const bvh = join(root, 'vendor/mocap/cmu/02_01.bvh');
+  const glbOf = (path: string) => { const d = readFileSync(path);return JSON.parse(d.subarray(20, 20 + d.readUInt32LE(12)).toString()); };
+  const converted = await call('retarget_animations', { files: [bvh], model: modelFile, name: 'Mocap walks', out_dir: 'converted' }), convertedText = converted.content[0].text;
+  assert.equal(converted.isError, false, convertedText);assert.match(convertedText, /^Converted 1 animation: 02 01/);
+  const convertedFile = /Files:\n {2}(.+\.glb) \(/.exec(convertedText)?.[1];
+  assert.ok(convertedFile && existsSync(convertedFile), convertedText);
+  assert.deepEqual(glbOf(convertedFile!).animations.map((a: { name: string }) => a.name), ['02 01'], 'only the converted animation');
+  const clipsZip = await call('retarget_animations', { files: [bvh], preset: 'The Soldier', formats: ['fbx'], separate_clips: true, save_pack: true, out_dir: 'converted' }), zipText = clipsZip.content[0].text;
+  assert.equal(clipsZip.isError, false, zipText);assert.match(zipText, /Pack: .+\.ara-pack\.json/);
+  const zipped = unzipSync(readFileSync(/Files:\n {2}(.+\.zip) \(/.exec(zipText)![1]));
+  assert.ok(Object.keys(zipped).some((f) => /@[\w-]+\/02_01\.fbx$/.test(f)), `a clip file: ${Object.keys(zipped).join(', ')}`);
+  for (const [args, expected] of [[{ files: [bvh] }, /exactly one of model/], [{ files: [bvh], model: modelFile, preset: 'The Soldier' }, /exactly one of model/], [{ files: [join(out, 'none.fbx')], preset: 'The Soldier' }, /No such file/]] as const) {
+    const r = await call('retarget_animations', args);assert.equal(r.isError, true);assert.match(r.content[0].text, expected);
+  }
+  console.log('OK retarget_animations:', convertedText.split('\n')[0]);
+  // The same on the command line. A model from another tool keeps its own licence in the download.
+  const cliOut = join(out, 'cli-retarget'), ran = spawnSync(process.execPath, [cli, 'retarget', bvh, '--model', modelFile, '--formats', 'glb', '--separate-clips', '--out', cliOut], { encoding: 'utf8', env: { ...process.env, ARA3D_DATA: join(root, 'public/assets') } });
+  assert.equal(ran.status, 0, ran.stderr);assert.match(ran.stderr, /Converted 1 animation: 02 01/);
+  const cliZip = unzipSync(readFileSync(join(cliOut, readdirSync(cliOut).find((f) => f.endsWith('.zip'))!)));
+  const licence = new TextDecoder().decode(Object.entries(cliZip).find(([f]) => f.endsWith('LICENSE.txt'))![1]);
+  assert.match(licence, /keeps that file's licence/);assert.doesNotMatch(licence, /MakeHuman/);assert.match(licence, /keep the licence of the files they were converted from/);
+  assert.match(spawnSync(process.execPath, [cli, 'retarget', bvh], { encoding: 'utf8' }).stderr, /Choose who the animations go onto/);
+  console.log('OK ara3d retarget, and the licence of a converted model');
   // Without formats, only the link: no file, and the assistant is told to ask which format the user wants.
   const before = existsSync(out) ? readdirSync(out).length : 0;
   const linkOnly = await call('create_character', { preset: 'Teen', name: 'Linked teen', height_cm: 158 }), linkText = linkOnly.content[0].text;

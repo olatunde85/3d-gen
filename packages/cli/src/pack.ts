@@ -160,22 +160,30 @@ function animationFiles(items: readonly string[]): string[] {
   return out;
 }
 
+/**
+ * Animation files and folders converted into one pack (not yet written or loaded), as `ara3d pack`, `ara3d retarget`
+ * and the MCP server's retarget_animations all do it. The pack is named after the one folder given, else `name`.
+ */
+export async function convertAnimationFiles(items: readonly string[], name?: string) {
+  const paths = animationFiles(items);
+  if (!paths.length) throw new UserError(`No animation files in ${items.join(', ')}. Use FBX (such as Mixamo downloads), GLB, glTF or BVH files.`);
+  const folder = items.length === 1 && statSync(items[0]).isDirectory() ? resolve(items[0]) : undefined;
+  nodeLoaders();
+  const files: ImportFile[] = paths.map((p) => ({ name: folder ? relative(folder, resolve(p)) : basename(p), bytes: new Uint8Array(readFileSync(p)) }));
+  try {
+    const { pack, skipped } = await importAnimations(files, { name: name ?? (folder ? cleanName(basename(folder)) : 'My animations'), progress: (done, total, label) => { if (done < total) status(`Converting ${done + 1} of ${total}: ${label}`); } });
+    return { pack, skipped, folder };
+  } catch (error) { throw new UserError((error as Error).message); }
+}
+
 /** ara3d pack <folder|files...>: animation files straight into a pack. A folder with a pack.json is built from it. */
 async function quick(args: string[]) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { name: { type: 'string' }, out: { type: 'string' } } });
   if (positionals.length === 1 && existsSync(join(positionals[0], 'pack.json'))) return build([positionals[0], ...(values.out ? ['--out', values.out] : [])]);
-  const paths = animationFiles(positionals);
-  if (!paths.length) throw new UserError(`No animation files in ${positionals.join(', ')}. Use FBX (such as Mixamo downloads), GLB, glTF or BVH files.`);
-  const folder = positionals.length === 1 && statSync(positionals[0]).isDirectory() ? resolve(positionals[0]) : undefined;
-  const name = values.name ?? (folder ? cleanName(basename(folder)) : 'My animations');
-  nodeLoaders();
   const started = performance.now();
-  const files: ImportFile[] = paths.map((p) => ({ name: folder ? relative(folder, resolve(p)) : basename(p), bytes: new Uint8Array(readFileSync(p)) }));
-  let imported;
-  try { imported = await importAnimations(files, { name, progress: (done, total, label) => { if (done < total) status(`Converting ${done + 1} of ${total}: ${label}`); } }); }
-  catch (error) { throw new UserError((error as Error).message); }
+  const { pack, skipped, folder } = await convertAnimationFiles(positionals, values.name);
   finish();
-  const { pack, skipped } = imported, text = JSON.stringify(pack);
+  const text = JSON.stringify(pack);
   const out = values.out ?? join(folder ? dirname(folder) : process.cwd(), `${pack.id}${PACK_EXTENSION}`);
   writeSafely(out, new TextEncoder().encode(text));
   const width = Math.max(...pack.animations!.map((a) => a.name.length));

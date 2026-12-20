@@ -18,6 +18,7 @@ The first run downloads the character data (about 50 MB) and caches it, so later
 | `ara3d props` | Lists the weapons, carried items and vehicles |
 | `ara3d new <name> [--preset P]` | Writes a starter character file to edit |
 | `ara3d schema [character\|film\|game\|lesson\|pack\|set]` | Prints a JSON schema, for editors and AI tools |
+| `ara3d retarget <files\|folders...>` | Puts animation files (FBX such as Mixamo downloads, GLB, glTF, BVH) onto your own rigged character (`--model`) or an Ara character (`--preset`, `--params`), retargeted to its skeleton, and writes GLB, FBX or ZIP files. Takes `--formats`, `--separate-clips`, `--root-motion`, `--detail`, `--name`, `--out`, and `--save-pack` to keep the animations as a [content pack](packs.md) too |
 | `ara3d pack <folder\|files...>` | Turns animation files (FBX such as Mixamo downloads, GLB, glTF, BVH) into a [content pack](packs.md), `<name>.ara-pack.json`, with names, groups and loops filled in |
 | `ara3d pack check <file\|address>` | Checks a pack and lists its animations |
 | `ara3d pack new <folder>`, `ara3d pack build <folder>` | Write a `pack.json` to set names, groups and other options yourself, then build the pack from it |
@@ -99,6 +100,9 @@ npx ara3d export --preset "The Soldier" --weapon rifle --carry backpack --vehicl
 # A hero for PC and for phones, from one character file
 npx ara3d export --params hero.json --detail high --formats glb,fbx --out build/pc
 npx ara3d export --params hero.json --detail low --out build/mobile
+
+# Mixamo downloads onto your own character, one FBX per animation for Unity
+npx ara3d retarget ~/Downloads/mixamo --model hero.fbx --formats fbx --separate-clips
 
 # Every preset, for a quick look in Blender
 npx ara3d export --all-presets --out presets

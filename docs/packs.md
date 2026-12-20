@@ -20,6 +20,8 @@ npx ara3d pack salsa
 
 This writes `salsa.ara-pack.json` next to the folder and lists each animation with its group and whether it loops. `--name` names the pack and `--out` chooses where it goes. Add the file in the Packs window (drop it in like an animation), give it to the library, or pass it to `ara3d export --pack`.
 
+To go straight from animation files to a character file, [Retarget animations](https://ara3dgen.com/tools/retarget-animations/) does it in the browser: drop the animations and your rigged character (or pick one of Ara's), watch them play, and download GLB or FBX. On the command line, `ara3d retarget` does both steps: `npx ara3d retarget salsa --model hero.fbx --formats fbx` puts the animations on your own rigged character (or, with `--preset`, an Ara character) and writes the model. See [the command line](cli.md).
+
 Either way there's nothing to fill in:
 
 - **Names** come from the files: `goalkeeper body block (2).fbx` becomes "Goalkeeper body block 2". Mixamo names every animation "mixamo.com", so the file's name is used instead.
@@ -83,7 +85,7 @@ The other categories (aerial, climbing, swimming, vehicles and shooter) bring pr
 
 ### How the conversion works
 
-Ara reads the skeleton's rest pose and each frame's rotations, then retargets them onto its rig the way it retargets its own motion capture. Each bone keeps its motion relative to the rest pose, so skeletons of other proportions play correctly on Ara's bodies, from children to tall adults. The hips keep their height in leg lengths, and the lowest step of the clip rests on the floor. Fingers are kept when the file has them.
+Ara reads the skeleton's rest pose and each frame's rotations, then retargets them onto its rig the way it retargets its own motion capture. Each bone keeps its motion relative to the rest pose, so skeletons of other proportions play correctly on Ara's bodies, from children to tall adults. The hips keep their height in leg lengths, and the clip rests on the floor where the body comes down, not where a toe dips through it for a moment. A recording whose floor slowly rises or falls (a capture floor that isn't level) is levelled, and a motion capture calibration frame at the start, where the actor stands in the rest pose before the motion jumps in, is left out. Fingers are kept when the file has them, including fingertips without end bones. A file whose fingers stay in the rig's rest pose throughout (motion capture saved on a rig with fingers) gets relaxed hands, as recordings without fingers do.
 
 The motion is stored as 16-bit rotations per bone and frame. A one-second clip at 30 frames a second with fingers is about 16 KB, and an animation decodes the first time it plays, so a large pack opens quickly.
 

@@ -4,6 +4,7 @@ import { Animator, type BakedClip } from '../core/anim/evaluate';
 import type { AssetLibrary } from '../core/assets';
 import { meshWithoutWeapon, textureFiles, weaponPropMesh, type Character } from '../core/human';
 import { quatOf } from '../core/rig/rig';
+import { loadedPack } from '../core/packs';
 import { exportFBX } from './fbx';
 import { exportGLB } from './glb';
 import { exportOBJ } from './obj';
@@ -24,15 +25,31 @@ export interface ExportFile {
 
 export const fileStem = stemOf;
 
-const LICENSE = `Character assets derive from MakeHuman (makehumancommunity.org), released as
+const MAKEHUMAN = `Character assets derive from MakeHuman (makehumancommunity.org), released as
 CC0 1.0 (public domain) by Data Collection AB, Joel Palmius and Jonas Hauquier.
-Free for commercial and non-commercial use, no attribution required.
+Free for commercial and non-commercial use, no attribution required.`;
 
-The Walk, Slouch walk, Run, Strafe left/right, Jump, Low punch, Cry and the chair (sit down,
+const CMU = `The Walk, Slouch walk, Run, Strafe left/right, Jump, Low punch, Cry and the chair (sit down,
 sit idle, stand up) animations are retargeted from the CMU Graphics Lab Motion Capture
 Database (mocap.cs.cmu.edu; created with funding from NSF EIA-0196217). They may be used in
-commercial and non-commercial products; the motion data itself may not be resold on its own.
-`;
+commercial and non-commercial products; the motion data itself may not be resold on its own.`;
+
+/**
+ * The download's licences: Ara's character assets (or, for a model from another tool, that model's own licence), Ara's
+ * animations, and each content pack's animations under the licence the pack gives, or else that of its source files.
+ */
+function licenseText(ch: Character, plan: ExportPlan) {
+  const used = new Set(plan.files.flatMap((f) => f.clips));
+  const packs = new Map<string, string>();
+  for (const id of used) { const pack = clipById.get(id)?.pack;if (pack) packs.set(pack.id, pack.name); }
+  const parts = [ch.imported ? 'The character model comes from the file it was made from and keeps that file\'s licence.' : MAKEHUMAN];
+  if ([...used].some((id) => !clipById.get(id)?.pack)) parts.push(CMU);
+  for (const [id, name] of packs) {
+    const pack = loadedPack(id)?.pack, by = pack?.author ? ` by ${pack.author}` : '';
+    parts.push(pack?.license ? `The ${name} animations${by} are released under ${pack.license}.` : `The ${name} animations${by} keep the licence of the files they were converted from.`);
+  }
+  return `${parts.join('\n\n')}\n`;
+}
 
 async function loadTextures(lib: AssetLibrary, ch: Character, small = false): Promise<Map<string, Uint8Array>> {
   const files = textureFiles(ch.mesh);
@@ -124,7 +141,7 @@ export async function runExport(lib: AssetLibrary, ch: Character, plan: ExportPl
       if (f.path.endsWith('.params.json')) return strToU8(JSON.stringify(ch.params, null, 2));
       if (f.path.endsWith('.rig.json')) return strToU8(JSON.stringify(rigJson(ch), null, 1));
       if (f.path === 'README.txt') return strToU8(readme(ch, plan));
-      if (f.path === 'LICENSE.txt') return strToU8(LICENSE);
+      if (f.path === 'LICENSE.txt') return strToU8(licenseText(ch, plan));
       return extras.previewPng ?? new Uint8Array();
     }
     if(f.kind==='vehicle'){

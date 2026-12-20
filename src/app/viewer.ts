@@ -374,6 +374,13 @@ export class Viewer {
     return this.clip;
   }
 
+  /** Seconds into the playing clip: looping clips wrap, one-shots hold at their end. */
+  get clipTime(): number {
+    if (!this.clip) return 0;
+    const t = performance.now() / 1000 - this.clipStart;
+    return this.clip.loop ? t % this.clip.duration : Math.min(t, this.clip.duration);
+  }
+
   setWireframe(on: boolean) {
     this.wireframe = on;
     if (this.mesh) for (const m of this.mesh.material as THREE.MeshStandardMaterial[]) m.wireframe = on;

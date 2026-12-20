@@ -13,7 +13,9 @@ import { assistSchema } from '../../../src/studio/assist';
 import { playSchema } from '../../../src/play/schema';
 import { loadLibrary } from './data';
 import { mcpCommand } from './mcp';
-import { packCommand, usePackFiles } from './pack';
+import { convertAnimationFiles, packCommand, usePackFiles } from './pack';
+import { registerPack } from '../../../src/core/packs';
+import { PACK_EXTENSION } from '../../../src/core/packs/format';
 import { readModel } from './models';
 import type { AssetLibrary } from '../../../src/core/assets';
 
@@ -50,6 +52,9 @@ Usage
   ara3d props                     List the weapons, carried items and vehicles
   ara3d new <name> [--preset P]   Write a starter character file to edit
   ara3d schema [character|film|game|lesson|pack|set]  Print a JSON schema (for editors and AI tools)
+  ara3d retarget <files|folders>  Put animation files (FBX from Mixamo, GLB, glTF, BVH) onto your
+                                  own rigged character or an Ara character, as GLB or FBX
+                                  (ara3d retarget --help)
   ara3d pack new|build|check      Make a content pack from your own animations (FBX from
                                   Mixamo, glTF, BVH), or check one (ara3d pack --help)
   ara3d set check <file|address>  Check an Ara Studio set file, made in Blender (ara3d set --help)
@@ -235,6 +240,65 @@ async function exportCommand(args: string[]) {
   if (failed.length) process.exitCode = 1;
 }
 
+const RETARGET_HELP = `ara3d retarget: animation files retargeted onto a rigged character, as GLB or FBX
+
+Usage
+  ara3d retarget <files|folders...> --model <your character>   Onto your own rigged character
+  ara3d retarget <files|folders...> --preset <name>            Onto an Ara character
+
+Animations from Mixamo (FBX), Blender and most tools (GLB, glTF) and motion capture (BVH) are
+retargeted, so motion made for one skeleton plays on another of any proportions.
+
+Options
+  --model <file>     A rigged character from another tool: GLB, glTF, VRM or FBX (repeatable)
+  --preset <name>    An Ara preset, such as "The Soldier" (repeatable; see ara3d presets)
+  --params <file>    An Ara character file (repeatable)
+  --formats <list>   glb, fbx or zip, comma-separated (default glb)
+  --separate-clips   The character plus one file per animation, in a zip; the animation files
+                     hold only the skeleton and its motion (Unity's model@clip style)
+  --root-motion      Walks and runs move forward instead of playing in place
+  --detail <level>   low, medium or high (Ara characters)
+  --name <name>      What to call the animations' group (default: the folder's name)
+  --save-pack        Also write the animations as a content pack, to use again in Ara
+  --out <dir>        Output folder (default ./ara3d-out)
+
+Examples
+  npx ara3d retarget ~/Downloads/mixamo --model hero.fbx --formats fbx
+  npx ara3d retarget dance.bvh --preset "The Footballer" --formats glb,fbx
+  npx ara3d retarget moves/ --model hero.glb --formats fbx --separate-clips`;
+
+/** ara3d retarget: animation files converted as for a pack, then baked into the characters by the export. */
+async function retargetCommand(args: string[]) {
+  if (!args.length || args.includes('--help') || args.includes('-h')) return console.log(RETARGET_HELP);
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: {
+    model: { type: 'string', multiple: true }, preset: { type: 'string', multiple: true }, params: { type: 'string', multiple: true },
+    formats: { type: 'string', default: 'glb' }, detail: { type: 'string' }, 'root-motion': { type: 'boolean' }, 'separate-clips': { type: 'boolean' },
+    name: { type: 'string' }, 'save-pack': { type: 'boolean' }, out: { type: 'string', default: 'ara3d-out' },
+  } });
+  if (!positionals.length) throw new UserError('Give the animation files or folders: ara3d retarget <files|folders> --model <your character>');
+  if (!values.model && !values.preset && !values.params) throw new UserError('Choose who the animations go onto: --model <your rigged character> or --preset "The Soldier" (see ara3d presets).');
+  if (values.formats!.split(',').some((f) => f.trim() === 'obj')) throw new UserError('OBJ files hold no animation: use glb, fbx or zip.');
+  for (const name of values.preset ?? []) if (!PRESETS[name]) throw new UserError(`Unknown preset "${name}". Run ara3d presets to list them.`);
+  for (const file of [...values.params ?? [], ...values.model ?? []]) if (!existsSync(file)) throw new UserError(`No such file: ${file}`);
+  const { pack, skipped } = await convertAnimationFiles(positionals, values.name);
+  finish();
+  registerPack(pack);
+  for (const s of skipped) note(`  skipped ${s.file}: ${s.reason}`);
+  const count = pack.animations!.length;
+  note(`Converted ${count} animation${count === 1 ? '' : 's'}: ${pack.animations!.map((a) => a.name).join(', ')}`);
+  if (values['save-pack']) {
+    mkdirSync(values.out!, { recursive: true });
+    const file = join(values.out!, `${pack.id}${PACK_EXTENSION}`);
+    writeSafely(file, new TextEncoder().encode(JSON.stringify(pack)));note(`Wrote ${file}, to add in Ara (Add animations) or pass to ara3d export --pack.`);
+  }
+  const pass = ['--animations', pack.id, '--formats', values.formats!, '--out', values.out!];
+  for (const flag of ['model', 'preset', 'params'] as const) for (const v of values[flag] ?? []) pass.push(`--${flag}`, v);
+  if (values.detail) pass.push('--detail', values.detail);
+  if (values['root-motion']) pass.push('--root-motion');
+  if (values['separate-clips']) pass.push('--separate-clips');
+  return exportCommand(pass);
+}
+
 function newCommand(args: string[]) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { preset: { type: 'string' } } });
   const name = positionals[0];
@@ -265,6 +329,7 @@ async function main(argv: string[]) {
   if (command === 'export') return exportCommand(rest);
   if (command === 'presets') return console.log(Object.keys(PRESETS).join('\n'));
   if (command === 'animations') return animationsCommand(rest);
+  if (command === 'retarget') return retargetCommand(rest);
   if (command === 'pack') return packCommand(rest);
   if (command === 'set') return setCommand(rest);
   if (command === 'props') return propsCommand();
