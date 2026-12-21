@@ -98,7 +98,7 @@ export class StudioActor {
       const material = new THREE.MeshStandardMaterial({ name: mt.name, color: mt.color,
         roughness: mt.roughnessMap ? 1 : mt.roughness, metalness: mt.metalness,
         map: mt.map ? get(mt.map, true) : null, normalMap: mt.normalMap ? get(mt.normalMap, false) : null,
-        roughnessMap: mt.roughnessMap ? get(mt.roughnessMap, false) : null,
+        roughnessMap: mt.roughnessMap ? get(mt.roughnessMap, false) : null, metalnessMap: mt.roughnessMap ? get(mt.roughnessMap, false) : null,
         side: mt.doubleSided ? THREE.DoubleSide : THREE.FrontSide,
         emissive: mt.emissive ?? '#000000', emissiveIntensity: mt.emissive ? 1.6 : 0,
       });

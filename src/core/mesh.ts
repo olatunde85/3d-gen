@@ -10,7 +10,7 @@ export interface Material {
   /** Texture file names (see AssetLibrary.texture). */
   map?: string;
   normalMap?: string;
-  /** glTF metallic-roughness texture (roughness in G). Where it's used, it replaces `roughness`, which stays as the average for formats without it. */
+  /** glTF metallic-roughness texture (roughness in G, metal in B). Where it's used, it replaces `roughness`, which stays as the average for formats without it, and scales `metalness`. */
   roughnessMap?: string;
   alpha: 'opaque' | 'mask' | 'blend';
   doubleSided: boolean;

@@ -74,3 +74,29 @@ export function middleAt(p: Float32Array, x: number, y: number, r: number): Vec3
   for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i] - x) < r && Math.abs(p[i + 1] - y) < r) { lo = Math.min(lo, p[i + 2]);hi = Math.max(hi, p[i + 2]); }
   return [x, y, lo <= hi ? (lo + hi) / 2 : 0];
 }
+
+/**
+ * Whether a model standing on the floor (centred, `H` tall) faces -Z: by its feet, which reach further past the
+ * ankles at the toes than at the heels. Each strip of floor across is set against the same strip just above the
+ * foot, so a foot set back in a stride, a sword or a cloak's hem (in both alike) don't decide it. Undefined where
+ * feet can't be told (a dress or a robe to the floor: something on the centre line at the floor).
+ */
+export function facesBack(p: Float32Array, H: number): boolean | undefined {
+  const strips = new Map<number, { f0: number; f1: number; a0: number; a1: number }>();
+  let between = 0;
+  for (let i = 0; i < p.length; i += 3) {
+    const x = p[i], y = p[i + 1], z = p[i + 2];
+    const floor = y < H * 0.04, ankle = y > H * 0.05 && y < H * 0.09;
+    if (!floor && !ankle) continue;
+    if (floor && Math.abs(x) < H * 0.015) between++;
+    const k = Math.round(x / (H * 0.03));
+    let s = strips.get(k);
+    if (!s) strips.set(k, (s = { f0: Infinity, f1: -Infinity, a0: Infinity, a1: -Infinity }));
+    if (floor) { s.f0 = Math.min(s.f0, z);s.f1 = Math.max(s.f1, z); } else { s.a0 = Math.min(s.a0, z);s.a1 = Math.max(s.a1, z); }
+  }
+  if (between) return undefined;
+  let lean = 0, n = 0;
+  for (const s of strips.values()) if (s.f0 <= s.f1 && s.a0 <= s.a1) { lean += (s.f1 - s.a1) - (s.a0 - s.f0);n++; }
+  return n ? lean / n < -H * 0.004 : undefined;
+}
+

@@ -831,9 +831,40 @@ export class Animator {
       const t = this.animRest[i];
       const d = qrot(t, this.segAxis[i] ?? [0, 1, 0]);
       r = qmul(m.bias[g] ?? QI, qmul(qfromTo(d, m.dir[g] ?? d), t));
+      const side = /^(Left|Right)(Foot|ToeBase)$/.exec(g)?.[1];
+      if (side && !m.dir[g]) r = qmul(this.toeOut(side), r);
+      const leg = /^(Left|Right)(UpLeg|Leg)$/.exec(g)?.[1];
+      if (leg) r = qmul(this.stance(leg), r);
       this.mocapRests.set(key, r);
     }
     return r;
+  }
+
+  /**
+   * Feet keep their own rest direction under motion capture, so the performer's turn-out comes on top of the body's.
+   * Ara's bodies stand with their toes 1.5–3.5° out; a model standing with them further out (10–20° is common) would
+   * walk splay-footed, so the turn beyond 4° comes off.
+   */
+  private toeOut(side: string): Q {
+    const i = this.idx.get(`${side}Foot`);
+    if (i === undefined) return QI;
+    const d = qrot(this.animRest[i], this.segAxis[i] ?? [0, 1, 0]);
+    if (Math.hypot(d[0], d[2]) < 0.3) return QI;
+    const yaw = (Math.atan2(d[0], d[2]) * 180) / Math.PI;
+    return qaxis([0, 1, 0], Math.max(-4, Math.min(4, yaw)) - yaw);
+  }
+
+  /**
+   * Motion capture sets the legs' directions, which suit Ara's bodies: they stand with each leg 4–6.5° out from the
+   * hip (ankle under hip joint, seen from the front). A body standing with its legs closer together or further apart
+   * keeps its own stance: its legs turn in (or out) by the difference.
+   */
+  private stance(side: string): Q {
+    const u = this.idx.get(`${side}UpLeg`), f = this.idx.get(`${side}Foot`);
+    if (u === undefined || f === undefined) return QI;
+    const B = this.rig.bones, s = side === 'Left' ? 1 : -1, hip = B[u].head, ankle = B[f].head;
+    const own = (Math.atan2((ankle[0] - hip[0]) * s, hip[1] - ankle[1]) * 180) / Math.PI;
+    return qaxis([0, 0, 1], s * (own - Math.max(4, Math.min(6.5, own))));
   }
 
   /** Chest frame (rotation from the animation rest) and the IK origin at the base of the neck. */

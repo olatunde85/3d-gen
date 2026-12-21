@@ -203,13 +203,19 @@ export async function characterFromModel(root: Object3D, options: ModelOptions):
       ...(s.emissive && s.emissive.r + s.emissive.g + s.emissive.b > 0.02 && (!s.map || glow.emissiveMap) ? { emissive: hex(s.emissive) } : {}),
       ...(m.transparent && m.opacity < 1 ? { opacity: m.opacity } : {}),
     };
-    // A texture keeps a colour tint, as three.js shows it; a grey one is a default left over (FBX's 0.8 grey). A
-    // Unity material file's colour, given beside the model, is the one the model was made with.
-    if (s.map && s.color && s.color.getHexString() !== 'ffffff' && !grey(s.color as unknown as { r: number; g: number; b: number })) material.color = hex(s.color);
+    // A texture keeps a colour tint, as three.js shows it; a light grey one is a default left over (FBX's 0.8 grey),
+    // a dark one is meant (dark hair over a pale strand texture). A Unity material file's colour, given beside the
+    // model, is the one the model was made with.
+    const tone = s.color as unknown as { r: number; g: number; b: number } | undefined;
+    if (s.map && s.color && s.color.getHexString() !== 'ffffff' && !(grey(tone) && Math.min(tone!.r, tone!.g, tone!.b) > 0.1)) material.color = hex(s.color);
     const tint = options.tints?.get(m.name.toLowerCase());
     if (tint) material.color = `#${tint.map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`;
     const map = await textureName(s.map, material.alpha !== 'opaque'), normal = await textureName(s.normalMap, true);
     if (map) material.map = map;
+    // glTF's metal and roughness texture (both in one: roughness in G, metal in B), kept, as the metal setting only
+    // scales it: without it a model made mostly of cloth with metal parts would be metal all over.
+    const mr = s as { roughnessMap?: Texture | null; metalnessMap?: Texture | null };
+    if (mr.roughnessMap && mr.roughnessMap === mr.metalnessMap) { const rough = await textureName(mr.roughnessMap, true);if (rough) material.roughnessMap = rough; }
     // An opaque material whose texture has see-through parts (eyelashes, brows, hair cards): cut out, or blended where its edges are soft.
     const seeThrough = map && textureAlpha.get(map);
     if (material.alpha === 'opaque' && seeThrough === 'cutout') material.alpha = 'mask';

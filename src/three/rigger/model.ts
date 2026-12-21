@@ -9,7 +9,7 @@ import type { Character } from '../../core/human';
 import type { Vec3 } from '../../core/math';
 import { DEFAULT_PARAMS, type HumanParams } from '../../core/params';
 import { fitRig, restPoseOf, type Fitted, type Marks, type Template } from '../../core/rigger/fit';
-import { findChin, lowestBetweenLegs, middleAt, PROPORTIONS } from '../../core/rigger/landmarks';
+import { facesBack, findChin, lowestBetweenLegs, middleAt, PROPORTIONS } from '../../core/rigger/landmarks';
 
 export const MARK_KEYS = ['chin', 'groin', 'leftElbow', 'rightElbow', 'leftWrist', 'rightWrist', 'leftKnee', 'rightKnee'] as const;
 export type MarkKey = typeof MARK_KEYS[number];
@@ -87,7 +87,7 @@ export function centre(pivot: THREE.Object3D): number {
 
 /**
  * Stands what `pivot` holds up if it is plainly lying down (made with Z up; only plainly, as a T-pose can be wider
- * than it is tall), turns it to face +Z by its feet where they can be seen (they point forward), and centres it.
+ * than it is tall), turns it to face +Z by its feet where they can be seen (toes forward), and centres it.
  * Returns its height.
  */
 export function standUp(pivot: THREE.Object3D, meshes: readonly THREE.Mesh[]): number {
@@ -96,14 +96,9 @@ export function standUp(pivot: THREE.Object3D, meshes: readonly THREE.Mesh[]): n
   if (size.z > size.y * 1.5 && size.z > size.x * 0.6) pivot.rotation.x = -Math.PI / 2;
   else if (size.x > size.y * 1.8) pivot.rotation.z = Math.PI / 2;
   let H = centre(pivot);
-  const p = pointsOf(meshes);
-  // Feet that can be seen (apart, nothing between them): a dress or a robe that reaches the floor hides them, and a
-  // train behind would turn the model round, so it is left facing as its file has it.
-  let foot = 0, nf = 0, knee = 0, nk = 0, between = 0;
-  for (let i = 0; i < p.length; i += 3) {
-    if (p[i + 1] < H * 0.04) { foot += p[i + 2];nf++;if (Math.abs(p[i]) < H * 0.015) between++; } else if (Math.abs(p[i + 1] - H * 0.28) < H * 0.02) { knee += p[i + 2];nk++; }
-  }
-  if (nf && nk && !between && foot / nf < knee / nk - H * 0.004) { pivot.rotation.y += Math.PI;H = centre(pivot); }
+  // Its feet point forward; where they can't be told apart (a dress or a robe to the floor), it is left facing as its
+  // file has it.
+  if (facesBack(pointsOf(meshes), H)) { pivot.rotation.y += Math.PI;H = centre(pivot); }
   return H;
 }
 
