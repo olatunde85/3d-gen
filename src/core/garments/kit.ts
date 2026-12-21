@@ -57,6 +57,8 @@ export interface GPart {
   material: Material;
   /** Body-face mask whose skin should be hidden under this part. */
   hides?: Uint8Array;
+  /** Whether a point is inside this part (a closed shoe, up to its collar): close-fitting cloth there is tucked onto the skin. */
+  encloses?: (p: Vec3) => boolean;
   /** Covers the crown: hair above its lowest point is trimmed. */
   headwear?: boolean;
   /** Covers all the hair (a head tie): the hairstyle is left out. */
