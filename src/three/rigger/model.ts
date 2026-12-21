@@ -202,10 +202,11 @@ export async function rigMeshes(meshes: readonly THREE.Mesh[], marks: Marks, H: 
   const f = 1.75 / H;
   const m = Object.fromEntries(MARK_KEYS.map((k) => [k, marks[k].map((x) => x * f)])) as unknown as Marks;
   const pose = restPoseOf(m), templates = await bodies(pose);
-  const counts: number[] = [], tris: number[] = [];
+  const counts: number[] = [], tris: number[] = [], firstTri: number[] = [];
   let offset = 0;
   for (const mesh of meshes) {
     const count = mesh.geometry.getAttribute('position').count, index = mesh.geometry.index;
+    firstTri.push(tris.length / 3);
     if (index) for (let i = 0; i < index.count; i++) tris.push(index.getX(i) + offset);
     else for (let i = 0; i < count; i++) tris.push(i + offset);
     counts.push(count);offset += count;
@@ -230,6 +231,18 @@ export async function rigMeshes(meshes: readonly THREE.Mesh[], marks: Marks, H: 
     geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(fit.joints.slice(start * 4, (start + n) * 4), 4));
     geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(fit.weights.slice(start * 4, (start + n) * 4), 4));
     start += n;
+    // Faces joining something held to the body (see fitRig) are left out.
+    const from = firstTri[i], to = from + (geo.index ? geo.index.count : n) / 3, cut = new Set([...fit.cut].filter((f) => f >= from && f < to).map((f) => f - from));
+    if (cut.size) {
+      const old = geo.index ? Array.from(geo.index.array) : Array.from({ length: n }, (_, v) => v), kept: number[] = [];
+      for (let f = 0; f < old.length / 3; f++) if (!cut.has(f)) kept.push(old[f * 3], old[f * 3 + 1], old[f * 3 + 2]);
+      geo.setIndex(kept);
+      // Groups (one per material) index the old list: count again what each keeps.
+      if (geo.groups.length) {
+        let at = 0;
+        geo.groups = geo.groups.map((g) => { let c = 0;for (let f = g.start / 3; f < Math.min(g.start + g.count, old.length) / 3; f++) if (!cut.has(f)) c += 3;const out = { ...g, start: at, count: c };at += c;return out; });
+      }
+    }
     const mats = [mesh.material].flat().map(standardMaterial);
     const skinned = new THREE.SkinnedMesh(geo, Array.isArray(mesh.material) ? mats : mats[0]);
     skinned.name = mesh.name || `mesh${i}`;
@@ -243,7 +256,7 @@ export async function rigMeshes(meshes: readonly THREE.Mesh[], marks: Marks, H: 
  * A model rigged in one go, as the command line does it: stood up, its marks given or guessed, skinned. Marks are in
  * the stood-up space (Y up, on the floor, centred, facing +Z, the model's own units).
  */
-export async function rigModel(root: THREE.Object3D, options: { again?: boolean; marks?: Marks; bodies: (restPose: 'A' | 'T') => Promise<Template[]>; name: string }): Promise<{ root: THREE.Group; marks: Marks; restPose: 'A' | 'T'; height: number }> {
+export async function rigModel(root: THREE.Object3D, options: { again?: boolean; marks?: Marks; bodies: (restPose: 'A' | 'T') => Promise<Template[]>; name: string }): Promise<{ root: THREE.Group; marks: Marks; restPose: 'A' | 'T'; height: number; held: ('Left' | 'Right')[] }> {
   const { meshes, skinned } = plainMeshes(root);
   if (skinned && !options.again) throw Error('It is rigged already. Rig it again (--rig again) to give it Ara\'s skeleton instead.');
   if (!meshes.length) throw Error('There is no mesh in this file.');
@@ -252,5 +265,5 @@ export async function rigModel(root: THREE.Object3D, options: { again?: boolean;
   pivot.add(holder);
   const H = standUp(pivot, meshes), marks = options.marks ?? guessMarks(pointsOf(meshes), H);
   const { root: rigged, fit } = await rigMeshes(meshes, marks, H, options.bodies, options.name);
-  return { root: rigged, marks, restPose: fit.restPose, height: H };
+  return { root: rigged, marks, restPose: fit.restPose, height: H, held: fit.held };
 }

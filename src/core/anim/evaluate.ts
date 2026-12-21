@@ -228,6 +228,9 @@ export class Animator {
         const hang = ((this.rig.armHang ?? ARM_HANG) * Math.PI) / 180, target: Vec3 = [s * Math.sin(hang), -Math.cos(hang), 0.04];
         armDir.set(g, target);
         delta[i] = qfromTo(dirOf(i), target);
+      } else if ((g === 'LeftHand' || g === 'RightHand') && this.rig.heldItems?.includes(g === 'LeftHand' ? 'Left' : 'Right')) {
+        // A hand holding a sword keeps the angle it was modelled at, whatever the relaxed arm does.
+        delta[i] = QI;
       } else if (g === 'LeftForeArm' || g === 'RightForeArm') {
         const up = armDir.get(g === 'LeftForeArm' ? 'LeftArm' : 'RightArm');
         const carried = inherited ?? QI;
@@ -953,6 +956,8 @@ export class Animator {
         }
       }
       if (s.ik && g) this.solveIK(s, g, i, world, pos, ikDone);
+      // A hand holding a sword keeps its angle to the forearm: the clip's wrist moves would swing the blade about.
+      if ((g === 'LeftHand' || g === 'RightHand') && b.parent >= 0 && this.rig.heldItems?.includes(g === 'LeftHand' ? 'Left' : 'Right')) world[i] = qmul(qmul(world[b.parent], qconj(this.animRest[b.parent])), this.animRest[i]);
       if (s.thumbs && g) this.wrapThumb(s, g, i, world, pos);
     });
     B.forEach((b, i) => (rot[i] = b.parent < 0 ? world[i] : qmul(qconj(world[b.parent]), world[i])));

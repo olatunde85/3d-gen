@@ -8,6 +8,7 @@
  * Ara doesn't animate (hair, tails, accessories) are kept and follow their parents.
  */
 import { ARM_HANG, armHangFor } from '../../core/rig/arm-hang';
+import { heldItemsFor } from '../../core/rig/held';
 import { BufferAttribute, DoubleSide, Matrix3, Vector3, type BufferGeometry, type Material as ThreeMaterial, type Mesh, type Object3D, type SkinnedMesh, type Texture } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Vec3 } from '../../core/math';
@@ -343,7 +344,9 @@ export async function characterFromModel(root: Object3D, options: ModelOptions):
   const restPose: 'A' | 'T' = (arm('Left') + arm('Right')) / 2 < 25 ? 'T' : 'A';
   // A broad body hangs its arms further out in animations, so its hands clear its hips.
   const hang = armHangFor(rigBones, positions, joints, weights);
-  const rig: Rig = { type: 'game', restPose, bones: rigBones, ...(hang > ARM_HANG ? { armHang: hang } : {}) };
+  const held = heldItemsFor(rigBones, positions, joints, weights);
+  const rig: Rig = { type: 'game', restPose, bones: rigBones, ...(hang > ARM_HANG ? { armHang: hang } : {}), ...(held.length ? { heldItems: held } : {}) };
+  if (held.length) notes.push(`Its ${held.length === 2 ? 'hands hold' : `${held[0].toLowerCase()} hand holds`} something long, which keeps its angle to the forearm in animations.`);
   if (hang > ARM_HANG) notes.push(`Its body is broad for its arms, so they hang ${hang}° out in animations (Ara’s own hang ${ARM_HANG}°) and its hands clear its hips.`);
 
   // Face shapes Ara uses: by their own (ARKit) name, a left and right pair added together (mouthSmileLeft + Right),
