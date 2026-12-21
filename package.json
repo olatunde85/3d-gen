@@ -102,6 +102,7 @@
     "test:play:poses": "tsx scripts/play-pose-check.ts && tsx scripts/play-combat-pose-check.ts && tsx scripts/play-driving-pose-check.ts && tsx scripts/play-cover-pose-check.ts && tsx scripts/play-rifle-pose-check.ts"
   },
   "dependencies": {
+    "@breezystack/lamejs": "^1.2.7",
     "fflate": "^0.8.3",
     "mediabunny": "^1.65.0",
     "onnxruntime-web": "1.31.1",

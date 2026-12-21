@@ -15,7 +15,7 @@ import { ANIMATION_FILE_TYPES } from '../three/packs/build';
 import { Engine } from '../app/engine';
 import { Viewer } from '../app/viewer';
 import { convertFiles } from '../app/packs/store';
-import { choice, chooseFiles, dropTarget, ext, MODEL_TYPES, openModel as readModel, saveFile, stageControls } from './stage';
+import { choice, chooseFiles, dropTarget, ext, MODEL_TYPES, openModel as readModel, rigInstead, saveFile, stageControls, Unrigged } from './stage';
 import { presetSlug } from '../characters/slug';
 import type { Character } from '../core/human';
 
@@ -111,13 +111,13 @@ async function openModel(files: File[]) {
     const m = await readModel(files, engine, lib, (label) => showWho({ name, note: label }));
     showWho({ name: m.name, note: m.facts });
     show(m.ch, m.name, m.name.replace(/\.[^.]+$/, ''));
-  } catch (error) { showWho({ name, error: (error as Error).message }); }
+  } catch (error) { showWho({ name, error: (error as Error).message, ...(error instanceof Unrigged ? { rig: files } : {}) }); }
 }
 
 const portrait = (name: string) => `${BASE}media/characters/${presetSlug(name)}.webp`;
 
 /** The character card: an Ara character's portrait, or a model file's type, with what's known about it. */
-function showWho(w: { name: string; preset?: boolean; note?: string; error?: string }) {
+function showWho(w: { name: string; preset?: boolean; note?: string; error?: string; rig?: File[] }) {
   const face = w.preset
     ? Object.assign(document.createElement('span'), { className: 'cv-face' })
     : Object.assign(document.createElement('span'), { className: 'cv-badge', textContent: w.error && !w.name.includes('.') ? '!' : ext(w.name) });
@@ -126,9 +126,11 @@ function showWho(w: { name: string; preset?: boolean; note?: string; error?: str
   const note = Object.assign(document.createElement('small'), { textContent: w.error ?? w.note ?? '' });
   note.classList.toggle('error', !!w.error);
   text.append(Object.assign(document.createElement('b'), { textContent: w.name }), note);
-  const change = Object.assign(document.createElement('button'), { type: 'button', className: 'cv-change', textContent: w.preset ? 'Change' : 'Ara characters' });
-  change.addEventListener('click', openPicker);
+  const change = Object.assign(document.createElement('button'), { type: 'button', className: 'cv-change', textContent: w.rig ? 'Rig it with Ara' : w.preset ? 'Change' : 'Ara characters' });
+  const files = w.rig;
+  change.addEventListener('click', () => (files ? rigInstead(files) : openPicker()));
   whoCard.replaceChildren(face, text, change);
+  whoCard.classList.toggle('warn', !!w.rig);
 }
 
 async function buildPreset(name: string) {

@@ -19,6 +19,8 @@ The first run downloads the character data (about 50 MB) and caches it, so later
 | `ara3d new <name> [--preset P]` | Writes a starter character file to edit |
 | `ara3d schema [character\|film\|game\|lesson\|pack\|set]` | Prints a JSON schema, for editors and AI tools |
 | `ara3d retarget <files\|folders...>` | Puts animation files (FBX such as Mixamo downloads, GLB, glTF, BVH) onto your own rigged character (`--model`) or an Ara character (`--preset`, `--params`), retargeted to its skeleton, and writes GLB, FBX or ZIP files. Takes `--formats`, `--separate-clips`, `--root-motion`, `--detail`, `--name`, `--out`, and `--save-pack` to keep the animations as a [content pack](packs.md) too |
+| `ara3d rig <model> [options]` | Gives a humanlike model without a skeleton (GLB, glTF or FBX, standing in a T- or A-pose) Ara's, and writes it as a rigged GLB, or in the `--formats` asked for. It's `ara3d export --model <model> --rig` without animations unless `--animations` is given, and takes the other export options; `--again` replaces a model's own skeleton. See [Rigging a model](#rigging-a-model) |
+| `ara3d speak "<words>" [options]` | Speaks up to 600 characters in one of Ara's own voices on your computer, as [Text to speech](https://ara3dgen.com/tools/text-to-speech/) does, and writes an MP3 or WAV. See [Speech](#speech) |
 | `ara3d pack <folder\|files...>` | Turns animation files (FBX such as Mixamo downloads, GLB, glTF, BVH) into a [content pack](packs.md), `<name>.ara-pack.json`, with names, groups and loops filled in |
 | `ara3d pack check <file\|address>` | Checks a pack and lists its animations |
 | `ara3d pack new <folder>`, `ara3d pack build <folder>` | Write a `pack.json` to set names, groups and other options yourself, then build the pack from it |
@@ -35,6 +37,9 @@ The first run downloads the character data (about 50 MB) and caches it, so later
 | `--params <file>` | A character file; repeat it for several (see below) |
 | `--new-face <seed\|a-b>` | A different face for each preset, random or `--params` character, from a seed or a range: `--preset "The Soldier" --new-face 1-5` gives five different soldiers. Everything else is kept, and the same seed always gives the same face |
 | `--model <file>` | A rigged character model from another tool (GLB, glTF, VRM or FBX, such as a Mixamo, Ready Player Me or VRoid character); repeat it for several. Ara's animations and any `--pack` are baked into it, and `--weapon`, `--carry` and `--vehicle` fit props to it. See [Your own characters](import-characters.md) |
+| `--rig` | Gives a `--model` without a skeleton Ara's, from joints guessed from its shape; see [Rigging a model](#rigging-a-model). A model that has a skeleton keeps its own |
+| `--rig-again` | The same for a rigged `--model`, replacing its own skeleton (for one whose bones Ara can't tell apart) |
+| `--marks <file>` | The joints to rig with, instead of the guesses: a `.marks.json` from an earlier run, edited |
 | `--formats <list>` | `glb`, `fbx`, `obj` or `zip`, comma-separated; the default is `glb` |
 | `--detail <level>` | `low`, `medium` or `high`: the mesh's detail. Images are full size at every level, as in the builder's downloads (the browser library uses 1024-pixel images below `high`). |
 | `--animations <list>` | Only these clips or groups, comma-separated, such as `walk,run,idle` or `locomotion,shooter`; see `ara3d animations` |
@@ -54,6 +59,37 @@ Characters include all 261 animations unless you choose. Most games need far few
 Prop flags replace only the prop they name, so a character file's other props stay. A character with a vehicle or a separate prop is written as a zip holding the character, a `props/` folder and a README on how to line them up. If you pick a vehicle but none of its riding clips, `ara3d` suggests the clips to add.
 
 The `zip` format is the same bundle as the builder's Export panel: GLB and FBX, the rig description, a README, the licence and the character's `params.json`. See [Exporting](exporting.md) for what each format contains.
+
+## Rigging a model
+
+`ara3d rig` and `--rig` do what [Rig your character](https://ara3dgen.com/tools/rig-a-character/) does in the browser. Ara stands the model up facing forward, guesses eight joints from its shape (chin, groin, elbows, wrists and knees), places its own skeleton at them and copies the skin weights of its own bodies across, so Ara's animations, packs and props work on it as on any rigged model.
+
+The joints it used are written beside the output as `<name>.marks.json`: each is `[x, y, z]` in the model's own units, with the model standing as Ara stands it (Y up, feet on the floor, centred, facing +Z, its left towards +X). If a part moves wrongly, an elbow bending in the wrong place or a knee too high, move that joint in the file and rig again with `--marks`. The page shows the same joints as points to drag, which is the easier way to check them.
+
+```bash
+npx ara3d rig statue.glb --formats glb,fbx
+npx ara3d rig statue.glb --marks ara3d-out/statue.marks.json --animations walk,run,idle
+```
+
+## Speech
+
+`ara3d speak` uses the voices of [Text to speech](https://ara3dgen.com/tools/text-to-speech/) and Ara Studio: the Supertonic 3 model, run on your computer. The first time, it downloads the model and its runtime (about 220 MB) and keeps them in the cache folder (see [Settings](#settings)), so later lines start in a few seconds and need no connection.
+
+| Option | Meaning |
+|---|---|
+| `--voice <id>` | `F1` to `F5` (women) or `M1` to `M5` (men); the default is `F3` |
+| `--lang <code>` | The language of the words, such as `en` (the default), `fr`, `es`, `de`, `ja` or `hi`; `ara3d --help` lists all 31 |
+| `--out <file>` | `.mp3` (128 kbps) or `.wav`; the default is an MP3 named after the first words |
+| `--text-file <file>` | Read the words from a file instead |
+
+Numbers and sums are read out in words in English. Write `<laugh>` at the start of a line for a laugh (voices F2, F5 and M3) or `<breath>` for a breath (M2 and M5); other voices leave them out. A line is at most 600 characters, about 40 seconds: split longer scripts into lines.
+
+```bash
+npx ara3d speak "Welcome to the lab. Today we mix the blue one with the red one." --voice M2 --out welcome.mp3
+npx ara3d speak --text-file intro.txt --lang fr --voice F1 --out intro.wav
+```
+
+`ARA3D_VOICES` points at a folder holding the model instead of downloading it (its `supertonic-3` and `runtime` folders).
 
 ## Progress and output
 
@@ -104,6 +140,9 @@ npx ara3d export --params hero.json --detail low --out build/mobile
 # Mixamo downloads onto your own character, one FBX per animation for Unity
 npx ara3d retarget ~/Downloads/mixamo --model hero.fbx --formats fbx --separate-clips
 
+# A sculpted figure without a skeleton, rigged and walking, for Unity
+npx ara3d export --model figure.glb --rig --animations locomotion --formats fbx
+
 # Every preset, for a quick look in Blender
 npx ara3d export --all-presets --out presets
 ```
@@ -145,9 +184,10 @@ The schemas are published at [ara3dgen.com/schemas/](https://ara3dgen.com/schema
 
 | Variable | Meaning |
 |---|---|
-| `ARA3D_CACHE` | Where the character data is cached; by default the system's cache folder (`~/Library/Caches/ara3d`, `~/.cache/ara3d` or `%LOCALAPPDATA%\ara3d\cache`) |
+| `ARA3D_CACHE` | Where the character data and Ara's voices are cached; by default the system's cache folder (`~/Library/Caches/ara3d`, `~/.cache/ara3d` or `%LOCALAPPDATA%\ara3d\cache`) |
 | `ARA3D_DATA` | Use an assets folder instead of the download, for example `public/assets` in a clone of this repository |
 | `ARA3D_DATA_URL` | Download the character data from a mirror instead of GitHub, for networks that can't reach it; the download is still checked against its checksum |
+| `ARA3D_VOICES` | Use a folder holding Ara's voice model (`supertonic-3` and `runtime`) instead of the download, such as `public/media/voices` in a clone of this repository |
 
 ## Licence
 

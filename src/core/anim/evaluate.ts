@@ -1,4 +1,5 @@
 import {PACKED_CANOPY,SUSPENSION_ANCHORS} from '../props/parachute';
+import { ARM_HANG } from '../rig/arm-hang';
 import {track as propTrack} from './clips/helpers';
 import {vehicleStunt} from '../props/vehicle-stunt';
 import {clipVehicleMotion,bailoutDrift} from '../props/vehicle-motion';
@@ -224,7 +225,7 @@ export class Animator {
       const inherited = b.parent >= 0 ? delta[b.parent] : null;
       if (g === 'LeftArm' || g === 'RightArm') {
         const s = g === 'LeftArm' ? 1 : -1;
-        const target: Vec3 = [s * Math.sin((10 * Math.PI) / 180), -Math.cos((10 * Math.PI) / 180), 0.04];
+        const hang = ((this.rig.armHang ?? ARM_HANG) * Math.PI) / 180, target: Vec3 = [s * Math.sin(hang), -Math.cos(hang), 0.04];
         armDir.set(g, target);
         delta[i] = qfromTo(dirOf(i), target);
       } else if (g === 'LeftForeArm' || g === 'RightForeArm') {

@@ -7,6 +7,7 @@
  * The model is turned upright and facing +Z, measured in metres, stood on the floor and centred over its hips. Bones
  * Ara doesn't animate (hair, tails, accessories) are kept and follow their parents.
  */
+import { ARM_HANG, armHangFor } from '../../core/rig/arm-hang';
 import { BufferAttribute, DoubleSide, Matrix3, Vector3, type BufferGeometry, type Material as ThreeMaterial, type Mesh, type Object3D, type SkinnedMesh, type Texture } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Vec3 } from '../../core/math';
@@ -117,7 +118,7 @@ export async function characterFromModel(root: Object3D, options: ModelOptions):
   const notes: string[] = [];
   const skinned: SkinnedMesh[] = [], rigid: Mesh[] = [];
   root.traverse((o) => { if (!o.visible) return;if (isSkinned(o)) skinned.push(o);else if (isMesh(o)) rigid.push(o); });
-  if (!skinned.length) throw Error('This model has no skeleton, so it can\'t be animated. Rig it first, for example with Mixamo\'s free auto-rigger (upload it at mixamo.com and download it as FBX), then open it again.');
+  if (!skinned.length) throw Error('This model has no skeleton, so it can\'t be animated. Rig it first with Ara\'s Rig your character (ara3dgen.com/tools/rig-a-character/) or Mixamo\'s free auto-rigger, then open it again.');
 
   // Every bone of every skin, once: meshes can carry their own copies of the skeleton, merged by name. The model is
   // read as three.js shows it, in the pose it was saved in (its rest pose).
@@ -330,7 +331,10 @@ export async function characterFromModel(root: Object3D, options: ModelOptions):
   const rigBones = placeBones(defs, (name) => heads.get(name)!);
   const arm = (side: string) => { const a = heads.get(`${side}Arm`), f = heads.get(`${side}ForeArm`);return a && f ? Math.abs(Math.atan2(f[1] - a[1], Math.hypot(f[0] - a[0], f[2] - a[2]))) * 180 / Math.PI : 45; };
   const restPose: 'A' | 'T' = (arm('Left') + arm('Right')) / 2 < 25 ? 'T' : 'A';
-  const rig: Rig = { type: 'game', restPose, bones: rigBones };
+  // A broad body hangs its arms further out in animations, so its hands clear its hips.
+  const hang = armHangFor(rigBones, positions, joints, weights);
+  const rig: Rig = { type: 'game', restPose, bones: rigBones, ...(hang > ARM_HANG ? { armHang: hang } : {}) };
+  if (hang > ARM_HANG) notes.push(`Its body is broad for its arms, so they hang ${hang}° out in animations (Ara’s own hang ${ARM_HANG}°) and its hands clear its hips.`);
 
   // Face shapes Ara uses: by their own (ARKit) name, a left and right pair added together (mouthSmileLeft + Right),
   // or Character Creator's names (Eye_Blink_L, Mouth_Smile_L + _R, its V_ visemes).
@@ -370,7 +374,7 @@ export async function characterFromModel(root: Object3D, options: ModelOptions):
  * Reads a model file (GLB, glTF, VRM or FBX) and turns it into an Ara character, `id` naming it among imported
  * characters (its textures are registered under that ID).
  */
-export async function characterFromFile(bytes: Uint8Array, fileName: string, options: Omit<ModelOptions, 'format' | 'textureKey' | 'name'> & { id: string; name?: string; /** Files kept beside it, by name (its textures). */ files?: ReadonlyMap<string, Uint8Array>; /** Its address: textures it names that aren't in `files` are read from beside it. */ base?: string }): Promise<ImportedCharacter> {
+export async function characterFromFile(bytes: Uint8Array, fileName: string, options: Omit<ModelOptions, 'format' | 'textureKey' | 'name'> & { id: string; name?: string; /** Files kept beside it, by name (its textures). */ files?: ReadonlyMap<string, Uint8Array>; /** Its address: textures it names that aren't in `files` are read from beside it. */ base?: string; /** Changes the model as read before it becomes a character (the command line rigs one without a skeleton). */ prepare?: (root: Object3D) => Promise<Object3D> }): Promise<ImportedCharacter> {
   const ext = /\.([a-z0-9]+)$/i.exec(fileName)?.[1].toLowerCase();
   if (ext !== 'glb' && ext !== 'gltf' && ext !== 'vrm' && ext !== 'fbx') throw Error(`${fileName}: open a GLB, glTF, VRM or FBX character.`);
   if (bytes.length > MAX_MODEL_SIZE) throw Error(`${fileName} is larger than ${MAX_MODEL_SIZE / 1e6} MB.`);
@@ -381,7 +385,8 @@ export async function characterFromFile(bytes: Uint8Array, fileName: string, opt
   const name = options.name ?? fileName.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
   const unity = options.files ? unityTints(options.files) : undefined;
   const tints = unity?.size ? new Map([...unity].map(([k, v]) => [k, v.color])) : undefined;
-  const result = await characterFromModel(file.root, { ...options, name, format: ext === 'fbx' ? 'fbx' : 'gltf', textureKey: `imported-${options.id}`, ...(tints ? { tints } : {}) });
+  const root = options.prepare ? await options.prepare(file.root) : file.root;
+  const result = await characterFromModel(root, { ...options, name, format: ext === 'fbx' ? 'fbx' : 'gltf', textureKey: `imported-${options.id}`, ...(tints ? { tints } : {}) });
   // The Unity material files it used are kept with it, like its textures.
   for (const m of result.character.mesh.materials) { const t = unity?.get(m.name.toLowerCase());if (t) used.add(t.file); }
   result.character.imported = options.id;

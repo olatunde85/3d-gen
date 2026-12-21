@@ -1,10 +1,10 @@
 /**
  * The Text to speech page: a line spoken by one of Ara's voices (Supertonic 3, the voices Studio uses), on this device,
- * and downloaded as a WAV. Each voice has a ready-made sample, so a visitor can choose before the model downloads.
+ * and downloaded as an MP3 or a WAV. Each voice has a ready-made sample, so a visitor can choose before the model downloads.
  */
 import { siteMenu } from '../landing/nav';
 import { speakLocally, araVoicesSaved } from '../studio/audio/tts';
-import { wavBlob } from '../studio/audio/assets';
+import { mp3Blob, wavBlob } from '../studio/audio/encode';
 import { ARA_VOICE_IDS, VOICE_DOWNLOAD, VOICE_LANGUAGES, type AraVoice } from '../studio/audio/voices';
 import { EXPRESSIONS } from '../studio/audio/expressions';
 
@@ -21,8 +21,11 @@ const audio = $<HTMLAudioElement>('tts-audio'), canvas = $<HTMLCanvasElement>('t
 
 let voice: AraVoice = 'F3';
 let busy = false;
-/** The last line spoken: its WAV and a file name. */
-let result: { blob: Blob; name: string; url: string } | undefined;
+/** The last line spoken: its samples, its WAV (played on the page), the file name without its extension, and its MP3
+ *  once made. */
+let result: { samples: Float32Array; sampleRate: number; blob: Blob; stem: string; url: string; mp3?: Blob } | undefined;
+const format = () => (document.querySelector<HTMLInputElement>('input[name="tts-format"]:checked')?.value ?? 'mp3') as 'mp3' | 'wav';
+for (const r of document.querySelectorAll<HTMLInputElement>('input[name="tts-format"]')) r.addEventListener('change', () => { save.textContent = `Download ${format().toUpperCase()}`; });
 
 const voiceLabel = (id: AraVoice) => `${id[0] === 'F' ? 'Female' : 'Male'} ${id[1]}`;
 const say = (message: string, error = false) => { status.textContent = message;status.classList.toggle('error', error); };
@@ -87,7 +90,7 @@ async function run() {
     const blob = wavBlob([spoken.samples], spoken.sampleRate);
     if (result) URL.revokeObjectURL(result.url);
     const stem = words.replace(/<[^>]*>/g, ' ').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 40) || 'speech';
-    result = { blob, name: `${stem}-${voiceLabel(voice).toLowerCase().replace(' ', '')}.wav`, url: URL.createObjectURL(blob) };
+    result = { samples: spoken.samples, sampleRate: spoken.sampleRate, blob, stem: `${stem}-${voiceLabel(voice).toLowerCase().replace(' ', '')}`, url: URL.createObjectURL(blob) };
     draw(spoken.samples);
     audio.src = result.url;audio.hidden = false;empty.hidden = true;
     void audio.play().catch(() => {});
@@ -101,9 +104,17 @@ async function run() {
 }
 speak.addEventListener('click', () => void run());
 
-save.addEventListener('click', () => {
-  if (!result) return;
-  Object.assign(document.createElement('a'), { href: result.url, download: result.name }).click();
+save.addEventListener('click', async () => {
+  const r = result;
+  if (!r) return;
+  let blob = r.blob;
+  if (format() === 'mp3') {
+    if (!r.mp3) { save.disabled = true;r.mp3 = await mp3Blob(r.samples, r.sampleRate);save.disabled = false; }
+    blob = r.mp3;
+  }
+  const url = URL.createObjectURL(blob);
+  Object.assign(document.createElement('a'), { href: url, download: `${r.stem}.${format()}` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 });
 
 /** The speech's waveform: the loudest sample in each column. */

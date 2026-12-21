@@ -11,7 +11,8 @@ export const MODEL_REVISION='supertonic-3-3cadd1ee-f16';
 /** Where the site serves Ara's copy of the model (public/media, from the media release), and the files it serves in
  * parts of up to 24 MiB, by how many. */
 export const MODEL_PATH='media/voices/supertonic-3';
-export const MODEL_PARTS:Record<string,number>={'onnx/vector_estimator.onnx':6,'onnx/vocoder.onnx':3};
+export { MODEL_PARTS } from './supertonic';
+import { MODEL_PARTS } from './supertonic';
 let worker:Worker|undefined,busy=false;
 /** Whether Ara's voice model is already saved on this device (so voicing lines needs no download). */
 export async function araVoicesSaved():Promise<boolean>{

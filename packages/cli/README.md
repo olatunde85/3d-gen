@@ -43,9 +43,11 @@ npx ara3d export --preset "The Soldier"
 npx ara3d export --random 1-200 --detail low --out characters
 npx ara3d export --preset "The Soldier" --animations walk,run,idle --root-motion
 npx ara3d new hero && npx ara3d export --params hero.json --formats glb,fbx
+npx ara3d rig statue.glb --formats glb,fbx              # give a model without a skeleton Ara's
+npx ara3d speak "Welcome to the lab." --voice F3 --out welcome.mp3
 ```
 
-The first run downloads the character data (about 50 MB) and caches it. Needs Node 20+. Guide: [ara3dgen.com/docs/cli](https://ara3dgen.com/docs/cli/).
+The first run downloads the character data (about 50 MB) and caches it; `ara3d speak` downloads Ara's voices (about 220 MB) the first time. Needs Node 20+. Guide: [ara3dgen.com/docs/cli](https://ara3dgen.com/docs/cli/).
 
 ## Both
 
