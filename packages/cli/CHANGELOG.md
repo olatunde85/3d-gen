@@ -2,7 +2,7 @@
 
 Releases of the `ara3d` package (command-line tool, browser library, `<ara-character>` embed and MCP server) and of `ara3d-data`, the character data the library loads. Versions follow [semantic versioning](https://semver.org/). While the version starts with 0, a minor release (0.6 → 0.7) can change how something behaves; patch releases only fix things.
 
-## 0.31.0 — unreleased
+## 0.31.0 — 2026-12-21 (with ara3d-data 1.4.0)
 
 - **Rigging:** `ara3d rig <model>` gives a humanlike model without a skeleton (GLB, glTF or FBX, standing in a T- or A-pose) Ara's, as the Rig your character page does: it stands the model up facing forward, guesses eight joints from its shape, places Ara's skeleton at them and copies the skin weights of Ara's own bodies across.
   - The joints it used are written beside the output as `<name>.marks.json`; move any that are off and rig again with `--marks`.
@@ -10,6 +10,13 @@ Releases of the `ara3d` package (command-line tool, browser library, `<ara-chara
   - MCP: `create_character` takes `rig`, `rig_again` and `marks` with `model`, and reports the joints it used.
   - A model without a skeleton, or with one Ara can't read, gets an error that names these options.
 - **Speech:** `ara3d speak "<words>"` speaks up to 600 characters in one of Ara's own voices (F1 to F5, M1 to M5, in 31 languages) on your computer and writes an MP3 or WAV, as the Text to speech page does. The voice model and its runtime (about 220 MB) download once, checked against their checksums, and are cached; `ARA3D_VOICES` points at a local copy instead. MCP: the `text_to_speech` tool.
+- **Men's hair** (needs `ara3d-data` 1.4.0): three new hairstyles, `hair: 'skin_cut'` (shaved clean to the skin), `'crop_taper'` (a textured crop, tapering to the skin on the sides and back) and `'waves'` (360 waves).
+  - The short cuts (`'buzz'`, `'crop_taper'`, `'waves'`) take `hairSides` (`'auto'` as styled, `'full'`, `'taper'` or `'skin'` for a skin fade) and `hairline` (`'natural'` or `'straight'`, a line-up with sharp corners at the temples).
+  - The skin cut and the short cuts show the scalp's own skin, without the stubble MakeHuman's skin textures paint on it. `'none'` (bald) keeps that.
+- **Retargeting:** `ara3d retarget <files|folders> --model <character>` (or `--preset`) puts animation files (Mixamo FBX, Blender GLB or glTF, BVH motion capture) on your own rigged character or an Ara one and writes GLB, FBX or a zip, as the Retarget animations page does. `--separate-clips` writes Unity's `model@clip` files, `--root-motion` moves walks and runs forward, and `--save-pack` keeps the animations as a content pack. MCP: the `retarget_animations` tool.
+- **Imported models:**
+  - A dark colour over a pale texture is kept (dark hair painted over a light strand texture used to turn white), and so is glTF's metal and roughness texture, so a model of cloth with metal parts isn't metal all over.
+  - Walks, runs and other motion-captured animations keep the stance of a model that stands with its legs closer together than Ara's bodies, and take the turn out of feet that stand turned out, so they no longer walk wide or splay-footed. Ara's own characters move as before.
 - **Imported models with broad bodies:** arms that would pass through the hips in Ara's animations hang further out (up to 30°), so the hands clear the body.
 
 ## 0.30.0 — 2026-12-17 (with ara3d-data 1.3.1)
