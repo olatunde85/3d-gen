@@ -26,6 +26,9 @@ export interface Rig {
   bones: RigBone[];
   /** Hands holding something by a handle (a carried bag): their fingers stay closed in every clip. */
   holds?: ('Left' | 'Right')[];
+  /** Hands holding something long and rigid that is part of the model (a sword): they keep the angle they were
+   *  modelled at to the forearm in every clip (rig/held). */
+  heldItems?: ('Left' | 'Right')[];
   /** Degrees out from straight down that the arms hang at rest in animations (10 when not given, as for Ara's own
    *  bodies). A broad imported body has more, so its hands clear its hips (rig/arm-hang). */
   armHang?: number;

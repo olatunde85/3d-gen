@@ -66,6 +66,8 @@ The `zip` format is the same bundle as the builder's Export panel: GLB and FBX, 
 
 The points it used are written beside the output as `<name>.marks.json`: the chin at the bottom of the chin, the groin where the legs meet (on the body, under loose clothes), and the elbows, wrists and knees at the middle of each joint. Each is `[x, y, z]` in the model's own units, with the model standing as Ara stands it (Y up, feet on the floor, centred, facing +Z, its left towards +X). If a part moves wrongly, an elbow bending in the wrong place or a knee too high, move that point in the file and rig again with `--marks`. The page shows the same points to drag, which is the easier way to check them.
 
+Something long held in a hand, such as a sword, a staff or a rifle, moves with the hand as one piece, whether it is an object of its own or part of the same surface as the body. It keeps the angle it was modelled at to the forearm in every animation. Where a model made in one piece has the item's surface joined to the body beside it (a blade to a robe), those joining faces are left out of the rigged model.
+
 ```bash
 npx ara3d rig statue.glb --formats glb,fbx
 npx ara3d rig statue.glb --marks ara3d-out/statue.marks.json --animations walk,run,idle

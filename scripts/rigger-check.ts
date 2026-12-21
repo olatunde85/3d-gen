@@ -99,6 +99,7 @@ for (const c of CASES) {
   await check(`${c.name}: rigged close to Ara's own rig`, async () => {
     const truth = await buildHuman(lib, paramsOf(c.params, c.pose));
     const done = await rigModel(bare(truth), { bodies: bodiesFor, name: 'model' });
+    assert.deepEqual(done.held, [], 'holds nothing');
     const rigged = (await characterFromModel(done.root, { name: 'model', textureKey: 'model', format: 'gltf' })).character;
     // Both in Ara's space (the rigger and the importer each stand the model on the floor and centre it).
     const tb = new Box3().setFromArray(truth.mesh.positions), rb = new Box3().setFromArray(rigged.mesh.positions), sb = new Box3().setFromObject(done.root);
@@ -151,6 +152,26 @@ await check('a dress to the floor (its train behind) keeps the model facing forw
   for (let i = 2; i < rigged.mesh.positions.length; i += 3) { back = Math.min(back, rigged.mesh.positions[i]);front = Math.max(front, rigged.mesh.positions[i]); }
   assert.ok(-back > front, 'the train is behind');
 });
+
+// A rifle's stock rests along the forearm, and some of it may follow the forearm.
+for (const [weapon, most] of [['sword', 0.99], ['rifle', 0.95]] as const) {
+  await check(`a ${weapon} in the hand moves with the hand as one`, async () => {
+    const truth = await buildHuman(lib, paramsOf({ ...CASES[0].params, weapon }));
+    const parts = truth.weapon!.parts.length, done = await rigModel(bare(truth), { bodies: bodiesFor, name: 'model' });
+    assert.deepEqual(done.held, ['Right']);
+    // The weapon's surfaces are the last meshes (Ara builds it last), each holding every vertex: those it draws.
+    const meshes: Mesh[] = [];
+    done.root.traverse((o) => { if ((o as Mesh).isMesh) meshes.push(o as Mesh); });
+    const bones = (meshes[0] as unknown as { skeleton: { bones: { name: string }[] } }).skeleton.bones.map((b) => b.name);
+    let on = 0, all = 0;
+    for (const mesh of meshes.slice(-parts)) {
+      const index = mesh.geometry.index!, J = mesh.geometry.getAttribute('skinIndex'), W = mesh.geometry.getAttribute('skinWeight');
+      for (const v of new Set(index.array)) for (let k = 0; k < 4; k++) { const w = W.getComponent(v, k);all += w;if (bones[J.getComponent(v, k)] === 'RightHand') on += w; }
+    }
+    console.log(`      ${(100 * on / all).toFixed(1)}% of the ${weapon} on the right hand`);
+    assert.ok(on / all > most, `only ${(100 * on / all).toFixed(1)}% of the ${weapon} follows the hand`);
+  });
+}
 
 await check('moving a mark 2 cm moves no joint more than 6 cm', async () => {
   const truth = await buildHuman(lib, paramsOf(CASES[0].params));

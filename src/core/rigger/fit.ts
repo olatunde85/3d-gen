@@ -46,6 +46,10 @@ export interface Fitted {
   weights: Float32Array;
   /** The template body bent onto the skeleton (positions), for checking the fit. */
   body: Float32Array;
+  /** Hands found holding something, which moves with the hand. */
+  held: ('Left' | 'Right')[];
+  /** Triangles (by their place in the triangle list) to leave out: those joining a held item to the body. */
+  cut: Uint32Array;
 }
 
 type V = Vec3;
@@ -503,7 +507,7 @@ export class Cells {
  * model's surface, so a vertex nearer another limb than its own (an arm's inside against the chest) follows its
  * neighbours.
  */
-function skinModel(model: Float32Array, triangles: Uint32Array, body: Float32Array, t: Template, bones: RigBone[], s: number): { joints: Uint16Array; weights: Float32Array } {
+function skinModel(model: Float32Array, triangles: Uint32Array, body: Float32Array, t: Template, bones: RigBone[], s: number): { joints: Uint16Array; weights: Float32Array; held: ('Left' | 'Right')[]; cut: Uint32Array } {
   const n = model.length / 3, B = t.rig.bones.length;
   // Seams: one id per place.
   const ids = new Map<string, number>(), weld = new Int32Array(n);
@@ -658,6 +662,24 @@ function skinModel(model: Float32Array, triangles: Uint32Array, body: Float32Arr
     }
     smooth(1, passes);
   }
+  // Something held (a sword, a staff, a rifle) moves with the hand as one.
+  const items = heldItems(m, (w) => at(model, first[w]), nbr, dist, bones, s, find, off);
+  for (const item of items) for (const w of item.places) { W.fill(0, w * B, w * B + B);W[w * B + item.hand] = 1; }
+  // A model made in one piece may have the item's surface joined to the body's where they touch (a blade to the robe
+  // beside it): those joining faces would stretch into sheets as the hand moves away, so they are left out. Faces
+  // joining it to its own hand and forearm stay.
+  const cut: number[] = [];
+  if (items.length) {
+    const itemOf = new Int32Array(m).fill(-1);
+    items.forEach((item, k) => { for (const w of item.places) itemOf[w] = k; });
+    const strongest = (w: number) => { let best = 0;for (let b = 1; b < B; b++) if (W[w * B + b] > W[w * B + best]) best = b;return best; };
+    const ownArm = items.map((item) => { const side = bones[item.hand].name.startsWith('Left') ? 'Left' : 'Right';return new Set(bones.flatMap((b, i) => (b.name.startsWith(`${side}Hand`) || b.name === `${side}ForeArm` ? [i] : []))); });
+    for (let f = 0; f + 2 < triangles.length; f += 3) {
+      const ws = [weld[triangles[f]], weld[triangles[f + 1]], weld[triangles[f + 2]]], k = ws.map((w) => itemOf[w]).find((x) => x >= 0);
+      if (k === undefined) continue;
+      if (ws.some((w) => itemOf[w] !== k && !ownArm[k].has(strongest(w)))) cut.push(f / 3);
+    }
+  }
   // The four strongest per vertex.
   const joints = new Uint16Array(n * 4), weights = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) {
@@ -667,7 +689,91 @@ function skinModel(model: Float32Array, triangles: Uint32Array, body: Float32Arr
     const four = top.slice(0, 4), sum = four.reduce((a, [, x]) => a + x, 0) || 1;
     four.forEach(([b, x], q) => { joints[i * 4 + q] = b;weights[i * 4 + q] = x / sum; });
   }
-  return { joints, weights };
+  return { joints, weights, held: items.map((i) => (bones[i.hand].name.startsWith('Left') ? 'Left' : 'Right')), cut: Uint32Array.from(cut) };
+}
+
+/**
+ * Things held in the hands: a straight, thin run of the model's surface from inside the fist out to a point well clear of
+ * the body (a sword, a staff, a rifle), whether a piece of its own or part of the same surface as the hand. Left to the
+ * nearest body parts, a sword hanging beside the leg follows the thigh and bends as the legs move.
+ * A run counts as thin where, along most of it, little else lies just outside it (a skirt under the hand is a sheet,
+ * with surface all round the line). Each item is the surface within reach of its line, joined to its far end.
+ */
+function heldItems(m: number, point: (w: number) => V, nbr: Set<number>[], dist: Float32Array, bones: RigBone[], s: number, pieceOf: (w: number) => number, off: Uint8Array): { hand: number; places: number[] }[] {
+  const out: { hand: number; places: number[] }[] = [], r = 0.035 * s, taken = new Uint8Array(m);
+  const pts = Array.from({ length: m }, (_, w) => point(w));
+  for (const S of ['Left', 'Right']) {
+    const hand = bones.findIndex((b) => b.name === `${S}Hand`), knuckle = bones.find((b) => b.name === `${S}HandMiddle1`);
+    if (hand < 0) continue;
+    const wrist = bones[hand].head, grip = knuckle ? lerp(wrist, knuckle.head, 0.6) : lerp(wrist, bones[hand].tail, 0.5);
+    // Its far end: well clear of the body, at least a forearm's length from the fist. Spread-out candidates, the
+    // farthest first.
+    const far = [...Array(m).keys()].filter((w) => !taken[w] && dist[w] > 0.08 * s && len(sub(pts[w], grip)) > 0.3 * s && len(sub(pts[w], grip)) < 1.4 * s);
+    far.sort((a, b) => len(sub(pts[b], grip)) - len(sub(pts[a], grip)));
+    const tips: number[] = [];
+    for (const w of far) { if (tips.length >= 40) break;if (tips.every((t) => len(sub(pts[t], pts[w])) > 0.06 * s)) tips.push(w); }
+    for (const tip of tips) {
+      // The line: from the fist to the far end, then fitted (twice) to the surface along its outer half, which lies
+      // clear of the hand and anything beside it; it must still pass through the fist.
+      let a = grip, u = norm(sub(pts[tip], grip)), L = len(sub(pts[tip], grip));
+      const tOf = new Float32Array(m), perp = new Float32Array(m);
+      const measure = () => { for (let w = 0; w < m; w++) { const d = sub(pts[w], a), t = dot(d, u);tOf[w] = t;perp[w] = len(sub(d, mul(u, t))); } };
+      measure();
+      for (let it = 0; it < 2; it++) {
+        const near = [...Array(m).keys()].filter((w) => perp[w] < 2 * r && tOf[w] > 0.4 * L && tOf[w] < L + 0.02 * s).map((w) => pts[w]);
+        if (near.length < 6) break;
+        const c = centroid(near)!, cov = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+        for (const q of near) { const d = sub(q, c);for (let x = 0; x < 3; x++) for (let y = 0; y < 3; y++) cov[x * 3 + y] += d[x] * d[y]; }
+        let dir = u;
+        for (let k = 0; k < 20; k++) dir = norm([cov[0] * dir[0] + cov[1] * dir[1] + cov[2] * dir[2], cov[3] * dir[0] + cov[4] * dir[1] + cov[5] * dir[2], cov[6] * dir[0] + cov[7] * dir[1] + cov[8] * dir[2]]);
+        if (dot(dir, u) < 0) dir = mul(dir, -1);
+        a = add(c, mul(dir, dot(sub(grip, c), dir)));u = dir;L = dot(sub(pts[tip], a), u);
+        measure();
+      }
+      if (len(sub(a, grip)) > 0.1 * s || L < 0.3 * s) continue;
+      // Covered from just past the fist to the end: edges lying along the line fill it, however long they are.
+      const from = 0.12 * s, K = 12, step = (L - from) / K, cover = new Uint8Array(K), inside = new Array(K).fill(0), ring = new Array(K).fill(0);
+      const slice = (t: number) => Math.floor((t - from) / step);
+      for (let w = 0; w < m; w++) {
+        const k = slice(tOf[w]);
+        if (k < 0 || k >= K) continue;
+        if (perp[w] < r) inside[k]++;else if (perp[w] < 2.5 * r) ring[k]++;
+        if (perp[w] >= 2 * r) continue;
+        for (const o of nbr[w]) {
+          if (perp[o] >= 2 * r) continue;
+          const a = Math.max(0, slice(Math.min(tOf[w], tOf[o]))), b = Math.min(K - 1, slice(Math.max(tOf[w], tOf[o])));
+          for (let j = a; j <= b; j++) cover[j] = 1;
+        }
+      }
+      const isolated = inside.filter((n, k) => ring[k] <= Math.max(3, 0.3 * n)).length;
+      if (cover.filter((c) => !c).length > 1 || isolated < K / 2) continue;
+      // How thick it is, where nothing else is near (a blade near the hand may pass a robe it mustn't take along).
+      const clearPerps: number[] = [];
+      for (let w = 0; w < m; w++) { const k = slice(tOf[w]);if (k >= 0 && k < K && perp[w] < 2 * r && ring[k] <= Math.max(3, 0.3 * inside[k])) clearPerps.push(perp[w]); }
+      const thick = clearPerps.length ? Math.min(1.3 * r, 1.2 * clearPerps.sort((x, y) => x - y)[Math.floor(clearPerps.length * 0.95)] + 0.005 * s) : 1.3 * r;
+      // The item: the surface within that of the line, reached from its far end, from just behind the fist (a pommel) on.
+      const keep = (w: number) => !taken[w] && perp[w] < thick && tOf[w] > -0.06 * s && tOf[w] < L + 0.02 * s;
+      const places = [tip], seen = new Set([tip]);
+      for (let i = 0; i < places.length; i++) for (const o of nbr[places[i]]) if (!seen.has(o) && keep(o)) { seen.add(o);places.push(o); }
+      // Its other parts, made as pieces of their own: those clear of the body that lie wholly within a hand's length of
+      // the line (a guard, a sight), and those that lie tight along it (a grip inside the fist; a glove doesn't).
+      // A piece mostly taken already is all of it (a stock running back along the forearm).
+      const pieces = new Map<number, number[]>(), already = new Map<number, number>();
+      for (let w = 0; w < m; w++) {
+        if (taken[w]) continue;
+        const k = pieceOf(w);
+        if (seen.has(w)) already.set(k, (already.get(k) ?? 0) + 1);else (pieces.get(k) ?? pieces.set(k, []).get(k)!).push(w);
+      }
+      for (const [k, piece] of pieces) {
+        const clear = off[piece[0]], reach = clear ? 0.15 * s : r, back = clear ? 0.5 * s : 0.1 * s;
+        if ((already.get(k) ?? 0) > piece.length || piece.every((w) => perp[w] < reach && tOf[w] > -back && tOf[w] < L + 0.02 * s)) places.push(...piece);
+      }
+      for (const w of places) taken[w] = 1;
+      out.push({ hand, places });
+      break;
+    }
+  }
+  return out;
 }
 
 /**
@@ -699,3 +805,4 @@ export function fitRig(model: Float32Array, triangles: Uint32Array, marks: Marks
   const best = tried.reduce((a, b) => (b.gap < a.gap ? b : a));
   return { bones: best.bones, restPose, ...skinModel(model, triangles, best.body, best.t, best.bones, best.s), body: best.body };
 }
+
