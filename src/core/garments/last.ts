@@ -7,7 +7,7 @@
 import type { PolyMesh } from '../geometry';
 import { smoothstep, type Vec3 } from '../math';
 import { cm, REGION, type Body } from './body';
-import { loftRings, orientOutward, v3 } from './ring';
+import { loftRings, merge, orientOutward, v3 } from './ring';
 
 export interface LastOpts {
   /** Side margin round the foot. */
@@ -155,7 +155,22 @@ export function last(b: Body, s: number, o: LastOpts): Last | null {
       }
     }
   }
-  const upper = orientOutward(loftRings(rings, { closedAround: true, tileU: 0.12, tileV: 0.12 }), world(sx0 + L / 2, minY + cm(3), (zLo[N >> 1] + zHi[N >> 1]) / 2));
+  // The loft narrows to a thin oval at the heel and the toe, which is closed off: left open, it shows
+  // as a slit up the back of the heel.
+  const inside = world(sx0 + L / 2, minY + cm(3), (zLo[N >> 1] + zHi[N >> 1]) / 2);
+  // Each end's rim meets the loft, and its middle dips a few millimetres into the shoe: flat, it bulges out of
+  // the narrow, curved end.
+  const dish = (r: Vec3[], into: Vec3) => {
+    let c: Vec3 = [0, 0, 0];
+    for (const p of r) c = v3.add(c, v3.scale(p, 1 / r.length));
+    const step = (f: number, d: number) => r.map((p) => v3.madd(v3.lerp(p, c, f), into, d));
+    return loftRings([r, step(0.6, cm(0.08)), step(0.99, cm(0.12))], { closedAround: true, uRepeats: 2, tileV: 0.1 });
+  };
+  const upper = merge([
+    orientOutward(loftRings(rings, { closedAround: true, tileU: 0.12, tileV: 0.12 }), inside),
+    orientOutward(dish(rings[0], X), inside),
+    orientOutward(dish(rings[N], v3.scale(X, -1)), inside),
+  ])!;
   return { rings, N, M, fa, X, Z, world, minY, sx0, sx1, zLo, zHi, collarY, legLow, foot, mid: v3.lerp(fa, fb, 0.45), upper, rim: [...rimL.reverse(), ...rimR] };
 }
 
@@ -229,4 +244,35 @@ export function feetMask(b: Body, fv: Uint32Array, below = Infinity): Uint8Array
     if (ok) hides[f] = 1;
   }
   return hides;
+}
+
+/**
+ * Whether p is inside the shoe: within the upper (the cross-section of the slab it falls in) or a few
+ * millimetres outside it, or below the collar and within a centimetre of `cuff` (the collar's ring round the
+ * leg, seen from above).
+ */
+export function insideShoe(l: Last, cuff: Vec3[] | null, p: Vec3): boolean {
+  const { fa, X, Z, rings, N, sx0, sx1, collarY } = l;
+  const d = v3.sub(p, fa), x = v3.dot(d, X), z = v3.dot(d, Z);
+  if (x >= sx0 && x <= sx1) {
+    const r = rings[Math.round(((x - sx0) / (sx1 - sx0)) * N)].map((q): [number, number] => [v3.dot(v3.sub(q, fa), Z), q[1]]);
+    // Within a few millimetres of the upper counts as inside: cloth there pokes through it.
+    let [cz, cy] = [0, 0];
+    for (const [u, v] of r) [cz, cy] = [cz + u / r.length, cy + v / r.length];
+    const e = Math.hypot(z - cz, p[1] - cy), w = e > 0 ? Math.min(cm(0.3), e) / e : 0;
+    const [qz, qy] = [z + (cz - z) * w, p[1] + (cy - p[1]) * w];
+    let inside = false;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const [ui, vi] = r[i], [uj, vj] = r[j];
+      if (vi > qy !== vj > qy && qz < ((uj - ui) * (qy - vi)) / (vj - vi) + ui) inside = !inside;
+    }
+    if (inside) return true;
+  }
+  if (!cuff || p[1] >= collarY) return false;
+  let cx = 0, cz = 0;
+  for (const q of cuff) [cx, cz] = [cx + q[0] / cuff.length, cz + q[2] / cuff.length];
+  const a = Math.atan2(p[2] - cz, p[0] - cx);
+  let reach = 0;
+  for (const q of cuff) if (Math.abs(Math.atan2(Math.sin(Math.atan2(q[2] - cz, q[0] - cx) - a), Math.cos(Math.atan2(q[2] - cz, q[0] - cx) - a))) < Math.PI / 12) reach = Math.max(reach, Math.hypot(q[0] - cx, q[2] - cz));
+  return Math.hypot(p[0] - cx, p[2] - cz) < reach + cm(1);
 }

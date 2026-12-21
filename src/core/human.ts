@@ -493,12 +493,29 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     // Cloth fitted closer to the skin than a few millimetres (or inside it, over a full bust or broad shoulders) lets
     // the skin show through, worse as the body moves: it is lifted off the skin's surface.
     const P = m.positions, grid = new VertexGrid(coords, (v) => regions[v] !== 255), clear = 0.06;
+    const near = new Int32Array(P.length / 3).fill(-1);
     for (let i = 0; i < P.length; i += 3) {
       const v = grid.nearest([P[i], P[i + 1], P[i + 2]], 1)[0]?.v;
       if (v === undefined) continue;
+      near[i / 3] = v;
       let d = 0;
       for (let k = 0; k < 3; k++) d += (P[i + k] - coords[v * 3 + k]) * bodyNormals[v * 3 + k];
       if (d < clear) for (let k = 0; k < 3; k++) P[i + k] += (clear - d) * bodyNormals[v * 3 + k];
+    }
+    // Close-fitting cloth in a closed shoe (leggings round the ankle) is tucked in: lifted clear of the skin, it is often
+    // wider than the shoe's heel and shows through it. Looser cloth (trousers over the shoe) stays where it is.
+    const shoes = gparts.filter((g) => g.encloses);
+    for (let i = 0; shoes.length && i < near.length; i++) {
+      const v = near[i];
+      if (v < 0) continue;
+      let off = 0;
+      for (let k = 0; k < 3; k++) off += (P[i * 3 + k] - coords[v * 3 + k]) * bodyNormals[v * 3 + k];
+      if (off > 0.12) continue;
+      const [x, y, z] = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
+      // Inside the shoe: under the skin, which the shoe hides. Just above its collar: close to the skin, so the cloth
+      // running down into the shoe doesn't show between the collar and the heel.
+      const to = shoes.some((g) => g.encloses!([x, y, z])) ? -0.08 : shoes.some((g) => g.encloses!([x, y - 0.1, z])) ? 0.035 : off;
+      if (to < off) for (let k = 0; k < 3; k++) P[i * 3 + k] = coords[v * 3 + k] + to * bodyNormals[v * 3 + k];
     }
     // A dress or gown: its skirt shared between the pelvis and both thighs, so it doesn't split as the legs part.
     const skirt = m.skin && outfitSkirt(lib, coords, bodyNormals, m.positions);
