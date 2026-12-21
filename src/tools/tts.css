@@ -37,3 +37,4 @@
   .tts-save:disabled { background: var(--panel); opacity: 1; color: var(--faint); }
   body:has(.tts-buttons) { padding-bottom: 76px; }
 }
+.tts-format { margin: 12px 0 0; }

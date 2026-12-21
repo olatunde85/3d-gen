@@ -18,7 +18,8 @@ import { Engine } from '../app/engine';
 import { Viewer } from '../app/viewer';
 import { presetSlug } from '../characters/slug';
 import type { Character } from '../core/human';
-import { choice, chooseFiles, dropTarget, ext, MODEL_TYPES, openModel, saveFile, stageControls, type OpenedModel } from './stage';
+import { choice, chooseFiles, dropTarget, ext, MODEL_TYPES, openModel, rigInstead, saveFile, stageControls, Unrigged, type OpenedModel } from './stage';
+import { takeHandoff } from './handoff';
 
 siteMenu();
 
@@ -55,7 +56,7 @@ const label = () => model?.name ?? EXAMPLE;
 const equipment = (): Equipment => ({ weapon: weapon.value as WeaponId, carry: carry.value as CarryId, vehicle: vehicles.checked ? 'auto' : 'none' });
 
 /** The character card: the example's portrait or the model file's type, with what's known about it. */
-function showWho(w: { name: string; example?: boolean; note?: string; error?: string }) {
+function showWho(w: { name: string; example?: boolean; note?: string; error?: string; rig?: File[] }) {
   const face = Object.assign(document.createElement('span'), { className: w.example ? 'cv-face' : 'cv-badge', textContent: w.example ? '' : MODEL_TYPES.includes(ext(w.name)) ? ext(w.name) : '!' });
   if (w.example) face.append(Object.assign(document.createElement('img'), { src: `${BASE}media/characters/${presetSlug(w.name)}.webp`, alt: '' }));
   const text = document.createElement('div');
@@ -63,6 +64,12 @@ function showWho(w: { name: string; example?: boolean; note?: string; error?: st
   note.classList.toggle('error', !!w.error);
   text.append(Object.assign(document.createElement('b'), { textContent: w.name }), note);
   whoCard.replaceChildren(face, text);
+  if (w.rig) {
+    const files = w.rig, rig = Object.assign(document.createElement('button'), { type: 'button', className: 'cv-change', textContent: 'Rig it with Ara' });
+    rig.addEventListener('click', () => rigInstead(files));
+    whoCard.append(rig);
+  }
+  whoCard.classList.toggle('warn', !!w.rig);
 }
 
 /** Builds the character with the chosen props (the example, or the model as converted) and shows it. */
@@ -96,10 +103,10 @@ async function openOwn(files: File[]) {
     show(m.ch);
   } catch (error) {
     if (n !== builds) return;
-    showWho({ name, error: (error as Error).message });
-    // The card said what went wrong; the character on the stage is still the one downloads use.
-    if (character) void rebuild();
-    else { busy = false;update(); }
+    // The card says what went wrong (and offers the rigger for a model with no skeleton); the character on the stage
+    // is still the one downloads use.
+    showWho({ name, error: (error as Error).message, ...(error instanceof Unrigged ? { rig: files } : {}) });
+    busy = false;update();
     return;
   }
   busy = false;update();
@@ -171,6 +178,14 @@ weapon.addEventListener('change', () => void rebuild(WEAPON_IDLE[weapon.value as
 carry.addEventListener('change', () => void rebuild(carryClip(carry.value as CarryId)));
 vehicles.addEventListener('change', () => void rebuild());
 stageProps.addEventListener('change', () => { viewer.stageProps = stageProps.checked; });
+/** The Props step folds to one line saying what is chosen. */
+function sumProps() {
+  const held = [weapon, carry].filter((s) => s.value !== 'none').map((s) => s.selectedOptions[0].text);
+  const extras = [vehicles.checked && 'vehicles', stageProps.checked && 'scenery'].filter(Boolean).join(' and ');
+  $('an-props-sum').textContent = [held.length ? held.join(', ') : 'Nothing in hand', extras && `${extras[0].toUpperCase()}${extras.slice(1)}`].filter(Boolean).join(' · ');
+}
+for (const c of [weapon, carry, vehicles, stageProps]) c.addEventListener('change', sumProps);
+sumProps();
 root.addEventListener('change', () => { viewer.rootMotion = root.checked; });
 
 // --- Download ----------------------------------------------------------------------------------------------------
@@ -208,4 +223,5 @@ chooseFiles($('cv-model-file'), (files) => void openOwn(files));
 // Phones and tablets can't drop files.
 if (matchMedia('(pointer: coarse)').matches) hint.textContent = 'Choose your character to see it move';
 update();
-void rebuild();
+// A model rigged on the rigger page comes back here to be animated.
+void rebuild().then(async () => { if (new URLSearchParams(location.search).has('rigged')) { const files = await takeHandoff();if (files) await openOwn(files); } });

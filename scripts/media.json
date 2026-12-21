@@ -151,6 +151,11 @@
       "asset": "hero--loop-3b2e41f8.mp4",
       "sha256": "3b2e41f871a6bbbc455426fbc8d09e12a15fcdc5da24ca7cb2cb1f11827a9668",
       "size": 5692769
+    },
+    "voices/runtime/ort-wasm-simd-threaded.wasm": {
+      "asset": "voices--runtime--ort-wasm-simd-threaded-4b884c20.wasm",
+      "sha256": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d",
+      "size": 14848852
     }
   }
 }

@@ -30,11 +30,11 @@ const ATTEMPTS = 4, STALL_MS = Number(process.env.ARA3D_STALL_MS) || 30_000;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
- * Downloads the data into `bytes`, resuming after a dropped or stalled connection (no data for 30 s) and retrying
- * server errors and rate limits with growing waits. Gives up with a manual fallback after the last attempt.
+ * Downloads a file of a known size, resuming after a dropped or stalled connection (no data for 30 s) and retrying
+ * server errors and rate limits with growing waits. Gives up with a manual fallback (`help`) after the last attempt.
  */
-async function download(url: string, size: number) {
-  const bytes = new Uint8Array(size), progress = downloadProgress(size);
+export async function download(url: string, size: number, what = 'the character data', help = manual(url)) {
+  const bytes = new Uint8Array(size), progress = downloadProgress(size, what.replace(/^the /, ''));
   let received = 0, lastError: unknown;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     if (attempt > 1) {
@@ -47,14 +47,14 @@ async function download(url: string, size: number) {
     try {
       const response = await fetch(url, { signal: abort.signal, headers: received ? { range: `bytes=${received}-` } : {} });
       if (response.status === 429 || response.status >= 500) { lastError = new UserError(`the server is busy (${response.status})`);continue; }
-      if (!response.ok) throw new UserError(`Could not download the character data: the server answered ${response.status}.${manual(url)}`);
+      if (!response.ok) throw new UserError(`Could not download ${what}: the server answered ${response.status}.${help}`);
       if (received && response.status !== 206) received = 0; // The server ignored the resume request: start over.
       const reader = response.body!.getReader();alive();
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
         alive();
-        if (received + value.length > size) throw new UserError(`The character data download was larger than expected.${manual(url)}`);
+        if (received + value.length > size) throw new UserError(`The download of ${what} was larger than expected.${help}`);
         bytes.set(value, received);received += value.length;progress(received);
       }
       if (received === size) return bytes;
@@ -64,7 +64,7 @@ async function download(url: string, size: number) {
       lastError = error;
     } finally { clearTimeout(stall); }
   }
-  throw new UserError(`Could not download the character data after ${ATTEMPTS} attempts (${reason(lastError)}).${manual(url)}`);
+  throw new UserError(`Could not download ${what} after ${ATTEMPTS} attempts (${reason(lastError)}).${help}`);
 }
 
 /** A few words on why a download attempt failed. */

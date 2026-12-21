@@ -19,11 +19,15 @@ import { QUICKSTART_EXAMPLE } from '../packages/cli/src/film-quickstart';
 import { FIXTURE_ID, setFile } from './set-fixture';
 import { TEMPLATES } from '../src/educate/templates';
 import { parseLesson } from '../src/educate/lesson';
+import { EXPRESSIONS } from '../src/studio/audio/expressions';
+import { ARA_VOICE_IDS, VOICE_LANGUAGES } from '../src/studio/audio/voices';
+import { MARK_KEYS } from '../src/three/rigger/model';
 
 const root = resolve(import.meta.dirname, '..'), cli = join(root, 'packages/cli/dist/cli.js');
 if (!existsSync(cli)) throw Error('Build the CLI first: npx vite build --config packages/cli/vite.config.ts');
 const out = mkdtempSync(join(tmpdir(), 'ara-mcp-'));
-const server = spawn(process.execPath, [cli, 'mcp'], { env: { ...process.env, ARA3D_DATA: join(root, 'public/assets'), ARA3D_OUT: out }, stdio: ['pipe', 'pipe', 'pipe'] });
+const voices = join(root, 'public/media/voices');
+const server = spawn(process.execPath, [cli, 'mcp'], { env: { ...process.env, ARA3D_DATA: join(root, 'public/assets'), ARA3D_OUT: out, ARA3D_VOICES: voices }, stdio: ['pipe', 'pipe', 'pipe'] });
 let stderr = '';server.stderr.on('data', (c) => { stderr += c; });
 const waiting = new Map<number, (m: any) => void>(), progress: any[] = [];
 const lines: string[] = [];
@@ -42,7 +46,7 @@ try {
   assert.equal(init.result.protocolVersion, '2025-06-18');assert.equal(init.result.serverInfo.name, 'ara3d');assert.ok(init.result.capabilities.tools);
   server.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
   const tools = (await request('tools/list')).result.tools.map((t: any) => t.name);
-  assert.deepEqual(tools, ['list_presets', 'list_animations', 'list_props', 'character_schema', 'create_character', 'retarget_animations', 'film_guide', 'create_film', 'lesson_guide', 'create_lesson', 'game_guide', 'create_game']);
+  assert.deepEqual(tools, ['list_presets', 'list_animations', 'list_props', 'character_schema', 'create_character', 'retarget_animations', 'text_to_speech', 'film_guide', 'create_film', 'lesson_guide', 'create_lesson', 'game_guide', 'create_game']);
   console.log('OK handshake and tools:', tools.join(', '));
 
   assert.match((await call('list_presets')).content[0].text, /^The Soldier$/m);
@@ -93,6 +97,20 @@ try {
     const r = await call('create_character', args);assert.equal(r.isError, true);assert.match(r.content[0].text, expected);
   }
   console.log('OK model from another tool:', modelText.split('\n')[0]);
+  // Rigging: the same model given Ara's skeleton afresh, its points reported and written, then rigged again at those
+  // points; a rigged model asked only to rig keeps its own skeleton.
+  const rigged = await call('create_character', { model: modelFile, name: 'Rigged hero', rig_again: true, animations: ['walk'], formats: ['glb'], out_dir: 'rigged' }), riggedText = rigged.content[0].text;
+  assert.equal(rigged.isError, false, riggedText);assert.match(riggedText, /Rigged with Ara's skeleton \([AT]-pose\), its points guessed/);
+  const marks = JSON.parse(/guessed from its shape: (\{.*?\})\. If a part/.exec(riggedText)![1]) as Record<string, number[]>;
+  assert.equal(Object.keys(marks).length, 8);assert.ok(marks.chin[1] > marks.groin[1] && marks.groin[1] > marks.leftKnee[1], `joints in order: ${JSON.stringify(marks)}`);
+  assert.ok(existsSync(join(out, 'rigged', 'Rigged hero.marks.json')), `marks file written: ${riggedText}`);
+  const atMarks = await call('create_character', { model: modelFile, rig_again: true, marks: { ...marks, leftKnee: [marks.leftKnee[0], marks.leftKnee[1] + 0.02, marks.leftKnee[2]] } });
+  assert.equal(atMarks.isError, false, atMarks.content[0].text);assert.match(atMarks.content[0].text, /at the points given/);
+  assert.match((await call('create_character', { model: modelFile, rig: true })).content[0].text, /keeps its own\. rig_again replaces it/);
+  for (const [args, expected] of [[{ preset: 'The Soldier', rig: true }, /use it with model/], [{ model: modelFile, marks }, /use them with rig or rig_again/], [{ model: modelFile, rig_again: true, marks: { ...marks, chin: [0, 1] } }, /marks: give chin as \[x, y, z\]/]] as const) {
+    const r = await call('create_character', args);assert.equal(r.isError, true, JSON.stringify(args));assert.match(r.content[0].text, expected);
+  }
+  console.log('OK rigging a model:', riggedText.split('\n\n')[1].slice(0, 60));
   // Animation files onto a character: motion capture (BVH) onto the model, and onto a preset as one file per clip.
   const bvh = join(root, 'vendor/mocap/cmu/02_01.bvh');
   const glbOf = (path: string) => { const d = readFileSync(path);return JSON.parse(d.subarray(20, 20 + d.readUInt32LE(12)).toString()); };
@@ -117,6 +135,38 @@ try {
   assert.match(licence, /keeps that file's licence/);assert.doesNotMatch(licence, /MakeHuman/);assert.match(licence, /keep the licence of the files they were converted from/);
   assert.match(spawnSync(process.execPath, [cli, 'retarget', bvh], { encoding: 'utf8' }).stderr, /Choose who the animations go onto/);
   console.log('OK ara3d retarget, and the licence of a converted model');
+  // ara3d rig: a rigged GLB and its marks file, then the same at those marks.
+  const rigOut = join(out, 'cli-rig'), cliEnv = { ...process.env, ARA3D_DATA: join(root, 'public/assets') };
+  const rigRan = spawnSync(process.execPath, [cli, 'rig', modelFile, '--again', '--out', rigOut], { encoding: 'utf8', env: cliEnv });
+  assert.equal(rigRan.status, 0, rigRan.stderr);assert.match(rigRan.stderr, /rigged with Ara's skeleton \([AT]-pose\)/);
+  const marksPath = join(rigOut, readdirSync(rigOut).find((f) => f.endsWith('.marks.json'))!);
+  assert.ok(readdirSync(rigOut).some((f) => f.endsWith('.glb')), 'the rigged GLB');
+  const marksRan = spawnSync(process.execPath, [cli, 'rig', modelFile, '--again', '--marks', marksPath, '--out', join(out, 'cli-rig-marks')], { encoding: 'utf8', env: cliEnv });
+  assert.equal(marksRan.status, 0, marksRan.stderr);
+  assert.match(spawnSync(process.execPath, [cli, 'export', '--preset', 'The Soldier', '--rig'], { encoding: 'utf8', env: cliEnv }).stderr, /use them with --model/);
+  assert.match(spawnSync(process.execPath, [cli, 'rig'], { encoding: 'utf8', env: cliEnv }).stderr, /Give the model/);
+  console.log('OK ara3d rig, and rigging again at its marks');
+  // The guides name the voices, languages, sounds and rigging points by hand: they must match the code.
+  const cliDoc = readFileSync(join(root, 'docs/cli.md'), 'utf8'), and = (xs: readonly string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
+  assert.deepEqual([...ARA_VOICE_IDS], ['F1', 'F2', 'F3', 'F4', 'F5', 'M1', 'M2', 'M3', 'M4', 'M5'], 'docs/cli.md says F1 to F5 and M1 to M5');
+  assert.match(cliDoc, new RegExp(`lists all ${VOICE_LANGUAGES.length}\\b`), 'docs/cli.md: the number of languages');
+  assert.ok(cliDoc.includes(`for a laugh (voices ${and(EXPRESSIONS.laugh)})`) && cliDoc.includes(`for a breath (${and(EXPRESSIONS.breath)})`), 'docs/cli.md: the voices that laugh and breathe');
+  assert.equal(MARK_KEYS.length, 8, 'docs/cli.md and the rig page say eight points');assert.match(cliDoc, /guesses eight points/);
+  // Speech in Ara's voices, from the local copy of the model (public/media/voices, as npm run media:fetch leaves it).
+  if (existsSync(join(voices, 'runtime/ort-wasm-simd-threaded.wasm'))) {
+    const spoken = await call('text_to_speech', { text: 'Welcome to the lab. 2 + 2 is 4.', voice: 'M2', out_dir: 'speech' }), spokenText = spoken.content[0].text;
+    assert.equal(spoken.isError, false, spokenText);assert.match(spokenText, /^Spoke \d+\.\d s in voice M2/);
+    const mp3 = /\n {2}(.+\.mp3) \(/.exec(spokenText)?.[1];
+    assert.ok(mp3 && existsSync(mp3) && readFileSync(mp3).length > 20_000, `an MP3: ${spokenText}`);
+    const head = readFileSync(mp3!).subarray(0, 3);assert.ok(head.toString() === 'ID3' || (head[0] === 0xff && (head[1] & 0xe0) === 0xe0), 'an MP3 header');
+    for (const [args, expected] of [[{ text: 'Hi', voice: 'X9' }, /Unknown voice/], [{ text: 'word '.repeat(130) }, /up to 600/], [{ text: '  ' }, /words to speak/]] as const) {
+      const r = await call('text_to_speech', args);assert.equal(r.isError, true, JSON.stringify(args));assert.match(r.content[0].text, expected);
+    }
+    const wav = join(out, 'cli-speech.wav'), said = spawnSync(process.execPath, [cli, 'speak', 'Bonjour à tous.', '--lang', 'fr', '--voice', 'f1', '--out', wav], { encoding: 'utf8', env: { ...cliEnv, ARA3D_VOICES: voices } });
+    assert.equal(said.status, 0, said.stderr);assert.equal(readFileSync(wav).subarray(0, 4).toString(), 'RIFF');
+    assert.match(spawnSync(process.execPath, [cli, 'speak', 'Hi', '--out', join(out, 'x.ogg')], { encoding: 'utf8', env: cliEnv }).stderr, /ends in \.mp3 or \.wav/);
+    console.log('OK text_to_speech and ara3d speak:', spokenText.split('\n')[0]);
+  } else console.log('SKIPPED speech: no local voice model in public/media/voices (npm run media:fetch)');
   // Without formats, only the link: no file, and the assistant is told to ask which format the user wants.
   const before = existsSync(out) ? readdirSync(out).length : 0;
   const linkOnly = await call('create_character', { preset: 'Teen', name: 'Linked teen', height_cm: 158 }), linkText = linkOnly.content[0].text;

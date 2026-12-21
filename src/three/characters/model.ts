@@ -7,6 +7,7 @@
  * The model is turned upright and facing +Z, measured in metres, stood on the floor and centred over its hips. Bones
  * Ara doesn't animate (hair, tails, accessories) are kept and follow their parents.
  */
+import { ARM_HANG, armHangFor } from '../../core/rig/arm-hang';
 import { BufferAttribute, DoubleSide, Matrix3, Vector3, type BufferGeometry, type Material as ThreeMaterial, type Mesh, type Object3D, type SkinnedMesh, type Texture } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Vec3 } from '../../core/math';
@@ -117,7 +118,7 @@ export async function characterFromModel(root: Object3D, options: ModelOptions):
   const notes: string[] = [];
   const skinned: SkinnedMesh[] = [], rigid: Mesh[] = [];
   root.traverse((o) => { if (!o.visible) return;if (isSkinned(o)) skinned.push(o);else if (isMesh(o)) rigid.push(o); });
-  if (!skinned.length) throw Error('This model has no skeleton, so it can\'t be animated. Rig it first, for example with Mixamo\'s free auto-rigger (upload it at mixamo.com and download it as FBX), then open it again.');
+  if (!skinned.length) throw Error('This model has no skeleton, so it can\'t be animated. Rig it first with Ara\'s Rig your character (ara3dgen.com/tools/rig-a-character/) or Mixamo\'s free auto-rigger, then open it again.');
 
   // Every bone of every skin, once: meshes can carry their own copies of the skeleton, merged by name. The model is
   // read as three.js shows it, in the pose it was saved in (its rest pose).
@@ -202,13 +203,19 @@ export async function characterFromModel(root: Object3D, options: ModelOptions):
       ...(s.emissive && s.emissive.r + s.emissive.g + s.emissive.b > 0.02 && (!s.map || glow.emissiveMap) ? { emissive: hex(s.emissive) } : {}),
       ...(m.transparent && m.opacity < 1 ? { opacity: m.opacity } : {}),
     };
-    // A texture keeps a colour tint, as three.js shows it; a grey one is a default left over (FBX's 0.8 grey). A
-    // Unity material file's colour, given beside the model, is the one the model was made with.
-    if (s.map && s.color && s.color.getHexString() !== 'ffffff' && !grey(s.color as unknown as { r: number; g: number; b: number })) material.color = hex(s.color);
+    // A texture keeps a colour tint, as three.js shows it; a light grey one is a default left over (FBX's 0.8 grey),
+    // a dark one is meant (dark hair over a pale strand texture). A Unity material file's colour, given beside the
+    // model, is the one the model was made with.
+    const tone = s.color as unknown as { r: number; g: number; b: number } | undefined;
+    if (s.map && s.color && s.color.getHexString() !== 'ffffff' && !(grey(tone) && Math.min(tone!.r, tone!.g, tone!.b) > 0.1)) material.color = hex(s.color);
     const tint = options.tints?.get(m.name.toLowerCase());
     if (tint) material.color = `#${tint.map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`;
     const map = await textureName(s.map, material.alpha !== 'opaque'), normal = await textureName(s.normalMap, true);
     if (map) material.map = map;
+    // glTF's metal and roughness texture (both in one: roughness in G, metal in B), kept, as the metal setting only
+    // scales it: without it a model made mostly of cloth with metal parts would be metal all over.
+    const mr = s as { roughnessMap?: Texture | null; metalnessMap?: Texture | null };
+    if (mr.roughnessMap && mr.roughnessMap === mr.metalnessMap) { const rough = await textureName(mr.roughnessMap, true);if (rough) material.roughnessMap = rough; }
     // An opaque material whose texture has see-through parts (eyelashes, brows, hair cards): cut out, or blended where its edges are soft.
     const seeThrough = map && textureAlpha.get(map);
     if (material.alpha === 'opaque' && seeThrough === 'cutout') material.alpha = 'mask';
@@ -303,19 +310,23 @@ export async function characterFromModel(root: Object3D, options: ModelOptions):
   if (top * scale < 0.3 || top * scale > 3) { notes.push(`It was ${(top * scale).toFixed(1)} m tall in its file, so it was scaled to 1.8 m.`);scale = 1.8 / top; }
   if (scale !== 1) for (let i = 0; i < positions.length; i++) positions[i] *= scale;
   // Facing: feet point forward from the ankles. Feet pointing back mean the rig names its sides from the viewer's
-  // point of view (some hand-made rigs do): the model is turned round and its left and right swapped.
-  const ankle = (side: string) => { const b = bones.find((x) => aranames.get(x) === `${side}Foot`);return b && boneIndex.get(b); };
-  let ahead = 0, counted = 0;
-  for (const side of ['Left', 'Right']) {
-    const k = ankle(side);
-    if (k === undefined) continue;
-    const z = (place(at(ordered[k]))[2] + shift[2]) * scale;
-    for (let v = 0; v < weights.length / 4; v++) {
-      if (positions[v * 3 + 1] > 0.15) continue;
-      for (let i = 0; i < 4; i++) if (joints[v * 4 + i] === k && weights[v * 4 + i] > 0.5) { ahead += positions[v * 3 + 2] - z;counted++; }
+  // point of view (some hand-made rigs do): the model is turned round and its left and right swapped. The toes tell
+  // best where the rig has them: a long dress or a train behind can be skinned to the feet, not to the toes.
+  const boneOf = (name: string) => { const b = bones.find((x) => aranames.get(x) === name);return b && boneIndex.get(b); };
+  const lean = (part: 'Foot' | 'ToeBase') => {
+    let ahead = 0, counted = 0;
+    for (const side of ['Left', 'Right']) {
+      const k = boneOf(`${side}${part}`), ankle = boneOf(`${side}Foot`);
+      if (k === undefined || ankle === undefined) continue;
+      const z = (place(at(ordered[ankle]))[2] + shift[2]) * scale;
+      for (let v = 0; v < weights.length / 4; v++) {
+        if (positions[v * 3 + 1] > 0.15) continue;
+        for (let i = 0; i < 4; i++) if (joints[v * 4 + i] === k && weights[v * 4 + i] > 0.5) { ahead += positions[v * 3 + 2] - z;counted++; }
+      }
     }
-  }
-  const flip = counted > 20 && ahead / counted < -0.005;
+    return counted > 20 ? ahead / counted : undefined;
+  };
+  const flip = (lean('ToeBase') ?? lean('Foot') ?? 0) < -0.005;
   if (flip) {
     for (const list of [positions, normals]) for (let i = 0; i < list.length; i += 3) { list[i] = -list[i];list[i + 2] = -list[i + 2]; }
     for (const d of morphs.values()) for (const [i, v] of d) d.set(i, [-v[0], v[1], -v[2]]);
@@ -330,7 +341,10 @@ export async function characterFromModel(root: Object3D, options: ModelOptions):
   const rigBones = placeBones(defs, (name) => heads.get(name)!);
   const arm = (side: string) => { const a = heads.get(`${side}Arm`), f = heads.get(`${side}ForeArm`);return a && f ? Math.abs(Math.atan2(f[1] - a[1], Math.hypot(f[0] - a[0], f[2] - a[2]))) * 180 / Math.PI : 45; };
   const restPose: 'A' | 'T' = (arm('Left') + arm('Right')) / 2 < 25 ? 'T' : 'A';
-  const rig: Rig = { type: 'game', restPose, bones: rigBones };
+  // A broad body hangs its arms further out in animations, so its hands clear its hips.
+  const hang = armHangFor(rigBones, positions, joints, weights);
+  const rig: Rig = { type: 'game', restPose, bones: rigBones, ...(hang > ARM_HANG ? { armHang: hang } : {}) };
+  if (hang > ARM_HANG) notes.push(`Its body is broad for its arms, so they hang ${hang}° out in animations (Ara’s own hang ${ARM_HANG}°) and its hands clear its hips.`);
 
   // Face shapes Ara uses: by their own (ARKit) name, a left and right pair added together (mouthSmileLeft + Right),
   // or Character Creator's names (Eye_Blink_L, Mouth_Smile_L + _R, its V_ visemes).
@@ -370,7 +384,7 @@ export async function characterFromModel(root: Object3D, options: ModelOptions):
  * Reads a model file (GLB, glTF, VRM or FBX) and turns it into an Ara character, `id` naming it among imported
  * characters (its textures are registered under that ID).
  */
-export async function characterFromFile(bytes: Uint8Array, fileName: string, options: Omit<ModelOptions, 'format' | 'textureKey' | 'name'> & { id: string; name?: string; /** Files kept beside it, by name (its textures). */ files?: ReadonlyMap<string, Uint8Array>; /** Its address: textures it names that aren't in `files` are read from beside it. */ base?: string }): Promise<ImportedCharacter> {
+export async function characterFromFile(bytes: Uint8Array, fileName: string, options: Omit<ModelOptions, 'format' | 'textureKey' | 'name'> & { id: string; name?: string; /** Files kept beside it, by name (its textures). */ files?: ReadonlyMap<string, Uint8Array>; /** Its address: textures it names that aren't in `files` are read from beside it. */ base?: string; /** Changes the model as read before it becomes a character (the command line rigs one without a skeleton). */ prepare?: (root: Object3D) => Promise<Object3D> }): Promise<ImportedCharacter> {
   const ext = /\.([a-z0-9]+)$/i.exec(fileName)?.[1].toLowerCase();
   if (ext !== 'glb' && ext !== 'gltf' && ext !== 'vrm' && ext !== 'fbx') throw Error(`${fileName}: open a GLB, glTF, VRM or FBX character.`);
   if (bytes.length > MAX_MODEL_SIZE) throw Error(`${fileName} is larger than ${MAX_MODEL_SIZE / 1e6} MB.`);
@@ -381,7 +395,8 @@ export async function characterFromFile(bytes: Uint8Array, fileName: string, opt
   const name = options.name ?? fileName.replace(/^.*[\\/]/, '').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
   const unity = options.files ? unityTints(options.files) : undefined;
   const tints = unity?.size ? new Map([...unity].map(([k, v]) => [k, v.color])) : undefined;
-  const result = await characterFromModel(file.root, { ...options, name, format: ext === 'fbx' ? 'fbx' : 'gltf', textureKey: `imported-${options.id}`, ...(tints ? { tints } : {}) });
+  const root = options.prepare ? await options.prepare(file.root) : file.root;
+  const result = await characterFromModel(root, { ...options, name, format: ext === 'fbx' ? 'fbx' : 'gltf', textureKey: `imported-${options.id}`, ...(tints ? { tints } : {}) });
   // The Unity material files it used are kept with it, like its textures.
   for (const m of result.character.mesh.materials) { const t = unity?.get(m.name.toLowerCase());if (t) used.add(t.file); }
   result.character.imported = options.id;

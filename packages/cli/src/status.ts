@@ -23,10 +23,10 @@ export function note(text: string) { clear();console.error(text); }
 export function finish() { clear(); }
 
 export const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
-export const megabytes = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
+export const megabytes = (bytes: number) => bytes < 1e5 ? `${Math.max(1, Math.round(bytes / 1e3))} KB` : `${(bytes / 1e6).toFixed(1)} MB`;
 
 /** Download progress with speed and time left, for slow connections. */
-export function downloadProgress(total: number) {
+export function downloadProgress(total: number, what = 'character data') {
   const started = performance.now();let lastPercent = -1, lastDraw = 0;
   return (received: number) => {
     const percent = Math.floor((received / total) * 100), now = performance.now();
@@ -34,7 +34,7 @@ export function downloadProgress(total: number) {
       if (now - lastDraw < 200 && received < total) return;
       lastDraw = now;
       const rate = received / Math.max(0.001, (now - started) / 1000), left = (total - received) / Math.max(1, rate);
-      status(`Downloading character data: ${percent}% of ${megabytes(total)} - ${megabytes(rate)}/s${received < total ? ` - about ${left < 90 ? `${Math.ceil(left)} s` : `${Math.ceil(left / 60)} min`} left` : ''}`);
+      status(`Downloading ${what}: ${percent}% of ${megabytes(total)} - ${megabytes(rate)}/s${received < total ? ` - about ${left < 90 ? `${Math.ceil(left)} s` : `${Math.ceil(left / 60)} min`} left` : ''}`);
     } else if (percent !== lastPercent && percent % 25 === 0) { console.error(`  ${percent}%`);lastPercent = percent; }
   };
 }

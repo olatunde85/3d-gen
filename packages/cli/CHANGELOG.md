@@ -2,6 +2,16 @@
 
 Releases of the `ara3d` package (command-line tool, browser library, `<ara-character>` embed and MCP server) and of `ara3d-data`, the character data the library loads. Versions follow [semantic versioning](https://semver.org/). While the version starts with 0, a minor release (0.6 → 0.7) can change how something behaves; patch releases only fix things.
 
+## 0.31.0 — unreleased
+
+- **Rigging:** `ara3d rig <model>` gives a humanlike model without a skeleton (GLB, glTF or FBX, standing in a T- or A-pose) Ara's, as the Rig your character page does: it stands the model up facing forward, guesses eight joints from its shape, places Ara's skeleton at them and copies the skin weights of Ara's own bodies across.
+  - The joints it used are written beside the output as `<name>.marks.json`; move any that are off and rig again with `--marks`.
+  - `ara3d export --model <file> --rig` does the same while exporting, with animations; `--rig-again` (`ara3d rig --again`) replaces a model's own skeleton, for one whose bones Ara can't tell apart.
+  - MCP: `create_character` takes `rig`, `rig_again` and `marks` with `model`, and reports the joints it used.
+  - A model without a skeleton, or with one Ara can't read, gets an error that names these options.
+- **Speech:** `ara3d speak "<words>"` speaks up to 600 characters in one of Ara's own voices (F1 to F5, M1 to M5, in 31 languages) on your computer and writes an MP3 or WAV, as the Text to speech page does. The voice model and its runtime (about 220 MB) download once, checked against their checksums, and are cached; `ARA3D_VOICES` points at a local copy instead. MCP: the `text_to_speech` tool.
+- **Imported models with broad bodies:** arms that would pass through the hips in Ara's animations hang further out (up to 30°), so the hands clear the body.
+
 ## 0.30.0 — 2026-12-17 (with ara3d-data 1.3.1)
 
 - **New face:** the same character with a different face (new face features and brows, everything else kept). The same number always gives the same face, so `newFace` 1 to 5 on one preset gives five different people.

@@ -80,7 +80,15 @@
             <a href="built-with/"><b>Built with Ara</b><span>Games and apps made with Ara</span></a>
           </div>
         </div>
-        <a href="tools/">Tools</a>
+        <div class="nav-group">
+          <button type="button" class="nav-drop-btn" aria-expanded="false" aria-controls="nav-tools">Tools <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
+          <div class="nav-drop" id="nav-tools">
+            <a href="tools/animate-your-character/"><b>Animate your character</b><span>Ara’s animations on your rigged model</span></a>
+            <a href="tools/retarget-animations/"><b>Retarget animations</b><span>Mixamo and mocap onto your character</span></a>
+            <a href="tools/rig-a-character/"><b>Rig your character</b><span>A skeleton for a model without one</span></a>
+            <a href="tools/text-to-speech/"><b>Text to speech</b><span>Ten voices, as MP3 or WAV</span></a>
+          </div>
+        </div>
         <a href="#ai">Ask Ara</a>
         <a href="docs/">Docs</a>
         <a class="nav-extra" href="https://github.com/olatunde85/3d-gen">GitHub</a>
@@ -302,10 +310,46 @@
         </div>
       </section>
 
-      <!-- 06 Ask Ara -->
+      <!-- 06 Tools: single-job tools in the browser -->
+      <section id="tools" class="chapter">
+        <header class="chapter-head reveal">
+          <p class="index"><span>06</span>Tools</p>
+          <h2>One job each. <span class="grad">Free in your browser.</span></h2>
+          <p class="chapter-lede">Rig a model, put animations on it or give it a voice, without opening the builder. Your files stay on your computer, and the same jobs run in the ara3d command line and MCP server.</p>
+        </header>
+        <div class="bring stagger">
+          <article>
+            <h3>Rig your character</h3>
+            <p>Give a humanlike model a skeleton. Mark eight points on it, and Ara places its own skeleton inside and copies its body’s skin weights across.</p>
+            <ul class="marks"><li class="fmt">GLB</li><li class="fmt">glTF</li><li class="fmt">FBX</li></ul>
+            <a class="more" href="tools/rig-a-character/">Rig your character <span aria-hidden="true">→</span></a>
+          </article>
+          <article>
+            <h3>Animate your character</h3>
+            <p>Drop in your rigged character, pick from Ara’s 261 animations and props, and download it for Unity, Unreal, Godot or Blender.</p>
+            <ul class="marks"><li class="fmt">GLB</li><li class="fmt">FBX</li></ul>
+            <a class="more" href="tools/animate-your-character/">Animate your character <span aria-hidden="true">→</span></a>
+          </article>
+          <article>
+            <h3>Retarget animations</h3>
+            <p>Put Mixamo, motion capture and glTF animations on your own rigged character, or on one of Ara’s.</p>
+            <ul class="marks"><li>Mixamo</li><li>Motion capture</li></ul>
+            <ul class="marks"><li class="fmt">FBX</li><li class="fmt">glTF</li><li class="fmt">BVH</li></ul>
+            <a class="more" href="tools/retarget-animations/">Retarget animations <span aria-hidden="true">→</span></a>
+          </article>
+          <article>
+            <h3>Text to speech</h3>
+            <p>Type a line, pick one of Ara’s 10 voices in any of 31 languages, and download it for a video, a game or a lesson. No account or key.</p>
+            <ul class="marks"><li class="fmt">MP3</li><li class="fmt">WAV</li></ul>
+            <a class="more" href="tools/text-to-speech/">Text to speech <span aria-hidden="true">→</span></a>
+          </article>
+        </div>
+      </section>
+
+      <!-- 07 Ask Ara -->
       <section id="ai" class="chapter">
         <header class="chapter-head reveal">
-          <p class="index"><span>06</span>Ask</p>
+          <p class="index"><span>07</span>Ask</p>
           <h2>Ask Ara. Bring your own AI and voices.</h2>
           <p class="chapter-lede">Connect your own Gemini, Claude, OpenAI or ElevenLabs account and Ara writes, voices and scores inside the apps. You pay the provider directly, usually a few cents, and your keys never leave your browser. Gemini’s free allowance is enough to start.</p>
           <p class="more-row"><a class="more" href="studio/">Try it in Studio <span aria-hidden="true">→</span></a><a class="more more-quiet" href="docs/keys/">Your own AI and voices</a></p>
@@ -325,10 +369,10 @@
         </dl>
       </section>
 
-      <!-- 07 Develop -->
+      <!-- 08 Develop -->
       <section id="developers" class="chapter dev">
         <header class="chapter-head reveal">
-          <p class="index"><span>07</span>Develop</p>
+          <p class="index"><span>08</span>Develop</p>
           <h2>Characters in your code, your pages and your AI assistant.</h2>
           <p class="chapter-lede">One free npm package: a three.js library, a one-tag embed, a command-line tool and an MCP server. Characters build on your users’ devices or your own machine, with no server to run.</p>
           <p class="more-row"><a class="more" href="developers/">Ara for Developers <span aria-hidden="true">→</span></a><a class="more more-quiet" href="developers/#playground">Playground</a></p>
@@ -417,7 +461,8 @@ npm run dev</code></pre>
       <nav class="footer-cols" aria-label="Footer">
         <div><h3>Make</h3><a href="app/">Builder</a><a href="characters/">Characters</a><a href="sets/">Sets</a><a href="studio/">Studio</a><a href="play/">Play</a><a href="educate/">Educate</a></div>
         <div><h3>Guides</h3><a href="docs/">Docs</a><a href="docs/studio/">Studio</a><a href="docs/play/">Play</a><a href="docs/educate/">Educate</a><a href="docs/import-characters/">Your own characters</a><a href="docs/keys/">Your own AI and voices</a><a href="docs/hosting-games/">Hosting your game</a></div>
-        <div><h3>Develop</h3><a href="developers/">Developers</a><a href="built-with/">Built with Ara</a><a href="tools/">Tools</a><a href="docs/library/">Library</a><a href="docs/embed/">Embed</a><a href="docs/cli/">Command line</a><a href="docs/mcp/">MCP</a><a href="developers/#templates">Templates</a><a href="https://www.npmjs.com/package/ara3d">npm package</a></div>
+        <div><h3>Develop</h3><a href="developers/">Developers</a><a href="built-with/">Built with Ara</a><a href="docs/library/">Library</a><a href="docs/embed/">Embed</a><a href="docs/cli/">Command line</a><a href="docs/mcp/">MCP</a><a href="developers/#templates">Templates</a><a href="https://www.npmjs.com/package/ara3d">npm package</a></div>
+        <div><h3>Tools</h3><a href="tools/animate-your-character/">Animate your character</a><a href="tools/retarget-animations/">Retarget animations</a><a href="tools/rig-a-character/">Rig your character</a><a href="tools/text-to-speech/">Text to speech</a></div>
         <div><h3>Project</h3><a href="https://github.com/olatunde85/3d-gen">GitHub</a><a href="terms/">Terms</a><a href="privacy/">Privacy</a><a href="privacy/#cookies">Cookies</a></div>
       </nav>
       <p class="footer-credits">Code: MIT · Character data: CC0 (MakeHuman) · Motion capture: <a href="http://mocap.cs.cmu.edu">CMU Graphics Lab</a> · Your exports are yours.</p>

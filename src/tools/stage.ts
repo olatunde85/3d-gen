@@ -31,6 +31,16 @@ export function chooseFiles(input: HTMLInputElement, take: (files: File[]) => vo
   input.addEventListener('change', () => { take([...input.files!]);input.value = ''; });
 }
 
+/** A model without a skeleton: the rigger can give it one. */
+export class Unrigged extends Error {
+  constructor(message = 'It has no skeleton yet, so it can’t be animated.') { super(message); }
+}
+
+/** Opens the rigger with these files (a model with no skeleton and the files beside it). */
+export function rigInstead(files: File[]) {
+  void import('./handoff').then(({ handOff }) => handOff(files, '../rig-a-character/'));
+}
+
 export interface OpenedModel {
   /** The character as converted, without props, and its textures (registered with the library). */
   base: Character;
@@ -49,7 +59,10 @@ export async function openModel(files: File[], engine: Engine, lib: AssetLibrary
   if (!model) throw Error('Choose a GLB, glTF, VRM or FBX file.');
   if (model.size > SITE_MODEL_LIMIT) throw Error(`${(model.size / 1e6).toFixed(0)} MB. The browser takes models up to ${SITE_MODEL_LIMIT / 1e6} MB; the command line takes bigger ones.`);
   const beside = await Promise.all(files.filter((f) => f !== model).map(async (f) => [f.name.toLowerCase(), new Uint8Array(await f.arrayBuffer())] as [string, Uint8Array]));
-  const result = await convertModel(`tool-${Date.now().toString(36)}`, model.name, new Uint8Array(await model.arrayBuffer()), progress, beside);
+  const result = await convertModel(`tool-${Date.now().toString(36)}`, model.name, new Uint8Array(await model.arrayBuffer()), progress, beside).catch((error: Error) => {
+    // No skeleton, or one whose joints Ara can't tell apart: either way, Ara's rigger can give it one.
+    throw /no skeleton/i.test(error.message) ? new Unrigged() : /couldn't find the .* in this skeleton/i.test(error.message) ? new Unrigged('Ara can’t tell which of its bones are which, so it can’t be animated as it is.') : error;
+  });
   registerTextures(lib, result.textures);
   const ch = await engine.use(result.character, result.textures, equipment);
   const r = result.report;

@@ -132,7 +132,7 @@ Text is visual only: it doesn't create speech or lip-sync.
 
 Choose **Sound** above the timeline. It has three tabs: **Dialogue**, **Music** and **Sound effects**.
 
-To voice a single line outside a film, [Text to speech](https://ara3dgen.com/tools/text-to-speech/) speaks it with the same voices and languages and downloads a WAV.
+To voice a single line outside a film, [Text to speech](https://ara3dgen.com/tools/text-to-speech/) speaks it with the same voices and languages and downloads an MP3 or WAV.
 
 **Voices** at the top of Dialogue lists each speaker (the narrator and every character) with the voice they use for all their lines. Change a speaker's voice and their typed lines are marked to be voiced again; recordings and uploaded audio stay as they are. **▶** plays a sample of the voice. **More voices** connects Gemini or ElevenLabs voices with your own key (see [Your own AI and voices](keys.md)).
 

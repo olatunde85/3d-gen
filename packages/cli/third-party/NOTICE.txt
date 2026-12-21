@@ -1,0 +1,29 @@
+ara3d: third-party software in this package, and the voice model it downloads
+
+ara3d speak and the text_to_speech tool
+
+  ONNX Runtime Web 1.31.1, Microsoft Corporation, MIT licence: its Node build is
+  inside cli.js, its glue module is ort-wasm-simd-threaded.mjs, and its
+  WebAssembly runtime downloads with the voice model. See ONNXRUNTIME-LICENSE.txt
+  and https://github.com/microsoft/onnxruntime/blob/v1.31.1/ThirdPartyNotices.txt
+  https://github.com/microsoft/onnxruntime/tree/v1.31.1
+
+  The speech code follows Supertone's MIT-licensed Web example:
+  Copyright (c) 2025 Supertone Inc. See SUPERTONIC-MIT.txt.
+  https://github.com/supertone-oss-archive/supertonic/blob/main/web/helper.js
+
+  The Supertonic 3 model and voice styles (Supertone Inc.) are not in this
+  package. They download on first use from Ara's copy, with their LICENSE and
+  NOTICE, into the cache folder. Model licence: OpenRAIL-M, including use
+  restrictions: see MODEL-LICENSE.txt. Model revision:
+  3cadd1ee6394adea1bd021217a0e650ede09a323
+  https://huggingface.co/Supertone/supertonic-3/tree/3cadd1ee6394adea1bd021217a0e650ede09a323
+  Changed for Ara: the weights of text_encoder, vector_estimator and vocoder are
+  stored as 16-bit floats, and the larger files are split into parts of 24 MiB.
+
+  MP3 files are made with lamejs 1.2.7 (@breezystack/lamejs), a JavaScript port
+  of the LAME MP3 encoder, kept unchanged in its own file, lamejs.js.
+  LAME: https://lame.sourceforge.io  lamejs: https://github.com/shijinyu/lamejs
+  Licence: GNU Lesser General Public License, version 3: see LGPL-3.0.txt and
+  GPL-3.0.txt, and LAME's own note in LAME-LGPL.txt. You may replace lamejs.js
+  with another build of the same library.

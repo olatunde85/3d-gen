@@ -11,7 +11,10 @@ import { createInterface } from 'node:readline';
 import type { AssetLibrary } from '../../../src/core/assets';
 import { buildHuman, type Character } from '../../../src/core/human';
 import { equipCharacter } from '../../../src/core/props/equip';
-import { readModel } from './models';
+import { marksFile, readMarks, readModel, type RigRequest } from './models';
+import { speak, SPEAK_FORMATS, SPEAK_LIMIT, VOICES_TEXT } from './speak';
+import { ARA_VOICE_IDS, VOICE_LANGUAGES } from '../../../src/studio/audio/voices';
+import { MARK_KEYS } from '../../../src/three/rigger/model';
 import { triangleCount } from '../../../src/core/mesh';
 import { DETAILS, PRESETS, newFace, type HumanParams } from '../../../src/core/params';
 import { CLIPS } from '../../../src/core/anim/clips';
@@ -30,6 +33,7 @@ import { PACK_EXTENSION } from '../../../src/core/packs/format';
 import { applyColors, COLOR_SLOTS, colorsOf, type CharacterColors } from './library/colors';
 import { loadLibrary } from './data';
 import { explain, writeSafely } from './safety';
+import { megabytes } from './status';
 import PACKAGE from '../package.json';
 import { generateAssistGuide, loadStudioFilm, summarizeAssistProject } from '../../../src/studio/assist';
 import { unblockCast } from '../../../src/studio/unblock';
@@ -56,7 +60,8 @@ const INSTRUCTIONS = `ara3d makes realistic, rigged and animated 3D humans on th
 create_character returns a builder link and writes no file unless you pass formats. After making a character, ask the user whether they want a file and in which format (GLB for the web, Godot or Blender; FBX for Unity or Unreal; OBJ for a static model; or all of them); pass formats only when they ask for one.
 For a height in centimetres, pass height_cm: Ara sets the height slider to match.
 Animation files on this machine (Mixamo FBX downloads, GLB, glTF, BVH) go onto the user's own rigged character or a preset with retarget_animations, which writes the files straight away.
-Start from a preset (list_presets), a random seed, a share link from the Ara builder, or a character you design: call character_schema for every field, then pass { preset, params } to create_character. For a different face on any of these, with everything else kept, add new_face with a whole number (a new number for each face): five different people from one preset are five calls with new_face 1 to 5. A rigged model from another tool on this machine (GLB, glTF, VRM or FBX, such as a Mixamo character) goes in model: it keeps its own look and takes Ara's animations, packs and props.
+For a voice-over, narration or any spoken line as an audio file, text_to_speech speaks it in one of Ara's own voices on this machine and writes an MP3 or WAV.
+Start from a preset (list_presets), a random seed, a share link from the Ara builder, or a character you design: call character_schema for every field, then pass { preset, params } to create_character. For a different face on any of these, with everything else kept, add new_face with a whole number (a new number for each face): five different people from one preset are five calls with new_face 1 to 5. A rigged model from another tool on this machine (GLB, glTF, VRM or FBX, such as a Mixamo character) goes in model: it keeps its own look and takes Ara's animations, packs and props. A humanlike model without a skeleton (from an AI model maker or a sculpting tool, standing in a T- or A-pose) goes in model with rig: true, and Ara rigs it; if a part moves wrongly, pass the points it reports back as marks, with the wrong ones moved.
 When writing files, choose only the animations needed (list_animations): every clip makes the file bigger and the build slower.
 Each result includes a link that opens the character in the Ara builder, so the user can see it and keep editing.
 Films: call film_guide once with the brief and the set's location. It returns a short quickstart (the format, a worked example, sets, presets and everyday clips) and that set's map; it is enough for most films. Give characters a start point and walk them with "to" points; Ara works out facing, travel and timing. Use hidden for entrances and exits, and builder links from create_character for characters made earlier. Then call create_film: it checks the film as Studio does (including the staging check), saves it and returns a Studio link; fix anything it reports and call it again. Read further film_guide topics only when the film needs them. Never ask the user to export a set's map. A set the user made in Blender (an Ara Studio set file, .glb) goes in set_files, given to film_guide and create_film alike: its ID (author/set) is then a location, with its own staging note and map. The user imports the same file in Studio (Import a set…) to see the film there.
@@ -99,7 +104,10 @@ const TOOLS = [
         share_link: { type: 'string', description: 'A share link from the Ara builder (https://ara3dgen.com/app/#c=...).' },
         new_face: { type: 'integer', minimum: 0, maximum: 1_000_000_000, description: 'A different face for the preset, random, shared or designed character: new face features and brows, everything else kept. The same number gives the same face; use a new number for each new face (several different people from one preset).' },
         character: { type: 'object', description: 'A designed character: { "preset": "The Adventurer", "params": { ...changes } }, with fields from character_schema.' },
-        model: { type: 'string', description: 'The path of a rigged character model from another tool on this machine: GLB, glTF, VRM or FBX (Mixamo, Ready Player Me, VRoid, Character Creator and others). It keeps its own look; animations, packs and props go on it, and its textures are found in its folder. Write it with formats.' },
+        model: { type: 'string', description: 'The path of a character model from another tool on this machine: GLB, glTF, VRM or FBX (Mixamo, Ready Player Me, VRoid, Character Creator and others). It keeps its own look; animations, packs and props go on it, and its textures are found in its folder. Write it with formats. One without a skeleton needs rig.' },
+        rig: { type: 'boolean', description: 'With model: give a humanlike model without a skeleton Ara\'s (one standing in a T- or A-pose). Eight points (chin, groin, elbows, wrists, knees) are guessed from its shape and reported, and written beside its files. A model that has a skeleton keeps its own.' },
+        rig_again: { type: 'boolean', description: 'With model: replace a rigged model\'s own skeleton with Ara\'s, rigged as for rig (for a skeleton Ara can\'t read).' },
+        marks: { type: 'object', properties: Object.fromEntries(MARK_KEYS.map((k) => [k, { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 }])), required: [...MARK_KEYS], additionalProperties: false, description: 'With rig or rig_again: the points to rig with instead of the guesses (chin at the bottom of the chin, groin where the legs meet on the body under loose clothes, the others at the middle of each joint), as [x, y, z] in the model\'s own units where it stands as Ara stands it (Y up, feet on the floor, centred, facing +Z, its left towards +X). Start from the points a rig reported and move only the wrong ones.' },
         name: { type: 'string', description: 'A name for the character, used for the file names.' },
         animations: { type: 'array', items: { type: 'string' }, description: 'Clip IDs or categories from list_animations (a pack\'s ID picks all its clips). Leave out for every clip (large files), or pass [] for none.' },
         packs: { type: 'array', items: { type: 'string' }, description: 'Content packs whose animations to add: .ara-pack.json files or https addresses. Their clips are "<pack>/<clip>".' },
@@ -134,6 +142,23 @@ const TOOLS = [
         out_dir: { type: 'string', description: `The folder to write to (default ${OUT}).` },
       },
       required: ['files'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'text_to_speech',
+    description: `Speaks words in one of Ara's own voices, on this machine, and writes an MP3 or WAV file: narration, a game line, a lesson. Up to ${SPEAK_LIMIT} characters (about 40 seconds) a call. The voices (about 220 MB) download once, so the first call takes a few minutes.`,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        text: { type: 'string', maxLength: SPEAK_LIMIT, description: 'The words, written as they\'re spoken; numbers and maths are read out in English.' },
+        voice: { enum: [...ARA_VOICE_IDS], description: `The voice: ${VOICES_TEXT}.` },
+        lang: { enum: VOICE_LANGUAGES.map(([code]) => code), description: 'The language of the words (default en).' },
+        format: { enum: [...SPEAK_FORMATS], description: 'mp3 (default, small) or wav.' },
+        name: { type: 'string', description: 'A name for the file (default: its first words).' },
+        out_dir: { type: 'string', description: `The folder to write to (default ${OUT}).` },
+      },
+      required: ['text'],
       additionalProperties: false,
     },
   },
@@ -216,6 +241,7 @@ async function createCharacter(args: Args, progress: (done: number, message: str
     if (!Number.isInteger(args.new_face) || (args.new_face as number) < 0 || (args.new_face as number) > 1e9) throw Error('new_face takes a whole number from 0 to 1,000,000,000.');
   }
   if (args.model !== undefined) return modelCharacter(args, progress, extraPacks);
+  for (const key of ['rig', 'rig_again', 'marks'] as const) if (args[key] !== undefined) throw Error(`${key} rigs a model from another tool: use it with model.`);
   const formats = (args.formats as ExportFormat[] | undefined) ?? [];
   for (const f of formats) if (!FORMATS.includes(f)) throw Error(`Unknown format "${f}". Use ${FORMATS.join(', ')}.`);
   const packs = [...(await usePackFiles(Array.isArray(args.packs) ? args.packs.map(String) : [])).map((p) => p.pack.id), ...extraPacks];
@@ -280,7 +306,17 @@ async function modelCharacter(args: Args, progress: (done: number, message: stri
   progress(0.05, 'Loading the character data');
   const lib = await data(), started = performance.now();
   progress(0.15, `Reading ${file.split(/[\\/]/).pop()}`);
-  const { imported, found } = await readModel(lib, file);
+  if (args.marks !== undefined && !args.rig && !args.rig_again) throw Error('marks: use them with rig or rig_again.');
+  const rig: RigRequest | undefined = args.rig || args.rig_again ? { again: !!args.rig_again, ...(args.marks ? { marks: readMarksOrSay(args.marks) } : {}) } : undefined;
+  if (rig) progress(0.15, `Rigging ${file.split(/[\\/]/).pop()}`);
+  let model;
+  try { model = await readModel(lib, file, rig); } catch (error) {
+    const message = (error as Error).message;
+    if (/couldn't find the .* in this skeleton/i.test(message)) throw Error(`${message} Or give it Ara's skeleton instead with rig_again: true.`);
+    if (/no skeleton/i.test(message)) throw Error(`${message} Or rig it here with rig: true.`);
+    throw error;
+  }
+  const { imported, found, rigged, keptRig } = model;
   const carry = (args.carry as HumanParams['carry'] | undefined) ?? (args.animations !== undefined ? carryForClips(clips) : undefined) ?? 'none';
   const character: Character = equipCharacter(imported.character, { weapon: (args.weapon as HumanParams['weapon'] | undefined) ?? 'none', carry, vehicle: (args.vehicle as HumanParams['vehicle'] | undefined) ?? 'none' }, lib);
   if (typeof args.name === 'string' && args.name.trim()) character.params = { ...character.params, name: args.name.trim() };
@@ -288,6 +324,10 @@ async function modelCharacter(args: Args, progress: (done: number, message: stri
   if (!clips.length) character.params = { ...character.params, animations: false };
   const out = typeof args.out_dir === 'string' && args.out_dir ? (isAbsolute(args.out_dir) ? args.out_dir : resolve(OUT, args.out_dir)) : OUT, written: string[] = [];
   if (formats.length) mkdirSync(out, { recursive: true });
+  if (rigged && formats.length) {
+    const path = join(out, `${character.params.name ?? 'model'}.marks.json`);
+    writeSafely(path, new TextEncoder().encode(marksFile(rigged.marks, rigged.restPose)));written.push(`${path} (the points it was rigged with)`);
+  }
   for (const [i, format] of formats.entries()) {
     progress(0.35 + (0.6 * i) / formats.length, `Writing ${format.toUpperCase()}`);
     const settings: ExportSettings = {
@@ -299,11 +339,29 @@ async function modelCharacter(args: Args, progress: (done: number, message: stri
   }
   return [
     `Read ${character.params.name}: ${(character.height * 100).toFixed(0)} cm tall, ${imported.report.bones} bones (${imported.report.animated} animated by Ara), ${triangleCount(character.mesh).toLocaleString('en')} triangles${imported.report.faceShapes.length ? `, ${imported.report.faceShapes.length} face shapes` : ''}, in ${((performance.now() - started) / 1000).toFixed(1)} s.${found ? ` ${found[0].toUpperCase()}${found.slice(1)}.` : ''}`,
+    ...(rigged ? [`Rigged with Ara's skeleton (${rigged.restPose}-pose), ${rig?.marks ? 'at the points given' : 'its points guessed from its shape'}: ${JSON.stringify(Object.fromEntries(MARK_KEYS.map((k) => [k, rigged.marks[k].map((x) => Math.round(x * 1e4) / 1e4)])))}. If a part moves wrongly (an elbow bending in the wrong place, a knee too high), move that point and call again with these as marks.`] : []),
+    ...(keptRig ? ['It has a skeleton already, so it keeps its own. rig_again replaces it with Ara\'s.'] : []),
     ...(imported.report.notes.length ? [`Notes:\n  ${imported.report.notes.join('\n  ')}`] : []),
     written.length ? `Files:\n  ${written.join('\n  ')}` : 'No files written. Ask the user which format they want: GLB (web, Godot, Blender), FBX (Unity, Unreal), OBJ (static) or all of them, and call create_character again with formats.',
     'A model from another tool has no builder link: the user can open the file in the Ara builder with Open character (or drop it on the view) to see it there and use it in Studio.',
   ].join('\n\n');
 }
+
+/** Words spoken in one of Ara's voices, written to a file. */
+async function textToSpeech(args: Args, progress: (done: number, message: string) => void) {
+  const text = typeof args.text === 'string' ? args.text : '', format = (args.format as 'mp3' | 'wav' | undefined) ?? 'mp3', started = performance.now();
+  progress(0.05, 'Loading Ara\'s voices');
+  let step = 0;
+  const made = await speak(text, { voice: args.voice as string | undefined, lang: args.lang as string | undefined, format }, (message) => progress(Math.min(0.95, 0.1 + (step++ % 40) * 0.02), message.replace(/…$/, '')));
+  const out = typeof args.out_dir === 'string' && args.out_dir ? (isAbsolute(args.out_dir) ? args.out_dir : resolve(OUT, args.out_dir)) : OUT;
+  const stem = (typeof args.name === 'string' && args.name.trim() ? args.name.trim() : text.split(/\s+/).slice(0, 5).join(' ')).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 60) || 'speech';
+  mkdirSync(out, { recursive: true });
+  const path = join(out, `${stem}.${format}`);
+  writeSafely(path, made.bytes);
+  return `Spoke ${made.seconds.toFixed(1)} s in voice ${made.voice}${made.lang !== 'en' ? ` (${made.lang})` : ''}, in ${((performance.now() - started) / 1000).toFixed(1)} s.\n\nFile:\n  ${path} (${megabytes(made.bytes.length)})`;
+}
+
+const readMarksOrSay = (value: unknown) => { try { return readMarks(value); } catch (error) { throw Error(`marks: ${(error as Error).message}`); } };
 
 /** Animation files converted as for a pack, then baked into the character as create_character does. */
 async function retargetAnimations(args: Args, progress: (done: number, message: string) => void) {
@@ -413,6 +471,7 @@ async function callTool(name: string, args: Args, progress: (done: number, messa
   }
   if (name === 'create_character') return createCharacter(args, progress);
   if (name === 'retarget_animations') return retargetAnimations(args, progress);
+  if (name === 'text_to_speech') return textToSpeech(args, progress);
   const brief = typeof args.brief === 'string' ? args.brief : '';
   if (name === 'film_guide') {
     const sets = await loadSetFiles(setFiles(args));

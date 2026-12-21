@@ -38,6 +38,7 @@
     "release-cli": "tsx scripts/release-cli.ts",
     "test:packs": "tsx scripts/packs-check.ts",
     "test:character-import": "tsx scripts/character-import-check.ts",
+    "test:rigger": "tsx scripts/rigger-check.ts",
     "test:packs:browser": "tsx scripts/packs-browser-check.ts",
     "test:library": "tsx scripts/library-check.ts",
     "test:web-assets": "tsx scripts/web-assets-check.ts",
@@ -102,6 +103,7 @@
     "test:play:poses": "tsx scripts/play-pose-check.ts && tsx scripts/play-combat-pose-check.ts && tsx scripts/play-driving-pose-check.ts && tsx scripts/play-cover-pose-check.ts && tsx scripts/play-rifle-pose-check.ts"
   },
   "dependencies": {
+    "@breezystack/lamejs": "^1.2.7",
     "fflate": "^0.8.3",
     "mediabunny": "^1.65.0",
     "onnxruntime-web": "1.31.1",
