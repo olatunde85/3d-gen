@@ -42,14 +42,14 @@ export function filesNear(model: string): Map<string, Uint8Array> {
  *  marks are guessed unless given. */
 export interface RigRequest { again?: boolean; marks?: Marks }
 
-/** The marks file `ara3d rig` writes beside its output, and `--marks` reads back: the eight joints, where the model
+/** The marks file `ara3d rig` writes beside its output, and `--marks` reads back: the eight points, where the model
  *  stands as Ara stands it (Y up, on the floor, centred, facing +Z, its left towards +X), in its own units. */
 export const marksFile = (marks: Marks, restPose: 'A' | 'T') => [
   '{', '  "ara-marks": 1,', `  "restPose": "${restPose}",`,
-  '  "note": "Joints for ara3d rig --marks: the model as Ara stands it (Y up, feet on the floor, centred, facing +Z, its left towards +X), in its own units. Move any that are off to the middle of the joint and run again.",',
+  '  "note": "Points for ara3d rig --marks: the model as Ara stands it (Y up, feet on the floor, centred, facing +Z, its left towards +X), in its own units. The chin is the bottom of the chin, the groin where the legs meet (on the body, under loose clothes), the rest the middle of each joint. Move any that are off and run again.",',
   MARK_KEYS.map((k) => `  "${k}": [${marks[k].map((x) => Math.round(x * 1e4) / 1e4).join(', ')}]`).join(',\n'), '}', '',
 ].join('\n');
-/** Marks as a marks file (or an assistant) gives them: the eight joints, each [x, y, z]. */
+/** Marks as a marks file (or an assistant) gives them: the eight points, each [x, y, z]. */
 export function readMarks(value: unknown): Marks {
   const data = (value ?? {}) as Record<string, unknown>;
   for (const k of MARK_KEYS) if (!Array.isArray(data[k]) || (data[k] as unknown[]).length !== 3 || !(data[k] as unknown[]).every((x) => typeof x === 'number' && Number.isFinite(x))) throw Error(`give ${k} as [x, y, z].`);

@@ -37,9 +37,9 @@ The first run downloads the character data (about 50 MB) and caches it, so later
 | `--params <file>` | A character file; repeat it for several (see below) |
 | `--new-face <seed\|a-b>` | A different face for each preset, random or `--params` character, from a seed or a range: `--preset "The Soldier" --new-face 1-5` gives five different soldiers. Everything else is kept, and the same seed always gives the same face |
 | `--model <file>` | A rigged character model from another tool (GLB, glTF, VRM or FBX, such as a Mixamo, Ready Player Me or VRoid character); repeat it for several. Ara's animations and any `--pack` are baked into it, and `--weapon`, `--carry` and `--vehicle` fit props to it. See [Your own characters](import-characters.md) |
-| `--rig` | Gives a `--model` without a skeleton Ara's, from joints guessed from its shape; see [Rigging a model](#rigging-a-model). A model that has a skeleton keeps its own |
+| `--rig` | Gives a `--model` without a skeleton Ara's, from points guessed from its shape; see [Rigging a model](#rigging-a-model). A model that has a skeleton keeps its own |
 | `--rig-again` | The same for a rigged `--model`, replacing its own skeleton (for one whose bones Ara can't tell apart) |
-| `--marks <file>` | The joints to rig with, instead of the guesses: a `.marks.json` from an earlier run, edited |
+| `--marks <file>` | The points to rig with, instead of the guesses: a `.marks.json` from an earlier run, edited |
 | `--formats <list>` | `glb`, `fbx`, `obj` or `zip`, comma-separated; the default is `glb` |
 | `--detail <level>` | `low`, `medium` or `high`: the mesh's detail. Images are full size at every level, as in the builder's downloads (the browser library uses 1024-pixel images below `high`). |
 | `--animations <list>` | Only these clips or groups, comma-separated, such as `walk,run,idle` or `locomotion,shooter`; see `ara3d animations` |
@@ -62,9 +62,9 @@ The `zip` format is the same bundle as the builder's Export panel: GLB and FBX, 
 
 ## Rigging a model
 
-`ara3d rig` and `--rig` do what [Rig your character](https://ara3dgen.com/tools/rig-a-character/) does in the browser. Ara stands the model up facing forward, guesses eight joints from its shape (chin, groin, elbows, wrists and knees), places its own skeleton at them and copies the skin weights of its own bodies across, so Ara's animations, packs and props work on it as on any rigged model.
+`ara3d rig` and `--rig` do what [Rig your character](https://ara3dgen.com/tools/rig-a-character/) does in the browser. Ara stands the model up facing forward, guesses eight points from its shape (chin, groin, elbows, wrists and knees), places its own skeleton by them and copies the skin weights of its own bodies across, so Ara's animations, packs and props work on it as on any rigged model.
 
-The joints it used are written beside the output as `<name>.marks.json`: each is `[x, y, z]` in the model's own units, with the model standing as Ara stands it (Y up, feet on the floor, centred, facing +Z, its left towards +X). If a part moves wrongly, an elbow bending in the wrong place or a knee too high, move that joint in the file and rig again with `--marks`. The page shows the same joints as points to drag, which is the easier way to check them.
+The points it used are written beside the output as `<name>.marks.json`: the chin at the bottom of the chin, the groin where the legs meet (on the body, under loose clothes), and the elbows, wrists and knees at the middle of each joint. Each is `[x, y, z]` in the model's own units, with the model standing as Ara stands it (Y up, feet on the floor, centred, facing +Z, its left towards +X). If a part moves wrongly, an elbow bending in the wrong place or a knee too high, move that point in the file and rig again with `--marks`. The page shows the same points to drag, which is the easier way to check them.
 
 ```bash
 npx ara3d rig statue.glb --formats glb,fbx

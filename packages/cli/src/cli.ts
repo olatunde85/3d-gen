@@ -30,7 +30,7 @@ async function modelCharacter(lib: AssetLibrary, file: string, rig?: RigRequest 
     if (rigged && rig) {
       const marks = join(rig.out, `${basename(file).replace(/\.[^.]+$/, '')}.marks.json`);
       writeSafely(marks, new TextEncoder().encode(marksFile(rigged.marks, rigged.restPose)));
-      note(`${basename(file)}: rigged with Ara's skeleton (${rigged.restPose}-pose); the joints it used are in ${marks}. If a part moves wrongly, move its joint there and run again with --marks.`);
+      note(`${basename(file)}: rigged with Ara's skeleton (${rigged.restPose}-pose); the points it used are in ${marks}. If a part moves wrongly, move its point there and run again with --marks.`);
     }
     for (const line of imported.report.notes) note(`${basename(file)}: ${line}`);
     return imported.character;
@@ -97,7 +97,7 @@ Export options
                          FBX, such as a Mixamo or Ready Player Me character. Ara's animations
                          (and any --pack) are baked into it; --weapon, --carry and --vehicle
                          fit props to it
-  --rig                  Give a --model without a skeleton Ara's: its joints are guessed from its
+  --rig                  Give a --model without a skeleton Ara's: eight points are guessed from its
                          shape (a humanlike model standing in a T- or A-pose), and written to
                          <name>.marks.json in --out
   --rig-again            The same for a rigged --model, replacing its own skeleton

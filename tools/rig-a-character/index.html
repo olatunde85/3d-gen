@@ -91,8 +91,8 @@
           </section>
 
           <section class="cv-step" aria-labelledby="rg-marks-h">
-            <h2 id="rg-marks-h"><span class="cv-num">2</span>Mark the joints</h2>
-            <p class="cv-hint rg-how">Ara has guessed each point. Drag any that are off to the middle of the joint; turn the view to check from the side. Left and right are the character’s own.</p>
+            <h2 id="rg-marks-h"><span class="cv-num">2</span>Check the points</h2>
+            <p class="cv-hint rg-how">Ara has guessed each point. Drag any that are off: the chin to the bottom of the chin, the groin to where the legs meet, the others to the middle of the joint. Turn the view to check from the side. Left and right are the character’s own.</p>
             <ol class="rg-marks" id="rg-marks"></ol>
             <button type="button" class="an-link" id="rg-guess">Guess again</button>
           </section>
@@ -100,7 +100,7 @@
 
         <div class="cv-side">
           <div class="cv-stage" id="cv-stage">
-            <canvas id="rg-view" aria-label="The model, for marking its joints"></canvas>
+            <canvas id="rg-view" aria-label="The model, for marking points on it"></canvas>
             <canvas id="cv-view" aria-label="The rigged model, moving" hidden></canvas>
             <p class="cv-tag" id="cv-tag"></p>
             <div class="cv-tools"><button type="button" id="cv-skeleton" aria-pressed="false" hidden>Skeleton</button></div>
@@ -129,7 +129,7 @@
       <div class="cv-more">
         <section><h2>How it works</h2><p>Ara’s own body is bent and stretched onto the skeleton placed from your marks, and each part of your model takes the skin weights of the body under it, as Ara’s clothing and hair do. Hair, pads and other separate pieces follow the part they sit on.</p><p>Rigged, it plays Ara’s 261 animations in <a href="../animate-your-character/">Animate your character</a> and takes your own in <a href="../retarget-animations/">Retarget animations</a>. Already rigged? Go straight there.</p></section>
         <section><h2>What it suits</h2><p>Humanlike models standing in a T-pose or A-pose: game characters, scans and models made by AI generators. Long skirts, capes, tails and very big hair move less well, fingers modelled together move as one, and there are no face shapes for expressions.</p></section>
-        <section><h2>Command line</h2><p>The same rigging in a script, with the joints it used saved to check:</p><code>npx ara3d rig model.glb --formats glb,fbx</code><p>With Ara’s <a href="../../docs/mcp/">MCP server</a>, an assistant does it with <b>create_character</b>. <a href="../../docs/cli/#rigging-a-model">Command line guide</a></p></section>
+        <section><h2>Command line</h2><p>The same rigging in a script, with the points it used saved to check:</p><code>npx ara3d rig model.glb --formats glb,fbx</code><p>With Ara’s <a href="../../docs/mcp/">MCP server</a>, an assistant does it with <b>create_character</b>. <a href="../../docs/cli/#rigging-a-model">Command line guide</a></p></section>
       </div>
     </main>
 

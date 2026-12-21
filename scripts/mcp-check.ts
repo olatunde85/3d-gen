@@ -97,15 +97,15 @@ try {
     const r = await call('create_character', args);assert.equal(r.isError, true);assert.match(r.content[0].text, expected);
   }
   console.log('OK model from another tool:', modelText.split('\n')[0]);
-  // Rigging: the same model given Ara's skeleton afresh, its joints reported and written, then rigged again at those
-  // joints; a rigged model asked only to rig keeps its own skeleton.
+  // Rigging: the same model given Ara's skeleton afresh, its points reported and written, then rigged again at those
+  // points; a rigged model asked only to rig keeps its own skeleton.
   const rigged = await call('create_character', { model: modelFile, name: 'Rigged hero', rig_again: true, animations: ['walk'], formats: ['glb'], out_dir: 'rigged' }), riggedText = rigged.content[0].text;
-  assert.equal(rigged.isError, false, riggedText);assert.match(riggedText, /Rigged with Ara's skeleton \([AT]-pose\), its joints guessed/);
+  assert.equal(rigged.isError, false, riggedText);assert.match(riggedText, /Rigged with Ara's skeleton \([AT]-pose\), its points guessed/);
   const marks = JSON.parse(/guessed from its shape: (\{.*?\})\. If a part/.exec(riggedText)![1]) as Record<string, number[]>;
   assert.equal(Object.keys(marks).length, 8);assert.ok(marks.chin[1] > marks.groin[1] && marks.groin[1] > marks.leftKnee[1], `joints in order: ${JSON.stringify(marks)}`);
   assert.ok(existsSync(join(out, 'rigged', 'Rigged hero.marks.json')), `marks file written: ${riggedText}`);
   const atMarks = await call('create_character', { model: modelFile, rig_again: true, marks: { ...marks, leftKnee: [marks.leftKnee[0], marks.leftKnee[1] + 0.02, marks.leftKnee[2]] } });
-  assert.equal(atMarks.isError, false, atMarks.content[0].text);assert.match(atMarks.content[0].text, /at the joints given/);
+  assert.equal(atMarks.isError, false, atMarks.content[0].text);assert.match(atMarks.content[0].text, /at the points given/);
   assert.match((await call('create_character', { model: modelFile, rig: true })).content[0].text, /keeps its own\. rig_again replaces it/);
   for (const [args, expected] of [[{ preset: 'The Soldier', rig: true }, /use it with model/], [{ model: modelFile, marks }, /use them with rig or rig_again/], [{ model: modelFile, rig_again: true, marks: { ...marks, chin: [0, 1] } }, /marks: give chin as \[x, y, z\]/]] as const) {
     const r = await call('create_character', args);assert.equal(r.isError, true, JSON.stringify(args));assert.match(r.content[0].text, expected);
@@ -146,12 +146,12 @@ try {
   assert.match(spawnSync(process.execPath, [cli, 'export', '--preset', 'The Soldier', '--rig'], { encoding: 'utf8', env: cliEnv }).stderr, /use them with --model/);
   assert.match(spawnSync(process.execPath, [cli, 'rig'], { encoding: 'utf8', env: cliEnv }).stderr, /Give the model/);
   console.log('OK ara3d rig, and rigging again at its marks');
-  // The guides name the voices, languages, sounds and joints by hand: they must match the code.
+  // The guides name the voices, languages, sounds and rigging points by hand: they must match the code.
   const cliDoc = readFileSync(join(root, 'docs/cli.md'), 'utf8'), and = (xs: readonly string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : xs[0]);
   assert.deepEqual([...ARA_VOICE_IDS], ['F1', 'F2', 'F3', 'F4', 'F5', 'M1', 'M2', 'M3', 'M4', 'M5'], 'docs/cli.md says F1 to F5 and M1 to M5');
   assert.match(cliDoc, new RegExp(`lists all ${VOICE_LANGUAGES.length}\\b`), 'docs/cli.md: the number of languages');
   assert.ok(cliDoc.includes(`for a laugh (voices ${and(EXPRESSIONS.laugh)})`) && cliDoc.includes(`for a breath (${and(EXPRESSIONS.breath)})`), 'docs/cli.md: the voices that laugh and breathe');
-  assert.equal(MARK_KEYS.length, 8, 'docs/cli.md and the rig page say eight joints');assert.match(cliDoc, /guesses eight joints/);
+  assert.equal(MARK_KEYS.length, 8, 'docs/cli.md and the rig page say eight points');assert.match(cliDoc, /guesses eight points/);
   // Speech in Ara's voices, from the local copy of the model (public/media/voices, as npm run media:fetch leaves it).
   if (existsSync(join(voices, 'runtime/ort-wasm-simd-threaded.wasm'))) {
     const spoken = await call('text_to_speech', { text: 'Welcome to the lab. 2 + 2 is 4.', voice: 'M2', out_dir: 'speech' }), spokenText = spoken.content[0].text;

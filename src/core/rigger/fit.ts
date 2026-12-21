@@ -11,12 +11,16 @@
 import type { Vec3 } from '../math';
 import type { Rig, RigBone, Mat3 } from '../rig/rig';
 import { boneFrame } from '../rig/rig';
+import { bareCrotch, findChin, middleAt } from './landmarks';
 
 /** The least and most of a list, of any length (spreading a long list into Math.min overflows the stack). */
 const least = (xs: number[]) => { let m = Infinity;for (const x of xs) if (x < m) m = x;return m; };
 const most = (xs: number[]) => { let m = -Infinity;for (const x of xs) if (x > m) m = x;return m; };
 
-/** Points marked on the model: the middle of the body or limb at each place. */
+/**
+ * Points marked on the model: the middle of the body or limb at each place. The chin is the bottom of the chin, the
+ * groin the body's crotch (where the legs meet, under any loose clothing); the rest are joints.
+ */
 export interface Marks {
   chin: Vec3;
   groin: Vec3;
@@ -52,7 +56,6 @@ const dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const len = (a: V) => Math.hypot(a[0], a[1], a[2]);
 const norm = (a: V): V => { const l = len(a) || 1;return [a[0] / l, a[1] / l, a[2] / l]; };
-const mid = (a: V, b: V): V => mul(add(a, b), 0.5);
 const lerp = (a: V, b: V, t: number): V => add(a, mul(sub(b, a), t));
 const at = (p: Float32Array, i: number): V => [p[i * 3], p[i * 3 + 1], p[i * 3 + 2]];
 
@@ -122,6 +125,26 @@ function armpit(p: Float32Array, from: V, u: V, s: number): number | undefined {
   return undefined;
 }
 
+/** The template's floor, its chin and crotch as marks would be put on it, found once per template. */
+const landmarksOf = new WeakMap<Template, { floor: number; chin: V; groin: V }>();
+function templateLandmarks(t: Template) {
+  let lm = landmarksOf.get(t);
+  if (!lm) {
+    const p = t.positions, J = (n: string) => t.rig.bones.find((b) => b.name === n)!.head;
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 1; i < p.length; i += 3) { lo = Math.min(lo, p[i]);hi = Math.max(hi, p[i]); }
+    const H = hi - lo, chin = findChin(p, hi) ?? lo + (J('Head')[1] - lo) / 1.05, crotch = bareCrotch(p, hi);
+    lm = { floor: lo, chin: middleAt(p, 0, chin, 0.012 * H), groin: middleAt(p, 0, crotch, 0.012 * H) };
+    landmarksOf.set(t, lm);
+  }
+  return lm;
+}
+/** How much bigger the model's body is than the template's: by the chin's height, as hair and hats add to the top. */
+export function bodyScale(marks: Marks, floor: number, t: Template): number {
+  const lm = templateLandmarks(t);
+  return (marks.chin[1] - floor) / (lm.chin[1] - lm.floor);
+}
+
 /**
  * Places the template's skeleton inside the model: the joints by name, in the model's space.
  */
@@ -130,16 +153,14 @@ export function placeSkeleton(model: Float32Array, marks: Marks, t: Template, re
   const J = (n: string) => ja.get(n)!;
   const out = new Map<string, V>();
 
-  // The model's floor and height, and the template's.
-  let lo = Infinity, hi = -Infinity;
-  for (let i = 1; i < model.length; i += 3) { lo = Math.min(lo, model[i]);hi = Math.max(hi, model[i]); }
-  let tlo = Infinity, thi = -Infinity;
-  for (let i = 1; i < t.positions.length; i += 3) { tlo = Math.min(tlo, t.positions[i]);thi = Math.max(thi, t.positions[i]); }
-  const H = hi - lo, s = H / (thi - tlo);
+  // The model's floor and size against the template's.
+  let lo = Infinity;
+  for (let i = 1; i < model.length; i += 3) lo = Math.min(lo, model[i]);
+  const lm = templateLandmarks(t), tlo = lm.floor, s = bodyScale(marks, lo, t);
 
   // The template's marks, by the same definitions.
   const ta = {
-    chin: J('Head'), groin: mid(J('LeftUpLeg'), J('RightUpLeg')),
+    chin: lm.chin, groin: lm.groin,
     leftElbow: J('LeftForeArm'), rightElbow: J('RightForeArm'), leftWrist: J('LeftHand'), rightWrist: J('RightHand'),
     leftKnee: J('LeftLeg'), rightKnee: J('RightLeg'),
   };
@@ -149,36 +170,59 @@ export function placeSkeleton(model: Float32Array, marks: Marks, t: Template, re
   const centreAt = (y: number): V => lerp(marks.groin, marks.chin, (y - marks.groin[1]) / (marks.chin[1] - marks.groin[1]));
 
   /**
-   * The middle of the trunk's cross-section at a height (arms left out), in the model and the template: halfway
-   * between its front and back, so detail on one side (a belt, a collar) doesn't pull it.
+   * The front and back of the trunk's cross-section at a height (arms left out), in the model and the template.
    */
-  const core = (p: Float32Array, y: number, cx: number, half: number, band: number): V | undefined => {
+  const core = (p: Float32Array, y: number, cx: number, half: number, band: number): { front: number; back: number } | undefined => {
     const pts = pick(p, (v) => Math.abs(v[1] - y) < band && Math.abs(v[0] - cx) < half);
     if (pts.length < 4) return undefined;
     const zs = pts.map((v) => v[2]);
-    return [cx, y, (least(zs) + most(zs)) / 2];
+    return { front: most(zs), back: least(zs) };
   };
 
-  // Trunk: hips, spine, neck and head keep their depth relative to the trunk's middle at their height.
+  // Trunk: hips, spine, neck and head keep their depth relative to the trunk's front and back at their height:
+  // halfway, so detail on one side (a belt, a collar) doesn't pull them. Where the front and back disagree by much
+  // and the middle is out of line with the hips and neck (a bag on the back), the spine goes by the side in line.
+  const depth: Record<string, { mid: number; front: number; back: number } | number> = {};
+  // The neck and head go by the chin alone, as on Ara's bodies (the groin's guess is the rougher of the two).
+  const byChin = (y: number) => marks.chin[1] + (y - ta.chin[1]) * s;
+  const heightOf = (n: string, y: number) => (n === 'Neck' || n === 'Head' ? byChin(y) : trunkY(y));
   for (const n of ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head']) {
-    const a = J(n), y = n === 'Head' ? marks.chin[1] : trunkY(a[1]), c = centreAt(y);
+    const a = J(n), y = heightOf(n, a[1]), c = centreAt(y);
     const tc = core(t.positions, a[1], 0, 0.06, 0.015), mc = core(model, y, c[0], 0.06 * s, 0.015 * s);
-    const z = tc && mc ? mc[2] + (a[2] - tc[2]) * s : c[2] + (a[2] - ta.groin[2]) * s;
-    out.set(n, n === 'Head' ? marks.chin : [c[0], y, z]);
+    depth[n] = tc && mc ? {
+      mid: (mc.front + mc.back) / 2 + (a[2] - (tc.front + tc.back) / 2) * s, front: mc.front + (a[2] - tc.front) * s, back: mc.back + (a[2] - tc.back) * s,
+    } : c[2] + (a[2] - ta.groin[2]) * s;
+    out.set(n, [c[0], y, 0]);
+  }
+  const zOf = (n: string) => { const d = depth[n];return typeof d === 'number' ? d : d.mid; };
+  for (const n of ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head']) {
+    const d = depth[n], j = out.get(n)!;
+    let z = zOf(n);
+    if (typeof d !== 'number' && n.startsWith('Spine') && Math.abs(d.front - d.back) > 0.04 * s) {
+      // The line from the hips to the neck, curved as the template's spine is.
+      const k = (J(n)[1] - J('Hips')[1]) / (J('Neck')[1] - J('Hips')[1]), bow = J(n)[2] - (J('Hips')[2] + (J('Neck')[2] - J('Hips')[2]) * k);
+      const line = zOf('Hips') + (zOf('Neck') - zOf('Hips')) * k + bow * s;
+      // Loose clothes widen both sides alike and leave the middle where it was; a bag only one.
+      const side = Math.abs(d.front - line) < Math.abs(d.back - line) ? d.front : d.back;
+      if (Math.abs(d.mid - line) > 0.03 * s && Math.abs(side - line) < 0.5 * Math.abs(d.mid - line)) z = side;
+    }
+    j[2] = z;
   }
   // The top of the head: the highest point above it.
   const head = out.get('Head')!, top = pick(model, (v) => Math.hypot(v[0] - head[0], v[2] - head[2]) < 0.08 * s).reduce((m, v) => Math.max(m, v[1]), head[1]);
   out.set('HeadTop_End', [head[0], top, head[2]]);
 
+  const shoulders = {} as Record<'Left' | 'Right', { arm: V; centre: number; off: number }>;
   for (const S of ['Left', 'Right'] as const) {
     const l = S === 'Left', side = l ? 1 : -1;
     const elbow = l ? marks.leftElbow : marks.rightElbow, wrist = l ? marks.leftWrist : marks.rightWrist, knee = l ? marks.leftKnee : marks.rightKnee;
     const tElbow = l ? ta.leftElbow : ta.rightElbow, tWrist = l ? ta.leftWrist : ta.rightWrist;
 
-    // Legs: the hip joints keep their place beside the groin; knees are marked; ankles sit at the template's ankle
-    // height under the middle of the lower shin (a slice at the ankle itself runs along the foot, or a boot, and lands
-    // too far forward), and the toes reach the front of the foot.
-    out.set(`${S}UpLeg`, add(marks.groin, mul(sub(J(`${S}UpLeg`), ta.groin), s)));
+    // Legs: the hip joints keep their place beside and above the crotch (higher as the legs are longer); knees are
+    // marked; ankles sit at the template's ankle height under the middle of the lower shin (a slice at the ankle itself
+    // runs along the foot, or a boot, and lands too far forward), and the toes reach the front of the foot.
+    const hip = J(`${S}UpLeg`), kl = (marks.groin[1] - lo) / (ta.groin[1] - tlo);
+    out.set(`${S}UpLeg`, [marks.groin[0] + (hip[0] - ta.groin[0]) * s, lo + (hip[1] - tlo) * kl, marks.groin[2] + (hip[2] - ta.groin[2]) * s]);
     out.set(`${S}Leg`, knee);
     const ay = lo + (J(`${S}Foot`)[1] - tlo) * s, shin = ay + (knee[1] - ay) * 0.25;
     const column = centroid(pick(model, (v) => Math.abs(v[1] - shin) < 0.012 * s && Math.hypot(v[0] - knee[0], v[2] - knee[2]) < 0.12 * s));
@@ -200,13 +244,18 @@ export function placeSkeleton(model: Float32Array, marks: Marks, t: Template, re
     const az = out.get('Spine2')![2] + (J(`${S}Arm`)[2] - J('Spine2')[2]) * s;
     let arm: V;
     if (restPose === 'T') {
-      // Arms held out straight: the shoulder is on the line through the wrist and elbow, 2.5 cm (on a person) in from
-      // the armpit, as in rigs made by hand (else an upper arm's length from the elbow).
+      // Arms held out straight: the shoulder is on the line through the wrist and elbow, across from where the
+      // template has it at the model's size (on Ara's bodies a man's sits further out from his armpit than a woman's).
+      // Where that is far from 2.5 cm (on a person) in from the armpit (a cartoon's build), the armpit decides.
       const u = norm(sub(elbow, wrist)), pit = armpit(model, elbow, u, s);
-      arm = add(elbow, mul(u, pit !== undefined ? pit + 0.025 * s : upper));
+      const byPit = add(elbow, mul(u, pit !== undefined ? pit + 0.025 * s : upper));
+      const along = Math.abs(u[0]) > 0.5 ? (c[0] + J(`${S}Arm`)[0] * s - elbow[0]) / u[0] : -1;
+      const byTemplate = along > 0 ? add(elbow, mul(u, along)) : undefined;
+      arm = byTemplate && len(sub(byTemplate, byPit)) < 0.1 * s ? byTemplate : byPit;
     } else {
-      const dy = ay2 - elbow[1], dz = az - elbow[2], dx2 = upper * upper - dy * dy - dz * dz;
-      arm = [dx2 > 0 ? elbow[0] - side * Math.sqrt(dx2) : c[0] + J(`${S}Arm`)[0] * s, ay2, az];
+      // Where the template has it, at the model's size: the outline's shoulder is trusted only near it.
+      const tmpl: V = [c[0] + J(`${S}Arm`)[0] * s, ay2, az];
+      arm = tmpl;
       // Arms down: the shoulder is found from the body's outline on this side. Coming down from the neck it widens
       // steeply (the slope of the shoulder) until it reaches the top of the arm, then runs on down the arm; the joint
       // is just under that bend, an upper arm's thickness in from the edge. Proportions scaled from the template's
@@ -233,16 +282,14 @@ export function placeSkeleton(model: Float32Array, marks: Marks, t: Template, re
       if (steepest > 0 && slope(steepest) > 0.8) for (let r = steepest - 1; r > 2; r--) if (slope(r) < 0.7) { bend = r;break; }
       const found: V | undefined = bend > 0 && outline[bend] - thick > 0.04 * s ? [c[0] + side * (outline[bend] - thick), y0 + (bend + 0.5) * step - 0.3 * thick, az] : undefined;
       // Trusted only near where the template puts it: an outline that is no body's (a cape, big hair) is passed over.
-      if (found && len(sub(found, arm)) < 0.2 * s) arm = found;
+      if (found && len(sub(found, tmpl)) < 0.1 * s) arm = found;
       // Its depth: the middle of the arm there, front to back.
       const slab = pick(model, (v) => Math.abs(v[1] - arm[1]) < 0.02 * s && Math.abs(v[0] - (arm[0] + side * 0.03 * s)) < 0.015 * s);
-      if (slab.length > 4) { const zs = slab.map((v) => v[2]);arm[2] = (least(zs) + most(zs)) / 2; }
+      // (Unless that is far from the trunk's: a bag's straps over the shoulder.)
+      if (slab.length > 4) { const zs = slab.map((v) => v[2]), z = (least(zs) + most(zs)) / 2;if (Math.abs(z - az) < 0.05 * s) arm[2] = z; }
     }
     arm[0] = side * Math.max(side * (arm[0] - c[0]), 0.08 * s) + c[0];
-    out.set(`${S}Arm`, arm);
-    // The collarbone keeps its place relative to the shoulder.
-    const clav = J(`${S}Shoulder`), tArm = J(`${S}Arm`);
-    out.set(`${S}Shoulder`, [c[0] + (clav[0] / tArm[0]) * (arm[0] - c[0]), arm[1] + (clav[1] - tArm[1]) * s, arm[2] + (clav[2] - tArm[2]) * s]);
+    shoulders[S] = { arm, centre: c[0], off: len(sub(arm, [c[0] + J(`${S}Arm`)[0] * s, ay2, az])) };
     out.set(`${S}ForeArm`, elbow);
     out.set(`${S}Hand`, wrist);
 
@@ -259,8 +306,39 @@ export function placeSkeleton(model: Float32Array, marks: Marks, t: Template, re
       const ang = Math.atan2(dot(cross(pT, pM), dirM), dot(pT, pM));
       R = mm(axisMat(dirM, ang), R);
     }
-    const handLen = handM.length ? most(handM.map((v) => dot(sub(v, wrist), dirM))) / most(handT.map((v) => dot(sub(v, tWrist), dirT))) : s;
+    // Its size: how far the hand reaches past the wrist, walking out along the forearm until the surface stops (a
+    // fixed ball round the wrist cuts a big hand and a small one alike). Kept near the body's size: a bag held in the
+    // hand carries the walk on.
+    const reach = (p: Float32Array, w: V, d: V, k: number) => {
+      const ts: number[] = [];
+      for (let i = 0; i < p.length; i += 3) {
+        const r: V = [p[i] - w[0], p[i + 1] - w[1], p[i + 2] - w[2]], a = dot(r, d);
+        if (a > 0.005 * k && a < 0.3 * k && len(sub(r, mul(d, a))) < 0.05 * k) ts.push(a);
+      }
+      ts.sort((a, b) => a - b);
+      let last = 0;
+      for (const a of ts) { if (a - last > 0.015 * k) break; last = a; }
+      return last;
+    };
+    const rM = reach(model, wrist, dirM, s), rT = reach(t.positions, tWrist, dirT, 1);
+    const handLen = rM > 0 && rT > 0 ? Math.min(1.2 * s, Math.max(0.85 * s, rM / rT)) : s;
     for (const b of bones) if (b.name.startsWith(`${S}Hand`) && b.name !== `${S}Hand`) out.set(b.name, add(wrist, mulMV(R, mul(sub(b.head, tWrist), handLen))));
+  }
+  // The shoulders match, as bodies do: where they don't (a strap or a badge on one side taken for the shoulder), the
+  // one nearer where the template has it is mirrored to the other.
+  {
+    const L = shoulders.Left, R = shoulders.Right;
+    if (Math.abs((L.arm[0] - L.centre) + (R.arm[0] - R.centre)) > 0.03 * s || Math.abs(L.arm[1] - R.arm[1]) > 0.03 * s) {
+      const [keep, other] = L.off <= R.off ? [L, R] : [R, L];
+      other.arm = [other.centre - (keep.arm[0] - keep.centre), keep.arm[1], keep.arm[2]];
+    }
+    for (const S of ['Left', 'Right'] as const) {
+      const arm = shoulders[S].arm, c = shoulders[S].centre;
+      out.set(`${S}Arm`, arm);
+      // The collarbone keeps its place relative to the shoulder.
+      const clav = J(`${S}Shoulder`), tArm = J(`${S}Arm`);
+      out.set(`${S}Shoulder`, [c + (clav[0] / tArm[0]) * (arm[0] - c), arm[1] + (clav[1] - tArm[1]) * s, arm[2] + (clav[2] - tArm[2]) * s]);
+    }
   }
   // Anything else (a socket, face bones) moves with its nearest placed parent.
   for (const b of bones) if (!out.has(b.name)) {
@@ -390,6 +468,32 @@ export class Cells {
     }
     return best;
   }
+  /**
+   * A near point within `reach` that `keep` accepts: the nearest among the first `budget` looked at, its own cell's
+   * first (where points crowd, as in hair, any of the nearby ones will do).
+   */
+  near(p: V, reach: number, keep: (i: number) => boolean, budget: number): { v: number; d: number } | undefined {
+    const c = [0, 1, 2].map((a) => this.clampCell(p[a], a)), R = Math.ceil(reach / this.size);
+    let best: { v: number; d: number } | undefined, seen = 0;
+    for (let r = 0; r <= R; r++) {
+      for (let x = Math.max(0, c[0] - r); x <= Math.min(this.dims[0] - 1, c[0] + r); x++) {
+        for (let y = Math.max(0, c[1] - r); y <= Math.min(this.dims[1] - 1, c[1] + r); y++) {
+          for (let z = Math.max(0, c[2] - r); z <= Math.min(this.dims[2] - 1, c[2] + r); z++) {
+            if (Math.max(Math.abs(x - c[0]), Math.abs(y - c[1]), Math.abs(z - c[2])) !== r) continue;
+            const cell = (x * this.dims[1] + y) * this.dims[2] + z;
+            for (let q = this.start[cell]; q < this.start[cell + 1]; q++) {
+              if (++seen > budget) return best;
+              const v = this.items[q];
+              if (!keep(v)) continue;
+              const d = Math.hypot(this.pts[v * 3] - p[0], this.pts[v * 3 + 1] - p[1], this.pts[v * 3 + 2] - p[2]);
+              if (d <= reach && (!best || d < best.d)) best = { v, d };
+            }
+          }
+        }
+      }
+    }
+    return best;
+  }
 }
 
 /**
@@ -420,16 +524,40 @@ function skinModel(model: Float32Array, triangles: Uint32Array, body: Float32Arr
     nbr[a].add(b);nbr[a].add(c);nbr[b].add(a);nbr[b].add(c);nbr[c].add(a);nbr[c].add(b);
     root[find(b)] = find(a);root[find(c)] = find(a);
   }
+  // Hands and forearms hang beside the hips and thighs: a place far nearer a forearm or hand bone than any other
+  // (the upper arm aside) follows only that arm, even where the body bent onto the skeleton lies nearer a thigh.
+  const tb = t.rig.bones, deforms = new Uint8Array(B), dominant = new Int32Array(body.length / 3);
+  for (let v = 0; v < dominant.length; v++) {
+    let best = 0;
+    for (let q = 1; q < 4; q++) if (t.weights[v * 4 + q] > t.weights[v * 4 + best]) best = q;
+    dominant[v] = t.joints[v * 4 + best];deforms[dominant[v]] = 1;
+  }
+  const armOf = tb.map((b) => /^(Left|Right)(ForeArm|Hand)/.exec(b.name)?.[1]), upperOf = tb.map((b) => /^(Left|Right)Arm$/.exec(b.name)?.[1]);
+  const armAt = (p: V): Uint8Array | undefined => {
+    const near = { Left: Infinity, Right: Infinity };
+    let other = Infinity;
+    for (let b = 0; b < B; b++) {
+      if (!deforms[b]) continue;
+      const d = toSegment(p, bones[b].head, bones[b].tail), side = armOf[b] as 'Left' | 'Right' | undefined;
+      if (side) near[side] = Math.min(near[side], d);else if (!upperOf[b]) other = Math.min(other, d);
+    }
+    const side = near.Left < near.Right ? 'Left' : 'Right';
+    if (!(near[side] < 0.5 * other)) return undefined;
+    return Uint8Array.from(tb, (_, i) => (armOf[i] === side || upperOf[i] === side ? 1 : 0));
+  };
   // Nearest body vertices for each place.
   const grid = new Cells(body, 0.03), W = new Float32Array(m * B), dist = new Float32Array(m), nearestBody = new Int32Array(m);
   for (let w = 0; w < m; w++) {
-    const near = grid.nearest(at(model, first[w]), 6);
-    dist[w] = near[0].d;nearestBody[w] = near[0].v;
+    const p = at(model, first[w]), arm = armAt(p), all = grid.nearest(p, 6);
+    const own = arm ? grid.nearest(p, 6, (v) => arm[dominant[v]] === 1) : [];
+    const near = own.length ? own : all;
+    dist[w] = all[0].d;nearestBody[w] = all[0].v;
     let sum = 0;
     for (const { v, d } of near) {
       const f = 1 / (d + 0.01);
-      for (let q = 0; q < 4; q++) { const x = t.weights[v * 4 + q] * f;W[w * B + t.joints[v * 4 + q]] += x;sum += x; }
+      for (let q = 0; q < 4; q++) { const j = t.joints[v * 4 + q], x = t.weights[v * 4 + q] * f * (!own.length || arm![j] ? 1 : 0);W[w * B + j] += x;sum += x; }
     }
+    if (!sum) for (const { v } of near) for (let q = 0; q < 4; q++) { W[w * B + t.joints[v * 4 + q]] += t.weights[v * 4 + q];sum += t.weights[v * 4 + q]; }
     for (let b = 0; b < B; b++) W[w * B + b] /= sum || 1;
   }
   // Pieces that sit off the body (shoulder pads, hair buns, glasses) follow the model's surface under them, as
@@ -476,6 +604,30 @@ function skinModel(model: Float32Array, triangles: Uint32Array, body: Float32Arr
   }
   for (let w = 0; w < m; w++) if (!off[w] && from[w] >= 0 && from[w] !== w) W.copyWithin(w * B, from[w] * B, from[w] * B + B);
   smooth(0, passes);
+  // Layers: clothing lies a few millimetres over the skin, smoothed along its own surface it can come to follow other
+  // bones than the skin under it (a vest's neckline less of the neck), and then the skin shows through as it moves.
+  // Places on different pieces within a centimetre or so, that already follow much the same bones (not one thigh
+  // against the other), share their weights.
+  {
+    const pts = new Float32Array(m * 3);
+    for (let w = 0; w < m; w++) pts.set(at(model, first[w]), w * 3);
+    const reach = 0.012 * s, cells = new Cells(pts, reach), partner = new Int32Array(m).fill(-1);
+    const alike = (a: number, b: number) => {
+      let ab = 0, aa = 0, bb = 0;
+      for (let k = 0; k < B; k++) { const x = W[a * B + k], y = W[b * B + k];ab += x * y;aa += x * x;bb += y * y; }
+      return ab > 0.5 * Math.sqrt(aa * bb);
+    };
+    for (let w = 0; w < m; w++) {
+      if (off[w]) continue;
+      const r = find(w), o = cells.near(at(model, first[w]), reach, (o) => !off[o] && find(o) !== r, 400);
+      if (o && alike(w, o.v)) partner[w] = o.v;
+    }
+    for (let it = 0; it < 4; it++) {
+      const next = W.slice();
+      for (let w = 0; w < m; w++) if (partner[w] >= 0) for (let b = 0; b < B; b++) next[w * B + b] = 0.5 * (W[w * B + b] + W[partner[w] * B + b]);
+      W.set(next);
+    }
+  }
   const onIds = [...Array(m).keys()].filter((w) => !off[w]);
   if (onIds.length && onIds.length < m) {
     const onPts = new Float32Array(onIds.length * 3);
@@ -492,8 +644,16 @@ function skinModel(model: Float32Array, triangles: Uint32Array, body: Float32Arr
         const o = onIds[surface.nearest(at(model, first[w]), 1)[0].v];
         let sum = 0;
         for (let b = 0; b < B; b++) { const x = allowed.has(b) ? W[o * B + b] : 0;W[w * B + b] = x;sum += x; }
-        if (sum < 0.2) W.copyWithin(w * B, near * B, near * B + B);
-        else for (let b = 0; b < B; b++) W[w * B + b] /= sum;
+        if (sum < 0.2) {
+          // The surface under it has none of its bones (a hand cut off by a sleeve, beside the thigh): the body's own
+          // weights for those bones, where it has them.
+          W.fill(0, w * B, w * B + B);sum = 0;
+          for (const { v, d } of grid.nearest(at(model, first[w]), 6, (v) => allowed.has(dominant[v]))) {
+            for (let q = 0; q < 4; q++) { const j = t.joints[v * 4 + q], x = allowed.has(j) ? t.weights[v * 4 + q] / (d + 0.01) : 0;W[w * B + j] += x;sum += x; }
+          }
+          if (!sum) { W.copyWithin(w * B, near * B, near * B + B);sum = 1; }
+        }
+        for (let b = 0; b < B; b++) W[w * B + b] /= sum;
       }
     }
     smooth(1, passes);
@@ -519,19 +679,17 @@ export interface Templates { A: Template[]; T: Template[] }
 /** The model's rest pose from its marks: wrists level with the shoulders for a T-pose, by the hips for an A-pose. */
 export function restPoseOf(marks: Marks): 'A' | 'T' {
   const r = ((marks.leftWrist[1] + marks.rightWrist[1]) / 2 - marks.groin[1]) / (marks.chin[1] - marks.groin[1]);
-  return r > 0.45 ? 'T' : 'A';
+  return r > 0.58 ? 'T' : 'A';
 }
 
 /** Rigs a bare model from its marks: `triangles` index `model`'s vertices. */
 export function fitRig(model: Float32Array, triangles: Uint32Array, marks: Marks, templates: Templates): Fitted {
   const restPose = restPoseOf(marks);
-  let lo = Infinity, hi = -Infinity;
-  for (let i = 1; i < model.length; i += 3) { lo = Math.min(lo, model[i]);hi = Math.max(hi, model[i]); }
+  let lo = Infinity;
+  for (let i = 1; i < model.length; i += 3) lo = Math.min(lo, model[i]);
   const tried = templates[restPose].map((t) => {
     const joints = placeSkeleton(model, marks, t, restPose), bones = bonesAt(t, joints);
-    let tlo = Infinity, thi = -Infinity;
-    for (let i = 1; i < t.positions.length; i += 3) { tlo = Math.min(tlo, t.positions[i]);thi = Math.max(thi, t.positions[i]); }
-    const s = (hi - lo) / (thi - tlo), body = bendBody(t, bones, girths(model, t, bones, s));
+    const s = bodyScale(marks, lo, t), body = bendBody(t, bones, girths(model, t, bones, s));
     // How far the model lies from the bent body, over a sample of its vertices.
     const cells = new Cells(body, 0.03), n = model.length / 3, step = Math.max(1, Math.floor(n / 3000));
     let gap = 0;

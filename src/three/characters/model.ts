@@ -304,19 +304,23 @@ export async function characterFromModel(root: Object3D, options: ModelOptions):
   if (top * scale < 0.3 || top * scale > 3) { notes.push(`It was ${(top * scale).toFixed(1)} m tall in its file, so it was scaled to 1.8 m.`);scale = 1.8 / top; }
   if (scale !== 1) for (let i = 0; i < positions.length; i++) positions[i] *= scale;
   // Facing: feet point forward from the ankles. Feet pointing back mean the rig names its sides from the viewer's
-  // point of view (some hand-made rigs do): the model is turned round and its left and right swapped.
-  const ankle = (side: string) => { const b = bones.find((x) => aranames.get(x) === `${side}Foot`);return b && boneIndex.get(b); };
-  let ahead = 0, counted = 0;
-  for (const side of ['Left', 'Right']) {
-    const k = ankle(side);
-    if (k === undefined) continue;
-    const z = (place(at(ordered[k]))[2] + shift[2]) * scale;
-    for (let v = 0; v < weights.length / 4; v++) {
-      if (positions[v * 3 + 1] > 0.15) continue;
-      for (let i = 0; i < 4; i++) if (joints[v * 4 + i] === k && weights[v * 4 + i] > 0.5) { ahead += positions[v * 3 + 2] - z;counted++; }
+  // point of view (some hand-made rigs do): the model is turned round and its left and right swapped. The toes tell
+  // best where the rig has them: a long dress or a train behind can be skinned to the feet, not to the toes.
+  const boneOf = (name: string) => { const b = bones.find((x) => aranames.get(x) === name);return b && boneIndex.get(b); };
+  const lean = (part: 'Foot' | 'ToeBase') => {
+    let ahead = 0, counted = 0;
+    for (const side of ['Left', 'Right']) {
+      const k = boneOf(`${side}${part}`), ankle = boneOf(`${side}Foot`);
+      if (k === undefined || ankle === undefined) continue;
+      const z = (place(at(ordered[ankle]))[2] + shift[2]) * scale;
+      for (let v = 0; v < weights.length / 4; v++) {
+        if (positions[v * 3 + 1] > 0.15) continue;
+        for (let i = 0; i < 4; i++) if (joints[v * 4 + i] === k && weights[v * 4 + i] > 0.5) { ahead += positions[v * 3 + 2] - z;counted++; }
+      }
     }
-  }
-  const flip = counted > 20 && ahead / counted < -0.005;
+    return counted > 20 ? ahead / counted : undefined;
+  };
+  const flip = (lean('ToeBase') ?? lean('Foot') ?? 0) < -0.005;
   if (flip) {
     for (const list of [positions, normals]) for (let i = 0; i < list.length; i += 3) { list[i] = -list[i];list[i + 2] = -list[i + 2]; }
     for (const d of morphs.values()) for (const [i, v] of d) d.set(i, [-v[0], v[1], -v[2]]);

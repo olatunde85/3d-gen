@@ -9,6 +9,7 @@ import type { Character } from '../../core/human';
 import type { Vec3 } from '../../core/math';
 import { DEFAULT_PARAMS, type HumanParams } from '../../core/params';
 import { fitRig, restPoseOf, type Fitted, type Marks, type Template } from '../../core/rigger/fit';
+import { findChin, lowestBetweenLegs, middleAt, PROPORTIONS } from '../../core/rigger/landmarks';
 
 export const MARK_KEYS = ['chin', 'groin', 'leftElbow', 'rightElbow', 'leftWrist', 'rightWrist', 'leftKnee', 'rightKnee'] as const;
 export type MarkKey = typeof MARK_KEYS[number];
@@ -72,14 +73,22 @@ export function pointsOf(meshes: readonly THREE.Mesh[]): Float32Array {
 /** Puts what `pivot` holds on the floor, in the middle, keeping its turn; returns its height. */
 export function centre(pivot: THREE.Object3D): number {
   pivot.position.set(0, 0, 0);pivot.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(pivot), c = box.getCenter(new THREE.Vector3());
-  pivot.position.set(-c.x, -box.min.y, -c.z);pivot.updateMatrixWorld(true);
-  return box.max.y - box.min.y;
+  const box = new THREE.Box3().setFromObject(pivot), c = box.getCenter(new THREE.Vector3()), H = box.max.y - box.min.y;
+  // Side to side by the head (the top of the model), not the box: a bag or a prop held out to one side widens it.
+  let lo = Infinity, hi = -Infinity;
+  const v = new THREE.Vector3();
+  pivot.traverse((o) => {
+    const pos = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).geometry.getAttribute('position') : undefined;
+    if (pos) for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);if (v.y > box.max.y - H * 0.08) { lo = Math.min(lo, v.x);hi = Math.max(hi, v.x); } }
+  });
+  pivot.position.set(lo <= hi ? -(lo + hi) / 2 : -c.x, -box.min.y, -c.z);pivot.updateMatrixWorld(true);
+  return H;
 }
 
 /**
  * Stands what `pivot` holds up if it is plainly lying down (made with Z up; only plainly, as a T-pose can be wider
- * than it is tall), turns it to face +Z by its feet (they point forward), and centres it. Returns its height.
+ * than it is tall), turns it to face +Z by its feet where they can be seen (they point forward), and centres it.
+ * Returns its height.
  */
 export function standUp(pivot: THREE.Object3D, meshes: readonly THREE.Mesh[]): number {
   pivot.rotation.set(0, 0, 0);pivot.position.set(0, 0, 0);pivot.updateMatrixWorld(true);
@@ -88,49 +97,80 @@ export function standUp(pivot: THREE.Object3D, meshes: readonly THREE.Mesh[]): n
   else if (size.x > size.y * 1.8) pivot.rotation.z = Math.PI / 2;
   let H = centre(pivot);
   const p = pointsOf(meshes);
-  let foot = 0, nf = 0, knee = 0, nk = 0;
+  // Feet that can be seen (apart, nothing between them): a dress or a robe that reaches the floor hides them, and a
+  // train behind would turn the model round, so it is left facing as its file has it.
+  let foot = 0, nf = 0, knee = 0, nk = 0, between = 0;
   for (let i = 0; i < p.length; i += 3) {
-    if (p[i + 1] < H * 0.04) { foot += p[i + 2];nf++; } else if (Math.abs(p[i + 1] - H * 0.28) < H * 0.02) { knee += p[i + 2];nk++; }
+    if (p[i + 1] < H * 0.04) { foot += p[i + 2];nf++;if (Math.abs(p[i]) < H * 0.015) between++; } else if (Math.abs(p[i + 1] - H * 0.28) < H * 0.02) { knee += p[i + 2];nk++; }
   }
-  if (nf && nk && foot / nf < knee / nk - H * 0.004) { pivot.rotation.y += Math.PI;H = centre(pivot); }
+  if (nf && nk && !between && foot / nf < knee / nk - H * 0.004) { pivot.rotation.y += Math.PI;H = centre(pivot); }
   return H;
 }
 
 /**
  * Ara's guess at the eight marks on a model standing on the floor, centred, facing +Z (its left towards +X), `H`
- * tall: from its shape, in the same space as `p`.
+ * tall: from its shape, in the same space as `p`. The chin is found from the face's profile; the rest sit where Ara's
+ * bodies have them against the chin's height (hair and hats make the top of the head a poor guide, and loose
+ * clothing hides the crotch).
  */
 export function guessMarks(p: Float32Array, H: number): Marks {
-  const n = p.length / 3;
-  /** The middle of the body front to back at a point seen from the front. */
-  const inside = (x: number, y: number): Vec3 => {
-    let lo = Infinity, hi = -Infinity;
-    for (let i = 0; i < n; i++) if (Math.abs(p[i * 3] - x) < H * 0.012 && Math.abs(p[i * 3 + 1] - y) < H * 0.012) { lo = Math.min(lo, p[i * 3 + 2]);hi = Math.max(hi, p[i * 3 + 2]); }
-    return [x, y, lo <= hi ? (lo + hi) / 2 : 0];
-  };
+  const n = p.length / 3, k = PROPORTIONS;
+  const inside = (x: number, y: number): Vec3 => middleAt(p, x, y, H * 0.012);
   const band = (y: number, keep: (x: number) => boolean) => { const xs: number[] = [];for (let i = 0; i < n; i++) if (Math.abs(p[i * 3 + 1] - y) < H * 0.012 && keep(p[i * 3])) xs.push(p[i * 3]);return xs; };
   const mean = (xs: number[], fallback: number) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : fallback);
-  const ky = H * 0.28;
+  const c = findChin(p, H) ?? H * 0.85, ky = c * k.knee;
   const marks = {
-    chin: inside(0, H * 0.87), groin: inside(0, H * 0.48),
-    leftKnee: inside(mean(band(ky, (x) => x > 0), H * 0.06), ky), rightKnee: inside(mean(band(ky, (x) => x < 0), -H * 0.06), ky),
+    // (Never below the lowest point between the legs: a body's crotch is at or above its clothes'.)
+    chin: inside(0, c), groin: inside(0, Math.max(c * k.crotch, lowestBetweenLegs(p, H) ?? 0)),
+    leftKnee: inside(mean(band(ky, (x) => x > 0), c * 0.07), ky), rightKnee: inside(mean(band(ky, (x) => x < 0), -c * 0.07), ky),
   } as Record<MarkKey, Vec3>;
+  // Arms: measured along the arm from where Ara's bodies have the shoulder (arm lengths keep closely to the chin's
+  // height), so a bag or a phone in the hand doesn't pull the wrist away. The elbow is the middle of the arm an upper
+  // arm's length from the shoulder; the wrist, the middle of the arm a whole arm's length away, found by closing in
+  // on the arm from straight on past the elbow (the forearm bends a little, and a dress or a sleeve beside the hand
+  // is left out).
+  const V3 = (v: Vec3) => new THREE.Vector3(...v);
+  /** The middle of the points `d` (within a band) from `from` that `keep` accepts. */
+  const shell = (from: THREE.Vector3, d: number, keep: (v: THREE.Vector3) => boolean): THREE.Vector3 | undefined => {
+    const sum = new THREE.Vector3(), v = new THREE.Vector3();
+    let m = 0;
+    for (let i = 0; i < n; i++) { v.set(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);if (Math.abs(v.distanceTo(from) - d) < c * 0.012 && keep(v)) { sum.add(v);m++; } }
+    return m ? sum.divideScalar(m) : undefined;
+  };
+  /** The middle of the arm where it crosses x, near height y: halfway between its top and bottom, front and back. */
+  const across = (x: number, y: number): THREE.Vector3 | undefined => {
+    let y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let i = 0; i < n; i++) if (Math.abs(p[i * 3] - x) < c * 0.01 && Math.abs(p[i * 3 + 1] - y) < c * 0.08) { y0 = Math.min(y0, p[i * 3 + 1]);y1 = Math.max(y1, p[i * 3 + 1]);z0 = Math.min(z0, p[i * 3 + 2]);z1 = Math.max(z1, p[i * 3 + 2]); }
+    return y0 <= y1 ? new THREE.Vector3(x, (y0 + y1) / 2, (z0 + z1) / 2) : undefined;
+  };
   for (const [s, side] of [['left', 1], ['right', -1]] as const) {
-    // The hand reaches furthest out; the wrist is a hand's length back towards the shoulder, the elbow halfway.
-    let tip: THREE.Vector3 | undefined;
-    for (let i = 0; i < n; i++) { const x = p[i * 3] * side, y = p[i * 3 + 1];if (y > H * 0.35 && y < H * 0.9 && x > H * 0.12 && (!tip || x > tip.x * side)) tip = new THREE.Vector3(p[i * 3], y, p[i * 3 + 2]); }
-    const shoulder = new THREE.Vector3(side * H * 0.11, H * 0.81, 0);
-    const end = tip ?? new THREE.Vector3(side * H * 0.2, H * 0.5, 0), dir = end.clone().sub(shoulder).normalize();
-    const wrist = end.clone().addScaledVector(dir, -H * 0.1), elbow = shoulder.clone().lerp(wrist, 0.5);
-    // Then onto the arm itself: the middle of the arm's slice at that distance out (an A-pose arm hangs below the
-    // straight line from the shoulder).
-    const onArm = (at: THREE.Vector3): Vec3 => {
-      let y = 0, z = 0, k = 0;
-      for (let i = 0; i < n; i++) if (Math.abs(p[i * 3] - at.x) < H * 0.008 && Math.abs(p[i * 3 + 1] - at.y) < H * 0.12) { y += p[i * 3 + 1];z += p[i * 3 + 2];k++; }
-      return k ? [at.x, y / k, z / k] : inside(at.x, at.y);
-    };
-    marks[`${s}Wrist`] = onArm(wrist);
-    marks[`${s}Elbow`] = onArm(elbow);
+    const shoulder = V3(inside(side * c * k.shoulderOut, c * k.shoulder));
+    // Arms held straight out (a T-pose): the wrist is a hand's length in from the fingertips, the elbow about halfway
+    // from the shoulder.
+    let reach: THREE.Vector3 | undefined;
+    for (let i = 0; i < n; i++) if (Math.abs(p[i * 3 + 1] - shoulder.y) < c * 0.12 && side * p[i * 3] > side * (reach?.x ?? 0)) reach = new THREE.Vector3(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
+    if (reach && side * reach.x > c * 0.42) {
+      const w = across(reach.x - side * c * k.hand, reach.y), e = w && across(shoulder.x + (w.x - shoulder.x) * 0.51, (shoulder.y + w.y) / 2);
+      if (w && e) { marks[`${s}Wrist`] = w.toArray() as Vec3;marks[`${s}Elbow`] = e.toArray() as Vec3;continue; }
+    }
+    const out = (v: THREE.Vector3) => side * v.x > side * shoulder.x + c * 0.02 && v.y < shoulder.y + c * 0.1;
+    let elbow = shell(shoulder, c * k.upperArm, out), wrist: THREE.Vector3 | undefined;
+    if (elbow) {
+      wrist = shoulder.clone().addScaledVector(elbow.clone().sub(shoulder).normalize(), c * k.arm);
+      for (let it = 0; it < 4 && wrist; it++) { const at: THREE.Vector3 = wrist, r = c * (it < 2 ? 0.08 : 0.05);wrist = shell(shoulder, c * k.arm, (v) => v.distanceTo(at) < r) ?? (it ? at : undefined); }
+      wrist ??= shell(shoulder, c * k.arm, out);
+    }
+    if (!elbow || !wrist) {
+      // Nothing where an arm should be (a cartoon's short arms): the hand reaches furthest out, the wrist is a hand's
+      // length back towards the shoulder, the elbow halfway.
+      let tip: THREE.Vector3 | undefined;
+      for (let i = 0; i < n; i++) { const x = p[i * 3] * side, y = p[i * 3 + 1];if (y > c * 0.4 && y < c && x > c * 0.14 && (!tip || x > tip.x * side)) tip = new THREE.Vector3(p[i * 3], y, p[i * 3 + 2]); }
+      const end = tip ?? new THREE.Vector3(side * c * 0.23, c * 0.6, 0), dir = end.clone().sub(shoulder).normalize();
+      wrist = end.clone().addScaledVector(dir, -c * k.hand);elbow = shoulder.clone().lerp(wrist, 0.5);
+      wrist = V3(inside(wrist.x, wrist.y));elbow = V3(inside(elbow.x, elbow.y));
+    }
+    marks[`${s}Wrist`] = wrist.toArray() as Vec3;
+    marks[`${s}Elbow`] = elbow.toArray() as Vec3;
   }
   return marks as unknown as Marks;
 }

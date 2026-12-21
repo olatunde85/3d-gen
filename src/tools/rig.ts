@@ -60,6 +60,8 @@ renderer.setAnimationLoop(() => { controls.update();renderer.render(scene, camer
 const KEYS = MARK_KEYS;
 type Key = typeof KEYS[number];
 const LABELS: Record<Key, string> = { chin: 'Chin', groin: 'Groin', leftElbow: 'Left elbow', rightElbow: 'Right elbow', leftWrist: 'Left wrist', rightWrist: 'Right wrist', leftKnee: 'Left knee', rightKnee: 'Right knee' };
+/** Where each point goes, said under the view for the chosen one. */
+const WHERE: Record<Key, string> = { chin: 'the bottom of the chin', groin: 'where the legs meet, on the body under loose clothes', leftElbow: 'the middle of the elbow', rightElbow: 'the middle of the elbow', leftWrist: 'the middle of the wrist', rightWrist: 'the middle of the wrist', leftKnee: 'the middle of the knee', rightKnee: 'the middle of the knee' };
 const COLOURS: Record<Key, number> = { chin: 0xfbbf24, groin: 0xf472b6, leftElbow: 0x60a5fa, rightElbow: 0x34d399, leftWrist: 0x60a5fa, rightWrist: 0x34d399, leftKnee: 0x60a5fa, rightKnee: 0x34d399 };
 
 /** The model: its name, the files it came in, its meshes and its height. */
@@ -95,7 +97,7 @@ function renderMarks() {
     dot.scale.setScalar(k === current ? size * 1.7 : size);
     (dot.material as THREE.MeshBasicMaterial).opacity = k === current ? 1 : 0.75;
   }
-  tag.textContent = model && !markCanvas.hidden ? `Drag a point to move it · ${LABELS[current]}` : '';
+  tag.textContent = model && !markCanvas.hidden ? `Drag a point to move it · ${LABELS[current]}: ${WHERE[current]}` : '';
 }
 
 /** The model's vertices in the marking scene, as one list. */
