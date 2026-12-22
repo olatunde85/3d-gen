@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Code Animation Maker: Code That Types Itself Out, as MP4 | Ara 3D Gen</title>
+    <meta name="description" content="Paste your code and download an animation of it typing itself out, with lines highlighted, a bug marked and fixed, changes shown and terminal output. Free MP4 for YouTube, Shorts and posts, made in your browser." />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="canonical" href="https://ara3dgen.com/tools/code-animations/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://ara3dgen.com/tools/code-animations/" />
+    <meta property="og:site_name" content="Ara 3D Gen" />
+    <meta property="og:title" content="Code animations" />
+    <meta property="og:description" content="Code that types itself out, with highlights, fixes, changes and output, as an MP4. Free, in your browser." />
+    <meta property="og:image" content="https://ara3dgen.com/og.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#09090b" />
+    <link rel="stylesheet" href="/src/landing/landing.css" />
+    <link rel="stylesheet" href="/src/tools/tools.css" />
+    <link rel="stylesheet" href="/src/tools/clips.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the tool</a>
+    <header class="nav">
+      <a class="brand" href="../../" aria-label="Ara 3D Gen home"><span class="brand-mark">Ara</span> <span class="brand-sub">3D Gen</span></a>
+      <nav id="site-nav" aria-label="Main">
+        <div class="nav-group">
+          <button type="button" class="nav-drop-btn" aria-expanded="false" aria-controls="nav-products">Products <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
+          <div class="nav-drop" id="nav-products">
+            <a href="../../app/"><b>Builder</b><span>Make a realistic 3D character</span></a>
+            <a href="../../studio/"><b>Studio</b><span>Direct short films</span></a>
+            <a href="../../play/"><b>Play</b><span>Turn characters into games</span></a>
+            <a href="../../educate/"><b>Educate</b><span>Make lesson videos</span></a>
+          </div>
+        </div>
+        <div class="nav-group">
+          <button type="button" class="nav-drop-btn" aria-expanded="false" aria-controls="nav-library">Library <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
+          <div class="nav-drop" id="nav-library">
+            <a href="../../characters/"><b>Characters</b><span>78 ready-made characters</span></a>
+            <a href="../../sets/"><b>Sets</b><span>3D sets for your stories</span></a>
+            <a href="../../developers/"><b>Developers</b><span>Library, embed, CLI and MCP</span></a>
+            <a href="../../built-with/"><b>Built with Ara</b><span>Games and apps made with Ara</span></a>
+          </div>
+        </div>
+        <div class="nav-group">
+          <button type="button" class="nav-drop-btn" aria-expanded="false" aria-controls="nav-tools">Tools <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
+          <div class="nav-drop" id="nav-tools">
+            <a href="../../tools/animate-your-character/"><b>Animate your character</b><span>Ara’s animations on your rigged model</span></a>
+            <a href="../../tools/code-animations/" aria-current="page"><b>Code animations</b><span>Code that types itself out, as MP4</span></a>
+            <a href="../../tools/convert-glb-fbx/"><b>GLB ↔ FBX</b><span>Your rigged character, with its animations</span></a>
+            <a href="../../tools/retarget-animations/"><b>Retarget animations</b><span>Mixamo and mocap onto your character</span></a>
+            <a href="../../tools/rig-a-character/"><b>Rig your character</b><span>A skeleton for a model without one</span></a>
+            <a href="../../tools/text-to-speech/"><b>Text to speech</b><span>Ten voices, as MP3 or WAV</span></a>
+          </div>
+        </div>
+        <a href="../../#ai">Ask Ara</a>
+        <a href="../../docs/">Docs</a>
+        <a class="nav-extra" href="https://github.com/olatunde85/3d-gen">GitHub</a>
+        <ara-account class="menu-account"></ara-account>
+      </nav>
+      <div class="nav-end">
+        <ara-account class="nav-account"></ara-account>
+        <a class="nav-github" href="https://github.com/olatunde85/3d-gen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/></svg>GitHub</a>
+        <a class="btn btn-primary btn-sm" href="../../app/">Open Builder</a>
+        <button type="button" class="nav-menu" aria-expanded="false" aria-controls="site-nav" aria-label="Menu"><span></span><span></span></button>
+      </div>
+    </header>
+
+    <main id="main" class="cv">
+      <div class="cv-app">
+      <div class="cv-head">
+        <h1>Code animations</h1>
+        <p class="cv-private"><i></i>Runs in your browser. Your code isn’t uploaded.</p>
+      </div>
+      <p class="cv-lede">Paste your code and watch it type itself out, then highlight lines, mark a bug and fix it, change the code and print its output. Download it as an MP4 for a tutorial, YouTube, Shorts or a post.</p>
+
+      <div class="cv-work">
+        <div class="cv-steps">
+          <section class="cv-step" aria-labelledby="ca-code-h">
+            <h2 id="ca-code-h"><span class="cv-num">1</span>Your code</h2>
+            <div class="ca-row">
+              <select id="ca-lang" aria-label="Language"></select>
+              <input id="ca-title" type="text" placeholder="File name (optional)" aria-label="File name" />
+            </div>
+            <textarea id="ca-code" class="ca-code" rows="8" spellcheck="false" aria-label="Code"></textarea>
+          </section>
+
+          <section class="cv-step" aria-labelledby="ca-steps-h">
+            <h2 id="ca-steps-h"><span class="cv-num">2</span>Then</h2>
+            <ol class="ca-steps" id="ca-steps"></ol>
+            <div class="ca-add" aria-label="Add a step">
+              <button type="button" data-add="highlight">+ Highlight lines</button>
+              <button type="button" data-add="error">+ Error and fix</button>
+              <button type="button" data-add="change">+ Change the code</button>
+              <button type="button" data-add="terminal">+ Terminal output</button>
+              <button type="button" data-add="code">+ New code</button>
+            </div>
+            <p class="cv-hint" id="ca-notes" role="status"></p>
+          </section>
+        </div>
+
+        <div class="cv-side">
+          <div class="cv-stage ca-stage" id="ca-stage">
+            <canvas id="ca-canvas" aria-label="Preview of the animation"></canvas>
+            <div class="cv-bar ca-bar">
+              <button type="button" class="ca-play" id="ca-play" aria-label="Play">▶</button>
+              <div class="cv-track ca-track" id="ca-track"><b></b></div>
+              <span id="ca-time">0:00 / 0:00</span>
+            </div>
+          </div>
+          <section class="cv-dl ca-dl" aria-label="Download">
+            <div class="cv-opts ca-sizes" role="radiogroup" aria-label="Size">
+              <label><input type="radio" name="ca-size" value="16:9" checked /><span>16:9<small>YouTube</small></span></label>
+              <label><input type="radio" name="ca-size" value="9:16" /><span>9:16<small>Shorts, Reels</small></span></label>
+              <label><input type="radio" name="ca-size" value="1:1" /><span>1:1<small>Posts</small></span></label>
+            </div>
+            <div class="ca-look">
+              <label class="ca-field">Speed <select id="ca-speed"><option value="0.6">Slow</option><option value="1" selected>Normal</option><option value="1.6">Fast</option></select></label>
+              <div class="ca-field">Backdrop <div class="ca-backdrops" id="ca-backdrops" role="group" aria-label="Backdrop"></div></div>
+            </div>
+            <div class="cv-go-row">
+              <label class="ca-field ca-quality">Quality <select id="ca-quality"><option value="1080" selected>1080p</option><option value="720">720p</option></select></label>
+              <button type="button" class="btn btn-primary cv-go" id="ca-save" disabled>Download MP4</button>
+            </div>
+            <p class="cv-status" id="ca-status" role="status"></p>
+          </section>
+        </div>
+      </div>
+      </div>
+
+      <div class="cv-more">
+        <section><h2>How it works</h2><p>Your code types out at about 25 characters a second, and each step after it plays in turn with a pause to read it. Colours follow JavaScript, Python, HTML, CSS or SQL. A change marks the lines going in red and types the new ones in green. The video is drawn and encoded on your device, at 30 frames a second.</p></section>
+        <section><h2>In a lesson</h2><p>The same code, with a teacher who explains it, is a step in <a href="../../educate/">Ara Educate</a>, where lessons also write maths by hand and draw arrays, stacks and trees that change step by step.</p></section>
+        <section><h2>Tips</h2><p>Short snippets read best: under 20 lines and 60 characters a line fill the frame at a size people can read on a phone. For Shorts and Reels, choose 9:16 and keep lines shorter still.</p></section>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <div class="footer-brand">
+        <a class="brand" href="../../"><span class="brand-mark">Ara</span> <span class="brand-sub">3D Gen</span></a>
+        <p><i>Ara</i> is Yoruba for “body”.</p>
+      </div>
+      <nav class="footer-cols" aria-label="Footer">
+        <div><h3>Make</h3><a href="../../app/">Builder</a><a href="../../characters/">Characters</a><a href="../../sets/">Sets</a><a href="../../studio/">Studio</a><a href="../../play/">Play</a><a href="../../educate/">Educate</a></div>
+        <div><h3>Guides</h3><a href="../../docs/">Docs</a><a href="../../docs/studio/">Studio</a><a href="../../docs/play/">Play</a><a href="../../docs/educate/">Educate</a><a href="../../docs/import-characters/">Your own characters</a><a href="../../docs/keys/">Your own AI and voices</a><a href="../../docs/hosting-games/">Hosting your game</a></div>
+        <div><h3>Develop</h3><a href="../../developers/">Developers</a><a href="../../built-with/">Built with Ara</a><a href="../../docs/library/">Library</a><a href="../../docs/embed/">Embed</a><a href="../../docs/cli/">Command line</a><a href="../../docs/mcp/">MCP</a><a href="../../developers/#templates">Templates</a><a href="https://www.npmjs.com/package/ara3d">npm package</a></div>
+        <div><h3>Tools</h3><a href="../../tools/animate-your-character/">Animate your character</a><a href="../../tools/code-animations/">Code animations</a><a href="../../tools/convert-glb-fbx/">GLB ↔ FBX</a><a href="../../tools/retarget-animations/">Retarget animations</a><a href="../../tools/rig-a-character/">Rig your character</a><a href="../../tools/text-to-speech/">Text to speech</a></div>
+        <div><h3>Project</h3><a href="https://github.com/olatunde85/3d-gen">GitHub</a><a href="../../terms/">Terms</a><a href="../../privacy/">Privacy</a><a href="../../privacy/#cookies">Cookies</a></div>
+      </nav>
+      <p class="footer-credits">Code: MIT · Character data: CC0 (MakeHuman) · Motion capture: <a href="http://mocap.cs.cmu.edu">CMU Graphics Lab</a></p>
+    </footer>
+    <script type="module" src="/src/tools/clips.ts"></script>
+  </body>
+</html>

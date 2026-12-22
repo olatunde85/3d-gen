@@ -612,10 +612,13 @@ function erase(g: CanvasRenderingContext2D, item: ClearItem, time: number, p: nu
   }
 }
 
-/** Draws a board as it stands at `time` onto a W × H canvas: its surface and every item shown by then. */
-export function drawBoard(ctx: CanvasRenderingContext2D, board: Board, time: number, W: number, H: number) {
+/**
+ * Draws a board as it stands at `time` onto a W × H canvas: its surface and every item shown by then. Without its
+ * surface (`surface: false`), the items go over whatever the canvas holds, as a clip draws them on its own backdrop.
+ */
+export function drawBoard(ctx: CanvasRenderingContext2D, board: Board, time: number, W: number, H: number, options: { surface?: boolean } = {}) {
   ctx.save();
-  ctx.drawImage(surface(board.kind, W, H), 0, 0, W, H);
+  if (options.surface !== false) ctx.drawImage(surface(board.kind, W, H), 0, 0, W, H);
   // Items before the last clear are gone, or wiping away while the clear runs.
   let from = 0, wipe: { index: number; p: number } | undefined;
   board.items.forEach((item, i) => {
