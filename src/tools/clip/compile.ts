@@ -3,7 +3,9 @@
  * output printed, as a short video. A clip is a list of steps, laid out full frame and timed here, and drawn with
  * Educate's boards (src/studio/board.ts), so the clips and Educate's lessons draw code the same way.
  */
-import { BOARD_W, type Board, type BoardItem } from '../../studio/board';
+import { BOARD_FONTS, BOARD_W, type Board, type BoardFont, type BoardItem, type DiagramItem, type Wipe } from '../../studio/board';
+import { checkDiagram, diagramValues, diagramWeight, layoutDiagram, DIAGRAM_KINDS, type DiagramKind } from '../../studio/diagrams';
+import { layoutWrite, type Measure } from '../../studio/maths';
 import { CODE_LANGUAGES, diffLines, diffTime, type CodeError, type CodeHighlight, type CodeItem, type CodeLanguage } from '../../studio/code';
 
 export type ClipStep =
@@ -16,13 +18,31 @@ export type ClipStep =
   /** A line underlined in red with an optional message; with a fix, the line is retyped as `fix`. */
   | { type: 'error'; line: number; message?: string; fix?: string }
   /** A terminal under the code: "$ " lines are commands, typed out; the lines after a command are its output. */
-  | { type: 'terminal'; text: string };
+  | { type: 'terminal'; text: string }
+  // ---- On a whiteboard or chalkboard ----
+  /** Writing by hand, maths included (3/8, x^2, √x, x_1), a line at a time. */
+  | { type: 'write'; text: string; color?: string }
+  /** A mark on what was written or drawn last: underlined, boxed, circled, ticked or crossed. */
+  | { type: 'mark'; shape: ClipMark; color?: string }
+  /** An array, stack, queue, list or tree. Straight after another of its kind, it changes that one into this. */
+  | { type: 'diagram'; kind: DiagramKind; text: string; highlight?: string; pointers?: string; color?: string }
+  /** The board wiped clean, for a new page. */
+  | { type: 'wipe' };
+export const CLIP_MARKS = ['underline', 'box', 'circle', 'tick', 'cross'] as const;
+export type ClipMark = typeof CLIP_MARKS[number];
+/** Steps that go on code's editor window, and steps that go on a board. */
+export const CODE_STEPS = ['code', 'change', 'highlight', 'error', 'terminal'] as const, BOARD_STEPS = ['write', 'mark', 'diagram', 'wipe'] as const;
 export type ClipStepType = ClipStep['type'];
 
 export const CLIP_ASPECTS = { '16:9': [16, 9], '9:16': [9, 16], '1:1': [1, 1] } as const;
 export type ClipAspect = keyof typeof CLIP_ASPECTS;
 
 export interface Clip {
+  /** Code in an editor window over a backdrop, or writing and diagrams on a board. */
+  kind?: 'code' | 'board';
+  /** For a board clip: the board and its handwriting. */
+  board?: 'whiteboard' | 'chalkboard';
+  font?: BoardFont;
   steps: ClipStep[];
   aspect: ClipAspect;
   /** Typing speed: 1 is about 25 characters a second; 0.5 is half that, 2 twice it. */
@@ -59,6 +79,7 @@ export function clipPixels(aspect: ClipAspect, long: 1280 | 1920): [number, numb
 
 /** What's wrong with a clip's steps, in words for the person making it (nothing when it's fine). */
 export function checkClip(clip: Clip): string[] {
+  if (clip.kind === 'board') return checkBoardClip(clip);
   const notes: string[] = [];
   if (!clip.steps.length) return ['Add some code to begin.'];
   if (clip.steps.length > MAX_CLIP_STEPS) notes.push(`A clip has up to ${MAX_CLIP_STEPS} steps.`);
@@ -95,7 +116,8 @@ const terminalTime = (text: string, speed: number) => Math.max(0.8, text.split('
  * as reads well. What shows is kept in the middle of the frame: the code alone at first, then the code and its
  * terminal, gliding up as the terminal opens (the clip's `shifts`).
  */
-export function compileClip(clip: Clip): CompiledClip {
+export function compileClip(clip: Clip, measure?: Measure): CompiledClip {
+  if (clip.kind === 'board') return compileBoardClip(clip, measure);
   const [a, b] = CLIP_ASPECTS[clip.aspect], width = BOARD_W, height = Math.round((BOARD_W * b) / a);
   const speed = Math.min(3, Math.max(0.25, clip.speed || 1)), pause = Math.min(5, Math.max(0, clip.pause ?? 1));
   const board: Board = { id: 'clip', kind: 'screen', font: 'sans', place: 'frame', items: [] };
@@ -206,4 +228,132 @@ export function compileClip(clip: Clip): CompiledClip {
   });
   endLit(t);
   return { board, width, height, length: Math.min(MAX_CLIP_LENGTH, t + 0.6), steps: times, shifts };
+}
+
+// ---- Board clips: writing, maths, marks and diagrams ----
+
+function checkBoardClip(clip: Clip): string[] {
+  const notes: string[] = [];
+  if (!clip.steps.length) return ['Add some writing or a diagram to begin.'];
+  if (clip.steps.length > MAX_CLIP_STEPS) notes.push(`A clip has up to ${MAX_CLIP_STEPS} steps.`);
+  if (clip.font && !(clip.font in BOARD_FONTS)) notes.push(`Unknown handwriting "${clip.font}".`);
+  let drawn = false;
+  clip.steps.forEach((s, i) => {
+    const n = `Step ${i + 1}`;
+    if (!(BOARD_STEPS as readonly string[]).includes(s.type)) { notes.push(`${n}: a board clip has writing, marks, diagrams and wipes.`);return; }
+    if (s.type === 'write') { if (!s.text.trim()) notes.push(`${n}: the writing is empty.`);else if (s.text.split('\n').length > 6) notes.push(`${n}: writing has up to 6 lines; add another writing step.`);drawn = true; }
+    else if (s.type === 'diagram') {
+      if (!DIAGRAM_KINDS.includes(s.kind)) notes.push(`${n}: a diagram is an ${DIAGRAM_KINDS.join(', ')}.`);
+      else if (!s.text.trim()) notes.push(`${n}: the diagram has no values.`);
+      else { const problem = checkDiagram({ kind: s.kind, text: s.text, highlight: s.highlight, pointers: s.pointers });if (problem) notes.push(`${n}: ${problem}`); }
+      drawn = true;
+    } else if (s.type === 'mark') { if (!drawn) notes.push(`${n}: a mark goes on something written or drawn before it.`);else if (!CLIP_MARKS.includes(s.shape)) notes.push(`${n}: a mark is ${CLIP_MARKS.join(', ')}.`); }
+    else if (s.type === 'wipe') { if (!drawn) notes.push(`${n}: there's nothing to wipe yet.`);drawn = false; }
+  });
+  return notes;
+}
+
+/** Seconds to write: as Educate writes, letter by letter (about 12 a second at speed 1), and to draw a diagram. */
+const writeTime = (text: string, speed: number) => { const l = layoutWrite(text);return Math.min(10, Math.max(0.7, (l.weight + l.lines.length - 1) * 0.085)) / speed; };
+const diagramTime = (s: { kind: DiagramKind; text: string; highlight?: string; pointers?: string }, speed: number) => Math.min(7, 0.6 + diagramWeight(s) * 0.3) / speed;
+
+interface Box { x: number; y: number; w: number; h: number }
+/**
+ * Lays a board clip out and times it. Each page (up to a wipe) is a column of writing and diagrams in the middle of
+ * the frame, in the order they come, as large as reads well: the first writing on a page larger, as its heading; a
+ * diagram and the changes after it sized for the largest of them. A page that would overflow is drawn smaller.
+ * Writing is measured with `measure` (ems of the board's handwriting, from a canvas) where there is one, or estimated.
+ */
+function compileBoardClip(clip: Clip, measure?: Measure): CompiledClip {
+  const [a, b] = CLIP_ASPECTS[clip.aspect], width = BOARD_W, height = Math.round((BOARD_W * b) / a);
+  const speed = Math.min(3, Math.max(0.25, clip.speed || 1)), pause = Math.min(5, Math.max(0, clip.pause ?? 1));
+  const kind = clip.board ?? 'whiteboard', board: Board = { id: 'clip', kind, font: clip.font ?? 'kalam', place: 'frame', items: [] };
+  const items = board.items as BoardItem[], times: CompiledClip['steps'] = [];
+  const roomW = width * (a > b ? 0.8 : 0.86), roomH = height * (a > b ? 0.8 : 0.78), GAP = 0.32;
+  // The largest a heading, other writing and a diagram are drawn (in board pixels, the board 1600 across): a tall or
+  // square frame has room down it for larger writing than a wide one, across the same width.
+  const cap = a > b ? { heading: 104, text: 80, diagram: 84 } : a === b ? { heading: 124, text: 96, diagram: 104 } : { heading: 150, text: 120, diagram: 140 };
+  const ink = (c?: string) => (c && /^#[0-9a-f]{6}$/i.test(c) ? { color: c } : {});
+  // Where each step of a page goes (in board pixels, before centring), found page by page.
+  const boxes = new Map<number, Box & { size: number; rows?: number; replaces?: number }>();
+  let from = 0;
+  while (from < clip.steps.length) {
+    let to = from;
+    while (to < clip.steps.length && clip.steps[to].type !== 'wipe') to++;
+    const page = clip.steps.slice(from, to).map((s, k) => [s, from + k] as const);
+    // Room under something underlined or boxed, in its own size, so what comes next is clear of the mark.
+    const below = (i: number) => { const next = clip.steps[i + 1];return next?.type === 'mark' && (next.shape === 'underline' || next.shape === 'box') ? 0.35 : 0; };
+    // Laid out at a scale; a page too tall for the frame is laid out again smaller.
+    const lay = (scale: number) => {
+      const out = new Map<number, Box & { size: number; rows?: number; replaces?: number }>();
+      let y = 0, heading = true, chain: { kind: DiagramKind; index: number } | undefined;
+      for (const [s, i] of page) {
+        if (s.type === 'write') {
+          const l = layoutWrite(s.text, measure), most = (heading ? cap.heading : cap.text) * scale;
+          const size = Math.max(22, Math.min(most, (roomW / Math.max(0.5, l.w)) * Math.min(1, scale * 1.25)));
+          if (out.size) y += GAP * size;
+          out.set(i, { x: 0, y, w: l.w * size, h: l.h * size, size });y += l.h * size + below(i) * size;heading = false;chain = undefined;
+        } else if (s.type === 'diagram') {
+          if (chain && chain.kind === s.kind) { const c = out.get(chain.index)!;out.set(i, { ...c, replaces: chain.index });chain = { kind: s.kind, index: i };continue; }
+          // A new diagram and the changes after it, laid out together: sized and placed for the largest of them.
+          const states = [];
+          for (const [t] of page.slice(page.findIndex(([, j]) => j === i))) { if (t.type === 'diagram' && t.kind === s.kind) states.push({ kind: s.kind, text: t.text, highlight: t.highlight, pointers: t.pointers });else if (t.type !== 'mark') break; }
+          const rows = s.kind === 'stack' ? Math.max(1, ...states.map((st) => diagramValues(st).length)) : undefined;
+          const laid = states.map((st) => layoutDiagram({ ...st, rows }, measure)), w = Math.max(...laid.map((l) => l.w)), h = Math.max(...laid.map((l) => l.h));
+          const size = Math.max(20, Math.min(cap.diagram * scale, roomW / Math.max(1, w), (roomH * 0.62) / Math.max(1, h)));
+          if (out.size) y += GAP * 60 * scale;
+          out.set(i, { x: 0, y, w: w * size, h: h * size, size, ...(rows ? { rows } : {}) });y += h * size + below(i) * 60 * scale;heading = false;chain = { kind: s.kind, index: i };
+        }
+      }
+      return { out, h: y };
+    };
+    let scale = 1, laid = lay(scale);
+    for (let k = 0; k < 8 && laid.h > roomH; k++) { scale = Math.max(0.2, scale * (roomH / laid.h) * 0.97);laid = lay(scale); }
+    // The page's column in the middle of the frame: writing to its left edge, diagrams in its middle.
+    const colW = Math.max(1, ...[...laid.out.values()].map((v) => v.w)), left = (width - colW) / 2, top = (height - laid.h) / 2;
+    for (const [i, v] of laid.out) {
+      const diagram = clip.steps[i].type === 'diagram';
+      boxes.set(i, { ...v, x: diagram ? (width - v.w) / 2 : left, y: top + v.y });
+    }
+    from = to + 1;
+  }
+  let t = 0.4, last: Box | undefined, onPage: Box[] = [];
+  const frac = (v: Box): Box => ({ x: v.x / width, y: v.y / height, w: v.w / width, h: v.h / height });
+  clip.steps.forEach((step, i) => {
+    const start = t;
+    let length = 0;
+    const at = boxes.get(i);
+    if (step.type === 'write' && at) {
+      length = writeTime(step.text, speed);const f = frac(at);
+      items.push({ id: `s${i}`, type: 'write', start, duration: length, text: step.text, x: f.x, y: f.y, size: at.size, align: 'left', ...ink(step.color) });
+      last = f;onPage.push(f);
+    } else if (step.type === 'diagram' && at) {
+      const f = frac(at), before = at.replaces !== undefined ? items.find((it) => it.id === `s${at.replaces}`) as DiagramItem | undefined : undefined;
+      length = before ? 1.4 / Math.sqrt(speed) : diagramTime(step, speed);
+      items.push({ id: `s${i}`, type: 'diagram', kind: step.kind, text: step.text, ...(step.highlight ? { highlight: step.highlight } : {}), ...(step.pointers ? { pointers: step.pointers } : {}), x: f.x, y: f.y, size: at.size, start, duration: length, ...(at.rows ? { rows: at.rows } : {}), ...ink(step.color),
+        ...(before ? { from: { text: before.text, ...(before.highlight ? { highlight: before.highlight } : {}), ...(before.pointers ? { pointers: before.pointers } : {}) }, replaces: before.id } : {}) } as DiagramItem);
+      last = f;onPage.push(f);
+    } else if (step.type === 'mark' && last) {
+      // As Educate marks: a box stands a little clear of what it goes round; a tick or cross is a line of writing high,
+      // beside the middle of what it marks.
+      const s = step.shape, b0 = last, th = Math.min(b0.h, 0.1 * (a > b ? 1 : (a / b) * 1.6)), ty = b0.y + (b0.h - th) / 2;
+      const p0: [number, number] = s === 'underline' ? [b0.x, b0.y + b0.h + 0.012] : s === 'tick' || s === 'cross' ? [b0.x + b0.w + 0.02, ty] : s === 'box' ? [b0.x - 0.014, b0.y - 0.012] : [b0.x, b0.y];
+      const p1: [number, number] = s === 'underline' ? [b0.x + b0.w, b0.y + b0.h + 0.012] : s === 'tick' || s === 'cross' ? [b0.x + b0.w + 0.02 + th * 0.8 * (b / a), ty + th] : s === 'box' ? [b0.x + b0.w + 0.014, b0.y + b0.h + 0.006] : [b0.x + b0.w, b0.y + b0.h];
+      const clampP = (p: [number, number]): [number, number] => [Math.min(0.99, Math.max(0.01, p[0])), Math.min(0.99, Math.max(0.01, p[1]))];
+      length = 0.8 / speed;
+      items.push({ id: `s${i}`, type: 'shape', shape: s, start, duration: length, from: clampP(p0), to: clampP(p1), width: 6, ...ink(step.color) } as BoardItem);
+    } else if (step.type === 'wipe') {
+      // Wiped as a whiteboard is: an eraser over what's written, row by row.
+      const x0 = Math.max(0.01, Math.min(...onPage.map((o) => o.x)) - 0.03), x1 = Math.min(0.99, Math.max(...onPage.map((o) => o.x + o.w)) + 0.05);
+      const y0 = Math.max(0.01, Math.min(...onPage.map((o) => o.y)) - 0.03), y1 = Math.min(0.99, Math.max(...onPage.map((o) => o.y + o.h)) + 0.04);
+      const band = 0.16 * Math.min(1, a / b + 0.2), strokes = Math.max(1, Math.ceil((y1 - y0 - band) / (0.85 * band)) + 1);
+      length = Math.min(4, strokes * (0.18 + 0.5 * (x1 - x0))) / Math.sqrt(speed);
+      const wipe: Wipe = { x0: x0 + 0.03, x1: Math.max(x0 + 0.03, x1 - 0.03), y0: y0 + band / 2, y1: Math.max(y0 + band / 2, y1 - band / 2), strokes, band, start, duration: length };
+      items.push({ id: `s${i}`, type: 'clear', start, duration: length, wipes: [wipe] });
+      onPage = [];last = undefined;
+    }
+    t = start + length + (step.type === 'wipe' ? 0.3 : pause);
+    times.push({ start, end: t });
+  });
+  return { board, width, height, length: Math.min(MAX_CLIP_LENGTH, t + 0.6), steps: times, shifts: [] };
 }

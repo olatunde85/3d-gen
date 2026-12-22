@@ -1,11 +1,14 @@
 /**
  * The Code animations page: code that types itself out, then the steps after it (lines highlighted, an error marked
- * and fixed, a change, a terminal's output, new code), previewed on the page and downloaded as an MP4. Laid out and
- * timed in src/tools/clip/compile.ts, drawn with Educate's boards.
+ * and fixed, a change, a terminal's output, new code); or, on the Whiteboard tab, writing and maths by hand, marks and
+ * diagrams that change step by step. Previewed on the page and downloaded as an MP4. Laid out and timed in
+ * src/tools/clip/compile.ts, drawn with Educate's boards.
  */
 import { siteMenu } from '../landing/nav';
+import { BOARD_FONTS, boardFamilies, loadBoardFonts, type BoardFont } from '../studio/board';
 import { CODE_LANGUAGES, type CodeLanguage } from '../studio/code';
-import { checkClip, clipPixels, compileClip, type Clip, type ClipAspect, type ClipStep, type CompiledClip } from './clip/compile';
+import { DIAGRAM_LABELS, type DiagramKind } from '../studio/diagrams';
+import { checkClip, clipPixels, compileClip, type Clip, type ClipAspect, type ClipMark, type ClipStep, type CompiledClip } from './clip/compile';
 import { CLIP_BACKDROPS, clipMp4, drawClip, type ClipBackdrop } from './clip/render';
 import { choice } from './stage';
 
@@ -15,14 +18,19 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const LANGS: Record<CodeLanguage, string> = { javascript: 'JavaScript', python: 'Python', html: 'HTML', css: 'CSS', sql: 'SQL', text: 'Plain text' };
 const code = $<HTMLTextAreaElement>('ca-code'), lang = $<HTMLSelectElement>('ca-lang'), title = $<HTMLInputElement>('ca-title');
 const list = $<HTMLOListElement>('ca-steps'), notes = $<HTMLParagraphElement>('ca-notes');
+const boardList = $<HTMLOListElement>('cb-steps'), boardNotes = $<HTMLParagraphElement>('cb-notes'), fontPick = $<HTMLSelectElement>('cb-font');
 const canvas = $<HTMLCanvasElement>('ca-canvas'), stage = $<HTMLDivElement>('ca-stage'), playBtn = $<HTMLButtonElement>('ca-play');
 const track = $<HTMLDivElement>('ca-track'), clock = $<HTMLSpanElement>('ca-time');
 const speed = $<HTMLSelectElement>('ca-speed'), quality = $<HTMLSelectElement>('ca-quality'), backdrops = $<HTMLDivElement>('ca-backdrops');
 const save = $<HTMLButtonElement>('ca-save'), status = $<HTMLParagraphElement>('ca-status');
 
 for (const l of CODE_LANGUAGES) lang.add(new Option(LANGS[l], l));
+for (const [id, f] of Object.entries(BOARD_FONTS)) fontPick.add(new Option(f.label, id));
 
-/** The steps after the first code, as the page edits them. */
+type Mode = 'code' | 'board';
+let mode: Mode = 'code';
+
+/** The code steps after the first code, as the page edits them. */
 type Edit =
   | { type: 'highlight'; from: number; to: number }
   | { type: 'error'; line: number; message: string; fix: string; fixes: boolean }
@@ -30,6 +38,16 @@ type Edit =
   | { type: 'terminal'; text: string }
   | { type: 'code'; text: string; lang: CodeLanguage; title: string };
 const LABELS: Record<Edit['type'], string> = { highlight: 'Highlight lines', error: 'Error', change: 'Change the code', terminal: 'Terminal', code: 'New code' };
+
+/** The whiteboard's steps, as the page edits them. */
+type BoardEdit =
+  | { type: 'write'; text: string; color: string }
+  | { type: 'mark'; shape: ClipMark; color: string }
+  | { type: 'diagram'; kind: DiagramKind; text: string; highlight: string; pointers: string; color: string }
+  | { type: 'wipe' };
+const BOARD_LABELS: Record<BoardEdit['type'], string> = { write: 'Writing', mark: 'Mark', diagram: 'Diagram', wipe: 'Wipe the board' };
+const MARK_LABELS: Record<ClipMark, string> = { underline: 'Underline', box: 'Box', circle: 'Circle', tick: 'Tick', cross: 'Cross' };
+const INKS: Record<string, string> = { '': 'Board’s own', '#1f3a93': 'Blue', '#1b1b1b': 'Black', '#c92a2a': 'Red', '#1e8a3a': 'Green' };
 
 code.value = `function average(numbers) {
   let total = 0;
@@ -44,6 +62,21 @@ let edits: Edit[] = [
   { type: 'error', line: 4, message: 'lenght is not a property', fix: '  return total / numbers.length;', fixes: true },
   { type: 'terminal', text: '$ node average.js\n5' },
 ];
+const ARRAY = '1, 3, 5, 7, 9, 11, 13';
+let boardEdits: BoardEdit[] = [
+  { type: 'write', text: 'Binary search', color: '' },
+  { type: 'mark', shape: 'underline', color: '' },
+  { type: 'diagram', kind: 'array', text: ARRAY, highlight: '', pointers: 'lo=0, hi=6', color: '' },
+  { type: 'diagram', kind: 'array', text: ARRAY, highlight: '[3]', pointers: 'lo=0, mid=3, hi=6', color: '' },
+  { type: 'diagram', kind: 'array', text: ARRAY, highlight: '[5]', pointers: 'lo=4, mid=5, hi=6', color: '' },
+  { type: 'diagram', kind: 'array', text: ARRAY, highlight: '9', pointers: 'lo=4, hi=4', color: '' },
+  { type: 'write', text: 'Found 9 in 3 steps', color: '#1e8a3a' },
+  { type: 'mark', shape: 'tick', color: '#1e8a3a' },
+  { type: 'wipe' },
+  { type: 'write', text: 'At most log_2(n) + 1 steps', color: '' },
+  { type: 'write', text: 'n = 1000  →  10 steps', color: '' },
+  { type: 'mark', shape: 'box', color: '#c92a2a' },
+];
 let backdrop: ClipBackdrop = 'night';
 
 /** The code as it stands before step `n` of the edits (the first code, changed and fixed by the steps before it). */
@@ -56,7 +89,17 @@ function codeBefore(n: number): string {
   return lines.join('\n');
 }
 
+const boardKind = () => choice('cb-board') as 'whiteboard' | 'chalkboard';
 function clipNow(): Clip {
+  const common = { aspect: choice('ca-size') as ClipAspect, speed: +speed.value, pause: 1 };
+  if (mode === 'board') {
+    const ink = (c: string) => (c ? { color: c } : {});
+    const steps: ClipStep[] = boardEdits.map((e) => e.type === 'write' ? { type: 'write', text: e.text, ...ink(e.color) }
+      : e.type === 'mark' ? { type: 'mark', shape: e.shape, ...ink(e.color) }
+        : e.type === 'diagram' ? { type: 'diagram', kind: e.kind, text: e.text, ...(e.highlight.trim() ? { highlight: e.highlight } : {}), ...(e.pointers.trim() ? { pointers: e.pointers } : {}), ...ink(e.color) }
+          : { type: 'wipe' });
+    return { kind: 'board', board: boardKind(), font: fontPick.value as BoardFont, steps, ...common };
+  }
   const steps: ClipStep[] = [{ type: 'code', text: code.value, lang: lang.value as CodeLanguage, ...(title.value.trim() ? { title: title.value.trim() } : {}) }];
   for (const e of edits) {
     if (e.type === 'highlight') steps.push({ type: 'highlight', from: e.from, to: Math.max(e.from, e.to) });
@@ -64,10 +107,10 @@ function clipNow(): Clip {
     else if (e.type === 'code') steps.push({ type: 'code', text: e.text, lang: e.lang, ...(e.title.trim() ? { title: e.title.trim() } : {}) });
     else steps.push({ type: e.type, text: e.text });
   }
-  return { steps, aspect: choice('ca-size') as ClipAspect, speed: +speed.value, pause: 1 };
+  return { kind: 'code', steps, ...common };
 }
 
-// ---- The steps list ----
+// ---- The steps lists ----
 
 const field = (label: string, input: HTMLElement, wide = false) => {
   const l = document.createElement('label');l.className = wide ? 'ca-field wide' : 'ca-field';
@@ -84,25 +127,37 @@ const text = (value: string, set: (v: string) => void, placeholder = '') => {
   i.addEventListener('input', () => { set(i.value);changed(); });
   return i;
 };
-const area = (value: string, set: (v: string) => void, rows: number) => {
-  const a = Object.assign(document.createElement('textarea'), { value, rows, spellcheck: false });a.className = 'ca-code';
+const area = (value: string, set: (v: string) => void, rows: number, hand = false) => {
+  const a = Object.assign(document.createElement('textarea'), { value, rows, spellcheck: hand });a.className = hand ? 'ca-code ca-hand' : 'ca-code';
   a.addEventListener('input', () => { set(a.value);changed(); });
   return a;
 };
+const select = <T extends string>(options: Record<string, string>, value: T, set: (v: T) => void) => {
+  const s = document.createElement('select');for (const [k, label] of Object.entries(options)) s.add(new Option(label, k));s.value = value;
+  s.addEventListener('change', () => { set(s.value as T);changed(); });
+  return s;
+};
+
+/** A step's card: its number and name (choose to play from it), move up and remove. */
+function card<T>(items: T[], n: number, label: string, first: number, redraw: () => void) {
+  const li = document.createElement('li');li.className = 'ca-item';
+  const head = document.createElement('div');head.className = 'ca-item-head';
+  const go = Object.assign(document.createElement('button'), { type: 'button', className: 'ca-go', textContent: `${n + first}. ${label}`, title: 'Play from here' });
+  go.addEventListener('click', () => { seek(compiled?.steps[n + first - 1]?.start ?? 0);play(); });
+  const up = Object.assign(document.createElement('button'), { type: 'button', className: 'ca-icon', textContent: '↑', title: 'Move up', disabled: n === 0 });
+  up.addEventListener('click', () => { [items[n - 1], items[n]] = [items[n], items[n - 1]];redraw();changed(); });
+  const del = Object.assign(document.createElement('button'), { type: 'button', className: 'ca-icon', textContent: '×', title: 'Remove' });
+  del.setAttribute('aria-label', `Remove step ${n + first}`);up.setAttribute('aria-label', `Move step ${n + first} up`);
+  del.addEventListener('click', () => { items.splice(n, 1);redraw();changed(); });
+  head.append(go, up, del);
+  const body = document.createElement('div');body.className = 'ca-item-body';
+  li.append(head, body);
+  return { li, body };
+}
 
 function renderSteps() {
   list.replaceChildren(...edits.map((e, n) => {
-    const li = document.createElement('li');li.className = 'ca-item';
-    const head = document.createElement('div');head.className = 'ca-item-head';
-    const go = Object.assign(document.createElement('button'), { type: 'button', className: 'ca-go', textContent: `${n + 2}. ${LABELS[e.type]}`, title: 'Play from here' });
-    go.addEventListener('click', () => { seek(compiled?.steps[n + 1]?.start ?? 0);play(); });
-    const up = Object.assign(document.createElement('button'), { type: 'button', className: 'ca-icon', textContent: '↑', title: 'Move up', disabled: n === 0 });
-    up.addEventListener('click', () => { [edits[n - 1], edits[n]] = [edits[n], edits[n - 1]];renderSteps();changed(); });
-    const del = Object.assign(document.createElement('button'), { type: 'button', className: 'ca-icon', textContent: '×', title: 'Remove' });
-    del.setAttribute('aria-label', `Remove step ${n + 2}`);up.setAttribute('aria-label', `Move step ${n + 2} up`);
-    del.addEventListener('click', () => { edits.splice(n, 1);renderSteps();changed(); });
-    head.append(go, up, del);
-    const body = document.createElement('div');body.className = 'ca-item-body';
+    const { li, body } = card(edits, n, LABELS[e.type], 2, renderSteps);
     if (e.type === 'highlight') body.append(field('From line', number(e.from, (v) => (e.from = v))), field('To line', number(e.to, (v) => (e.to = v))));
     else if (e.type === 'error') {
       const fix = text(e.fix, (v) => (e.fix = v), 'The line as it should be');fix.disabled = !e.fixes;
@@ -114,18 +169,29 @@ function renderSteps() {
       body.append(field('Line', line), field('Message', text(e.message, (v) => (e.message = v), 'What’s wrong (optional)')), fixes, field('Fixed line', fix, true));
     } else if (e.type === 'change') body.append(field('The code after the change', area(e.text, (v) => (e.text = v), Math.min(10, e.text.split('\n').length + 1)), true));
     else if (e.type === 'terminal') body.append(field('Lines starting with $ are commands; the lines under one are its output', area(e.text, (v) => (e.text = v), Math.min(8, e.text.split('\n').length + 1)), true));
-    else {
-      const l = document.createElement('select');for (const k of CODE_LANGUAGES) l.add(new Option(LANGS[k], k));l.value = e.lang;
-      l.addEventListener('change', () => { e.lang = l.value as CodeLanguage;changed(); });
-      body.append(field('Language', l), field('File name', text(e.title, (v) => (e.title = v), 'Optional')), field('Code', area(e.text, (v) => (e.text = v), Math.min(10, e.text.split('\n').length + 1)), true));
-    }
-    li.append(head, body);
+    else body.append(field('Language', select(LANGS, e.lang, (v) => (e.lang = v))), field('File name', text(e.title, (v) => (e.title = v), 'Optional')), field('Code', area(e.text, (v) => (e.text = v), Math.min(10, e.text.split('\n').length + 1)), true));
     return li;
   }));
   markStep();
 }
 /** Errors whose fixed line the person has written themselves, so moving the line doesn't replace it. */
 const fixEdited = new WeakSet<Edit>();
+
+function renderBoardSteps() {
+  boardList.replaceChildren(...boardEdits.map((e, n) => {
+    const { li, body } = card(boardEdits, n, BOARD_LABELS[e.type], 1, renderBoardSteps);
+    if (e.type === 'write') body.append(field('Words or maths', area(e.text, (v) => (e.text = v), Math.min(4, e.text.split('\n').length + 1), true), true), field('Ink', select(INKS, e.color, (v) => (e.color = v))));
+    else if (e.type === 'mark') body.append(field('Mark what’s above', select(MARK_LABELS, e.shape, (v) => (e.shape = v))), field('Ink', select(INKS, e.color, (v) => (e.color = v))));
+    else if (e.type === 'diagram') {
+      body.append(field('Kind', select(DIAGRAM_LABELS, e.kind, (v) => (e.kind = v))), field('Ink', select(INKS, e.color, (v) => (e.color = v))),
+        field(e.kind === 'tree' ? 'Values, as 8(3(1, 6), 10(, 14))' : e.kind === 'list' ? 'Values, as 3 -> 8 -> 1' : 'Values, as 3, 8, 1', text(e.text, (v) => (e.text = v)), true),
+        field('Highlight', text(e.highlight, (v) => (e.highlight = v), e.kind === 'array' ? '7, or [3] for a position' : 'Values, as 7, 9')),
+        field('Pointers', text(e.pointers, (v) => (e.pointers = v), e.kind === 'array' ? 'i=0, j=3' : 'head=3')));
+    } else body.append(Object.assign(document.createElement('p'), { className: 'cv-hint ca-wide', textContent: 'An eraser wipes what’s written, and the next steps start a new page.' }));
+    return li;
+  }));
+  markStep();
+}
 
 for (const b of document.querySelectorAll<HTMLButtonElement>('[data-add]')) b.addEventListener('click', () => {
   const now = codeBefore(edits.length), lines = now.split('\n'), type = b.dataset.add as Edit['type'];
@@ -135,10 +201,38 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('[data-add]')) b.ad
       : type === 'change' ? { type, text: now }
         : type === 'terminal' ? { type, text: '$ ' }
           : { type, text: '', lang: lang.value as CodeLanguage, title: '' });
-  renderSteps();changed();
-  list.lastElementChild?.querySelector<HTMLElement>('textarea, input')?.focus();
-  list.lastElementChild?.scrollIntoView({ block: 'nearest' });
+  renderSteps();changed();focusLast(list);
 });
+for (const b of document.querySelectorAll<HTMLButtonElement>('[data-add-board]')) b.addEventListener('click', () => {
+  const type = b.dataset.addBoard as BoardEdit['type'];
+  // A diagram after a diagram starts as a copy of it, ready to change.
+  const before = [...boardEdits].reverse().find((e) => e.type !== 'mark');
+  boardEdits.push(type === 'write' ? { type, text: '', color: '' }
+    : type === 'mark' ? { type, shape: 'underline', color: '' }
+      : type === 'diagram' ? (before?.type === 'diagram' ? { ...before } : { type, kind: 'array', text: '3, 8, 1, 9', highlight: '', pointers: '', color: '' })
+        : { type: 'wipe' });
+  renderBoardSteps();changed();focusLast(boardList);
+});
+function focusLast(l: HTMLElement) {
+  l.lastElementChild?.querySelector<HTMLElement>('textarea, input')?.focus();
+  l.lastElementChild?.scrollIntoView({ block: 'nearest' });
+}
+
+// ---- Tabs ----
+
+const tabs = [...document.querySelectorAll<HTMLButtonElement>('[data-mode]')];
+function setMode(m: Mode) {
+  mode = m;
+  for (const t of tabs) { const on = t.dataset.mode === m;t.setAttribute('aria-selected', String(on));t.tabIndex = on ? 0 : -1; }
+  for (const el of document.querySelectorAll<HTMLElement>('[data-panel]')) el.hidden = el.dataset.panel !== m;
+  time = 0;compiled = undefined;pause();status.textContent = '';playWhenReady = true;changed(true);
+}
+/** Set when a tab opens, so its clip plays as soon as it's laid out. */
+let playWhenReady = false;
+for (const t of tabs) {
+  t.addEventListener('click', () => setMode(t.dataset.mode as Mode));
+  t.addEventListener('keydown', (e) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;const next = tabs[(tabs.indexOf(t) + 1) % tabs.length];next.focus();setMode(next.dataset.mode as Mode); });
+}
 
 // ---- Preview ----
 
@@ -161,8 +255,8 @@ function draw() {
   markStep();
 }
 function markStep() {
-  const n = compiled ? compiled.steps.findIndex((s) => time >= s.start && time < s.end) : -1;
-  [...list.children].forEach((li, i) => li.classList.toggle('on', playing && i + 1 === n));
+  const n = compiled ? compiled.steps.findIndex((s) => time >= s.start && time < s.end) : -1, first = mode === 'code' ? 1 : 0;
+  [...(mode === 'code' ? list : boardList).children].forEach((li, i) => li.classList.toggle('on', playing && i + first === n));
 }
 function ticks() {
   track.querySelectorAll('i').forEach((i) => i.remove());
@@ -188,19 +282,39 @@ const scrub = (e: PointerEvent) => { const r = track.getBoundingClientRect();see
 track.addEventListener('pointerdown', (e) => { pause();track.setPointerCapture(e.pointerId);scrub(e); });
 track.addEventListener('pointermove', (e) => { if (track.hasPointerCapture(e.pointerId)) scrub(e); });
 
+/** Widths of writing in the board's handwriting, in ems, once its font has loaded. */
+const measurer = document.createElement('canvas').getContext('2d')!;
+let fontsReady = Promise.resolve(), fontKey = '';
+function measureFor(font: BoardFont) {
+  const f = BOARD_FONTS[font];
+  return (t: string) => { measurer.font = `${f.weight} 100px ${boardFamilies(f, t)}`;return measurer.measureText(t).width / 100; };
+}
+
 let timer = 0;
-function changed() {
+function changed(now = false) {
   clearTimeout(timer);
-  timer = window.setTimeout(() => {
-    const clip = clipNow(), problems = checkClip(clip);
-    notes.textContent = problems.join(' ');notes.classList.toggle('error', problems.length > 0);
+  timer = window.setTimeout(async () => {
+    const clip = clipNow(), problems = checkClip(clip), out = mode === 'code' ? notes : boardNotes;
+    out.textContent = problems.join(' ');out.classList.toggle('error', problems.length > 0);
     // While a step is unfinished, the preview keeps the last clip that worked.
-    if (!problems.length) compiled = compileClip(clip);
+    if (!problems.length) {
+      if (clip.kind === 'board') {
+        // Laid out with the handwriting's own widths, once it has loaded.
+        const key = `${clip.font}|${clip.steps.map((s) => ('text' in s ? s.text : '')).join('|')}`;
+        if (key !== fontKey) { fontKey = key;fontsReady = loadBoardFonts([{ id: 'clip', kind: clip.board!, font: clip.font!, place: 'frame', items: clip.steps.filter((s) => s.type === 'write').map((s, i) => ({ id: `w${i}`, type: 'write', start: 0, duration: 0, text: (s as { text: string }).text, x: 0, y: 0, size: 40, align: 'left' })) }]); }
+        await fontsReady;
+        if (mode !== 'board') return;
+        compiled = compileClip(clipNow(), measureFor(clip.font!));
+      } else compiled = compileClip(clip);
+    }
     save.disabled = !compiled || problems.length > 0;
     ticks();seek(time);
-  }, 120);
+    if (playWhenReady && compiled) { playWhenReady = false;play(); }
+  }, now ? 0 : 120);
 }
-code.addEventListener('input', changed);title.addEventListener('input', changed);lang.addEventListener('change', changed);speed.addEventListener('change', changed);
+code.addEventListener('input', () => changed());title.addEventListener('input', () => changed());lang.addEventListener('change', () => changed());speed.addEventListener('change', () => changed());
+fontPick.addEventListener('change', () => changed());
+for (const r of document.querySelectorAll<HTMLInputElement>('input[name="cb-board"]')) r.addEventListener('change', () => changed());
 for (const r of document.querySelectorAll<HTMLInputElement>('input[name="ca-size"]')) r.addEventListener('change', () => { fit();changed(); });
 
 backdrops.replaceChildren(...Object.entries(CLIP_BACKDROPS).map(([id, b]) => {
@@ -212,6 +326,10 @@ backdrops.replaceChildren(...Object.entries(CLIP_BACKDROPS).map(([id, b]) => {
 
 // ---- Download ----
 
+const fileStem = () => {
+  const from = mode === 'code' ? title.value.trim().replace(/\.[^.]+$/, '') || 'code' : (boardEdits.find((e) => e.type === 'write') as { text: string } | undefined)?.text.split('\n')[0].slice(0, 40) || 'whiteboard';
+  return from.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'clip';
+};
 let busy: AbortController | undefined;
 save.addEventListener('click', async () => {
   if (busy) { busy.abort();return; }
@@ -221,8 +339,7 @@ save.addEventListener('click', async () => {
   busy = new AbortController();save.textContent = 'Stop';status.classList.remove('error');
   try {
     const blob = await clipMp4(compiled, w, h, backdrop, busy.signal, (done, total) => { status.textContent = `Making the video… ${Math.round((100 * done) / total)}%`; });
-    const name = `${(title.value.trim().replace(/\.[^.]+$/, '') || 'code').replace(/[^\w-]+/g, '-')}-animation.mp4`;
-    const url = URL.createObjectURL(blob);
+    const name = `${fileStem()}-animation.mp4`, url = URL.createObjectURL(blob);
     Object.assign(document.createElement('a'), { href: url, download: name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     status.textContent = `Downloaded ${name} (${(blob.size / 1e6).toFixed(1)} MB, ${Math.round(compiled.length)} s).`;
@@ -232,5 +349,6 @@ save.addEventListener('click', async () => {
 });
 
 new ResizeObserver(fit).observe(stage);
-renderSteps();changed();
-setTimeout(play, 400);
+renderSteps();renderBoardSteps();
+// The Whiteboard tab opens from a link to #whiteboard.
+setMode(location.hash === '#whiteboard' ? 'board' : 'code');

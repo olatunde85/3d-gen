@@ -80,6 +80,12 @@ export function checkDiagram(state: DiagramState): string | undefined {
 }
 
 const parsePointers = (text = '') => text.split(',').map((p) => p.split('=').map((x) => x.trim())).filter((p) => p.length === 2 && p[0] && p[1]).slice(0, 6) as [string, string][];
+/** Pointers grouped by where they point, in the order first named. */
+function sharing<T>(pointers: [string, string][], where: (at: string) => T): [T, string[]][] {
+  const groups = new Map<T, string[]>();
+  for (const [label, at] of pointers) { const k = where(at), g = groups.get(k);if (g) g.push(label);else groups.set(k, [label]); }
+  return [...groups];
+}
 const parseLit = (text = '') => text.split(',').map((x) => x.trim()).filter(Boolean);
 
 /** Lays a diagram out: its values (keyed so a change can be followed), cells, pointers, arrows and words. */
@@ -117,9 +123,10 @@ export function layoutDiagram(state: DiagramState, measure: (text: string) => nu
       out.slots.push({ key: `slot${i}`, x, y: 0, w, h: CELL, index: String(i), lit: litCells.has(i) });
       out.nodes.push({ key: keyOf(v), label: v, x: x + w / 2, y: CELL / 2, w, h: CELL, round: false, box: false, lit: litValues.has(v) || litCells.has(i) });
     });
-    pointers.forEach(([label, at], n) => {
-      const i = Math.max(0, Math.min(values.length - 1, Number(at) || 0)), x = i * w + w / 2;
-      out.pointers.push({ key: `p:${label}`, label, x, y: CELL + 1.55 + (n % 2) * 0.75, toX: x, toY: CELL + 0.75 });
+    // Pointers at the same position share one arrow, their labels together (lo, hi), so neither covers the other.
+    sharing(pointers, (at) => Math.max(0, Math.min(values.length - 1, Number(at) || 0))).forEach(([i, labels], n) => {
+      const x = i * w + w / 2;
+      out.pointers.push({ key: `p:${labels[0]}`, label: labels.join(', '), x, y: CELL + 1.55 + (n % 2) * 0.75, toX: x, toY: CELL + 0.75 });
     });
     out.w = Math.max(values.length * w, 1);out.h = CELL + 0.8 + (pointers.length ? 1.5 + (pointers.length > 1 ? 0.75 : 0) : 0);
     return out;
@@ -150,9 +157,8 @@ export function layoutDiagram(state: DiagramState, measure: (text: string) => nu
     out.notes.push({ key: 'back', text: 'back', x: last.x - (measure('back') * 0.55) / 2, y: top + ROW + 0.75, scale: 0.55 });
   }
   // A list's pointers name nodes by value, above them.
-  for (const [n, [label, at]] of pointers.entries()) {
-    const node = out.nodes.find((d) => d.label === at) ?? out.nodes[Number(at)] ?? out.nodes[0];
-    if (node) out.pointers.push({ key: `p:${label}`, label, x: node.x + (n % 2 ? 0.4 : 0), y: 0.35, toX: node.x, toY: top - 0.1 });
+  for (const [n, [node, labels]] of sharing(pointers, (at) => out.nodes.find((d) => d.label === at) ?? out.nodes[Number(at)] ?? out.nodes[0]).entries()) {
+    if (node) out.pointers.push({ key: `p:${labels[0]}`, label: labels.join(', '), x: node.x + (n % 2 ? 0.4 : 0), y: 0.35, toX: node.x, toY: top - 0.1 });
   }
   out.w = Math.max(x, 1);out.h = top + ROW + (list ? 0.3 : 1.1);
   return out;

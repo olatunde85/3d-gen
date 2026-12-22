@@ -7,6 +7,9 @@
 import assert from 'node:assert/strict';
 import { CLIP_ASPECTS, checkClip, clipShift, compileClip, type ClipAspect, type ClipStep } from '../src/tools/clip/compile';
 import type { CodeItem, TerminalItem } from '../src/studio/code';
+import type { DiagramItem, ShapeItem, WriteItem } from '../src/studio/board';
+import { layoutWrite } from '../src/studio/maths';
+import { layoutDiagram } from '../src/studio/diagrams';
 
 const average = 'function average(numbers) {\n  let total = 0;\n  for (const n of numbers) total += n;\n  return total / numbers.lenght;\n}\n\nconsole.log(average([3, 5, 7]));';
 const CLIPS: Record<string, ClipStep[]> = {
@@ -64,4 +67,48 @@ assert.match(notes([{ type: 'code', text: 'a' }, { type: 'highlight', from: 3 }]
 assert.match(notes([{ type: 'code', text: 'a' }, { type: 'error', line: 0 }]).join(), /Step 2: the error's line/);
 assert.match(notes([{ type: 'code', text: ' ' }]).join(), /Step 1: the code is empty/);
 assert.match(notes([{ type: 'terminal', text: '$ ls' }]).join(), /starts with code/);
-console.log(`OK clips: ${checked} clips laid out inside the frame, messages clear of their lines, steps in order`);
+
+// Board clips: writing, maths, marks and diagrams down the middle of the frame, page by page, each clear of the next.
+const ARRAY = '1, 3, 5, 7, 9, 11, 13';
+const BOARDS: Record<string, ClipStep[]> = {
+  search: [{ type: 'write', text: 'Binary search' }, { type: 'mark', shape: 'underline' }, { type: 'diagram', kind: 'array', text: ARRAY, pointers: 'lo=0, hi=6' },
+    { type: 'diagram', kind: 'array', text: ARRAY, highlight: '[3]', pointers: 'lo=0, mid=3, hi=6' }, { type: 'diagram', kind: 'array', text: ARRAY, highlight: '9', pointers: 'lo=4, hi=4' },
+    { type: 'write', text: 'Found 9 in 3 steps' }, { type: 'mark', shape: 'tick' }, { type: 'wipe' },
+    { type: 'write', text: 'At most log_2(n) + 1 steps' }, { type: 'write', text: 'n = 1000 → 10 steps\nx^2 + 3/8 = √(y+1)' }, { type: 'mark', shape: 'box' },
+    { type: 'diagram', kind: 'tree', text: '8(3(1, 6), 10(, 14))', highlight: '6' }],
+  full: [...Array.from({ length: 6 }, (_, i): ClipStep => ({ type: 'write', text: `A fairly long line of writing, number ${i + 1}` })), { type: 'diagram', kind: 'stack', text: '1, 2, 3, 4, 5, 6' }, { type: 'diagram', kind: 'stack', text: '1, 2, 3, 4, 5, 6, 7, 8' }],
+};
+for (const [name, steps] of Object.entries(BOARDS)) {
+  for (const aspect of Object.keys(CLIP_ASPECTS) as ClipAspect[]) {
+    const clip = { kind: 'board' as const, board: 'whiteboard' as const, font: 'kalam' as const, steps, aspect, speed: 1, pause: 1 }, label = `board ${name} ${aspect}`;
+    assert.deepEqual(checkClip(clip), [], label);
+    const c = compileClip(clip), H = c.height;
+    assert.equal(c.steps.length, steps.length, label);
+    // Each page's boxes, top to bottom, inside the frame and clear of each other (a diagram's changes share its box).
+    let page: { id: string; y: number; h: number; x: number; w: number }[] = [];
+    const finish = () => {
+      page.sort((p, q) => p.y - q.y);
+      page.forEach((p, i) => {
+        assert.ok(p.x >= 0.04 && p.x + p.w <= 0.96 && p.y >= 0.04 && p.y + p.h <= 0.96, `${label} ${p.id} outside the frame: ${JSON.stringify(p)}`);
+        if (i) assert.ok(p.y >= page[i - 1].y + page[i - 1].h - 1e-6, `${label} ${p.id} over ${page[i - 1].id}`);
+      });
+      page = [];
+    };
+    for (const item of c.board.items) {
+      if (item.type === 'clear') { finish();continue; }
+      if (item.type === 'write') { const it = item as WriteItem, l = layoutWrite(it.text);page.push({ id: it.id, x: it.x, y: it.y, w: (l.w * it.size) / c.width, h: (l.h * it.size) / H }); }
+      else if (item.type === 'diagram' && !(item as DiagramItem).replaces) { const it = item as DiagramItem, l = layoutDiagram(it);page.push({ id: it.id, x: it.x, y: it.y, w: (l.w * it.size) / c.width, h: (l.h * it.size) / H }); }
+      else if (item.type === 'shape') {
+        // An underline or a box ends above whatever comes after it on the page.
+        const it = item as ShapeItem, bottom = Math.max(it.from[1], it.to[1]), next = c.board.items[c.board.items.indexOf(item) + 1];
+        if (next && (next.type === 'write' || next.type === 'diagram')) assert.ok(bottom < (next as WriteItem).y, `${label} ${it.id} runs into ${next.id}`);
+      }
+    }
+    finish();
+    checked++;
+  }
+}
+assert.match(checkClip({ kind: 'board', steps: [{ type: 'mark', shape: 'box' }], aspect: '16:9', speed: 1, pause: 1 }).join(), /Step 1: a mark goes on something/);
+assert.match(checkClip({ kind: 'board', steps: [{ type: 'diagram', kind: 'tree', text: '8(3' }], aspect: '16:9', speed: 1, pause: 1 }).join(), /Step 1: .*brackets/);
+assert.match(checkClip({ kind: 'board', steps: [{ type: 'code', text: 'x' }], aspect: '16:9', speed: 1, pause: 1 }).join(), /writing, marks, diagrams and wipes/);
+console.log(`OK clips: ${checked} clips laid out inside the frame, messages clear of their lines, marks clear of what follows, steps in order`);
