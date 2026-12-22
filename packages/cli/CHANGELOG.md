@@ -2,6 +2,10 @@
 
 Releases of the `ara3d` package (command-line tool, browser library, `<ara-character>` embed and MCP server) and of `ara3d-data`, the character data the library loads. Versions follow [semantic versioning](https://semver.org/). While the version starts with 0, a minor release (0.6 → 0.7) can change how something behaves; patch releases only fix things.
 
+## 0.33.0 — 2026-12-22 (with ara3d-data 1.4.0)
+
+- **Usage counts:** the command line and MCP server count which commands and tools run and whether they worked, the version, and which assistant app started the MCP server, so improvements go where they help most. They never send files, names, paths, prompts or characters, and the site keeps daily totals only. A notice shows once, on stderr. Off with `ARA3D_TELEMETRY=0` or `DO_NOT_TRACK=1`, and off in CI. The library and the `<ara-character>` embed count nothing. Details: [Usage counts](https://ara3dgen.com/docs/usage-counts/).
+
 ## 0.32.0 — 2026-12-22 (with ara3d-data 1.4.0)
 
 - **GLB ↔ FBX:** `ara3d convert <model>` writes your rigged character (GLB, glTF, VRM or FBX) in the other format, FBX for a GLB and GLB for an FBX, with its own animations, as the GLB ↔ FBX page does. It's read as any model you bring is: its look, skin and face shapes are kept, it stands upright in metres, its skeleton takes the standard (Mixamo) bone names, and its animations move the body and fingers. A model without animations is written rigged. Takes `--formats`, `--separate-clips`, `--root-motion` and `--out`. MCP: the `convert_character` tool.
