@@ -51,9 +51,17 @@ const legacy={...checkpoint.checkpoint!,spawn:{x:checkpoint.car!.x,z:checkpoint.
 
 const hub=new EscapeGame({...defaultMission(),location:'urban-block',story:'getaway',extraction:'pickup',sideQuests:['delivery','street-race']},actors,{...defaultLoadout(),weapon:'pistol',ammunition:'unlimited'},100,undefined,undefined,true);
 hub.configureCar(defaultCarFit());hub.configurePursuit(defaultCarFit());hub.start();hub.protection=Infinity;assert.equal(hub.hubHeat,0);assert.equal(hub.enemies[0].combat.health,0);hub.update(1/60,idle);assert.equal(hub.events.some(e=>e.type==='checkpoint'),false,'the hub does not announce a mission key checkpoint');
+// Officers arrest a player who stands still beside them (checked below), which clears the heat: the escalation and
+// cool-down run with arrests held off.
+const arrests=hub as unknown as {arrestStep(dt:number):void},arrestStep=arrests.arrestStep;arrests.arrestStep=()=>{};
 for(let i=0;i<16*60;i++)hub.update(1/60,{...idle,fire:true,aim:{x:10,y:1,z:10}});
 assert.equal(hub.hubHeat,3);assert.equal(hub.pursuitActive,true);assert.ok(hub.enemies[0].combat.health>0);hub.protection=Infinity;for(let i=0;i<85*60;i++)hub.update(1/60,idle);assert.equal(hub.hubHeat,0);
+arrests.arrestStep=arrestStep;
 hub.car!.phase='driving';Object.assign(hub.car!,hub.world.exit,{speed:0});hub.update(1/60,{...idle,brake:true});assert.equal(hub.hubMissionReady,true);const press=()=>{hub.update(1/60,{...idle,interact:true,brake:true});hub.update(1/60,{...idle,brake:true});};press();press();assert.equal(hub.hubLaunch,true,'E twice starts the mission');assert.equal(hub.status,'playing');console.log('OK hub police escalates through three stars, cools down and unlocks the mission marker');
+const bust=new EscapeGame({...defaultMission(),location:'urban-block',story:'getaway',extraction:'pickup',sideQuests:['delivery','street-race']},actors,{...defaultLoadout(),weapon:'pistol',ammunition:'unlimited'},100,undefined,undefined,true);
+bust.configureCar(defaultCarFit());bust.configurePursuit(defaultCarFit());bust.start();bust.protection=Infinity;const lives=bust.remainingLives;bust.update(1/60,{...idle,fire:true,aim:{x:10,y:1,z:10}});assert.equal(bust.hubHeat,1);
+let busted=false;for(let i=0;i<12*60&&!busted;i++){bust.update(1/60,idle);busted=bust.events.some(e=>e.type==='city-busted');}
+assert.ok(busted,'an officer arrests a player who stands still');assert.equal(bust.hubHeat,0,'the arrest clears the heat');assert.equal(bust.status,'playing');assert.equal(bust.remainingLives,lives,'an arrest costs no life');console.log('OK at one star an officer arrests a player who stands still, clearing the heat without costing a life');
 
 const bounds={minX:-100,maxX:100,minZ:-100,maxZ:100},fit=defaultCarFit(),car:CarState={x:0,z:0,yaw:0,speed:0,steer:0,distance:0,phase:'driving',time:0,blocked:0,fit};
 for(let i=0;i<4*60;i++)driveStep(car,1/60,1,0,false,{color:'#294c60',pace:'standard'},[],bounds);assert.ok(car.speed>15&&car.speed<=topSpeed({color:'#294c60',pace:'standard'}));
