@@ -41,7 +41,13 @@
 .ca-backdrops { display: flex; gap: 6px; height: 34px; align-items: center; }
 .ca-backdrops button { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line-2); cursor: pointer; padding: 0; }
 .ca-backdrops button[aria-pressed="true"] { border-color: var(--text); box-shadow: 0 0 0 2px var(--accent); }
-.ca-quality, .ca-format { flex: none; }
+.ca-quality, .ca-format, .ca-voice { flex: none; }
+.ca-format select { width: 11em; }
+.ca-say { margin-top: 8px; }
+.ca-voice-note { grid-column: 1 / -1; margin: 0; }
+.ca-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+.ca-link:disabled { color: var(--faint); text-decoration: none; cursor: default; }
+.ca-play:disabled { opacity: .5; cursor: progress; }
 .ca-backdrops button:disabled { opacity: .3; cursor: default; box-shadow: none; }
 .ca-field select:disabled { opacity: .5; }
 /* A transparent file's preview: what's drawn over a checkerboard. */
@@ -65,3 +71,8 @@
 .ca-wide { grid-column: 1 / -1; margin: 0; }
 #cb-notes.error { color: #fca5a5; }
 #cb-panel .cv-opts { margin-bottom: 10px; }
+
+@media (min-width: 901px) and (max-width: 1240px) {
+  .ca-backdrops { gap: 4px; }
+  .ca-backdrops button { width: 22px; height: 22px; }
+}

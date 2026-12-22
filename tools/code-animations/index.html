@@ -90,6 +90,7 @@
               <input id="ca-title" type="text" placeholder="File name (optional)" aria-label="File name" />
             </div>
             <textarea id="ca-code" class="ca-code" rows="8" spellcheck="false" aria-label="Code"></textarea>
+            <label class="ca-field ca-say" data-voice hidden>Says <input id="ca-say" type="text" placeholder="What the voice-over says as the code types out" /></label>
           </section>
 
           <section class="cv-step" aria-labelledby="ca-steps-h">
@@ -154,8 +155,10 @@
             <div class="cv-go-row">
               <label class="ca-field ca-quality">Quality <select id="ca-quality"><option value="1080" selected>1080p</option><option value="720">720p</option></select></label>
               <label class="ca-field ca-format">File <select id="ca-format"></select></label>
+              <label class="ca-field ca-voice">Voice-over <select id="ca-voice"></select></label>
               <button type="button" class="btn btn-primary cv-go" id="ca-save" disabled>Download MP4</button>
             </div>
+            <p class="cv-hint ca-voice-note" data-voice hidden>Each step waits for its line. Lines are spoken on this device in one of Ara’s voices. <button type="button" class="ca-link" id="ca-captions">Captions (.srt)</button></p>
             <p class="cv-status" id="ca-status" role="status"></p>
           </section>
         </div>
@@ -163,7 +166,7 @@
       </div>
 
       <div class="cv-more">
-        <section><h2>How it works</h2><p>Code types out at about 25 characters a second, and each step after it plays in turn with a pause to read it. Colours follow JavaScript, Python, HTML, CSS or SQL, and a change marks the lines going in red and types the new ones in green. On the whiteboard, writing goes down the board a line at a time, and a wipe starts a new page. The video is drawn and encoded on your device, at 30 frames a second (a GIF at 15, and at most 720p). A transparent WebM, or PNG frames in a zip, have no backdrop or board behind the code, writing and diagrams, so they can go over other footage in a video editor.</p></section>
+        <section><h2>How it works</h2><p>Code types out at about 25 characters a second, and each step after it plays in turn with a pause to read it. Colours follow JavaScript, Python, HTML, CSS or SQL, and a change marks the lines going in red and types the new ones in green. On the whiteboard, writing goes down the board a line at a time, and a wipe starts a new page. The video is drawn and encoded on your device, at 30 frames a second (a GIF at 15, and at most 720p). With a voice-over, each step has a line to say, spoken on your device in one of Ara’s voices, and the step waits until it’s said; the video carries the voice, and the captions download as an .srt. A transparent WebM, or PNG frames in a zip (with the voice-over as a WAV), have no backdrop or board behind the code, writing and diagrams, so they can go over other footage in a video editor.</p></section>
         <section><h2>In a lesson</h2><p>The same code, writing and diagrams, with a teacher who explains them and a voice, are steps in <a href="../../educate/">Ara Educate</a>, which makes whole lessons for YouTube.</p></section>
         <section><h2>Tips</h2><p>Short snippets read best: under 20 lines and 60 characters a line fill the frame at a size people can read on a phone. For Shorts and Reels, choose 9:16 and keep lines shorter still.</p></section>
       </div>

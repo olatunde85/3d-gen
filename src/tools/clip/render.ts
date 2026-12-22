@@ -4,9 +4,11 @@
  */
 import { zip } from 'fflate';
 import { GIFEncoder, applyPalette, quantize } from 'gifenc';
-import { BufferTarget, CanvasSource, Mp4OutputFormat, Output, WebMOutputFormat, canEncodeVideo } from 'mediabunny';
+import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, WebMOutputFormat, canEncodeAudio, canEncodeVideo } from 'mediabunny';
+import { wavBlob } from '../../studio/audio/encode';
 import { ERASER, drawBoard, eraserAt, loadBoardFonts, type ClearItem } from '../../studio/board';
 import { clipShift, type CompiledClip } from './compile';
+import type { Spoken } from './voice';
 
 /** Backdrops behind the code: gradients, and plain dark. */
 export const CLIP_BACKDROPS = {
@@ -77,12 +79,33 @@ function canvasOf(width: number, height: number) {
 /** The pixel size a GIF is made at: 720p at most, which keeps the file small enough to post. */
 export const gifPixels = ([w, h]: [number, number]): [number, number] => { const k = Math.min(1, 1280 / Math.max(w, h));return [Math.round(w * k), Math.round(h * k)]; };
 
-/** The clip in `format`, drawn frame by frame (however long each takes). */
-export async function clipFile(clip: CompiledClip, format: ClipFormat, width: number, height: number, backdrop: ClipBackdrop, signal: AbortSignal, progress: (done: number, total: number) => void): Promise<Blob> {
+/** A voice-over to go with a clip: its sound, and its words as captions (.srt). */
+export interface ClipSound { voice: Spoken; captions: string }
+
+/**
+ * The clip in `format`, drawn frame by frame (however long each takes). A video carries the voice-over, if there is
+ * one; PNG frames come with it as a WAV and its captions in the zip. A GIF has no sound.
+ */
+export async function clipFile(clip: CompiledClip, format: ClipFormat, width: number, height: number, backdrop: ClipBackdrop, signal: AbortSignal, progress: (done: number, total: number) => void, sound?: ClipSound): Promise<Blob> {
   await clipFonts(clip);
   if (format === 'gif') return clipGif(clip, width, height, backdrop, signal, progress);
-  if (format === 'png') return clipFrames(clip, width, height, signal, progress);
-  return clipVideo(clip, format, width, height, backdrop, signal, progress);
+  if (format === 'png') return clipFrames(clip, width, height, signal, progress, sound);
+  return clipVideo(clip, format, width, height, backdrop, signal, progress, sound?.voice);
+}
+
+/** A voice-over resampled to 48 kHz, as video's audio encoders take it. */
+async function at48k(voice: Spoken): Promise<AudioBuffer> {
+  const rate = 48000, ctx = new OfflineAudioContext(1, Math.max(1, Math.ceil((voice.samples.length * rate) / voice.sampleRate)), rate);
+  const buffer = ctx.createBuffer(1, voice.samples.length, voice.sampleRate);buffer.copyToChannel(voice.samples as Float32Array<ArrayBuffer>, 0);
+  const src = ctx.createBufferSource();src.buffer = buffer;src.connect(ctx.destination);src.start();
+  return ctx.startRendering();
+}
+/** The audio codec for a video's voice-over: AAC in an MP4 where the browser has it, else Opus. */
+async function voiceCodec(format: 'mp4' | 'webm') {
+  for (const codec of format === 'mp4' ? ['aac', 'opus'] as const : ['opus'] as const) {
+    try { if (await canEncodeAudio(codec, { sampleRate: 48000, numberOfChannels: 1, bitrate: 128000 })) return codec; } catch { /* the next */ }
+  }
+  return undefined;
 }
 
 /** Whether this browser can make the video: MP4 (H.264), or WebM (VP9) with its alpha. */
@@ -91,15 +114,20 @@ export async function supportsClipVideo(format: 'mp4' | 'webm', width: number, h
 }
 
 /** The clip as a video at 30 frames a second: an MP4, or a WebM whose background is transparent. */
-async function clipVideo(clip: CompiledClip, format: 'mp4' | 'webm', width: number, height: number, backdrop: ClipBackdrop, signal: AbortSignal, progress: (done: number, total: number) => void): Promise<Blob> {
+async function clipVideo(clip: CompiledClip, format: 'mp4' | 'webm', width: number, height: number, backdrop: ClipBackdrop, signal: AbortSignal, progress: (done: number, total: number) => void, voice?: Spoken): Promise<Blob> {
   if (!await supportsClipVideo(format, width, height)) throw Error(format === 'mp4' ? 'This browser can’t make MP4 video at this size. Try 720p, or a current Chrome, Edge or Safari.' : 'This browser can’t make transparent WebM video. Try a current Chrome or Edge, or download PNG frames.');
   const { canvas, g } = canvasOf(width, height), target = new BufferTarget(), clear = format === 'webm';
   const output = new Output({ format: clear ? new WebMOutputFormat() : new Mp4OutputFormat({ fastStart: 'in-memory' }), target });
   // Flat colour and sharp text: a higher rate than a film's keeps the letters crisp.
   const source = new CanvasSource(canvas, { codec: clear ? 'vp9' : 'avc', bitrate: Math.max(width, height) >= 1920 ? 8_000_000 : 5_000_000, keyFrameInterval: 2, ...(clear ? { alpha: 'keep' as const } : {}) });
   output.addVideoTrack(source, { frameRate: 30 });
+  const codec = voice ? await voiceCodec(format) : undefined;
+  if (voice && !codec) throw Error('This browser can’t put sound in a video. Try a current Chrome, Edge or Safari, or download PNG frames, which come with the voice-over as a WAV.');
+  const audio = codec ? new AudioBufferSource({ codec, bitrate: 128000 }) : undefined;
+  if (audio) output.addAudioTrack(audio);
   try {
     await output.start();
+    if (audio && voice) { await audio.add(await at48k(voice));audio.close(); }
     const times = frameTimes(clip, 30);
     for (const [f, t] of times.entries()) {
       signal.throwIfAborted();
@@ -172,8 +200,12 @@ function same(a: Uint8ClampedArray, b: Uint8ClampedArray) {
 }
 
 /** The clip as transparent PNG frames at 30 frames a second, numbered in order, in a zip, for a video editor. */
-async function clipFrames(clip: CompiledClip, width: number, height: number, signal: AbortSignal, progress: (done: number, total: number) => void): Promise<Blob> {
+async function clipFrames(clip: CompiledClip, width: number, height: number, signal: AbortSignal, progress: (done: number, total: number) => void, sound?: ClipSound): Promise<Blob> {
   const { canvas, g } = canvasOf(width, height), times = frameTimes(clip, 30), files: Record<string, Uint8Array> = {};
+  if (sound) {
+    files['voice-over.wav'] = new Uint8Array(await wavBlob([sound.voice.samples], sound.voice.sampleRate).arrayBuffer());
+    if (sound.captions) files['captions.srt'] = new TextEncoder().encode(sound.captions);
+  }
   for (const [f, t] of times.entries()) {
     signal.throwIfAborted();
     drawClip(g, clip, t, width, height, 'none');

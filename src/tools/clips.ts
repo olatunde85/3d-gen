@@ -1,8 +1,8 @@
 /**
  * The Code animations page: code that types itself out, then the steps after it (lines highlighted, an error marked
  * and fixed, a change, a terminal's output, new code); or, on the Whiteboard tab, writing and maths by hand, marks and
- * diagrams that change step by step. Previewed on the page and downloaded as an MP4, a GIF, or a transparent WebM or
- * PNG frames. Laid out and timed in
+ * diagrams that change step by step, with a voice-over if wanted (a line a step, in one of Ara's voices, with captions).
+ * Previewed on the page and downloaded as an MP4, a GIF, or a transparent WebM or PNG frames. Laid out and timed in
  * src/tools/clip/compile.ts, drawn with Educate's boards.
  */
 import { count, startUsage } from '../core/usage';
@@ -12,7 +12,10 @@ import { CODE_LANGUAGES, type CodeLanguage, type EditorTheme } from '../studio/c
 import { DIAGRAM_LABELS, type DiagramKind } from '../studio/diagrams';
 import { checkClip, clipPixels, compileClip, type Clip, type ClipAspect, type ClipMark, type ClipStep, type CompiledClip } from './clip/compile';
 import { CLIP_BACKDROPS, CLIP_FORMATS, clipFile, drawClip, gifPixels, type ClipBackdrop, type ClipFormat } from './clip/render';
+import { VoiceOver, clipCaptions, voiceTrack } from './clip/voice';
 import { choice } from './stage';
+import { araVoicesSaved, speakLocally } from '../studio/audio/tts';
+import { ARA_VOICE_IDS, VOICE_DOWNLOAD } from '../studio/audio/voices';
 
 siteMenu();
 startUsage('clips');
@@ -28,6 +31,9 @@ const speed = $<HTMLSelectElement>('ca-speed'), quality = $<HTMLSelectElement>('
 const save = $<HTMLButtonElement>('ca-save'), status = $<HTMLParagraphElement>('ca-status');
 const themePick = $<HTMLSelectElement>('ca-theme'), formatPick = $<HTMLSelectElement>('ca-format');
 for (const [id, f] of Object.entries(CLIP_FORMATS)) formatPick.add(new Option(f.label, id));
+const voicePick = $<HTMLSelectElement>('ca-voice'), firstSay = $<HTMLInputElement>('ca-say'), captionsBtn = $<HTMLButtonElement>('ca-captions');
+voicePick.add(new Option('None', ''));
+for (const id of ARA_VOICE_IDS) voicePick.add(new Option(`${id[0] === 'F' ? 'Female' : 'Male'} ${id[1]}`, id));
 
 for (const l of CODE_LANGUAGES) lang.add(new Option(LANGS[l], l));
 for (const [id, f] of Object.entries(BOARD_FONTS)) fontPick.add(new Option(f.label, id));
@@ -36,20 +42,23 @@ type Mode = 'code' | 'board';
 let mode: Mode = 'code';
 
 /** The code steps after the first code, as the page edits them. */
-type Edit =
+type Edit = (
   | { type: 'highlight'; from: number; to: number }
   | { type: 'error'; line: number; message: string; fix: string; fixes: boolean }
   | { type: 'change'; text: string }
   | { type: 'terminal'; text: string }
-  | { type: 'code'; text: string; lang: CodeLanguage; title: string };
+  | { type: 'code'; text: string; lang: CodeLanguage; title: string }
+  /** What the voice-over says. */
+) & { say?: string };
 const LABELS: Record<Edit['type'], string> = { highlight: 'Highlight lines', error: 'Error', change: 'Change the code', terminal: 'Terminal', code: 'New code' };
 
 /** The whiteboard's steps, as the page edits them. */
-type BoardEdit =
+type BoardEdit = (
   | { type: 'write'; text: string; color: string }
   | { type: 'mark'; shape: ClipMark; color: string }
   | { type: 'diagram'; kind: DiagramKind; text: string; highlight: string; pointers: string; color: string }
-  | { type: 'wipe' };
+  | { type: 'wipe' }
+) & { say?: string };
 const BOARD_LABELS: Record<BoardEdit['type'], string> = { write: 'Writing', mark: 'Mark', diagram: 'Diagram', wipe: 'Wipe the board' };
 const MARK_LABELS: Record<ClipMark, string> = { underline: 'Underline', box: 'Box', circle: 'Circle', tick: 'Tick', cross: 'Cross' };
 const INKS: Record<string, string> = { '': 'Board’s own', '#1f3a93': 'Blue', '#1b1b1b': 'Black', '#c92a2a': 'Red', '#1e8a3a': 'Green' };
@@ -62,24 +71,25 @@ code.value = `function average(numbers) {
 
 console.log(average([3, 5, 7]));`;
 title.value = 'average.js';
+firstSay.value = 'Here’s a function that works out the average of some numbers.';
 let edits: Edit[] = [
-  { type: 'highlight', from: 3, to: 3 },
-  { type: 'error', line: 4, message: 'lenght is not a property', fix: '  return total / numbers.length;', fixes: true },
-  { type: 'terminal', text: '$ node average.js\n5' },
+  { type: 'highlight', from: 3, to: 3, say: 'The loop adds each number to the total.' },
+  { type: 'error', line: 4, message: 'lenght is not a property', fix: '  return total / numbers.length;', fixes: true, say: 'But length is spelt wrong here, so let’s fix it.' },
+  { type: 'terminal', text: '$ node average.js\n5', say: 'Run it, and the average of three, five and seven is five.' },
 ];
 const ARRAY = '1, 3, 5, 7, 9, 11, 13';
 let boardEdits: BoardEdit[] = [
-  { type: 'write', text: 'Binary search', color: '' },
+  { type: 'write', text: 'Binary search', color: '', say: 'Binary search finds a value in a sorted list.' },
   { type: 'mark', shape: 'underline', color: '' },
-  { type: 'diagram', kind: 'array', text: ARRAY, highlight: '', pointers: 'lo=0, hi=6', color: '' },
-  { type: 'diagram', kind: 'array', text: ARRAY, highlight: '[3]', pointers: 'lo=0, mid=3, hi=6', color: '' },
-  { type: 'diagram', kind: 'array', text: ARRAY, highlight: '[5]', pointers: 'lo=4, mid=5, hi=6', color: '' },
-  { type: 'diagram', kind: 'array', text: ARRAY, highlight: '9', pointers: 'lo=4, hi=4', color: '' },
-  { type: 'write', text: 'Found 9 in 3 steps', color: '#1e8a3a' },
+  { type: 'diagram', kind: 'array', text: ARRAY, highlight: '', pointers: 'lo=0, hi=6', color: '', say: 'Let’s look for nine, between the first place and the last.' },
+  { type: 'diagram', kind: 'array', text: ARRAY, highlight: '[3]', pointers: 'lo=0, mid=3, hi=6', color: '', say: 'Seven, in the middle, is too small, so we look to its right.' },
+  { type: 'diagram', kind: 'array', text: ARRAY, highlight: '[5]', pointers: 'lo=4, mid=5, hi=6', color: '', say: 'Eleven is too big, so we look to its left.' },
+  { type: 'diagram', kind: 'array', text: ARRAY, highlight: '9', pointers: 'lo=4, hi=4', color: '', say: 'And there’s nine.' },
+  { type: 'write', text: 'Found 9 in 3 steps', color: '#1e8a3a', say: 'Found in three steps.' },
   { type: 'mark', shape: 'tick', color: '#1e8a3a' },
   { type: 'wipe' },
-  { type: 'write', text: 'At most log_2(n) + 1 steps', color: '' },
-  { type: 'write', text: 'n = 1000  →  10 steps', color: '' },
+  { type: 'write', text: 'At most log_2(n) + 1 steps', color: '', say: 'Each step halves the list, so it takes at most log two of n, plus one, steps.' },
+  { type: 'write', text: 'n = 1000  →  10 steps', color: '', say: 'A thousand values take just ten.' },
   { type: 'mark', shape: 'box', color: '#c92a2a' },
 ];
 let backdrop: ClipBackdrop = 'night';
@@ -95,22 +105,25 @@ function codeBefore(n: number): string {
 }
 
 const boardKind = () => choice('cb-board') as 'whiteboard' | 'chalkboard';
+const voiceOn = () => voicePick.value !== '';
+/** A step's voice-over line, when there's a voice and the line has words. */
+const said = (say?: string) => (voiceOn() && say?.trim() ? { say: say.trim() } : {});
 function clipNow(): Clip {
-  const common = { aspect: choice('ca-size') as ClipAspect, speed: +speed.value, pause: 1 };
+  const common = { aspect: choice('ca-size') as ClipAspect, speed: +speed.value, pause: 1, ...(voiceOn() ? { voice: voicePick.value } : {}) };
   if (mode === 'board') {
     const ink = (c: string) => (c ? { color: c } : {});
-    const steps: ClipStep[] = boardEdits.map((e) => e.type === 'write' ? { type: 'write', text: e.text, ...ink(e.color) }
+    const steps: ClipStep[] = boardEdits.map((e): ClipStep => ({ ...(e.type === 'write' ? { type: 'write', text: e.text, ...ink(e.color) }
       : e.type === 'mark' ? { type: 'mark', shape: e.shape, ...ink(e.color) }
         : e.type === 'diagram' ? { type: 'diagram', kind: e.kind, text: e.text, ...(e.highlight.trim() ? { highlight: e.highlight } : {}), ...(e.pointers.trim() ? { pointers: e.pointers } : {}), ...ink(e.color) }
-          : { type: 'wipe' });
+          : { type: 'wipe' }), ...said(e.say) }));
     return { kind: 'board', board: boardKind(), font: fontPick.value as BoardFont, steps, ...common };
   }
-  const steps: ClipStep[] = [{ type: 'code', text: code.value, lang: lang.value as CodeLanguage, ...(title.value.trim() ? { title: title.value.trim() } : {}) }];
+  const steps: ClipStep[] = [{ type: 'code', text: code.value, lang: lang.value as CodeLanguage, ...(title.value.trim() ? { title: title.value.trim() } : {}), ...said(firstSay.value) }];
   for (const e of edits) {
-    if (e.type === 'highlight') steps.push({ type: 'highlight', from: e.from, to: Math.max(e.from, e.to) });
-    else if (e.type === 'error') steps.push({ type: 'error', line: e.line, ...(e.message.trim() ? { message: e.message.trim() } : {}), ...(e.fixes ? { fix: e.fix } : {}) });
-    else if (e.type === 'code') steps.push({ type: 'code', text: e.text, lang: e.lang, ...(e.title.trim() ? { title: e.title.trim() } : {}) });
-    else steps.push({ type: e.type, text: e.text });
+    if (e.type === 'highlight') steps.push({ type: 'highlight', from: e.from, to: Math.max(e.from, e.to), ...said(e.say) });
+    else if (e.type === 'error') steps.push({ type: 'error', line: e.line, ...(e.message.trim() ? { message: e.message.trim() } : {}), ...(e.fixes ? { fix: e.fix } : {}), ...said(e.say) });
+    else if (e.type === 'code') steps.push({ type: 'code', text: e.text, lang: e.lang, ...(e.title.trim() ? { title: e.title.trim() } : {}), ...said(e.say) });
+    else steps.push({ type: e.type, text: e.text, ...said(e.say) });
   }
   return { kind: 'code', steps, ...(themePick.value === 'light' ? { theme: themePick.value as EditorTheme } : {}), ...common };
 }
@@ -159,6 +172,10 @@ function card<T>(items: T[], n: number, label: string, first: number, redraw: ()
   li.append(head, body);
   return { li, body };
 }
+/** The step's voice-over line, under its other fields, while there's a voice. */
+function sayField(e: { say?: string }, body: HTMLElement, placeholder: string) {
+  if (voiceOn()) body.append(field('Says', text(e.say ?? '', (v) => (e.say = v), placeholder), true));
+}
 
 function renderSteps() {
   list.replaceChildren(...edits.map((e, n) => {
@@ -175,6 +192,7 @@ function renderSteps() {
     } else if (e.type === 'change') body.append(field('The code after the change', area(e.text, (v) => (e.text = v), Math.min(10, e.text.split('\n').length + 1)), true));
     else if (e.type === 'terminal') body.append(field('Lines starting with $ are commands; the lines under one are its output', area(e.text, (v) => (e.text = v), Math.min(8, e.text.split('\n').length + 1)), true));
     else body.append(field('Language', select(LANGS, e.lang, (v) => (e.lang = v))), field('File name', text(e.title, (v) => (e.title = v), 'Optional')), field('Code', area(e.text, (v) => (e.text = v), Math.min(10, e.text.split('\n').length + 1)), true));
+    sayField(e, body, 'What the voice-over says (optional)');
     return li;
   }));
   markStep();
@@ -193,6 +211,7 @@ function renderBoardSteps() {
         field('Highlight', text(e.highlight, (v) => (e.highlight = v), e.kind === 'array' ? '7, or [3] for a position' : 'Values, as 7, 9')),
         field('Pointers', text(e.pointers, (v) => (e.pointers = v), e.kind === 'array' ? 'i=0, j=3' : 'head=3')));
     } else body.append(Object.assign(document.createElement('p'), { className: 'cv-hint ca-wide', textContent: 'An eraser wipes what’s written, and the next steps start a new page.' }));
+    sayField(e, body, 'What the voice-over says (optional)');
     return li;
   }));
   markStep();
@@ -242,6 +261,8 @@ for (const t of tabs) {
 // ---- Preview ----
 
 let compiled: CompiledClip | undefined, time = 0, playing = false, last = 0;
+/** The clip `compiled` was laid out from. */
+let compiledFrom: Clip | undefined;
 function fit() {
   const [w, h] = clipPixels(choice('ca-size') as ClipAspect, 1920), box = stage.getBoundingClientRect();
   const room = { w: box.width - 32, h: box.height - 70 }, scale = Math.min(room.w / w, room.h / h);
@@ -273,16 +294,75 @@ function play() {
   if (!compiled) return;
   if (time >= compiled.length - 0.05) time = 0;
   playing = true;playBtn.textContent = '❚❚';playBtn.setAttribute('aria-label', 'Pause');last = performance.now();
+  startSound();
   requestAnimationFrame(tick);
 }
-function pause() { playing = false;playBtn.textContent = '▶';playBtn.setAttribute('aria-label', 'Play');markStep(); }
+function pause() { playing = false;stopSound();playBtn.textContent = '▶';playBtn.setAttribute('aria-label', 'Play');markStep(); }
 function tick(now: number) {
   if (!playing || !compiled) return;
-  time += (now - last) / 1000;last = now;
+  // With a voice-over, the preview keeps to the sound's clock while the sound plays (a browser can hold sound back).
+  time = sound?.ctx.state === 'running' ? sound.ctx.currentTime - sound.from : time + (now - last) / 1000;last = now;
   if (time >= compiled.length) { time = compiled.length;draw();pause();return; }
   draw();requestAnimationFrame(tick);
 }
-playBtn.addEventListener('click', () => (playing ? pause() : play()));
+playBtn.addEventListener('click', async () => {
+  if (playing) return pause();
+  if (await voiceLines()) play();
+});
+
+// ---- Voice-over ----
+
+/** Lines voiced so far. Ara's voices speak on this device, one line at a time. */
+const voices = new VoiceOver((words, voice, language, signal) => speakLocally(words, voice, (message) => { if (/load|download/i.test(message)) status.textContent = message; }, signal, language));
+let sound: { ctx: AudioContext; node: AudioBufferSourceNode; from: number } | undefined, soundCtx: AudioContext | undefined, soundOf: { clip: CompiledClip; buffer: AudioBuffer } | undefined;
+/** The voice-over for the clip as previewed: its lines, its track, and its captions. */
+function voiceOf() {
+  if (!compiled || !compiledFrom || !voiceOn()) return undefined;
+  const lines = voices.spoken(compiledFrom), voice = voiceTrack(compiledFrom, compiled, lines);
+  return voice ? { voice, captions: clipCaptions(compiledFrom, compiled, lines) } : undefined;
+}
+function startSound() {
+  stopSound();
+  const v = voiceOf();
+  if (!v || !compiled) return;
+  soundCtx ??= new AudioContext();
+  if (soundOf?.clip !== compiled) { const buffer = soundCtx.createBuffer(1, v.voice.samples.length, v.voice.sampleRate);buffer.copyToChannel(v.voice.samples as Float32Array<ArrayBuffer>, 0);soundOf = { clip: compiled, buffer }; }
+  void soundCtx.resume();
+  const node = soundCtx.createBufferSource();node.buffer = soundOf.buffer;node.connect(soundCtx.destination);
+  const at = soundCtx.currentTime + 0.05;node.start(at, time);
+  sound = { ctx: soundCtx, node, from: at - time };
+}
+function stopSound() { try { sound?.node.stop(); } catch { /* not started */ }sound = undefined; }
+let voicing = false;
+/** Voices the lines not voiced yet (the first time, Ara's voices download), then lays the clip out to their lengths. */
+async function voiceLines(): Promise<boolean> {
+  if (!compiledFrom || !voiceOn() || !voices.missing(compiledFrom) || voicing) return !voicing;
+  voicing = true;playBtn.disabled = true;save.disabled = true;status.classList.remove('error');
+  const fresh = !await araVoicesSaved();
+  try {
+    await voices.voice(compiledFrom, (done, total) => { if (done < total) status.textContent = `Voicing line ${done + 1} of ${total}…${fresh && done === 0 ? ` The first time, Ara’s voices download (${VOICE_DOWNLOAD}) and are kept on this device.` : ''}`; });
+    status.textContent = '';
+    await rebuild();
+    return true;
+  } catch (error) {
+    status.textContent = (error as Error).message;status.classList.add('error');
+    return false;
+  } finally { voicing = false;playBtn.disabled = false;save.disabled = !compiled; }
+}
+function voiceChanged() {
+  const on = voiceOn();
+  for (const el of document.querySelectorAll<HTMLElement>('[data-voice]')) el.hidden = !on;
+  renderSteps();renderBoardSteps();changed();
+}
+voicePick.addEventListener('change', voiceChanged);firstSay.addEventListener('input', () => changed());
+captionsBtn.addEventListener('click', async () => {
+  if (!await voiceLines()) return;
+  const v = voiceOf();
+  if (!v?.captions) { status.textContent = 'Write what the voice-over says on a step first.';return; }
+  const url = URL.createObjectURL(new Blob([v.captions], { type: 'application/x-subrip' }));
+  Object.assign(document.createElement('a'), { href: url, download: `${fileStem()}-captions.srt` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+});
 const scrub = (e: PointerEvent) => { const r = track.getBoundingClientRect();seek(((e.clientX - r.left) / r.width) * (compiled?.length ?? 0)); };
 track.addEventListener('pointerdown', (e) => { pause();track.setPointerCapture(e.pointerId);scrub(e); });
 track.addEventListener('pointermove', (e) => { if (track.hasPointerCapture(e.pointerId)) scrub(e); });
@@ -298,7 +378,11 @@ function measureFor(font: BoardFont) {
 let timer = 0;
 function changed(now = false) {
   clearTimeout(timer);
-  timer = window.setTimeout(async () => {
+  timer = window.setTimeout(() => void rebuild(), now ? 0 : 120);
+}
+/** Checks the steps and lays the clip out again (to its voice-over's lengths, as voiced so far). */
+async function rebuild() {
+  {
     const clip = clipNow(), problems = checkClip(clip), out = mode === 'code' ? notes : boardNotes;
     out.textContent = problems.join(' ');out.classList.toggle('error', problems.length > 0);
     // While a step is unfinished, the preview keeps the last clip that worked.
@@ -309,13 +393,15 @@ function changed(now = false) {
         if (key !== fontKey) { fontKey = key;fontsReady = loadBoardFonts([{ id: 'clip', kind: clip.board!, font: clip.font!, place: 'frame', items: clip.steps.filter((s) => s.type === 'write').map((s, i) => ({ id: `w${i}`, type: 'write', start: 0, duration: 0, text: (s as { text: string }).text, x: 0, y: 0, size: 40, align: 'left' })) }]); }
         await fontsReady;
         if (mode !== 'board') return;
-        compiled = compileClip(clipNow(), measureFor(clip.font!));
-      } else compiled = compileClip(clip);
+        const now = clipNow();
+        compiled = compileClip(now, measureFor(clip.font!), voices.seconds(now));compiledFrom = now;
+      } else { compiled = compileClip(clip, undefined, voices.seconds(clip));compiledFrom = clip; }
     }
-    save.disabled = !compiled || problems.length > 0;
+    save.disabled = !compiled || problems.length > 0 || voicing;
+    if (playing) { stopSound();startSound(); }
     ticks();seek(time);
     if (playWhenReady && compiled) { playWhenReady = false;play(); }
-  }, now ? 0 : 120);
+  }
 }
 code.addEventListener('input', () => changed());themePick.addEventListener('change', () => changed());title.addEventListener('input', () => changed());lang.addEventListener('change', () => changed());speed.addEventListener('change', () => changed());
 fontPick.addEventListener('change', () => changed());
@@ -355,16 +441,17 @@ save.addEventListener('click', async () => {
   if (busy) { busy.abort();return; }
   if (!compiled) return;
   pause();
-  const f = format(), size = clipPixels(choice('ca-size') as ClipAspect, quality.value === '720' ? 1280 : 1920), [w, h] = f === 'gif' ? gifPixels(size) : size;
+  if (!await voiceLines() || !compiled) return;
+  const f = format(), voice = f === 'gif' ? undefined : voiceOf(), size = clipPixels(choice('ca-size') as ClipAspect, quality.value === '720' ? 1280 : 1920), [w, h] = f === 'gif' ? gifPixels(size) : size;
   busy = new AbortController();save.textContent = 'Stop';status.classList.remove('error');
   const making = f === 'gif' ? 'the GIF' : f === 'png' ? 'the frames' : 'the video';
   try {
-    const blob = await clipFile(compiled, f, w, h, backdrop, busy.signal, (done, total) => { status.textContent = `Making ${making}… ${Math.round((100 * done) / total)}%`; });
+    const blob = await clipFile(compiled, f, w, h, backdrop, busy.signal, (done, total) => { status.textContent = `Making ${making}… ${Math.round((100 * done) / total)}%`; }, voice);
     const name = `${fileStem()}${EXTENSIONS[f]}`, url = URL.createObjectURL(blob);
     Object.assign(document.createElement('a'), { href: url, download: name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    status.textContent = `Downloaded ${name} (${(blob.size / 1e6).toFixed(1)} MB, ${Math.round(compiled.length)} s).`;
-    count('tool.download', `clips:${f}:${mode}:${choice('ca-size')}`);
+    status.textContent = `Downloaded ${name} (${(blob.size / 1e6).toFixed(1)} MB, ${Math.round(compiled.length)} s)${f === 'gif' && voiceOf() ? '. A GIF has no sound: the captions download on their own' : ''}.`;
+    count('tool.download', `clips:${f}:${mode}:${choice('ca-size')}${voice ? ':voice' : ''}`);
   } catch (error) {
     status.textContent = busy.signal.aborted ? 'Stopped.' : (error as Error).message;status.classList.toggle('error', !busy.signal.aborted);
     if (!busy.signal.aborted) count('tool.failed', 'clips');
