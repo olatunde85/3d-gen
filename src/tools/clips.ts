@@ -1,16 +1,17 @@
 /**
  * The Code animations page: code that types itself out, then the steps after it (lines highlighted, an error marked
  * and fixed, a change, a terminal's output, new code); or, on the Whiteboard tab, writing and maths by hand, marks and
- * diagrams that change step by step. Previewed on the page and downloaded as an MP4. Laid out and timed in
+ * diagrams that change step by step. Previewed on the page and downloaded as an MP4, a GIF, or a transparent WebM or
+ * PNG frames. Laid out and timed in
  * src/tools/clip/compile.ts, drawn with Educate's boards.
  */
 import { count, startUsage } from '../core/usage';
 import { siteMenu } from '../landing/nav';
 import { BOARD_FONTS, boardFamilies, loadBoardFonts, type BoardFont } from '../studio/board';
-import { CODE_LANGUAGES, type CodeLanguage } from '../studio/code';
+import { CODE_LANGUAGES, type CodeLanguage, type EditorTheme } from '../studio/code';
 import { DIAGRAM_LABELS, type DiagramKind } from '../studio/diagrams';
 import { checkClip, clipPixels, compileClip, type Clip, type ClipAspect, type ClipMark, type ClipStep, type CompiledClip } from './clip/compile';
-import { CLIP_BACKDROPS, clipMp4, drawClip, type ClipBackdrop } from './clip/render';
+import { CLIP_BACKDROPS, CLIP_FORMATS, clipFile, drawClip, gifPixels, type ClipBackdrop, type ClipFormat } from './clip/render';
 import { choice } from './stage';
 
 siteMenu();
@@ -25,6 +26,8 @@ const canvas = $<HTMLCanvasElement>('ca-canvas'), stage = $<HTMLDivElement>('ca-
 const track = $<HTMLDivElement>('ca-track'), clock = $<HTMLSpanElement>('ca-time');
 const speed = $<HTMLSelectElement>('ca-speed'), quality = $<HTMLSelectElement>('ca-quality'), backdrops = $<HTMLDivElement>('ca-backdrops');
 const save = $<HTMLButtonElement>('ca-save'), status = $<HTMLParagraphElement>('ca-status');
+const themePick = $<HTMLSelectElement>('ca-theme'), formatPick = $<HTMLSelectElement>('ca-format');
+for (const [id, f] of Object.entries(CLIP_FORMATS)) formatPick.add(new Option(f.label, id));
 
 for (const l of CODE_LANGUAGES) lang.add(new Option(LANGS[l], l));
 for (const [id, f] of Object.entries(BOARD_FONTS)) fontPick.add(new Option(f.label, id));
@@ -109,7 +112,7 @@ function clipNow(): Clip {
     else if (e.type === 'code') steps.push({ type: 'code', text: e.text, lang: e.lang, ...(e.title.trim() ? { title: e.title.trim() } : {}) });
     else steps.push({ type: e.type, text: e.text });
   }
-  return { kind: 'code', steps, ...common };
+  return { kind: 'code', steps, ...(themePick.value === 'light' ? { theme: themePick.value as EditorTheme } : {}), ...common };
 }
 
 // ---- The steps lists ----
@@ -250,7 +253,7 @@ function fit() {
 function draw() {
   const g = canvas.getContext('2d')!;
   if (!compiled) { g.clearRect(0, 0, canvas.width, canvas.height);return; }
-  drawClip(g, compiled, time, canvas.width, canvas.height, backdrop);
+  drawClip(g, compiled, time, canvas.width, canvas.height, CLIP_FORMATS[format()].clear ? 'none' : backdrop);
   const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   clock.textContent = `${fmt(time)} / ${fmt(compiled.length)}`;
   (track.querySelector('b') as HTMLElement).style.width = `${(100 * time) / compiled.length}%`;
@@ -314,7 +317,7 @@ function changed(now = false) {
     if (playWhenReady && compiled) { playWhenReady = false;play(); }
   }, now ? 0 : 120);
 }
-code.addEventListener('input', () => changed());title.addEventListener('input', () => changed());lang.addEventListener('change', () => changed());speed.addEventListener('change', () => changed());
+code.addEventListener('input', () => changed());themePick.addEventListener('change', () => changed());title.addEventListener('input', () => changed());lang.addEventListener('change', () => changed());speed.addEventListener('change', () => changed());
 fontPick.addEventListener('change', () => changed());
 for (const r of document.querySelectorAll<HTMLInputElement>('input[name="cb-board"]')) r.addEventListener('change', () => changed());
 for (const r of document.querySelectorAll<HTMLInputElement>('input[name="ca-size"]')) r.addEventListener('change', () => { fit();changed(); });
@@ -328,6 +331,21 @@ backdrops.replaceChildren(...Object.entries(CLIP_BACKDROPS).map(([id, b]) => {
 
 // ---- Download ----
 
+const format = () => formatPick.value as ClipFormat;
+const EXTENSIONS: Record<ClipFormat, string> = { mp4: '-animation.mp4', gif: '-animation.gif', webm: '-animation.webm', png: '-frames.zip' };
+/** A transparent file shows its preview over a checkerboard, with no backdrop to choose; a GIF is made at 720p at most. */
+function formatChanged() {
+  const f = format(), clear = CLIP_FORMATS[f].clear;
+  stage.classList.toggle('clear', clear);
+  for (const b of backdrops.children) (b as HTMLButtonElement).disabled = clear;
+  backdrops.title = clear ? 'A transparent file has no backdrop' : '';
+  quality.disabled = f === 'gif';quality.title = f === 'gif' ? 'A GIF is made at 720p at most, to keep it small' : '';
+  if (!busy) label();
+  status.textContent = '';draw();
+}
+const label = () => { save.textContent = `Download ${({ mp4: 'MP4', gif: 'GIF', webm: 'WebM', png: 'PNG frames' } as const)[format()]}`; };
+formatPick.addEventListener('change', formatChanged);
+
 const fileStem = () => {
   const from = mode === 'code' ? title.value.trim().replace(/\.[^.]+$/, '') || 'code' : (boardEdits.find((e) => e.type === 'write') as { text: string } | undefined)?.text.split('\n')[0].slice(0, 40) || 'whiteboard';
   return from.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'clip';
@@ -337,19 +355,20 @@ save.addEventListener('click', async () => {
   if (busy) { busy.abort();return; }
   if (!compiled) return;
   pause();
-  const [w, h] = clipPixels(choice('ca-size') as ClipAspect, quality.value === '720' ? 1280 : 1920);
+  const f = format(), size = clipPixels(choice('ca-size') as ClipAspect, quality.value === '720' ? 1280 : 1920), [w, h] = f === 'gif' ? gifPixels(size) : size;
   busy = new AbortController();save.textContent = 'Stop';status.classList.remove('error');
+  const making = f === 'gif' ? 'the GIF' : f === 'png' ? 'the frames' : 'the video';
   try {
-    const blob = await clipMp4(compiled, w, h, backdrop, busy.signal, (done, total) => { status.textContent = `Making the video… ${Math.round((100 * done) / total)}%`; });
-    const name = `${fileStem()}-animation.mp4`, url = URL.createObjectURL(blob);
+    const blob = await clipFile(compiled, f, w, h, backdrop, busy.signal, (done, total) => { status.textContent = `Making ${making}… ${Math.round((100 * done) / total)}%`; });
+    const name = `${fileStem()}${EXTENSIONS[f]}`, url = URL.createObjectURL(blob);
     Object.assign(document.createElement('a'), { href: url, download: name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     status.textContent = `Downloaded ${name} (${(blob.size / 1e6).toFixed(1)} MB, ${Math.round(compiled.length)} s).`;
-    count('tool.download', `clips:${mode}:${choice('ca-size')}`);
+    count('tool.download', `clips:${f}:${mode}:${choice('ca-size')}`);
   } catch (error) {
     status.textContent = busy.signal.aborted ? 'Stopped.' : (error as Error).message;status.classList.toggle('error', !busy.signal.aborted);
     if (!busy.signal.aborted) count('tool.failed', 'clips');
-  } finally { busy = undefined;save.textContent = 'Download MP4'; }
+  } finally { busy = undefined;label(); }
 });
 
 new ResizeObserver(fit).observe(stage);

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Code and Whiteboard Animation Maker: Code, Maths and Diagrams as MP4 | Ara 3D Gen</title>
-    <meta name="description" content="Animate code typing itself out, with highlights, a bug fixed, changes and terminal output, or handwriting, maths and diagrams on a whiteboard. Free MP4 for YouTube, Shorts and posts, made in your browser." />
+    <meta name="description" content="Animate code typing itself out, with highlights, a bug fixed, changes and terminal output, or handwriting, maths and diagrams on a whiteboard. Free MP4, GIF or transparent video for YouTube, Shorts and posts, made in your browser." />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -13,7 +13,7 @@
     <meta property="og:url" content="https://ara3dgen.com/tools/code-animations/" />
     <meta property="og:site_name" content="Ara 3D Gen" />
     <meta property="og:title" content="Code animations" />
-    <meta property="og:description" content="Code that types itself out, or handwriting, maths and diagrams on a whiteboard, as an MP4. Free, in your browser." />
+    <meta property="og:description" content="Code that types itself out, or handwriting, maths and diagrams on a whiteboard, as an MP4 or a GIF. Free, in your browser." />
     <meta property="og:image" content="https://ara3dgen.com/og.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#09090b" />
@@ -48,7 +48,7 @@
           <button type="button" class="nav-drop-btn" aria-expanded="false" aria-controls="nav-tools">Tools <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
           <div class="nav-drop" id="nav-tools">
             <a href="../../tools/animate-your-character/"><b>Animate your character</b><span>Ara’s animations on your rigged model</span></a>
-            <a href="../../tools/code-animations/" aria-current="page"><b>Code animations</b><span>Code, maths and diagrams, as MP4</span></a>
+            <a href="../../tools/code-animations/" aria-current="page"><b>Code animations</b><span>Code, maths and diagrams, as MP4 or GIF</span></a>
             <a href="../../tools/convert-glb-fbx/"><b>GLB ↔ FBX</b><span>Your rigged character, with its animations</span></a>
             <a href="../../tools/retarget-animations/"><b>Retarget animations</b><span>Mixamo and mocap onto your character</span></a>
             <a href="../../tools/rig-a-character/"><b>Rig your character</b><span>A skeleton for a model without one</span></a>
@@ -74,7 +74,7 @@
         <h1>Code animations</h1>
         <p class="cv-private"><i></i>Runs in your browser. Your code isn’t uploaded.</p>
       </div>
-      <p class="cv-lede">Paste your code and watch it type itself out, then highlight lines, fix a bug, change it and print its output. Or write by hand on a whiteboard: maths, and arrays, stacks and trees that change step by step. Download an MP4 for a tutorial, YouTube, Shorts or a post.</p>
+      <p class="cv-lede">Paste your code and watch it type itself out, then highlight lines, fix a bug, change it and print its output. Or write by hand on a whiteboard: maths, and arrays, stacks and trees that change step by step. Download an MP4 or a GIF for a tutorial, YouTube, Shorts or a post, or a transparent video to lay over your own footage.</p>
 
       <div class="cv-work">
         <div class="cv-steps">
@@ -148,10 +148,12 @@
             </div>
             <div class="ca-look">
               <label class="ca-field">Speed <select id="ca-speed"><option value="0.6">Slow</option><option value="1" selected>Normal</option><option value="1.6">Fast</option></select></label>
+              <label class="ca-field" data-panel="code">Editor <select id="ca-theme"><option value="dark" selected>Dark</option><option value="light">Light</option></select></label>
               <div class="ca-field" data-panel="code">Backdrop <div class="ca-backdrops" id="ca-backdrops" role="group" aria-label="Backdrop"></div></div>
             </div>
             <div class="cv-go-row">
               <label class="ca-field ca-quality">Quality <select id="ca-quality"><option value="1080" selected>1080p</option><option value="720">720p</option></select></label>
+              <label class="ca-field ca-format">File <select id="ca-format"></select></label>
               <button type="button" class="btn btn-primary cv-go" id="ca-save" disabled>Download MP4</button>
             </div>
             <p class="cv-status" id="ca-status" role="status"></p>
@@ -161,7 +163,7 @@
       </div>
 
       <div class="cv-more">
-        <section><h2>How it works</h2><p>Code types out at about 25 characters a second, and each step after it plays in turn with a pause to read it. Colours follow JavaScript, Python, HTML, CSS or SQL, and a change marks the lines going in red and types the new ones in green. On the whiteboard, writing goes down the board a line at a time, and a wipe starts a new page. The video is drawn and encoded on your device, at 30 frames a second.</p></section>
+        <section><h2>How it works</h2><p>Code types out at about 25 characters a second, and each step after it plays in turn with a pause to read it. Colours follow JavaScript, Python, HTML, CSS or SQL, and a change marks the lines going in red and types the new ones in green. On the whiteboard, writing goes down the board a line at a time, and a wipe starts a new page. The video is drawn and encoded on your device, at 30 frames a second (a GIF at 15, and at most 720p). A transparent WebM, or PNG frames in a zip, have no backdrop or board behind the code, writing and diagrams, so they can go over other footage in a video editor.</p></section>
         <section><h2>In a lesson</h2><p>The same code, writing and diagrams, with a teacher who explains them and a voice, are steps in <a href="../../educate/">Ara Educate</a>, which makes whole lessons for YouTube.</p></section>
         <section><h2>Tips</h2><p>Short snippets read best: under 20 lines and 60 characters a line fill the frame at a size people can read on a phone. For Shorts and Reels, choose 9:16 and keep lines shorter still.</p></section>
       </div>

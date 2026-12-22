@@ -41,7 +41,11 @@
 .ca-backdrops { display: flex; gap: 6px; height: 34px; align-items: center; }
 .ca-backdrops button { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line-2); cursor: pointer; padding: 0; }
 .ca-backdrops button[aria-pressed="true"] { border-color: var(--text); box-shadow: 0 0 0 2px var(--accent); }
-.ca-quality { flex: none; }
+.ca-quality, .ca-format { flex: none; }
+.ca-backdrops button:disabled { opacity: .3; cursor: default; box-shadow: none; }
+.ca-field select:disabled { opacity: .5; }
+/* A transparent file's preview: what's drawn over a checkerboard. */
+.ca-stage.clear canvas { background: repeating-conic-gradient(#6b6f78 0 25%, #575b64 0 50%) 0 0 / 20px 20px; }
 
 @media (max-width: 900px) {
   .ca-dl { grid-template-columns: minmax(0, 1fr); }
