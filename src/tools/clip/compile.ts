@@ -8,7 +8,7 @@ import { checkDiagram, diagramValues, diagramWeight, layoutDiagram, DIAGRAM_KIND
 import { layoutWrite, type Measure } from '../../studio/maths';
 import { CODE_LANGUAGES, diffLines, diffTime, type CodeError, type CodeHighlight, type CodeItem, type CodeLanguage, type EditorTheme } from '../../studio/code';
 
-export type ClipStep =
+export type ClipStep = (
   /** New code, typed out (the first step, or a new snippet in place of the last). */
   | { type: 'code'; text: string; lang?: CodeLanguage; title?: string }
   /** The code changes to this: lines going are marked and fold away, new ones type in. */
@@ -27,7 +27,9 @@ export type ClipStep =
   /** An array, stack, queue, list or tree. Straight after another of its kind, it changes that one into this. */
   | { type: 'diagram'; kind: DiagramKind; text: string; highlight?: string; pointers?: string; color?: string }
   /** The board wiped clean, for a new page. */
-  | { type: 'wipe' };
+  | { type: 'wipe' }
+  /** What the voice-over says as the step plays (the step lasts until it's said). */
+) & { say?: string };
 export const CLIP_MARKS = ['underline', 'box', 'circle', 'tick', 'cross'] as const;
 export type ClipMark = typeof CLIP_MARKS[number];
 /** Steps that go on code's editor window, and steps that go on a board. */
@@ -51,6 +53,9 @@ export interface Clip {
   speed: number;
   /** Seconds to wait after each step, so it can be read. */
   pause: number;
+  /** The voice-over's voice (one of Ara's voices, F1 to F5 or M1 to M5) and language, for the steps' lines. */
+  voice?: string;
+  lang?: string;
 }
 
 /** A clip laid out and timed: the board to draw (its height in board pixels, its width BOARD_W) and when each step runs. */
@@ -71,7 +76,15 @@ export function clipShift(clip: CompiledClip, time: number): number {
   return dy;
 }
 
-export const MAX_CLIP_STEPS = 40, MAX_CLIP_LENGTH = 180, MAX_CODE_LINES = 60, MAX_LINE = 160;
+export const MAX_CLIP_STEPS = 40, MAX_CLIP_LENGTH = 180, MAX_CODE_LINES = 60, MAX_LINE = 160, MAX_SAY = 300;
+
+/** What's wrong with the steps' voice-over lines (nothing when they're fine). */
+function checkSays(clip: Clip): string[] {
+  const notes: string[] = [];
+  clip.steps.forEach((s, i) => { if (s.say && s.say.length > MAX_SAY) notes.push(`Step ${i + 1}: a voice-over line is up to ${MAX_SAY} characters; split it over the steps.`); });
+  if (clip.voice !== undefined && !/^[FM][1-5]$/.test(clip.voice)) notes.push(`The voice is one of F1 to F5 or M1 to M5.`);
+  return notes;
+}
 
 /** The size a clip is made at, in pixels, for its aspect and its larger side (1080 or 1920 for 1080p). */
 export function clipPixels(aspect: ClipAspect, long: 1280 | 1920): [number, number] {
@@ -81,8 +94,8 @@ export function clipPixels(aspect: ClipAspect, long: 1280 | 1920): [number, numb
 
 /** What's wrong with a clip's steps, in words for the person making it (nothing when it's fine). */
 export function checkClip(clip: Clip): string[] {
-  if (clip.kind === 'board') return checkBoardClip(clip);
-  const notes: string[] = [];
+  if (clip.kind === 'board') return [...checkBoardClip(clip), ...checkSays(clip)];
+  const notes: string[] = checkSays(clip);
   if (!clip.steps.length) return ['Add some code to begin.'];
   if (clip.steps.length > MAX_CLIP_STEPS) notes.push(`A clip has up to ${MAX_CLIP_STEPS} steps.`);
   if (clip.steps[0].type !== 'code') notes.push('A clip starts with code.');
@@ -119,8 +132,8 @@ const terminalTime = (text: string, speed: number) => Math.max(0.8, text.split('
  * as reads well. What shows is kept in the middle of the frame: the code alone at first, then the code and its
  * terminal, gliding up as the terminal opens (the clip's `shifts`).
  */
-export function compileClip(clip: Clip, measure?: Measure): CompiledClip {
-  if (clip.kind === 'board') return compileBoardClip(clip, measure);
+export function compileClip(clip: Clip, measure?: Measure, spoken?: (number | undefined)[]): CompiledClip {
+  if (clip.kind === 'board') return compileBoardClip(clip, measure, spoken);
   const [a, b] = CLIP_ASPECTS[clip.aspect], width = BOARD_W, height = Math.round((BOARD_W * b) / a);
   const speed = Math.min(3, Math.max(0.25, clip.speed || 1)), pause = Math.min(5, Math.max(0, clip.pause ?? 1));
   const board: Board = { id: 'clip', kind: 'screen', font: 'sans', place: 'frame', items: [] };
@@ -227,7 +240,8 @@ export function compileClip(clip: Clip, measure?: Measure): CompiledClip {
         break;
       }
     }
-    t = start + length + pause;
+    // A step lasts until its voice-over line has been said.
+    t = start + Math.max(length, spoken?.[i] ?? 0) + pause;
     times.push({ start, end: t });
   });
   endLit(t);
@@ -268,7 +282,7 @@ interface Box { x: number; y: number; w: number; h: number }
  * diagram and the changes after it sized for the largest of them. A page that would overflow is drawn smaller.
  * Writing is measured with `measure` (ems of the board's handwriting, from a canvas) where there is one, or estimated.
  */
-function compileBoardClip(clip: Clip, measure?: Measure): CompiledClip {
+function compileBoardClip(clip: Clip, measure?: Measure, spoken?: (number | undefined)[]): CompiledClip {
   const [a, b] = CLIP_ASPECTS[clip.aspect], width = BOARD_W, height = Math.round((BOARD_W * b) / a);
   const speed = Math.min(3, Math.max(0.25, clip.speed || 1)), pause = Math.min(5, Math.max(0, clip.pause ?? 1));
   const kind = clip.board ?? 'whiteboard', board: Board = { id: 'clip', kind, font: clip.font ?? 'kalam', place: 'frame', items: [] };
@@ -356,7 +370,7 @@ function compileBoardClip(clip: Clip, measure?: Measure): CompiledClip {
       items.push({ id: `s${i}`, type: 'clear', start, duration: length, wipes: [wipe] });
       onPage = [];last = undefined;
     }
-    t = start + length + (step.type === 'wipe' ? 0.3 : pause);
+    t = start + Math.max(length, spoken?.[i] ?? 0) + (step.type === 'wipe' ? 0.3 : pause);
     times.push({ start, end: t });
   });
   return { board, width, height, length: Math.min(MAX_CLIP_LENGTH, t + 0.6), steps: times, shifts: [] };

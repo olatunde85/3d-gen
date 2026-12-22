@@ -10,6 +10,7 @@ import type { CodeItem, TerminalItem } from '../src/studio/code';
 import type { DiagramItem, ShapeItem, WriteItem } from '../src/studio/board';
 import { layoutWrite } from '../src/studio/maths';
 import { layoutDiagram } from '../src/studio/diagrams';
+import { VoiceOver, clipCaptions, voiceTrack } from '../src/tools/clip/voice';
 
 const average = 'function average(numbers) {\n  let total = 0;\n  for (const n of numbers) total += n;\n  return total / numbers.lenght;\n}\n\nconsole.log(average([3, 5, 7]));';
 const CLIPS: Record<string, ClipStep[]> = {
@@ -111,4 +112,31 @@ for (const [name, steps] of Object.entries(BOARDS)) {
 assert.match(checkClip({ kind: 'board', steps: [{ type: 'mark', shape: 'box' }], aspect: '16:9', speed: 1, pause: 1 }).join(), /Step 1: a mark goes on something/);
 assert.match(checkClip({ kind: 'board', steps: [{ type: 'diagram', kind: 'tree', text: '8(3' }], aspect: '16:9', speed: 1, pause: 1 }).join(), /Step 1: .*brackets/);
 assert.match(checkClip({ kind: 'board', steps: [{ type: 'code', text: 'x' }], aspect: '16:9', speed: 1, pause: 1 }).join(), /writing, marks, diagrams and wipes/);
-console.log(`OK clips: ${checked} clips laid out inside the frame, messages clear of their lines, marks clear of what follows, steps in order`);
+
+// A voice-over: each step lasts until its line is said, the lines go on one track at their steps' starts, and the
+// captions are timed to them, without the voice's tags.
+for (const kind of ['code', 'board'] as const) {
+  const steps: ClipStep[] = kind === 'code' ? [{ type: 'code', text: 'let a = 1;', say: 'One line.' }, { type: 'highlight', from: 1, say: 'Lit, <laugh> nicely.' }, { type: 'highlight', from: 1 }]
+    : [{ type: 'write', text: 'x^2', say: 'x squared.' }, { type: 'mark', shape: 'underline', say: 'Underlined, <breath> twice.' }, { type: 'wipe' }];
+  const clip = { kind, voice: 'F3', steps, aspect: '16:9' as const, speed: 1, pause: 0.5 }, rate = 1000;
+  assert.deepEqual(checkClip(clip), [], `${kind} voice-over`);
+  const said: string[] = [];
+  const voices = new VoiceOver(async (text, voice) => { said.push(`${voice}:${text}`);return { samples: new Float32Array(rate * 6).fill(0.5), sampleRate: rate }; });
+  assert.equal(voices.missing(clip), 2);
+  await voices.voice(clip, () => {});
+  assert.deepEqual(said, steps.filter((st) => st.say).map((st) => `F3:${st.say}`), `${kind}: each line voiced once`);
+  assert.equal(voices.missing(clip), 0);
+  const plain = compileClip(clip), voiced = compileClip(clip, undefined, voices.seconds(clip));
+  for (const i of [0, 1]) assert.ok(voiced.steps[i].end - voiced.steps[i].start >= 6 + 0.5 - 1e-9, `${kind} step ${i + 1} waits for its line`);
+  assert.ok(voiced.length > plain.length + 6, `${kind}: the voice-over lengthens the clip`);
+  const lines = voices.spoken(clip), track = voiceTrack(clip, voiced, lines)!;
+  assert.equal(track.samples.length, Math.ceil(voiced.length * rate));
+  assert.equal(track.samples[Math.round(voiced.steps[1].start * rate) + 10], 0.5, `${kind}: the second line starts with its step`);
+  assert.equal(track.samples[Math.round(voiced.steps[2].start * rate) + 10], 0, `${kind}: a step with no line is quiet`);
+  const srt = clipCaptions(clip, voiced, lines);
+  assert.match(srt, /^1\n00:00:00,400 --> 00:00:06,400\n/, `${kind} captions: ${srt}`);
+  assert.ok(!srt.includes('<'), `${kind} captions leave out the voice's tags`);
+}
+assert.match(checkClip({ steps: [{ type: 'code', text: 'x', say: 'a'.repeat(301) }], aspect: '16:9', speed: 1, pause: 1 }).join(), /Step 1: a voice-over line is up to 300/);
+assert.match(checkClip({ voice: 'Q7', steps: [{ type: 'code', text: 'x' }], aspect: '16:9', speed: 1, pause: 1 }).join(), /F1 to F5 or M1 to M5/);
+console.log(`OK clips: ${checked} clips laid out inside the frame, messages clear of their lines, marks clear of what follows, steps in order; voice-overs timed, on one track and captioned`);
