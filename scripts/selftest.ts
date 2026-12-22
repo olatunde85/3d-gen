@@ -17,6 +17,7 @@ import { checkInteractions } from './interaction-check';
 import { Animator } from '../src/core/anim/evaluate';
 import { CLIPS, clipById } from '../src/core/anim/clips';
 import { MOCAP_DATA } from '../src/core/anim/clips/mocap-data';
+import { MOCAP_INFO } from '../src/core/anim/clips/mocap-info';
 import { nodeLibrary } from './node-assets';
 import { boneFor } from '../src/core/rig/poses';
 import { WEAPONS } from '../src/core/props/weapons';
@@ -56,6 +57,13 @@ const fail = (msg: string) => {
   failures++;
   console.error('FAIL', msg);
 };
+
+// Each take's timing (loaded before its frames in the builder) matches its frames.
+for (const [id, d] of Object.entries(MOCAP_DATA)) {
+  const info = MOCAP_INFO[id];
+  if (!info || info.duration !== d.duration || info.loop !== d.loop || JSON.stringify(info.travel) !== JSON.stringify(d.travel)) fail(`mocap-info.ts is out of step with mocap-data.ts for "${id}": run npm run build-mocap`);
+}
+if (Object.keys(MOCAP_INFO).length !== Object.keys(MOCAP_DATA).length) fail('mocap-info.ts lists other takes than mocap-data.ts: run npm run build-mocap');
 
 function checkMesh(m: MeshData, label: string, height: number) {
   const vc = m.positions.length / 3;

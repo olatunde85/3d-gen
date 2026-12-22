@@ -2,9 +2,12 @@
 import {build,type Plugin} from 'vite';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
+import {eagerMocap} from './eager-mocap.ts';
 export interface RuntimePackage {version:1;html:string;files:string[];notices:string}
 export async function compilePlayRuntime():Promise<Record<string,string|Uint8Array>>{
- const root=resolve(import.meta.dirname,'..'),result=await build({configFile:false,root,publicDir:false,base:'./',logLevel:'error',build:{write:false,target:'es2022',cssCodeSplit:false,minify:true,rollupOptions:{input:resolve(root,'src/play/standalone.ts'),output:{format:'iife',entryFileNames:'player-[hash].js',assetFileNames:'player-[hash][extname]'}}}});
+ const root=resolve(import.meta.dirname,'..'),result=await build({configFile:false,root,publicDir:false,base:'./',logLevel:'error',
+  // One classic script, which can't wait at the top level: the motion capture is part of it.
+  plugins:[eagerMocap()],build:{write:false,target:'es2022',cssCodeSplit:false,minify:true,rollupOptions:{input:resolve(root,'src/play/standalone.ts'),output:{format:'iife',entryFileNames:'player-[hash].js',assetFileNames:'player-[hash][extname]'}}}});
  const output=Array.isArray(result)?result[0].output:'output'in result?result.output:[];
  const files:Record<string,string|Uint8Array>={};let js='',css='';
  for(const item of output){files[item.fileName]=item.type==='chunk'?item.code:item.source;if(item.type==='chunk'&&item.isEntry)js=item.fileName;else if(item.fileName.endsWith('.css'))css=item.fileName;}

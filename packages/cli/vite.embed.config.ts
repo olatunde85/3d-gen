@@ -5,14 +5,16 @@
 import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import { catalog } from './catalog-plugin.ts';
+import { eagerMocap } from '../../scripts/eager-mocap.ts';
 
 export default defineConfig({
   root: import.meta.dirname,
   publicDir: false,
   // The model worker, loaded the first time a model is shown, is found beside embed.js wherever it is served from.
   base: './',
-  plugins: [catalog()],
-  worker: { format: 'es', rollupOptions: { output: { inlineDynamicImports: true } } },
+  // The motion capture stays part of the file rather than a separate one (see scripts/eager-mocap.ts).
+  plugins: [catalog(), eagerMocap()],
+  worker: { format: 'es', plugins: () => [eagerMocap()], rollupOptions: { output: { inlineDynamicImports: true } } },
   build: {
     outDir: resolve(import.meta.dirname, 'dist'),
     emptyOutDir: false,

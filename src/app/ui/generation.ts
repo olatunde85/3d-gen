@@ -2,6 +2,7 @@
  * Building characters: one build in flight at a time; changes made meanwhile are folded into the
  * next build. Each finished build is shown right away, so dragging a slider updates progressively.
  */
+import { loadMocap } from '../../core/anim/clips/mocap-store';
 import { countOnce, usageReady } from '../../core/usage';
 import { autoSkin, type Character } from '../../core/human';
 import { triangleCount } from '../../core/mesh';
@@ -69,6 +70,8 @@ export function generation(ctx: Omit<Ctx, 'whenIdle' | 'playClip'>): { regenerat
         ch = await engine.build(p, (stage) => {
           busy.stage(`${stage}…`);
           if (!store.current) $('#loading-text').textContent = `${stage}…`;
+          // Every download the character needs is done: the recorded motion uses the idle connection meanwhile.
+          if (stage === 'Shaping body') void loadMocap();
         });
       } catch (e) {
         console.error(e);
@@ -79,6 +82,7 @@ export function generation(ctx: Omit<Ctx, 'whenIdle' | 'playClip'>): { regenerat
       viewer.show(ch);
       $('#loading').hidden = true;
       usageReady();
+      void loadMocap();
       const ms = performance.now() - t0;
       const skin = p.skin === 'auto' ? ` · skin: ${autoSkin(p, cat.skins).name}` : '';
       $('#stats').textContent =

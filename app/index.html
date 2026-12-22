@@ -73,6 +73,8 @@
         <button id="share-btn" title="Share this character">↗ Share</button>
       </div>
     </main>
+    <!-- The motion-capture frames load once the first character is on screen (src/core/anim/clips/mocap-store.ts). -->
+    <script>globalThis.__araDeferMocap = true;</script>
     <script type="module" src="/src/app/main.ts"></script>
   </body>
 </html>

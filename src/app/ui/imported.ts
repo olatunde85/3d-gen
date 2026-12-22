@@ -3,6 +3,7 @@
  * the view. It plays every animation and content pack and exports with them baked in. Ara's body, clothing and look
  * controls step aside while it's shown (they shape Ara's own characters); Back to Ara characters returns to them.
  */
+import { loadMocap } from '../../core/anim/clips/mocap-store';
 import { usageReady } from '../../core/usage';
 import { triangleCount } from '../../core/mesh';
 import { CARRIED, CARRY_LABELS, type CarryId } from '../../core/props/carry';
@@ -55,6 +56,7 @@ export function importedCharacterUi(ctx: Ctx) {
     viewer.show(ch);
     $('#loading').hidden = true;
     usageReady();
+    void loadMocap();
     $('#stats').textContent = `${(ch.height * 100).toFixed(0)} cm · ${c.report.bones} bones · ${triangleCount(ch.mesh).toLocaleString()} tris · ${ch.mesh.materials.length} materials · imported`;
     store.useImported(ch);
     await render();
