@@ -32,6 +32,9 @@ import { VOICE_LANGUAGES, type VoiceLanguage } from '../studio/audio/voices';
 import { LESSON_MUSIC_VOLUME, type LessonMusic, LESSON_SETS, MAX_STEPS, WRITING_BOARDS, compileLesson, lessonLength, newLesson, parseLesson, stepTimes, type Lesson, type Step, type StepType, type Voiced } from './lesson';
 import type { Region } from '../studio/board';
 import { setupLessonProps } from './props';
+import { count, countOnce, startUsage, usageReady } from '../core/usage';
+import { usageBand } from '../core/usage-events';
+startUsage('educate');
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const BASE = import.meta.env.BASE_URL, STORAGE = 'ara.educate.lesson.v1', VOICES = 'ara.educate.voices.v1';
@@ -820,10 +823,12 @@ $('start-export').addEventListener('click', async () => {
       download(blob, video.name);
       $('export-file').textContent = `${video.name} · ${(blob.size / 1e6).toFixed(1)} MB · in your downloads`;
     }
+    count('educate.export', `${size}p:${usageBand(durationOf(project), [30, 60, 120, 300, 600])}`);
     youtubePane();pane('done');
   } catch (error) {
     if (file) await file.stream.abort().catch(() => {});
     if (signal.aborted) return;
+    count('educate.export-failed', (error as Error)?.name ?? 'error');
     $('export-error').textContent = (error as Error).message;pane('failed');
   } finally {
     if (exporting?.signal === signal) exporting = undefined;
@@ -876,9 +881,10 @@ requestAnimationFrame(tick);
     const assets = new URL(`${BASE}assets/`, location.href).href;
     lib = await (libLoading = new AssetLibrary(fetchSource(assets)).initCatalog());engine = new Engine(lib, assets);
     await syncCast();
+    usageReady();
     void showImages();
     scheduleVoices();
-  } catch (error) { notify((error as Error).message);$('loading').hidden = true; }
+  } catch (error) { countOnce('error', 'educate:load');notify((error as Error).message);$('loading').hidden = true; }
 })();
 if (new URLSearchParams(location.hash.slice(1)).has('demo')) Object.assign(window, { educate: { get lesson() { return lesson; }, get project() { return project; }, scene, open: (value: unknown) => openLesson(parseLesson(JSON.stringify(value))), seek, start: (replacing = true) => showStart(replacing), get ready() { return scene.actors.size > 0 && $('loading').hidden; }, get voices() { return $('voices-label').textContent; } } });
 else if (firstVisit && !linked && !wanted) void showStart(false);

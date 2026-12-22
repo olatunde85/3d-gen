@@ -56,6 +56,7 @@ The first run downloads the character data (about 50 MB) and caches it; `ara3d s
 - **261 animations:** pick only the ones you need, with optional root motion.
 - **Props:** weapons, carried items and 13 vehicles fitted to the rider.
 - **In the browser:** random characters from a seed, characters designed in the [Ara builder](https://ara3dgen.com/app/) from their share link, new colours for clothes, bags and vehicles, and faces that change expression, blink and lip-sync (Oculus viseme names).
+- **Usage counts:** the command line and MCP server count which commands and tools ran and whether they worked, never files, names or prompts. `ARA3D_TELEMETRY=0` turns that off; see [usage counts](https://ara3dgen.com/docs/usage-counts/).
 - **Licence:** the code is MIT. Characters are built from CC0 MakeHuman data, with animations from the CMU Graphics Lab Motion Capture Database, so you can use them in commercial projects.
 
 What each release contains: [CHANGELOG.md](https://github.com/olatunde85/3d-gen/blob/main/packages/cli/CHANGELOG.md).

@@ -4,19 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Privacy Policy · Ara 3D Gen</title>
-    <meta name="description" content="How Ara 3D Gen, Ara 3D Studio and Ara Play handle your data: your work stays in your browser, with no accounts, ads or tracking." />
+    <meta name="description" content="How Ara 3D Gen, Ara 3D Studio and Ara Play handle your data: your work stays in your browser, with no accounts, ads or tracking cookies." />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="canonical" href="https://ara3dgen.com/privacy/" />
     <meta name="theme-color" content="#0f1116" />
     <link rel="stylesheet" href="/src/legal/legal.css" />
+    <script type="module" src="/src/legal/privacy.ts"></script>
   </head>
   <body>
     <header class="legal-top"><a class="home" href="../"><img src="/logo.svg" alt="" width="22" height="22" />Ara <span>3D Gen</span></a><nav><a href="../terms/">Terms</a><a href="../privacy/" aria-current="page">Privacy</a></nav></header>
     <main>
       <h1>Privacy Policy</h1>
-      <p class="updated">Last updated 18 November 2026</p>
-      <div class="summary"><p><strong>In short:</strong> Ara runs in your browser. There are no accounts, ads, analytics or tracking cookies, and the characters, films and games you make stay on your device unless you choose to publish or share them.</p></div>
+      <p class="updated">Last updated 22 December 2026</p>
+      <div class="summary"><p><strong>In short:</strong> Ara runs in your browser. There are no accounts, ads or tracking cookies, and the characters, films and games you make stay on your device unless you choose to publish or share them. To see what to improve, Ara keeps <a href="#usage">daily totals of how its apps are used</a>, which can't be traced to you, and you can turn them off.</p></div>
 
       <p>This policy covers ara3dgen.com: Ara 3D Gen (the character builder), Ara 3D Studio and Ara Play, together "Ara". Ara is run by Joshua Olatunde ("we", "us").</p>
 
@@ -36,9 +37,20 @@
       <h2>What we don't do</h2>
       <ul>
         <li>No accounts or sign-in.</li>
-        <li>No analytics, advertising or tracking cookies.</li>
+        <li>No advertising, tracking cookies or profiles of anyone.</li>
         <li>No selling or sharing of personal data.</li>
       </ul>
+
+      <h2 id="usage">Usage counts</h2>
+      <p>To see which parts of Ara people use, where they get stuck and what breaks, Ara counts a few things:</p>
+      <ul>
+        <li><strong>Visits:</strong> Cloudflare Web Analytics counts page visits, how quickly pages load, the kind of browser and device, the country and the site that linked here. It sets no cookies and doesn't identify you. See <a href="https://www.cloudflare.com/web-analytics/">Cloudflare Web Analytics</a>.</li>
+        <li><strong>In the apps:</strong> which app was opened and on what kind of device (phone, tablet or computer); roughly how long the first character or scene took to appear; what was finished, such as a character exported as GLB, a film or lesson video made, or a game published; and problems, such as an export failing or the 3D view not starting.</li>
+        <li><strong>The <code>ara3d</code> command line and MCP server:</strong> which commands and tools ran, whether they worked, the version, and which assistant app started the MCP server. Turn this off with <code>ARA3D_TELEMETRY=0</code>; see <a href="/docs/usage-counts/">Usage counts</a> in the docs.</li>
+      </ul>
+      <p>Each count only adds one to a total for the day on our server. We don't keep your IP address, an ID, the time, or anything you made, named or typed, so the totals can't be linked to you or to one another.</p>
+      <p>Counts are never sent when your browser asks sites not to track (Global Privacy Control or Do Not Track), and self-hosted copies of Ara never send them. You can also turn them off in this browser:</p>
+      <p class="usage-switch"><button type="button" id="usage-toggle" hidden></button> <span id="usage-state" aria-live="polite"></span></p>
 
       <h2>Hosting</h2>
       <p>The site is served by Cloudflare. Like any web host, Cloudflare processes request details such as your IP address and browser type to deliver pages and protect the site from abuse. See <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare's Privacy Policy</a>.</p>

@@ -4,6 +4,7 @@
  * tried at once. It is the builder's pipeline: the model is opened and fitted with props as the builder opens an
  * imported character, and the download is the builder's export. Everything runs in the browser.
  */
+import { count, startUsage } from '../core/usage';
 import { siteMenu } from '../landing/nav';
 import { AssetLibrary, fetchSource } from '../core/assets';
 import { CLIPS, clipById, type Clip } from '../core/anim/clips';
@@ -22,6 +23,7 @@ import { choice, chooseFiles, dropTarget, ext, MODEL_TYPES, openModel, rigInstea
 import { takeHandoff } from './handoff';
 
 siteMenu();
+startUsage('animate');
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const BASE = import.meta.env.BASE_URL;
@@ -197,8 +199,8 @@ async function save() {
     ...DEFAULT_EXPORT, mode: 'animated', format: choice('cv-format') as 'glb' | 'fbx', clips: CLIPS.filter((c) => picked.has(c.id)).map((c) => c.id),
     packaging: choice('cv-pack') as 'embedded' | 'separate', clipMesh: false, rootMotion: root.checked, stageProps: stageProps.checked, vehicleFile: true,
   };
-  try { say(dlStatus, saveFile(await engine.export(settings, undefined, (stage) => say(dlStatus, stage)))); }
-  catch (error) { say(dlStatus, (error as Error).message, true); }
+  try { say(dlStatus, saveFile(await engine.export(settings, undefined, (stage) => say(dlStatus, stage))));count('tool.download', `animate:${settings.format}`); }
+  catch (error) { say(dlStatus, (error as Error).message, true);count('tool.failed', 'animate'); }
   busy = exporting = false;update();
 }
 download.addEventListener('click', () => void save());

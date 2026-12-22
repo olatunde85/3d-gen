@@ -2,6 +2,7 @@
  * The Text to speech page: a line spoken by one of Ara's voices (Supertonic 3, the voices Studio uses), on this device,
  * and downloaded as an MP3 or a WAV. Each voice has a ready-made sample, so a visitor can choose before the model downloads.
  */
+import { count as countUsage, startUsage } from '../core/usage';
 import { siteMenu } from '../landing/nav';
 import { speakLocally, araVoicesSaved } from '../studio/audio/tts';
 import { mp3Blob, wavBlob } from '../studio/audio/encode';
@@ -9,6 +10,7 @@ import { ARA_VOICE_IDS, VOICE_DOWNLOAD, VOICE_LANGUAGES, type AraVoice } from '.
 import { EXPRESSIONS } from '../studio/audio/expressions';
 
 siteMenu();
+startUsage('tts');
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const BASE = import.meta.env.BASE_URL;
@@ -99,7 +101,7 @@ async function run() {
     if (matchMedia('(max-width: 900px)').matches) $('tts-wave').scrollIntoView({ behavior: 'smooth', block: 'center' });
     say(`${(spoken.samples.length / spoken.sampleRate).toFixed(1)} s · ${voiceLabel(voice)} · ${lang.selectedOptions[0].text}`);
     first.textContent = '';
-  } catch (error) { say((error as Error).message, true); }
+  } catch (error) { say((error as Error).message, true);countUsage('tool.failed', 'tts'); }
   busy = false;speak.disabled = false;speak.textContent = 'Speak';
 }
 speak.addEventListener('click', () => void run());
@@ -114,6 +116,7 @@ save.addEventListener('click', async () => {
   }
   const url = URL.createObjectURL(blob);
   Object.assign(document.createElement('a'), { href: url, download: `${r.stem}.${format()}` }).click();
+  countUsage('tool.download', `tts:${format()}`);
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 });
 

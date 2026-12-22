@@ -1,4 +1,5 @@
 import type {AssetLibrary} from '../core/assets';
+import {count} from '../core/usage';
 import type {PlayProject} from './project';
 import type {PlayCast} from './cast';
 interface DownloadHost {project:()=>PlayProject;library:()=>AssetLibrary;prepare:(project:PlayProject,progress:(text:string)=>void)=>Promise<{cast:PlayCast;dispose:()=>void}>;busy:(value:boolean)=>void;stopPreview:()=>void}
@@ -16,10 +17,10 @@ export function setupGameDownload(host:DownloadHost){
     void host.prepare(project,text=>{if(!task.signal.aborted)status.textContent=text;}).then(result=>{task.signal.removeEventListener('abort',abort);if(task.signal.aborted)result.dispose();else resolve(result);},error=>{task.signal.removeEventListener('abort',abort);reject(error);});
    });task.signal.throwIfAborted();
    const {exportGame}=await import('./export-game');const file=await exportGame(project,prepared.cast,host.library(),task.signal,(text,fraction)=>{status.textContent=text;meter.value=fraction;});
-   url=URL.createObjectURL(new Blob([file.data as BlobPart],{type:file.mime}));again.href=url;again.download=file.name;again.hidden=false;document.getElementById('export-help')!.hidden=false;document.getElementById('export-heading')!.textContent='Your game is ready';status.textContent=`${file.name} · ${(file.data.byteLength/1024/1024).toFixed(1)} MB`;cancel.textContent='Done';again.click();
+   count('play.export');url=URL.createObjectURL(new Blob([file.data as BlobPart],{type:file.mime}));again.href=url;again.download=file.name;again.hidden=false;document.getElementById('export-help')!.hidden=false;document.getElementById('export-heading')!.textContent='Your game is ready';status.textContent=`${file.name} · ${(file.data.byteLength/1024/1024).toFixed(1)} MB`;cancel.textContent='Done';again.click();
   }catch(error){
    if((error as Error).name==='AbortError'){status.textContent='Download cancelled. Your current game is unchanged.';dialog.close();}
-   else{if(!dialog.open)dialog.showModal();document.getElementById('export-heading')!.textContent='Could not prepare the game';status.textContent=(error as Error).message;cancel.textContent='Close';}
+   else{count('play.export-failed');if(!dialog.open)dialog.showModal();document.getElementById('export-heading')!.textContent='Could not prepare the game';status.textContent=(error as Error).message;cancel.textContent='Close';}
   }finally{prepared?.dispose();working=false;host.busy(false);fields.disabled=false;}
  };
 }

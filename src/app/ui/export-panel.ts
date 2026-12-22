@@ -1,4 +1,5 @@
 /** The Export panel, the export bar's summary and download button, and running exports. */
+import { count } from '../../core/usage';
 import { CLIPS, onClipsChange } from '../../core/anim/clips';
 import { stagePropFor } from '../../core/anim/stage';
 import { clipById } from '../../core/anim/clips';
@@ -183,15 +184,17 @@ export function exportPanel(ctx: Ctx): { open: () => void; downloadGlb: () => Pr
     if (!store.current || (exportState && !exportState.done && !exportState.failed)) return;
     exportState = { label: 'Preparing…', frac: 0 };
     paintButtons();
+    let format = 'unknown';
     try {
       await ctx.whenIdle(); // export the character as currently shown in the controls
-      const chosen=once ?? settings();once = null;const plan = planExport(store.current, chosen);
+      const chosen=once ?? settings();once = null;const plan = planExport(store.current, chosen);format = chosen.format;
       const previewPng = plan.zipped ? await viewer.snapshot() : undefined;
       const file = await engine.export(chosen, previewPng, (label, frac) => {
         exportState = { label: `${label}…`, frac: frac ?? exportState!.frac };
         paintButtons();
       });
       exportState = { label: `Saved ${file.name}`, frac: 1, done: true };
+      count('builder.export', `${chosen.format}:${chosen.mode}`);
       paintButtons();
       const url = URL.createObjectURL(new Blob([file.data as BlobPart], { type: file.mime }));
       const a = el('a', { href: url, download: file.name });
@@ -201,6 +204,7 @@ export function exportPanel(ctx: Ctx): { open: () => void; downloadGlb: () => Pr
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     } catch (e) {
       exportState = { label: `Export failed: ${(e as Error).message}`, frac: 0, failed: true };
+      count('builder.export-failed', format);
       paintButtons();
     }
     setTimeout(() => {

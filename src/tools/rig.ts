@@ -4,6 +4,7 @@
  * places Ara's skeleton and copies its body's skin weights onto the model. The rigged model plays Ara's animations at
  * once, downloads as a GLB, or goes on to Animate your character. Everything runs in the browser.
  */
+import { count, startUsage } from '../core/usage';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { siteMenu } from '../landing/nav';
@@ -19,6 +20,7 @@ import { chooseFiles, dropTarget, ext, openModel, saveFile, stageControls } from
 import { handOff, takeHandoff } from './handoff';
 
 siteMenu();
+startUsage('rig');
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const BASE = import.meta.env.BASE_URL;
@@ -298,7 +300,7 @@ async function rig() {
     const opened = await openModel([rigged], engine, lib, (label) => say(label));
     showPreview(opened.ch);
     say(`Rigged: ${fit.bones.length} bones, ${pose}-pose. Try the animations; if a part moves wrongly, adjust its marks and rig again.`);
-  } catch (error) { say((error as Error).message, true); }
+  } catch (error) { say((error as Error).message, true);count('tool.failed', 'rig'); }
   rigButton.disabled = false;
 }
 rigButton.addEventListener('click', () => void rig());
@@ -336,7 +338,7 @@ function showPreview(ch: Character) {
   renderMarks();
 }
 $('rg-back').addEventListener('click', showMarking);
-$('rg-save').addEventListener('click', async () => { if (rigged) say(saveFile({ name: rigged.name, mime: rigged.type, data: new Uint8Array(await rigged.arrayBuffer()) })); });
+$('rg-save').addEventListener('click', async () => { if (rigged) { say(saveFile({ name: rigged.name, mime: rigged.type, data: new Uint8Array(await rigged.arrayBuffer()) }));count('tool.download', 'rig'); } });
 $('rg-animate').addEventListener('click', () => { if (rigged) void handOff([rigged], '../animate-your-character/?rigged'); });
 
 stageControls(viewer, bar, $('cv-progress'), $('cv-time'), $('cv-skeleton'));

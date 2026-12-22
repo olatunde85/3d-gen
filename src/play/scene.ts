@@ -1,4 +1,5 @@
 import {headlightLevel} from '../three/props/vehicle-lights';
+import {withRenderer} from '../core/usage';
 import {AirView} from './air-view';
 import {CITY_SHOPS,cityWater} from './city';
 import {RIVAL_CARS,RIVAL_BOAT,RACE_CHECKPOINT,rivalColor} from './city-races';
@@ -70,7 +71,7 @@ export class GameScene {
  private worldGroup=new T.Group();private worldId='';private hubPedSolids?:ReturnType<typeof missionObstacles>;private occluders:T.Group[]=[];private farCull:{object:T.Object3D;x:number;z:number;r:number}[]=[];private warmFrames=0;private interiorDoors:{left:T.Mesh;right:T.Mesh;x:number;z:number;width:number;open:number}[]=[];private shopDoors:{left:T.Mesh;right:T.Mesh;x:number;z:number;open:number}[]=[];private ray=new T.Raycaster();
  private size={w:0,h:0};
  constructor(readonly canvas:HTMLCanvasElement){
-  this.renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});this.renderer.setPixelRatio(this.pixelRatio());this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.12;
+  this.renderer=withRenderer(()=>new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'}));this.renderer.setPixelRatio(this.pixelRatio());this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.12;
   this.parkLife=new ParkLife(this.scene);this.vice=new ViceView(this.scene);this.penthouse=new PenthouseView(this.scene);this.scene.add(this.runRing,this.runNext,this.runStarts);this.fareBay.visible=false;this.scene.add(this.fareBay);this.scene.background=new T.Color('#b6c2c6');this.scene.fog=new T.Fog('#b6c2c6',45,110);
   {const pmrem=new T.PMREMGenerator(this.renderer),room=new RoomEnvironment();this.scene.environment=pmrem.fromScene(room,.04).texture;room.dispose();pmrem.dispose();}this.scene.environmentIntensity=.5;useCarSky(this.renderer);
   this.scene.add(this.atmosphere.group,this.smoke);for(let i=0;i<4;i++)this.smoke.add(new T.Mesh(new T.SphereGeometry(.38,8,6),new T.MeshBasicMaterial({color:'#4e5555',transparent:true,opacity:.3,depthWrite:false})));const sun=new T.DirectionalLight('#ffe2ad',3.1);sun.position.set(-12,22,10);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-26,right:26,top:26,bottom:-26,near:1,far:70});sun.shadow.normalBias=.025;this.sun=sun;this.scene.add(sun,sun.target);

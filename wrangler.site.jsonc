@@ -4,8 +4,15 @@
 // dashboard's upload, which stops at 1,000. dist/_headers sets the cache headers.
 {
   "name": "ara3dgen",
+  "main": "src/site-worker/index.ts",
   "compatibility_date": "2026-10-01",
-  "assets": { "directory": "./dist", "html_handling": "auto-trailing-slash", "not_found_handling": "none" },
+  "assets": { "directory": "./dist", "binding": "ASSETS", "html_handling": "auto-trailing-slash", "not_found_handling": "none", "run_worker_first": ["/api/count"] },
+  // Usage counts (src/count-service): daily totals only. Created with `npx wrangler@4 d1 create ara-usage`, then
+  // `npx wrangler@4 d1 migrations apply USAGE --remote -c wrangler.site.jsonc`.
+  "d1_databases": [
+    { "binding": "USAGE", "database_name": "ara-usage", "database_id": "7cb9b74e-962f-4bf1-a95e-61077e8e91b6", "migrations_dir": "migrations/usage" }
+  ],
+  "ratelimits": [{ "name": "COUNT_LIMIT", "namespace_id": "1803", "simple": { "limit": 30, "period": 60 } }],
   "workers_dev": true,
   "routes": [
     { "pattern": "ara3dgen.com", "custom_domain": true },

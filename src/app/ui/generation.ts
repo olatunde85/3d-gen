@@ -2,6 +2,7 @@
  * Building characters: one build in flight at a time; changes made meanwhile are folded into the
  * next build. Each finished build is shown right away, so dragging a slider updates progressively.
  */
+import { countOnce, usageReady } from '../../core/usage';
 import { autoSkin, type Character } from '../../core/human';
 import { triangleCount } from '../../core/mesh';
 import { ageToYears } from '../../core/params';
@@ -72,11 +73,12 @@ export function generation(ctx: Omit<Ctx, 'whenIdle' | 'playClip'>): { regenerat
       } catch (e) {
         console.error(e);
         busy.stage(`Failed: ${(e as Error).message}`);
-        if (!store.current) $('#loading-text').textContent = `Could not build the character: ${(e as Error).message}`;
+        if (!store.current) { $('#loading-text').textContent = `Could not build the character: ${(e as Error).message}`;countOnce('error', 'builder:build'); }
         continue;
       }
       viewer.show(ch);
       $('#loading').hidden = true;
+      usageReady();
       const ms = performance.now() - t0;
       const skin = p.skin === 'auto' ? ` · skin: ${autoSkin(p, cat.skins).name}` : '';
       $('#stats').textContent =
