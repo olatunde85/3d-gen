@@ -54,6 +54,7 @@ import { CARRIED } from '../../../src/core/props/carry';
 import { equipCharacter } from '../../../src/core/props/equip';
 import { VEHICLE_CHOICES, VEHICLE_FOR_CLIP } from '../../../src/core/props/vehicles';
 import PACKAGE from '../package.json';
+import { sendUsage, usage } from './usage';
 
 const FORMATS: readonly ExportFormat[] = ['glb', 'fbx', 'obj', 'zip'];
 
@@ -468,9 +469,24 @@ async function main(argv: string[]) {
 const DEBUG = process.argv.includes('--debug') || !!process.env.ARA3D_DEBUG;
 function debug(error: unknown) { if (DEBUG) console.error((error as Error)?.stack ?? error); }
 
-main(process.argv.slice(2).filter((a) => a !== '--debug')).catch((error: unknown) => {
+const COMMANDS = ['export', 'presets', 'animations', 'retarget', 'convert', 'rig', 'speak', 'pack', 'set', 'props', 'new', 'schema', 'mcp', 'help', 'version'];
+const argv = process.argv.slice(2).filter((a) => a !== '--debug');
+/** The command, for the usage count: a known name only (the MCP server counts its own tools). */
+const counted = (() => {
+  const first = argv[0];
+  if (!first || ['--help', '-h'].includes(first)) return 'help';
+  if (['--version', '-v'].includes(first)) return 'version';
+  return COMMANDS.includes(first) ? first : 'unknown';
+})();
+main(argv).then(() => {
+  if (counted !== 'mcp') usage('cli', 'cli.command', `${counted}:${process.exitCode ? 'failed' : 'ok'}`);
+}, (error: unknown) => {
   finish();console.error(`ara3d: ${explain(error)}`);debug(error);
   // Expected problems already say what to do; anything else may need the details.
   if (!DEBUG && !(error instanceof UserError) && !(error as NodeJS.ErrnoException)?.code) console.error('Run again with --debug for technical details.');
   process.exitCode = 1;
+  usage('cli', 'cli.command', `${counted}:failed`);
+}).finally(() => {
+  if (counted !== 'mcp') usage('cli', 'cli.version', PACKAGE.version);
+  return sendUsage();
 });

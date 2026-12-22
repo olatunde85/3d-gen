@@ -193,6 +193,7 @@ The schemas are published at [ara3dgen.com/schemas/](https://ara3dgen.com/schema
 | `ARA3D_CACHE` | Where the character data and Ara's voices are cached; by default the system's cache folder (`~/Library/Caches/ara3d`, `~/.cache/ara3d` or `%LOCALAPPDATA%\ara3d\cache`) |
 | `ARA3D_DATA` | Use an assets folder instead of the download, for example `public/assets` in a clone of this repository |
 | `ARA3D_DATA_URL` | Download the character data from a mirror instead of GitHub, for networks that can't reach it; the download is still checked against its checksum |
+| `ARA3D_TELEMETRY` | `0` turns off [usage counts](usage-counts.md): which commands ran and whether they worked, never files, names or prompts (`DO_NOT_TRACK=1` does the same) |
 | `ARA3D_VOICES` | Use a folder holding Ara's voice model (`supertonic-3` and `runtime`) instead of the download, such as `public/media/voices` in a clone of this repository |
 
 ## Licence

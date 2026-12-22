@@ -4,6 +4,7 @@
  * diagrams that change step by step. Previewed on the page and downloaded as an MP4. Laid out and timed in
  * src/tools/clip/compile.ts, drawn with Educate's boards.
  */
+import { count, startUsage } from '../core/usage';
 import { siteMenu } from '../landing/nav';
 import { BOARD_FONTS, boardFamilies, loadBoardFonts, type BoardFont } from '../studio/board';
 import { CODE_LANGUAGES, type CodeLanguage } from '../studio/code';
@@ -13,6 +14,7 @@ import { CLIP_BACKDROPS, clipMp4, drawClip, type ClipBackdrop } from './clip/ren
 import { choice } from './stage';
 
 siteMenu();
+startUsage('clips');
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const LANGS: Record<CodeLanguage, string> = { javascript: 'JavaScript', python: 'Python', html: 'HTML', css: 'CSS', sql: 'SQL', text: 'Plain text' };
@@ -343,8 +345,10 @@ save.addEventListener('click', async () => {
     Object.assign(document.createElement('a'), { href: url, download: name }).click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
     status.textContent = `Downloaded ${name} (${(blob.size / 1e6).toFixed(1)} MB, ${Math.round(compiled.length)} s).`;
+    count('tool.download', `clips:${mode}:${choice('ca-size')}`);
   } catch (error) {
     status.textContent = busy.signal.aborted ? 'Stopped.' : (error as Error).message;status.classList.toggle('error', !busy.signal.aborted);
+    if (!busy.signal.aborted) count('tool.failed', 'clips');
   } finally { busy = undefined;save.textContent = 'Download MP4'; }
 });
 

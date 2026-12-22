@@ -1,4 +1,5 @@
 import { stagePropFor, stageScenery, placeStageProp } from '../three/props/stage-props';
+import { withRenderer } from '../core/usage';
 import { Blood } from '../three/props/blood';
 import * as THREE from 'three';
 import {Vehicle} from '../three/props/vehicle';
@@ -55,7 +56,7 @@ export class Viewer {
   showSkeleton = false;
 
   constructor(private canvas: HTMLCanvasElement, private textureUrl: (file: string) => string) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
+    this.renderer = withRenderer(() => new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }));
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.toneMapping = THREE.NeutralToneMapping;

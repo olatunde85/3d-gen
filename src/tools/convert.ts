@@ -4,6 +4,7 @@
  * same file as animation files are (a content pack kept on this page only), and the download is the builder's export.
  * Everything runs in the browser.
  */
+import { count, startUsage } from '../core/usage';
 import { siteMenu } from '../landing/nav';
 import { AssetLibrary, fetchSource } from '../core/assets';
 import { clipById } from '../core/anim/clips';
@@ -16,6 +17,7 @@ import { choice, chooseFiles, dropTarget, ext, MODEL_TYPES, openModel as readMod
 import type { Character } from '../core/human';
 
 siteMenu();
+startUsage('convert');
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const assetsUrl = new URL(`${import.meta.env.BASE_URL}assets/`, location.href).href;
@@ -129,8 +131,8 @@ async function save() {
     packaging: clips.length ? choice('cv-pack') as 'embedded' | 'separate' : 'embedded', clipMesh: false, rootMotion: clips.length > 0 && root.checked,
   };
   try {
-    say(dlStatus, saveFile(await engine.export(settings, undefined, (step) => say(dlStatus, step))));
-  } catch (error) { say(dlStatus, (error as Error).message, true); }
+    say(dlStatus, saveFile(await engine.export(settings, undefined, (step) => say(dlStatus, step))));count('tool.download', `convert:${settings.format}`);
+  } catch (error) { say(dlStatus, (error as Error).message, true);count('tool.failed', 'convert'); }
   busy = false;update();
 }
 download.addEventListener('click', () => void save());

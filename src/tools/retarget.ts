@@ -5,6 +5,7 @@
  * content pack (kept on this page only), the model is opened as the builder opens one, and the download is the
  * builder's export. Everything runs in the browser.
  */
+import { count, startUsage } from '../core/usage';
 import { siteMenu } from '../landing/nav';
 import { AssetLibrary, fetchSource } from '../core/assets';
 import { clipById } from '../core/anim/clips';
@@ -20,6 +21,7 @@ import { presetSlug } from '../characters/slug';
 import type { Character } from '../core/human';
 
 siteMenu();
+startUsage('retarget');
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const BASE = import.meta.env.BASE_URL;
@@ -186,8 +188,8 @@ async function save() {
     packaging: choice('cv-pack') as 'embedded' | 'separate', clipMesh: false, rootMotion: $<HTMLInputElement>('cv-root').checked,
   };
   try {
-    say(dlStatus, saveFile(await engine.export(settings, undefined, (label) => say(dlStatus, label))));
-  } catch (error) { say(dlStatus, (error as Error).message, true); }
+    say(dlStatus, saveFile(await engine.export(settings, undefined, (label) => say(dlStatus, label))));count('tool.download', `retarget:${settings.format}`);
+  } catch (error) { say(dlStatus, (error as Error).message, true);count('tool.failed', 'retarget'); }
   busy = false;update();
 }
 download.addEventListener('click', () => void save());

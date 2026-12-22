@@ -25,6 +25,9 @@ import { Viewer } from './viewer';
 import { restorePacks } from './packs/store';
 import { restoreProps } from './props/store';
 import { importedCharacterUi } from './ui/imported';
+import { countOnce, startUsage } from '../core/usage';
+
+startUsage('builder');
 
 const assetsUrl = new URL(`${import.meta.env.BASE_URL}assets/`, location.href).href;
 // Content packs first, with the catalog: saved export choices and the animation browser may use their animations.
@@ -95,6 +98,8 @@ if (presetName || shared) {
     window.history.replaceState(window.history.state, '', location.pathname + location.search + (rest ? '#' + rest : ''));
   });
 }
+// The first change to the character on this visit (changes before the first character is built are the app's own).
+store.on('params', () => { if (store.current) countOnce('builder.edit'); });
 // Undo history starts from the character the app opened with; Quick build mounts above the sidebar.
 quickBuild(ctx, history(store));
 characterAssist(ctx);

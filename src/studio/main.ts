@@ -68,6 +68,9 @@ import {routeLines,walkTo} from './walk-to';
 import {driveAfter,driveTo} from './drive-to';
 import {isRoadDrive} from './drive-route';
 import {sceneMap} from './spatial-maps';
+import {count,countOnce,startUsage,usageReady} from '../core/usage';
+import {usageBand} from '../core/usage-events';
+startUsage('studio');
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const input = (id: string) => $<HTMLInputElement>(id), select = (id: string) => $<HTMLSelectElement>(id), button = (id: string) => $<HTMLButtonElement>(id);
@@ -189,6 +192,7 @@ function sceneEnded() {
 function setPlaying(on: boolean) {
   const token=++playToken;soundtrack.stop();soundEditor.stop();preparingSound=false;
   playing=on&&!loading&&!exporting&&!importing&&!placementBefore&&!timelineDragBefore;
+  if(playing)countOnce('studio.play');
   if(playing&&time>=durationOf(project)-.001)time=0;
   if(playing&&hasSound(project)){
     preparingSound=true;
@@ -505,7 +509,7 @@ async function apply(next: StudioProject, keepHistory=true) {
   if(applied)seatCharacters(true);
   const {width,height}=dimensions();scene.resize(width,height);renderUI();save();return applied;
 }
-function edit(fn:(p:StudioProject)=>void){const next=structuredClone(project);fn(next);
+function edit(fn:(p:StudioProject)=>void){if(!loading)countOnce('studio.edit');const next=structuredClone(project);fn(next);
   for(const actor of next.actors)if(project.actors.find(a=>a.id===actor.id)?.character!==actor.character)reconcileWeaponActions(actor);
   return apply(next);}
 function undo(){if(loading||exporting||importing||placementBefore||timelineDragBefore||!history.length)return;
@@ -967,12 +971,14 @@ button('start-export').addEventListener('click', async () => {
     if (movieUrl) URL.revokeObjectURL(movieUrl); movieUrl = URL.createObjectURL(blob);
     const link = $<HTMLAnchorElement>('download-film'); link.href = movieUrl; link.download = `${filename()}.mp4`; link.hidden = false;
     $<HTMLVideoElement>('export-preview').src = movieUrl; $('export-preview').hidden = false;
+    count('studio.film', `${snapshot[0]?.aspect ?? 'landscape'}:${size}p:${usageBand(filmDuration(all), [15, 30, 60, 120, 300])}`);
     renderedRecipe = recipe; movieInfo = `Your film is ready. ${(blob.size / 1024 / 1024).toFixed(1)} MB · ${width} × ${height}`;
     $('export-message').textContent = movieInfo; $('render-again').hidden = false;
     $('render-status').textContent = 'Every frame rendered. Ready to download.';
   } catch (e) {
     $('export-message').textContent = controller.signal.aborted ? 'Export cancelled. Your project is safe.' : (e as Error).message;
     $('export-options').hidden = false; $('start-export').hidden = false;
+    if (!controller.signal.aborted) count('studio.film-failed', e instanceof SpeechAudioRequired ? 'speech' : (e as Error)?.name ?? 'error');
     if(e instanceof SpeechAudioRequired){speechToFix=e.cueId;speechScene=Math.max(0,snapshot.findIndex(s=>s.audio.speech.some(c=>c.id===e.cueId)));$('export-fix-audio').hidden=false;}
   } finally {
     if (snapshot.length > 1) { setFilm(all, openScene); try { await syncActors(); } catch (error) { notify((error as Error).message); } }
@@ -1035,8 +1041,8 @@ async function start() {
       for(const key of ['c','detail','studioReturn','set'])hash.delete(key);
       historyReplaceHash(hash.toString());if(returned)sessionStorage.removeItem(HANDOFF);
     }
-    tour.ready();
-  }catch(e){$('loading-label').textContent='The cast could not load.';$('loading').querySelector('span:last-child')!.textContent='Reload to try again.';notify((e as Error).message);}
+    tour.ready();usageReady();
+  }catch(e){countOnce('error','studio:load');$('loading-label').textContent='The cast could not load.';$('loading').querySelector('span:last-child')!.textContent='Reload to try again.';notify((e as Error).message);}
 }
 function historyReplaceHash(hash:string){const url=new URL(location.href);url.hash=hash;window.history.replaceState(window.history.state,'',url);}
 

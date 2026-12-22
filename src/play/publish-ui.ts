@@ -2,6 +2,7 @@
  * Game setup → Publish online: an introduction with Cloudflare's terms, live progress through each step, then the
  * game's link and a countdown to claim it into the player's own free Cloudflare account.
  */
+import { count } from '../core/usage';
 import type { AssetLibrary } from '../core/assets';
 import type { PlayProject } from './project';
 import type { PlayCast } from './cast';
@@ -87,9 +88,11 @@ export function setupPublishing(host: PublishHost) {
         const { gameFiles } = await import('./export-game');
         return gameFiles(project, prepared.cast, host.library(), task.signal, (text, fraction) => { rows.get('build')!.detail.textContent = text;report('build', fraction * 0.6); });
       }, task.signal, (p) => report(p.step, p.step === 'build' && p.fraction !== undefined ? 0.6 + p.fraction * 0.4 : p.fraction, p.detail));
+      count('play.publish');
       done(gameNameOf(project), result.url, result.claimUrl, result.claimExpiresAt);
     } catch (error) {
       if ((error as Error).name === 'AbortError') { dialog.close();return; }
+      count('play.publish-failed', current);
       failed((error as Error).message, current);
     } finally { prepared?.dispose();working = false;host.busy(false); }
   }

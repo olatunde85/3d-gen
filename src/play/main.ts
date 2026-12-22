@@ -48,6 +48,8 @@ import {applyTheme} from './theme';
 import {modeEditor} from './arcade/editor';
 import {retitle,arcadeTitle,RUNNER_THEMES} from './arcade/modes';
 import {TRACK_IDS} from './arcade/track';
+import {countOnce,startUsage,usageReady} from '../core/usage';
+startUsage('play');
 const $=<T extends HTMLElement>(id:string)=>document.getElementById(id)as T;
 const button=(id:string)=>$<HTMLButtonElement>(id),select=(id:string)=>$<HTMLSelectElement>(id);
 const canvas=$<HTMLCanvasElement>('game'),setup=$<HTMLDialogElement>('setup');
@@ -330,9 +332,9 @@ async function init(){
   cancel.hidden=true;
   cast??=await prepareGameCast(project,engine,f=>lib.textureUrl(f),text=>{$('load-note').textContent=text;});gameCast=cast;loading=false;
   player=mountPlayer(scene,project,cast,{stopPreview:stopMusicPreview,renderMusicStatus,unlockPreview:()=>musicPreview.unlock(),audioChanged:enabled=>{musicPreview.setMuted(!enabled);renderMusicStatus();}});
-  finishLoading();if(linkNote)player.announce(linkNote);
+  finishLoading();usageReady();if(linkNote)player.announce(linkNote);
   if(import.meta.env.DEV||new URLSearchParams(location.hash.slice(1)).has('demo'))Object.defineProperty(window,'araPlay',{get:()=>({...player.state,musicPreview})});
- }catch(error){$('load-label').textContent='Try loading again';$('load-note').textContent=(error as Error).message;button('start').disabled=false;button('start').onclick=()=>location.reload();}
+ }catch(error){countOnce('error','play:load');$('load-label').textContent='Try loading again';$('load-note').textContent=(error as Error).message;button('start').disabled=false;button('start').onclick=()=>location.reload();}
 }
 const gameHost={project:()=>parseProject(JSON.stringify(wholeDraft()),lib.catalog),library:()=>lib,prepare:async(p:PlayProject,progress:(text:string)=>void)=>{
  const next=await prepareGame(p,progress);

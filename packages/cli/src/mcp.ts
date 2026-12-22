@@ -50,6 +50,7 @@ import { loadSetFiles } from './set';
 import { locationMapFile } from '../../../src/studio/spatial-maps';
 import { describeLesson, lessonGuide, parseAssistLesson } from '../../../src/educate/guide';
 import { parseLesson } from '../../../src/educate/lesson';
+import { sendUsage, usage } from './usage';
 
 const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const FORMATS: readonly ExportFormat[] = ['glb', 'fbx', 'obj', 'zip'];
@@ -550,6 +551,7 @@ async function handle(message: { id?: string | number; method?: string; params?:
     const asked = String(params.protocolVersion ?? '');
     // Start loading the character data now, so the first character doesn't wait for it.
     data().catch(() => { /* Reported when a tool needs it. */ });
+    usage('mcp', 'mcp.start', String((params.clientInfo as Args | undefined)?.name ?? 'unknown'));usage('mcp', 'mcp.version', PACKAGE.version);
     return reply({ protocolVersion: PROTOCOLS.includes(asked) ? asked : PROTOCOLS[0], capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'ara3d', title: 'Ara 3D characters', version: PACKAGE.version }, instructions: INSTRUCTIONS });
   }
   if (method === 'ping') return reply({});
@@ -559,8 +561,10 @@ async function handle(message: { id?: string | number; method?: string; params?:
     const progress = (done: number, text: string) => { if (token !== undefined) send({ jsonrpc: '2.0', method: 'notifications/progress', params: { progressToken: token, progress: done, total: 1, message: text } }); };
     try {
       const text = await callTool(String(params.name), (params.arguments as Args) ?? {}, progress);
+      usage('mcp', 'mcp.tool', `${toolName(params.name)}:ok`);
       return reply({ content: [{ type: 'text', text }], isError: false });
     } catch (error) {
+      usage('mcp', 'mcp.tool', `${toolName(params.name)}:failed`);
       // A tool's own problem goes back to the assistant as a result, so it can fix its request and try again.
       return reply({ content: [{ type: 'text', text: explain(error) }], isError: true });
     }
@@ -583,4 +587,8 @@ export async function mcpCommand() {
     pending.add(job);void job.finally(() => pending.delete(job));
   }
   await Promise.all(pending);
+  await sendUsage();
 }
+
+/** A tool's name for the usage count: one of Ara's, else 'unknown'. */
+const toolName = (name: unknown) => (TOOLS.some((t) => t.name === name) ? String(name) : 'unknown');

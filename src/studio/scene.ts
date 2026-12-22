@@ -1,4 +1,5 @@
 /** Fixed-time scene rendering: no animation, camera or face state depends on wall-clock time. */
+import { withRenderer } from '../core/usage';
 import { applyDecor } from './set-decor';
 import { ScenePropsView } from './scene-props';
 import * as THREE from 'three';
@@ -79,7 +80,7 @@ export class StudioScene {
   private shadowCatcher = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.42 }));
   constructor(readonly canvas: HTMLCanvasElement) {
     onMouthReady(() => this.onSetReady?.());
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+    this.renderer = withRenderer(() => new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' }));
     this.renderer.setPixelRatio(1); this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.setClearAlpha(1);
