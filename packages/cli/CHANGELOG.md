@@ -2,6 +2,13 @@
 
 Releases of the `ara3d` package (command-line tool, browser library, `<ara-character>` embed and MCP server) and of `ara3d-data`, the character data the library loads. Versions follow [semantic versioning](https://semver.org/). While the version starts with 0, a minor release (0.6 → 0.7) can change how something behaves; patch releases only fix things.
 
+## 0.32.0 — 2026-12-22 (with ara3d-data 1.4.0)
+
+- **GLB ↔ FBX:** `ara3d convert <model>` writes your rigged character (GLB, glTF, VRM or FBX) in the other format, FBX for a GLB and GLB for an FBX, with its own animations, as the GLB ↔ FBX page does. It's read as any model you bring is: its look, skin and face shapes are kept, it stands upright in metres, its skeleton takes the standard (Mixamo) bone names, and its animations move the body and fingers. A model without animations is written rigged. Takes `--formats`, `--separate-clips`, `--root-motion` and `--out`. MCP: the `convert_character` tool.
+- **Animation names:** an animation from a content pack or your own files keeps its own name in exported files ("Idle", not "Idle (Xbot)"). It carries its pack's name only when another animation in the same file has the same name.
+- **Rigging:** something long held in a hand (a sword, a staff, a rifle) moves with the hand as one piece, whether it is an object of its own or part of the same surface as the body, and keeps the angle it was modelled at to the forearm in every animation. Where a model made in one piece has the item's surface joined to the body beside it (a blade to a robe), those joining faces are left out.
+- **Sneakers:** the heel and toe are closed, a padded collar runs round the back and sides to the laces so the leg no longer shows through, and the tongue is a padded flap with a rounded top.
+
 ## 0.31.0 — 2026-12-21 (with ara3d-data 1.4.0)
 
 - **Rigging:** `ara3d rig <model>` gives a humanlike model without a skeleton (GLB, glTF or FBX, standing in a T- or A-pose) Ara's, as the Rig your character page does: it stands the model up facing forward, guesses eight joints from its shape, places Ara's skeleton at them and copies the skin weights of Ara's own bodies across.
