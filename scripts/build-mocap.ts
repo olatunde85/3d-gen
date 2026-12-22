@@ -28,4 +28,12 @@ import type { MocapData } from '../mocap';
 export const MOCAP_DATA: Record<string, MocapData> = ${JSON.stringify(out)};
 `;
 writeFileSync(join(ROOT, 'src/core/anim/clips/mocap-data.ts'), src);
+// Each take's timing on its own, so clips have it before their frames load (see clips/mocap-store.ts).
+const info = Object.fromEntries(Object.entries(out).map(([id, d]) => [id, { duration: d.duration, loop: d.loop, ...(d.travel ? { travel: d.travel } : {}) }]));
+writeFileSync(join(ROOT, 'src/core/anim/clips/mocap-info.ts'), `/**
+ * Each motion-capture take's length, looping and travel (see mocap-data.ts for its frames), generated with it by
+ * scripts/build-mocap.ts. Do not edit.
+ */
+export const MOCAP_INFO: Record<string, { duration: number; loop: boolean; travel?: [number, number, number] }> = ${JSON.stringify(info)};
+`);
 console.log(`[build-mocap] wrote ${Object.keys(out).length} clips, ${(src.length / 1024).toFixed(0)} KB`);

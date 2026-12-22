@@ -1,11 +1,10 @@
 /** Shared recorded locomotion. Layers retain the source feet, pelvis and stride distance. */
-import { clipFromMocap } from '../mocap';
 import { qaxis, qmul, qrot, qslerp } from '../quat';
-import { MOCAP_DATA } from './mocap-data';
+import { recordedClip } from './mocap-store';
 import type { Clip, Sample } from './types';
 
-export const recordedWalk=clipFromMocap(MOCAP_DATA.walk,{id:'walk',name:'Walk',category:'Locomotion'});
-export const recordedRun=clipFromMocap(MOCAP_DATA.run,{id:'run',name:'Run',category:'Locomotion'});
+export const recordedWalk=recordedClip('walk',{id:'walk',name:'Walk',category:'Locomotion'});
+export const recordedRun=recordedClip('run',{id:'run',name:'Run',category:'Locomotion'});
 /** Reverse the complete recorded pose and root velocity together, without altering the gait. */
 export const walkBack:Clip={...recordedWalk,id:'walk_back',name:'Walk backwards',
   travel:recordedWalk.travel!.map(v=>-v) as Clip['travel'],
@@ -25,8 +24,8 @@ export function uprightStrafe(clip:Clip):Clip{
     return {...s,mocap:{...m,rot},gaze:[0,0]};
   }};
 }
-export const recordedStrafeLeft=uprightStrafe(clipFromMocap(MOCAP_DATA.strafe_left,{id:'strafe_left',name:'Strafe left',category:'Locomotion'}));
-export const recordedStrafeRight=uprightStrafe(clipFromMocap(MOCAP_DATA.strafe_right,{id:'strafe_right',name:'Strafe right',category:'Locomotion'}));
+export const recordedStrafeLeft=uprightStrafe(recordedClip('strafe_left',{id:'strafe_left',name:'Strafe left',category:'Locomotion'}));
+export const recordedStrafeRight=uprightStrafe(recordedClip('strafe_right',{id:'strafe_right',name:'Strafe right',category:'Locomotion'}));
 
 /** Retiming changes cadence AND root velocity, keeping exactly the same distance per stride. */
 export function pace(clip:Clip,factor:number):Clip{

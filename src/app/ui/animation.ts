@@ -3,6 +3,7 @@ import {PHONE_LAYOUT} from './responsive';
  * Animation bar (quick clips, previous / next, root motion, speed, progress) and the animation
  * browser, a drawer that slides in from the right edge of the view.
  */
+import { loadMocap, mocapLoaded } from '../../core/anim/clips/mocap-store';
 import {animationGroup,animationMatches} from '../../core/anim/groups';
 import { CLIPS, clipById, onClipsChange } from '../../core/anim/clips';
 import { openPacks } from '../packs/dialog';
@@ -24,7 +25,13 @@ export function animationBar(ctx: Ctx): { playClip: (id: string) => void; setAct
 
   const playClip = (id: string) => {
     activeClip = id;
-    viewer.play(id === 'bind' ? null : clipById.get(id) ?? null);
+    const clip = id === 'bind' ? null : clipById.get(id) ?? null;
+    // The recorded motion loads just after the first character (see clips/mocap-store.ts): a clip picked before it
+    // arrives starts once it has (Idle is keyframed and plays at once).
+    if (clip && id !== 'idle' && !mocapLoaded()) {
+      animBar.classList.add('loading-motion');animBar.setAttribute('aria-busy', 'true');
+      void loadMocap().then(() => { animBar.classList.remove('loading-motion');animBar.removeAttribute('aria-busy');if (activeClip === id) viewer.play(clip); });
+    } else viewer.play(clip);
     animButtons.forEach((b, k) => b.classList.toggle('on', k === id));
     const other = !QUICK.includes(id);
     browseBtn.classList.toggle('on', other);

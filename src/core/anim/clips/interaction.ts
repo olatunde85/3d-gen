@@ -2,8 +2,7 @@
 import type { Ch, Clip, HandTarget, Sample } from './types';
 import { fingers, grip, lerp3, side, smoother, track, v } from './helpers';
 import { idle } from './basic';
-import { MOCAP_DATA } from './mocap-data';
-import { clipFromMocap } from '../mocap';
+import { recordedClip } from './mocap-store';
 
 /** Blend the reach in/out from the same relaxed pose, rather than snapping the arms into IK. */
 function fromRest(s: Sample, t: number, duration: number, out = true): Sample {
@@ -56,7 +55,7 @@ export const carryIdle: Clip = {
   },
 };
 
-const recordedWalk = clipFromMocap(MOCAP_DATA.walk, { id: 'walk', name: 'Walk', category: 'Locomotion' });
+const recordedWalk = recordedClip('walk', { id: 'walk', name: 'Walk', category: 'Locomotion' });
 const CARRY_PACE = 1.18;
 /** Keep the recorded footfalls, hip weight shifts and root travel; replace only the arm layer. */
 export const carryWalk: Clip = {

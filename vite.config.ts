@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { defineConfig, type Connect, type Plugin } from 'vite';
 import { studioLicenses } from './scripts/build-studio-licenses.ts';
 import { playRuntime } from './scripts/build-play-runtime.ts';
+import { eagerMocap } from './scripts/eager-mocap.ts';
 import { catalog } from './packages/cli/catalog-plugin.ts';
 import { setPages } from './scripts/set-pages.ts';
 
@@ -31,7 +32,8 @@ function accountTags(): Plugin {
 export default defineConfig({
   // Set BASE_PATH (e.g. /3d-gen/) when hosting under a sub-path, such as GitHub Pages.
   base: process.env.BASE_PATH ?? '/',
-  worker: { format: 'es' },
+  // Workers carry the motion capture in their own code (see scripts/eager-mocap.ts).
+  worker: { format: 'es', plugins: () => [eagerMocap()] },
   // The importers (packs and characters) load these model readers on demand in workers. Bundled up front, the dev
   // server never re-bundles mid-session, which would leave open pages with outdated copies ("Importing a module
   // script failed").

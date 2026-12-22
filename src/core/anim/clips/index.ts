@@ -27,12 +27,11 @@ import { INTERACTIONS } from './interaction';
 import { REACTIONS } from './reactions';
 import { withFaces } from './faces';
 import { lieDown, sleep } from './lying';
-import { MOCAP_DATA } from './mocap-data';
-import { clipFromMocap } from '../mocap';
+import { recordedClip } from './mocap-store';
 export * from './types';
 
 /** Motion-captured clips (CMU, see clips/mocap-data.ts); the rest are keyframed. */
-const mocap = (id: string, name: string, category: Clip['category']): Clip => clipFromMocap(MOCAP_DATA[id], { id, name, category });
+const mocap = (id: string, name: string, category: Clip['category']): Clip => recordedClip(id, { id, name, category });
 /** A clip that starts from another clip's first pose and eases into its own over `over` seconds. */
 const easeFrom = (c: Clip, from: Clip, over: number, ground=false): Clip => ({
   ...c,
