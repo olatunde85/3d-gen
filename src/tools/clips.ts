@@ -13,6 +13,8 @@ import { DIAGRAM_LABELS, type DiagramKind } from '../studio/diagrams';
 import { checkClip, clipPixels, compileClip, type Clip, type ClipAspect, type ClipMark, type ClipStep, type CompiledClip } from './clip/compile';
 import { CLIP_BACKDROPS, CLIP_FORMATS, clipFile, drawClip, gifPixels, type ClipBackdrop, type ClipFormat } from './clip/render';
 import { VoiceOver, clipCaptions, voiceTrack } from './clip/voice';
+import { parseClipFile, type ClipFile } from './clip/file';
+import { clearLinkedFile, hasLinkedFile, linkedFile } from '../app/links';
 import { choice } from './stage';
 import { araVoicesSaved, speakLocally } from '../studio/audio/tts';
 import { ARA_VOICE_IDS, VOICE_DOWNLOAD } from '../studio/audio/voices';
@@ -93,6 +95,8 @@ let boardEdits: BoardEdit[] = [
   { type: 'mark', shape: 'box', color: '#c92a2a' },
 ];
 let backdrop: ClipBackdrop = 'night';
+/** From a clip file: the pause after each step, the voice-over's language and the clip's name. */
+let pauseAfter = 1, language = 'en', clipTitle = '';
 
 /** The code as it stands before step `n` of the edits (the first code, changed and fixed by the steps before it). */
 function codeBefore(n: number): string {
@@ -109,7 +113,7 @@ const voiceOn = () => voicePick.value !== '';
 /** A step's voice-over line, when there's a voice and the line has words. */
 const said = (say?: string) => (voiceOn() && say?.trim() ? { say: say.trim() } : {});
 function clipNow(): Clip {
-  const common = { aspect: choice('ca-size') as ClipAspect, speed: +speed.value, pause: 1, ...(voiceOn() ? { voice: voicePick.value } : {}) };
+  const common = { aspect: choice('ca-size') as ClipAspect, speed: +speed.value, pause: pauseAfter, ...(voiceOn() ? { voice: voicePick.value, lang: language } : {}) };
   if (mode === 'board') {
     const ink = (c: string) => (c ? { color: c } : {});
     const steps: ClipStep[] = boardEdits.map((e): ClipStep => ({ ...(e.type === 'write' ? { type: 'write', text: e.text, ...ink(e.color) }
@@ -433,7 +437,7 @@ const label = () => { save.textContent = `Download ${({ mp4: 'MP4', gif: 'GIF', 
 formatPick.addEventListener('change', formatChanged);
 
 const fileStem = () => {
-  const from = mode === 'code' ? title.value.trim().replace(/\.[^.]+$/, '') || 'code' : (boardEdits.find((e) => e.type === 'write') as { text: string } | undefined)?.text.split('\n')[0].slice(0, 40) || 'whiteboard';
+  const from = clipTitle ? clipTitle : mode === 'code' ? title.value.trim().replace(/\.[^.]+$/, '') || 'code' : (boardEdits.find((e) => e.type === 'write') as { text: string } | undefined)?.text.split('\n')[0].slice(0, 40) || 'whiteboard';
   return from.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'clip';
 };
 let busy: AbortController | undefined;
@@ -461,4 +465,51 @@ save.addEventListener('click', async () => {
 new ResizeObserver(fit).observe(stage);
 renderSteps();renderBoardSteps();
 // The Whiteboard tab opens from a link to #whiteboard.
-setMode(location.hash === '#whiteboard' ? 'board' : 'code');
+
+// ---- A clip from a link (from `ara3d clip`, an AI assistant or a shared address) ----
+
+/** Puts a clip file's steps and look on the page. */
+function openClip(file: ClipFile) {
+  const say = (s: ClipStep) => (s.say ? { say: s.say } : {});
+  for (const r of document.querySelectorAll<HTMLInputElement>('input[name="ca-size"]')) r.checked = r.value === file.aspect;
+  if (![...speed.options].some((o) => +o.value === file.speed)) speed.add(new Option(`${file.speed}×`, String(file.speed)));
+  speed.value = String([...speed.options].find((o) => +o.value === file.speed)!.value);
+  pauseAfter = file.pause;language = file.language ?? 'en';clipTitle = file.title ?? '';
+  voicePick.value = file.voice ?? '';
+  if (file.style === 'code') {
+    const [first, ...rest] = file.steps as Extract<ClipStep, { type: 'code' }>[];
+    code.value = first.text;lang.value = first.lang ?? 'javascript';title.value = first.title ?? '';firstSay.value = first.say ?? '';
+    themePick.value = file.theme ?? 'dark';backdrop = file.backdrop ?? 'night';
+    for (const b of backdrops.children) b.setAttribute('aria-pressed', String(b.getAttribute('aria-label') === CLIP_BACKDROPS[backdrop].label));
+    let now = first.text.split('\n');
+    edits = (rest as ClipStep[]).map((s): Edit => {
+      if (s.type === 'highlight') return { type: 'highlight', from: s.from, to: s.to ?? s.from, ...say(s) };
+      if (s.type === 'error') { const e: Edit = { type: 'error', line: s.line, message: s.message ?? '', fix: s.fix ?? now[s.line - 1] ?? '', fixes: s.fix !== undefined, ...say(s) };if (s.fix !== undefined) now[s.line - 1] = s.fix;return e; }
+      if (s.type === 'code') { now = s.text.split('\n');return { type: 'code', text: s.text, lang: s.lang ?? 'javascript', title: s.title ?? '', ...say(s) }; }
+      if (s.type === 'change') now = s.text.split('\n');
+      return { type: s.type as 'change' | 'terminal', text: (s as { text: string }).text, ...say(s) };
+    });
+  } else {
+    for (const r of document.querySelectorAll<HTMLInputElement>('input[name="cb-board"]')) r.checked = r.value === file.style;
+    fontPick.value = file.font ?? 'kalam';
+    boardEdits = file.steps.map((s): BoardEdit => s.type === 'write' ? { type: 'write', text: s.text, color: s.color ?? '', ...say(s) }
+      : s.type === 'mark' ? { type: 'mark', shape: s.shape, color: s.color ?? '', ...say(s) }
+        : s.type === 'diagram' ? { type: 'diagram', kind: s.kind, text: s.text, highlight: s.highlight ?? '', pointers: s.pointers ?? '', color: s.color ?? '', ...say(s) }
+          : { type: 'wipe', ...say(s) });
+  }
+  for (const el of document.querySelectorAll<HTMLElement>('[data-voice]')) el.hidden = !voiceOn();
+  renderSteps();renderBoardSteps();fit();
+  setMode(file.style === 'code' ? 'code' : 'board');
+}
+
+/** Opens the clip the page address carries, if it carries one. */
+function openLinked() {
+  if (!hasLinkedFile(location.hash, 'clip')) return false;
+  pause();
+  linkedFile(location.hash, 'clip').then((text) => { openClip(parseClipFile(text!));clearLinkedFile('clip'); })
+    .catch((error: Error) => { clearLinkedFile('clip');status.textContent = `Couldn’t open the clip: ${error.message}`;status.classList.add('error'); });
+  return true;
+}
+// A link pasted into this page while it's open opens too.
+addEventListener('hashchange', openLinked);
+if (!openLinked()) setMode(location.hash === '#whiteboard' ? 'board' : 'code');
