@@ -46,7 +46,7 @@ try {
   assert.equal(init.result.protocolVersion, '2025-06-18');assert.equal(init.result.serverInfo.name, 'ara3d');assert.ok(init.result.capabilities.tools);
   server.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
   const tools = (await request('tools/list')).result.tools.map((t: any) => t.name);
-  assert.deepEqual(tools, ['list_presets', 'list_animations', 'list_props', 'character_schema', 'create_character', 'retarget_animations', 'text_to_speech', 'film_guide', 'create_film', 'lesson_guide', 'create_lesson', 'game_guide', 'create_game']);
+  assert.deepEqual(tools, ['list_presets', 'list_animations', 'list_props', 'character_schema', 'create_character', 'retarget_animations', 'convert_character', 'text_to_speech', 'film_guide', 'create_film', 'lesson_guide', 'create_lesson', 'game_guide', 'create_game']);
   console.log('OK handshake and tools:', tools.join(', '));
 
   assert.match((await call('list_presets')).content[0].text, /^The Soldier$/m);
@@ -135,6 +135,25 @@ try {
   assert.match(licence, /keeps that file's licence/);assert.doesNotMatch(licence, /MakeHuman/);assert.match(licence, /keep the licence of the files they were converted from/);
   assert.match(spawnSync(process.execPath, [cli, 'retarget', bvh], { encoding: 'utf8' }).stderr, /Choose who the animations go onto/);
   console.log('OK ara3d retarget, and the licence of a converted model');
+  // Converting a model: the imported hero's GLB (with its idle and rifle aim) as FBX with both animations, then that FBX
+  // back to GLB; a model with no animations of its own comes out rigged. The same on the command line.
+  const asFbx = await call('convert_character', { model: written, out_dir: 'convert' }), asFbxText = asFbx.content[0].text;
+  assert.equal(asFbx.isError, false, asFbxText);assert.match(asFbxText, /^Kept 2 animations of its own/);
+  const fbxFile = /Files:\n {2}(.+\.fbx) \(/.exec(asFbxText)?.[1];
+  assert.ok(fbxFile && existsSync(fbxFile), asFbxText);
+  const backText = (await call('convert_character', { model: fbxFile, out_dir: 'convert-back' })).content[0].text;
+  assert.match(backText, /^Kept 2 animations of its own/);
+  const backFile = /Files:\n {2}(.+\.glb) \(/.exec(backText)?.[1];
+  assert.equal(glbOf(backFile!).animations.length, 2, backText);
+  const bare = await call('convert_character', { model: modelFile, out_dir: 'convert-bare', formats: ['glb'] });
+  assert.equal(bare.isError, false, bare.content[0].text);
+  for (const [args, expected] of [[{ model: join(out, 'none.fbx') }, /no file at/], [{ model: join(out, 'notes.txt') }, /GLB, glTF, VRM or FBX/]] as const) {
+    const r = await call('convert_character', args);assert.equal(r.isError, true);assert.match(r.content[0].text, expected);
+  }
+  const convertOut = join(out, 'cli-convert'), convertRan = spawnSync(process.execPath, [cli, 'convert', written!, '--out', convertOut], { encoding: 'utf8', env: { ...process.env, ARA3D_DATA: join(root, 'public/assets') } });
+  assert.equal(convertRan.status, 0, convertRan.stderr);assert.match(convertRan.stderr, /2 animations of its own/);
+  assert.ok(readdirSync(convertOut).some((f) => f.endsWith('.fbx')), 'ara3d convert writes FBX for a GLB');
+  console.log('OK convert_character and ara3d convert:', asFbxText.split('\n')[0].slice(0, 70));
   // ara3d rig: a rigged GLB and its marks file, then the same at those marks.
   const rigOut = join(out, 'cli-rig'), cliEnv = { ...process.env, ARA3D_DATA: join(root, 'public/assets') };
   const rigRan = spawnSync(process.execPath, [cli, 'rig', modelFile, '--again', '--out', rigOut], { encoding: 'utf8', env: cliEnv });

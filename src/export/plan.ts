@@ -4,7 +4,8 @@
  * downloading, and runExport() executes exactly that plan, so what you see is
  * what you get.
  */
-import { CLIPS, clipById } from '../core/anim/clips';
+import { CLIPS, clipById, type Clip } from '../core/anim/clips';
+import { loadedPack } from '../core/packs/registry';
 import type { Character } from '../core/human';
 import { triangleCount } from '../core/mesh';
 import { RIG_LABELS } from '../core/rig/skeletons';
@@ -40,11 +41,21 @@ export interface ExportSettings {
   vehiclePreviewClip?:string;
 }
 
+/** A clip's own name: a pack's clip as its pack names it, any other as Ara does. */
+function ownName(c: Clip): string {
+  if (!c.pack) return c.name;
+  const p = loadedPack(c.pack.id)?.pack;
+  return p?.animations?.find((a) => `${p.id}/${a.id}` === c.id)?.name ?? c.name;
+}
+
 /** Clip name as written into exported files. */
-export function exportClipName(id: string, s: Pick<ExportSettings, 'loopSuffix'>): string {
+export function exportClipName(id: string, s: Pick<ExportSettings, 'loopSuffix'> & { clips?: readonly string[] }): string {
   const c = clipById.get(id)!;
-  // A content pack's clip named like another clip carries its pack's name too, so every animation in a file is unique.
-  const name = c.pack && CLIPS.some((o) => o !== c && o.name === c.name) ? `${c.name} (${c.pack.name})` : c.name;
+  // A content pack's clip keeps the name it has in its pack (lists in Ara may show it with the pack's name, to tell it
+  // from Ara's own). Named like another clip in the same export, it carries its pack's name too, so every animation in
+  // a file is unique; without the export's clips, any other clip counts.
+  const others = s.clips ? s.clips.map((o) => clipById.get(o)).filter((o) => !!o) : CLIPS, own = ownName(c);
+  const name = c.pack && others.some((o) => o !== c && ownName(o) === own) ? `${own} (${c.pack.name})` : own;
   return s.loopSuffix && c.loop ? `${name}-loop` : name;
 }
 
