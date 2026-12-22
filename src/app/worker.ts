@@ -7,9 +7,8 @@ import { AssetLibrary, fetchSource } from '../core/assets';
 import { buildHuman, type Character } from '../core/human';
 import { neededTargets } from '../core/morph';
 import type { HumanParams } from '../core/params';
-import { planExport, runExport, type ExportFile, type ExportSettings } from '../export';
-import { syncPacks } from '../core/packs/registry';
-import { equipCharacter, type Equipment } from '../core/props/equip';
+import type { ExportFile, ExportSettings } from '../export';
+import type { Equipment } from '../core/props/equip';
 
 export type ToWorker =
   | { type: 'init'; assets: string }
@@ -26,6 +25,7 @@ export type FromWorker =
 
 let lib: Promise<AssetLibrary> | undefined;
 let current: Character | undefined;
+let packsUsed = false;
 const sent = new Set<string>();
 const post = (m: FromWorker, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
 
@@ -41,7 +41,13 @@ function unsent(L: AssetLibrary): [string, Uint8Array][] {
 }
 
 async function handle(m: ToWorker) {
-  if (m.type === 'packs') return syncPacks(m.packs);
+  // Content packs and exporting load their code when first needed, so the first character isn't kept waiting for it
+  // (with no packs, and none added before, there's nothing to sync).
+  if (m.type === 'packs') {
+    if (!m.packs.length && !packsUsed) return;
+    packsUsed = true;
+    return (await import('../core/packs/registry')).syncPacks(m.packs);
+  }
   if (m.type === 'init') {
     // Body shapes load as each character needs them (see AssetLibrary.initWeb), not all up front.
     lib = new AssetLibrary(fetchSource(m.assets)).initWeb();
@@ -52,7 +58,7 @@ async function handle(m: ToWorker) {
     if (m.type === 'use') {
       // An imported character: it isn't built here, it's exported as it is, with any props it's given.
       for (const [name, bytes] of m.textures) if (!L.hasTexture(name)) L.registerTexture(name, bytes);
-      current = m.equipment ? equipCharacter(m.ch, m.equipment, L) : m.ch;
+      current = m.equipment ? (await import('../core/props/equip')).equipCharacter(m.ch, m.equipment, L) : m.ch;
       post({ type: 'built', id: m.id, ch: current, textures: unsent(L) });
     } else if (m.type === 'build') {
       await L.loadTargets(neededTargets(L, m.params));
@@ -60,6 +66,7 @@ async function handle(m: ToWorker) {
       post({ type: 'built', id: m.id, ch: current, textures: unsent(L) });
     } else {
       if (!current) throw new Error('no character built yet');
+      const { planExport, runExport } = await import('../export');
       const plan = planExport(current, m.settings);
       const file = await runExport(L, current, plan, {
         previewPng: m.previewPng,

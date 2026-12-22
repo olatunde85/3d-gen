@@ -24,6 +24,10 @@
     <meta name="twitter:title" content="I made a 3D character on Ara 3D Gen. Make yours free." />
     <meta name="twitter:description" content="Open this link to see the character, tweak it and export it rigged and animated for any game engine." />
     <meta name="twitter:image" content="https://ara3dgen.com/og.jpg" />
+    <!-- The character data every first build needs, fetched alongside the page's scripts rather than after them. -->
+    <link rel="preload" href="/assets/catalog.json" as="fetch" crossorigin />
+    <link rel="preload" href="/assets/base.pack" as="fetch" crossorigin />
+    <link rel="preload" href="/assets/web/index.json" as="fetch" crossorigin />
     <link rel="stylesheet" href="/src/app/style.css" />
   </head>
   <body>

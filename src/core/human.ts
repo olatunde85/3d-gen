@@ -6,7 +6,6 @@ import type { AssetLibrary, AssetMaterial, CatalogItem, ProxyMeta, Slider } from
 import { blendInfluences, compact, subdivide, vertexNormals, type PolyMesh } from './geometry';
 import { browSlitFaces, greyBrows } from './looks/brows';
 import { archFeet, buildGarments, dressing, outfitSkirt, outfitsUsed } from './garments';
-import { attachProps } from './props/equip';
 import type { Vec3 } from './math';
 import { applyTPose, baseSkin, placeBones, skeletonDefs, skinFromRefs, skinPart, VertexGrid, type Rig } from './rig/rig';
 import { socketBone, type HandJoints } from './rig/socket';
@@ -640,10 +639,14 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       }
     }
     rig = { type: p.rig, restPose: p.restPose, bones };
-    // Carried items and the held weapon (see props/equip).
-    const props = attachProps(rig, p, lib, out, sizeK);
-    out.push(...props.parts);
-    weapon = props.weapon;
+    // Carried items and the held weapon (see props/equip). Its code (with the animations a weapon is fitted to) loads
+    // only for characters that carry something.
+    if ((p.weapon && p.weapon !== 'none') || (p.carry && p.carry !== 'none')) {
+      const { attachProps } = await import('./props/equip');
+      const props = attachProps(rig, p, lib, out, sizeK);
+      out.push(...props.parts);
+      weapon = props.weapon;
+    }
   }
 
   if(rig)rig.weapon=p.weapon;

@@ -162,7 +162,7 @@ export function quickBuild(ctx: Ctx, hist: History): void {
         else b.classList.add('text');
         b.append(el('span', { className: 'qb-sw' }), o.swatch ? '' : el('span', { className: 'qb-sw-label', textContent: o.label }));
       } else {
-        if (o.thumb) b.append(el('img', { src: ROOT + o.thumb, alt: '', loading: 'lazy' }));
+        if (o.thumb) b.append(el('img', { src: ROOT + o.thumb, alt: '', loading: 'lazy', fetchPriority: 'low' }));
         b.append(el('span', { textContent: o.label }));
       }
       b.addEventListener('click', () => {
