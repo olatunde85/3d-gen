@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Code Animation Maker: Code That Types Itself Out, as MP4 | Ara 3D Gen</title>
-    <meta name="description" content="Paste your code and download an animation of it typing itself out, with lines highlighted, a bug marked and fixed, changes shown and terminal output. Free MP4 for YouTube, Shorts and posts, made in your browser." />
+    <title>Code and Whiteboard Animation Maker: Code, Maths and Diagrams as MP4 | Ara 3D Gen</title>
+    <meta name="description" content="Animate code typing itself out, with highlights, a bug fixed, changes and terminal output, or handwriting, maths and diagrams on a whiteboard. Free MP4 for YouTube, Shorts and posts, made in your browser." />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -13,7 +13,7 @@
     <meta property="og:url" content="https://ara3dgen.com/tools/code-animations/" />
     <meta property="og:site_name" content="Ara 3D Gen" />
     <meta property="og:title" content="Code animations" />
-    <meta property="og:description" content="Code that types itself out, with highlights, fixes, changes and output, as an MP4. Free, in your browser." />
+    <meta property="og:description" content="Code that types itself out, or handwriting, maths and diagrams on a whiteboard, as an MP4. Free, in your browser." />
     <meta property="og:image" content="https://ara3dgen.com/og.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#09090b" />
@@ -48,7 +48,7 @@
           <button type="button" class="nav-drop-btn" aria-expanded="false" aria-controls="nav-tools">Tools <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></button>
           <div class="nav-drop" id="nav-tools">
             <a href="../../tools/animate-your-character/"><b>Animate your character</b><span>Ara’s animations on your rigged model</span></a>
-            <a href="../../tools/code-animations/" aria-current="page"><b>Code animations</b><span>Code that types itself out, as MP4</span></a>
+            <a href="../../tools/code-animations/" aria-current="page"><b>Code animations</b><span>Code, maths and diagrams, as MP4</span></a>
             <a href="../../tools/convert-glb-fbx/"><b>GLB ↔ FBX</b><span>Your rigged character, with its animations</span></a>
             <a href="../../tools/retarget-animations/"><b>Retarget animations</b><span>Mixamo and mocap onto your character</span></a>
             <a href="../../tools/rig-a-character/"><b>Rig your character</b><span>A skeleton for a model without one</span></a>
@@ -74,10 +74,15 @@
         <h1>Code animations</h1>
         <p class="cv-private"><i></i>Runs in your browser. Your code isn’t uploaded.</p>
       </div>
-      <p class="cv-lede">Paste your code and watch it type itself out, then highlight lines, mark a bug and fix it, change the code and print its output. Download it as an MP4 for a tutorial, YouTube, Shorts or a post.</p>
+      <p class="cv-lede">Paste your code and watch it type itself out, then highlight lines, fix a bug, change it and print its output. Or write by hand on a whiteboard: maths, and arrays, stacks and trees that change step by step. Download an MP4 for a tutorial, YouTube, Shorts or a post.</p>
 
       <div class="cv-work">
         <div class="cv-steps">
+          <div class="ca-tabs" role="tablist" aria-label="What to animate">
+            <button type="button" role="tab" data-mode="code" aria-selected="true" aria-controls="ca-code-panel">Code</button>
+            <button type="button" role="tab" data-mode="board" aria-selected="false" aria-controls="cb-panel" tabindex="-1">Whiteboard</button>
+          </div>
+          <div class="ca-panel" id="ca-code-panel" data-panel="code" role="tabpanel">
           <section class="cv-step" aria-labelledby="ca-code-h">
             <h2 id="ca-code-h"><span class="cv-num">1</span>Your code</h2>
             <div class="ca-row">
@@ -90,15 +95,40 @@
           <section class="cv-step" aria-labelledby="ca-steps-h">
             <h2 id="ca-steps-h"><span class="cv-num">2</span>Then</h2>
             <ol class="ca-steps" id="ca-steps"></ol>
-            <div class="ca-add" aria-label="Add a step">
+            <p class="cv-hint" id="ca-notes" role="status"></p>
+            <div class="ca-add" role="group" aria-label="Add a step">
               <button type="button" data-add="highlight">+ Highlight lines</button>
               <button type="button" data-add="error">+ Error and fix</button>
               <button type="button" data-add="change">+ Change the code</button>
               <button type="button" data-add="terminal">+ Terminal output</button>
               <button type="button" data-add="code">+ New code</button>
             </div>
-            <p class="cv-hint" id="ca-notes" role="status"></p>
           </section>
+          </div>
+
+          <div class="ca-panel" id="cb-panel" data-panel="board" role="tabpanel" hidden>
+          <section class="cv-step" aria-labelledby="cb-board-h">
+            <h2 id="cb-board-h"><span class="cv-num">1</span>Board</h2>
+            <div class="cv-opts" role="radiogroup" aria-label="Board">
+              <label><input type="radio" name="cb-board" value="whiteboard" checked /><span>Whiteboard</span></label>
+              <label><input type="radio" name="cb-board" value="chalkboard" /><span>Chalkboard</span></label>
+            </div>
+            <label class="ca-field">Handwriting <select id="cb-font"></select></label>
+          </section>
+
+          <section class="cv-step" aria-labelledby="cb-steps-h">
+            <h2 id="cb-steps-h"><span class="cv-num">2</span>Steps</h2>
+            <ol class="ca-steps" id="cb-steps"></ol>
+            <p class="cv-hint">Maths is written by hand: 3/8 or (x+1)/(x−1) as a fraction, x^2 a power, x_1 a subscript, √x or sqrt(x+1) a root. A diagram straight after one of its kind changes it: values slide to their new places.</p>
+            <p class="cv-hint" id="cb-notes" role="status"></p>
+            <div class="ca-add" role="group" aria-label="Add a step">
+              <button type="button" data-add-board="write">+ Writing</button>
+              <button type="button" data-add-board="mark">+ Mark</button>
+              <button type="button" data-add-board="diagram">+ Diagram</button>
+              <button type="button" data-add-board="wipe">+ Wipe</button>
+            </div>
+          </section>
+          </div>
         </div>
 
         <div class="cv-side">
@@ -118,7 +148,7 @@
             </div>
             <div class="ca-look">
               <label class="ca-field">Speed <select id="ca-speed"><option value="0.6">Slow</option><option value="1" selected>Normal</option><option value="1.6">Fast</option></select></label>
-              <div class="ca-field">Backdrop <div class="ca-backdrops" id="ca-backdrops" role="group" aria-label="Backdrop"></div></div>
+              <div class="ca-field" data-panel="code">Backdrop <div class="ca-backdrops" id="ca-backdrops" role="group" aria-label="Backdrop"></div></div>
             </div>
             <div class="cv-go-row">
               <label class="ca-field ca-quality">Quality <select id="ca-quality"><option value="1080" selected>1080p</option><option value="720">720p</option></select></label>
@@ -131,8 +161,8 @@
       </div>
 
       <div class="cv-more">
-        <section><h2>How it works</h2><p>Your code types out at about 25 characters a second, and each step after it plays in turn with a pause to read it. Colours follow JavaScript, Python, HTML, CSS or SQL. A change marks the lines going in red and types the new ones in green. The video is drawn and encoded on your device, at 30 frames a second.</p></section>
-        <section><h2>In a lesson</h2><p>The same code, with a teacher who explains it, is a step in <a href="../../educate/">Ara Educate</a>, where lessons also write maths by hand and draw arrays, stacks and trees that change step by step.</p></section>
+        <section><h2>How it works</h2><p>Code types out at about 25 characters a second, and each step after it plays in turn with a pause to read it. Colours follow JavaScript, Python, HTML, CSS or SQL, and a change marks the lines going in red and types the new ones in green. On the whiteboard, writing goes down the board a line at a time, and a wipe starts a new page. The video is drawn and encoded on your device, at 30 frames a second.</p></section>
+        <section><h2>In a lesson</h2><p>The same code, writing and diagrams, with a teacher who explains them and a voice, are steps in <a href="../../educate/">Ara Educate</a>, which makes whole lessons for YouTube.</p></section>
         <section><h2>Tips</h2><p>Short snippets read best: under 20 lines and 60 characters a line fill the frame at a size people can read on a phone. For Shorts and Reels, choose 9:16 and keep lines shorter still.</p></section>
       </div>
     </main>
