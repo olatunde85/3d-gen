@@ -44,6 +44,7 @@ npx ara3d export --random 1-200 --detail low --out characters
 npx ara3d export --preset "The Soldier" --animations walk,run,idle --root-motion
 npx ara3d new hero && npx ara3d export --params hero.json --formats glb,fbx
 npx ara3d rig statue.glb --formats glb,fbx              # give a model without a skeleton Ara's
+npx ara3d convert hero.glb                               # your rigged GLB as FBX, with its animations
 npx ara3d speak "Welcome to the lab." --voice F3 --out welcome.mp3
 ```
 

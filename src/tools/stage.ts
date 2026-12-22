@@ -66,7 +66,7 @@ export async function openModel(files: File[], engine: Engine, lib: AssetLibrary
   registerTextures(lib, result.textures);
   const ch = await engine.use(result.character, result.textures, equipment);
   const r = result.report;
-  const facts = [`${(ch.height * 100).toFixed(0)} cm`, `${r.bones} bones`, r.faceShapes.length ? `${r.faceShapes.length} face shapes` : '', ...r.notes].filter(Boolean).join(' · ');
+  const facts = [`${(ch.height * 100).toFixed(0)} cm`, `${r.bones} bones`, r.faceShapes.length ? `${r.faceShapes.length} face shape${r.faceShapes.length === 1 ? '' : 's'}` : '', ...r.notes].filter(Boolean).join(' · ');
   return { base: result.character, textures: result.textures, name: model.name, facts, ch };
 }
 

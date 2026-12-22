@@ -6,7 +6,7 @@
  */
 import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { basename, isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { AssetLibrary } from '../../../src/core/assets';
 import { buildHuman, type Character } from '../../../src/core/human';
@@ -28,7 +28,7 @@ import { encodeCharacter } from '../../../src/app/share';
 import { planExport, runExport, type ExportFormat, type ExportSettings } from '../../../src/export';
 import { carryForClips, characterParams, clipIds, type CharacterInput } from './library/generate';
 import { convertAnimationFiles, usePackFiles } from './pack';
-import { registerPack } from '../../../src/core/packs';
+import { registerPack, type Pack } from '../../../src/core/packs';
 import { PACK_EXTENSION } from '../../../src/core/packs/format';
 import { applyColors, COLOR_SLOTS, colorsOf, type CharacterColors } from './library/colors';
 import { loadLibrary } from './data';
@@ -60,6 +60,7 @@ const INSTRUCTIONS = `ara3d makes realistic, rigged and animated 3D humans on th
 create_character returns a builder link and writes no file unless you pass formats. After making a character, ask the user whether they want a file and in which format (GLB for the web, Godot or Blender; FBX for Unity or Unreal; OBJ for a static model; or all of them); pass formats only when they ask for one.
 For a height in centimetres, pass height_cm: Ara sets the height slider to match.
 Animation files on this machine (Mixamo FBX downloads, GLB, glTF, BVH) go onto the user's own rigged character or a preset with retarget_animations, which writes the files straight away.
+To turn the user's rigged character from GLB into FBX or FBX into GLB, keeping its own animations, use convert_character.
 For a voice-over, narration or any spoken line as an audio file, text_to_speech speaks it in one of Ara's own voices on this machine and writes an MP3 or WAV.
 Start from a preset (list_presets), a random seed, a share link from the Ara builder, or a character you design: call character_schema for every field, then pass { preset, params } to create_character. For a different face on any of these, with everything else kept, add new_face with a whole number (a new number for each face): five different people from one preset are five calls with new_face 1 to 5. A rigged model from another tool on this machine (GLB, glTF, VRM or FBX, such as a Mixamo character) goes in model: it keeps its own look and takes Ara's animations, packs and props. A humanlike model without a skeleton (from an AI model maker or a sculpting tool, standing in a T- or A-pose) goes in model with rig: true, and Ara rigs it; if a part moves wrongly, pass the points it reports back as marks, with the wrong ones moved.
 When writing files, choose only the animations needed (list_animations): every clip makes the file bigger and the build slower.
@@ -142,6 +143,22 @@ const TOOLS = [
         out_dir: { type: 'string', description: `The folder to write to (default ${OUT}).` },
       },
       required: ['files'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'convert_character',
+    description: 'Converts the user\'s rigged character on this machine from GLB to FBX or FBX to GLB, with its own animations, and writes the file straight away. It is read as Ara reads the user\'s own characters: it keeps its look, skin and face shapes, stands upright in metres, and its skeleton takes the standard (Mixamo) bone names; its own animations come along, moving the body and fingers.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        model: { type: 'string', description: 'The path of a rigged character from another tool: GLB, glTF, VRM or FBX.' },
+        formats: { type: 'array', items: { enum: ['glb', 'fbx', 'zip'] }, description: 'glb (web, Godot, Blender), fbx (Unity, Unreal) or zip (both). Default: fbx for a GLB, glTF or VRM model, glb for an FBX one.' },
+        separate_clips: { type: 'boolean', description: 'The character plus one file per animation, in a zip; the animation files hold only the skeleton and its motion (Unity\'s model@clip style).' },
+        root_motion: { type: 'boolean', description: 'Walks and runs move forward instead of playing in place.' },
+        out_dir: { type: 'string', description: `The folder to write to (default ${OUT}).` },
+      },
+      required: ['model'],
       additionalProperties: false,
     },
   },
@@ -386,6 +403,27 @@ async function retargetAnimations(args: Args, progress: (done: number, message: 
   ].join('\n\n');
 }
 
+/** A model's own animations converted as for a pack, then written with it as create_character writes a model. */
+async function convertCharacter(args: Args, progress: (done: number, message: string) => void) {
+  if (typeof args.model !== 'string' || !args.model) throw Error('model: give the path of a GLB, glTF, VRM or FBX file.');
+  const file = resolve(args.model), type = /\.([a-z0-9]+)$/i.exec(file)?.[1]?.toLowerCase() ?? '';
+  if (!['glb', 'gltf', 'vrm', 'fbx'].includes(type)) throw Error('model: give the path of a GLB, glTF, VRM or FBX file.');
+  if (!existsSync(file)) throw Error(`model: there's no file at ${file}.`);
+  progress(0.02, 'Reading its animations');
+  // A VRM keeps none: VRM files hold no clips.
+  let pack: Pack | undefined, skipped: { file: string; reason: string }[] = [];
+  if (type !== 'vrm') { try { ({ pack, skipped } = await convertAnimationFiles([file], basename(file).replace(/\.[^.]+$/, ''))); } catch { /* none of its own */ } }
+  if (!pack && (args.separate_clips || args.root_motion)) throw Error('separate_clips and root_motion need animations, and this model has none of its own.');
+  if (pack) registerPack(pack, { replace: true });
+  const made = await createCharacter({ model: file, animations: pack ? [pack.id] : [], formats: args.formats ?? [type === 'fbx' ? 'glb' : 'fbx'], separate_clips: args.separate_clips, root_motion: args.root_motion, out_dir: args.out_dir }, progress, pack ? [pack.id] : []);
+  const count = pack?.animations!.length ?? 0;
+  return [
+    pack ? `Kept ${count} animation${count === 1 ? '' : 's'} of its own: ${pack.animations!.map((a) => `${a.name} (${a.motion.duration.toFixed(1)} s${a.motion.loop ? ', loops' : ''})`).join(', ')}.` : 'It has no animations of its own, so it is written rigged, without any.',
+    ...(skipped.length ? [`Left out:\n  ${skipped.map((s) => `${s.file}: ${s.reason}`).join('\n  ')}`] : []),
+    made,
+  ].join('\n\n');
+}
+
 /** The folder to write to: the assistant's choice (relative to the default folder) or the default. */
 function outDir(args: Args) {
   const out = typeof args.out_dir === 'string' && args.out_dir ? (isAbsolute(args.out_dir) ? args.out_dir : resolve(OUT, args.out_dir)) : OUT;
@@ -471,6 +509,7 @@ async function callTool(name: string, args: Args, progress: (done: number, messa
   }
   if (name === 'create_character') return createCharacter(args, progress);
   if (name === 'retarget_animations') return retargetAnimations(args, progress);
+  if (name === 'convert_character') return convertCharacter(args, progress);
   if (name === 'text_to_speech') return textToSpeech(args, progress);
   const brief = typeof args.brief === 'string' ? args.brief : '';
   if (name === 'film_guide') {

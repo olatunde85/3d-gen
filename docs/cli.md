@@ -19,6 +19,7 @@ The first run downloads the character data (about 50 MB) and caches it, so later
 | `ara3d new <name> [--preset P]` | Writes a starter character file to edit |
 | `ara3d schema [character\|film\|game\|lesson\|pack\|set]` | Prints a JSON schema, for editors and AI tools |
 | `ara3d retarget <files\|folders...>` | Puts animation files (FBX such as Mixamo downloads, GLB, glTF, BVH) onto your own rigged character (`--model`) or an Ara character (`--preset`, `--params`), retargeted to its skeleton, and writes GLB, FBX or ZIP files. Takes `--formats`, `--separate-clips`, `--root-motion`, `--detail`, `--name`, `--out`, and `--save-pack` to keep the animations as a [content pack](packs.md) too |
+| `ara3d convert <model> [options]` | Writes your rigged character (GLB, glTF, VRM or FBX) in the other format, FBX for a GLB and GLB for an FBX, with its own animations, as [GLB ↔ FBX](https://ara3dgen.com/tools/convert-glb-fbx/) does in the browser. It's read as any [model you bring](import-characters.md) is: its look, skin and face shapes are kept, it stands upright in metres, its skeleton takes the standard (Mixamo) bone names, and its animations move the body and fingers. Takes `--formats`, `--separate-clips`, `--root-motion` and `--out` |
 | `ara3d rig <model> [options]` | Gives a humanlike model without a skeleton (GLB, glTF or FBX, standing in a T- or A-pose) Ara's, and writes it as a rigged GLB, or in the `--formats` asked for. It's `ara3d export --model <model> --rig` without animations unless `--animations` is given, and takes the other export options; `--again` replaces a model's own skeleton. See [Rigging a model](#rigging-a-model) |
 | `ara3d speak "<words>" [options]` | Speaks up to 600 characters in one of Ara's own voices on your computer, as [Text to speech](https://ara3dgen.com/tools/text-to-speech/) does, and writes an MP3 or WAV. See [Speech](#speech) |
 | `ara3d pack <folder\|files...>` | Turns animation files (FBX such as Mixamo downloads, GLB, glTF, BVH) into a [content pack](packs.md), `<name>.ara-pack.json`, with names, groups and loops filled in |
@@ -141,6 +142,9 @@ npx ara3d export --params hero.json --detail low --out build/mobile
 
 # Mixamo downloads onto your own character, one FBX per animation for Unity
 npx ara3d retarget ~/Downloads/mixamo --model hero.fbx --formats fbx --separate-clips
+
+# A GLB character, with its own animations, as FBX for Unity
+npx ara3d convert hero.glb
 
 # A sculpted figure without a skeleton, rigged and walking, for Unity
 npx ara3d export --model figure.glb --rig --animations locomotion --formats fbx

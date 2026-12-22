@@ -62,6 +62,7 @@ export default defineConfig({
         textToSpeech: resolve(import.meta.dirname, 'tools/text-to-speech/index.html'),
         animateYourCharacter: resolve(import.meta.dirname, 'tools/animate-your-character/index.html'),
         rigACharacter: resolve(import.meta.dirname, 'tools/rig-a-character/index.html'),
+        convertGlbFbx: resolve(import.meta.dirname, 'tools/convert-glb-fbx/index.html'),
         // Engine-side GLB check page: only built for `npm run test:gltf`, not for the public site.
         ...(process.env.STUDIO_AUDIO_CHECK?{studioAudioCheck:resolve(import.meta.dirname,'studio-audio-check.html')} : {}),
         ...(process.env.GLTF_CHECK ? { gltfCheck: resolve(import.meta.dirname, 'gltf-check.html') } : {}),

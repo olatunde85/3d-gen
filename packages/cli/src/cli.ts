@@ -14,7 +14,7 @@ import { playSchema } from '../../../src/play/schema';
 import { loadLibrary } from './data';
 import { mcpCommand } from './mcp';
 import { convertAnimationFiles, packCommand, usePackFiles } from './pack';
-import { registerPack } from '../../../src/core/packs';
+import { registerPack, type Pack } from '../../../src/core/packs';
 import { PACK_EXTENSION } from '../../../src/core/packs/format';
 import { marksFile, readMarks, readModel, type RigRequest } from './models';
 import { LANGUAGES_TEXT, speak, SPEAK_FORMATS, SPEAK_LIMIT, VOICES_TEXT, type SpeakFormat } from './speak';
@@ -74,6 +74,8 @@ Usage
                                   file.mp3|file.wav, --text-file words.txt. The voices (about 220 MB)
                                   download once. Voices: ${VOICES_TEXT}.
                                   Languages (--lang): ${LANGUAGES_TEXT}
+  ara3d convert <model> [options] A rigged character from GLB to FBX, or FBX to GLB, with its own
+                                  animations (ara3d convert --help)
   ara3d retarget <files|folders>  Put animation files (FBX from Mixamo, GLB, glTF, BVH) onto your
                                   own rigged character or an Ara character, as GLB or FBX
                                   (ara3d retarget --help)
@@ -126,6 +128,7 @@ Examples
   npx ara3d export --preset "The Soldier" --weapon rifle --vehicle motorcycle --animations locomotion,vehicles
   npx ara3d new hero && npx ara3d export --params hero.json --formats glb,fbx
   npx ara3d rig statue.glb --formats glb,fbx
+  npx ara3d convert hero.glb --formats fbx
   npx ara3d speak "Welcome to the lab." --voice M2 --out welcome.mp3
   npx ara3d export --model statue.glb --rig --animations walk,run,idle
 
@@ -363,6 +366,61 @@ async function retargetCommand(args: string[]) {
   return exportCommand(pass);
 }
 
+const CONVERT_HELP = `ara3d convert: a rigged character from GLB to FBX, or FBX to GLB, with its own animations
+
+Usage
+  ara3d convert <model> [options]
+
+The model (GLB, glTF, VRM or FBX) is read as Ara reads your own characters: it keeps its look, skin
+and face shapes, stands upright in metres, and its skeleton takes the standard (Mixamo) bone names.
+Its own animations come along, moving the body and fingers. The other format is written unless
+--formats says otherwise.
+
+Options
+  --formats <list>   glb, fbx or zip, comma-separated (default: FBX for a GLB, glTF or VRM; GLB for
+                     an FBX)
+  --separate-clips   The character plus one file per animation, in a zip; the animation files
+                     hold only the skeleton and its motion (Unity's model@clip style)
+  --root-motion      Walks and runs move forward instead of playing in place
+  --out <dir>        Output folder (default ./ara3d-out)
+
+Examples
+  npx ara3d convert hero.glb
+  npx ara3d convert mixamo-hero.fbx --formats glb
+  npx ara3d convert hero.glb --formats fbx --separate-clips`;
+
+/** ara3d convert <model>: the model's own animations converted as for a pack, then written with it by the export. */
+async function convertCommand(args: string[]) {
+  if (!args.length || args.includes('--help') || args.includes('-h')) return console.log(CONVERT_HELP);
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, strict: true, options: {
+    formats: { type: 'string' }, 'root-motion': { type: 'boolean' }, 'separate-clips': { type: 'boolean' }, out: { type: 'string', default: 'ara3d-out' },
+  } });
+  const model = positionals[0];
+  if (!model || positionals.length > 1) throw new UserError('Give one model: ara3d convert <model.glb|.gltf|.vrm|.fbx> [--formats fbx]');
+  if (!existsSync(model)) throw new UserError(`No such file: ${model}`);
+  const type = /\.([a-z0-9]+)$/i.exec(model)?.[1]?.toLowerCase() ?? '';
+  if (!['glb', 'gltf', 'vrm', 'fbx'].includes(type)) throw new UserError('ara3d convert takes a GLB, glTF, VRM or FBX model.');
+  const formats = values.formats ?? (type === 'fbx' ? 'glb' : 'fbx');
+  if (formats.split(',').some((f) => f.trim() === 'obj')) throw new UserError('OBJ files hold no skeleton or animation: use glb, fbx or zip.');
+  // Its own animations, read from the same file as animation files are (a VRM keeps none: VRM files hold no clips).
+  let pack: Pack | undefined, skipped: { file: string; reason: string }[] = [];
+  if (type !== 'vrm') {
+    try { ({ pack, skipped } = await convertAnimationFiles([model], basename(model).replace(/\.[^.]+$/, ''))); } catch { /* none of its own */ }
+  }
+  finish();
+  for (const s of skipped) note(`  left out ${s.file}: ${s.reason}`);
+  if (pack) {
+    registerPack(pack);
+    const count = pack.animations!.length;
+    note(`${basename(model)}: ${count} animation${count === 1 ? '' : 's'} of its own: ${pack.animations!.map((a) => a.name).join(', ')}`);
+  } else note(`${basename(model)}: no animations of its own, so it's written rigged, without any.`);
+  if (!pack && (values['root-motion'] || values['separate-clips'])) throw new UserError('--root-motion and --separate-clips need animations, and this model has none of its own.');
+  const pass = ['--model', model, '--formats', formats, '--out', values.out!, ...(pack ? ['--animations', pack.id] : ['--no-animations'])];
+  if (values['root-motion']) pass.push('--root-motion');
+  if (values['separate-clips']) pass.push('--separate-clips');
+  return exportCommand(pass);
+}
+
 function newCommand(args: string[]) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { preset: { type: 'string' } } });
   const name = positionals[0];
@@ -394,6 +452,7 @@ async function main(argv: string[]) {
   if (command === 'presets') return console.log(Object.keys(PRESETS).join('\n'));
   if (command === 'animations') return animationsCommand(rest);
   if (command === 'retarget') return retargetCommand(rest);
+  if (command === 'convert') return convertCommand(rest);
   if (command === 'rig') return rigCommand(rest);
   if (command === 'speak') return speakCommand(rest);
   if (command === 'pack') return packCommand(rest);

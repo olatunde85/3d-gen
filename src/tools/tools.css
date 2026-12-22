@@ -28,6 +28,7 @@
 /* The character card: who the animations go on. */
 .cv-who { display: flex; align-items: center; gap: 12px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; background: var(--bg-2); min-height: 66px; }
 .cv-who:empty { visibility: hidden; }
+.cv-who[hidden] { display: none; }
 .cv-face, .cv-who .cv-badge { flex: none; width: 48px; height: 48px; border-radius: 8px; overflow: hidden; background: var(--raise); }
 /* The portrait is the whole figure; the card shows the face. */
 .cv-face img { display: block; width: 100%; transform: scale(3.2); transform-origin: 50% 9%; }
@@ -91,6 +92,7 @@
 .cv-go { width: 100%; height: 46px; border-radius: 10px; font-size: 15px; }
 .cv-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .cv-go:disabled { opacity: .45; cursor: not-allowed; }
+.cv-opts input:disabled + span, .cv-check:has(input:disabled) { opacity: .45; cursor: not-allowed; }
 
 .cv-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
 .cv-dl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; }
