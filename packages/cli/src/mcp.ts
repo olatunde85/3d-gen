@@ -41,6 +41,8 @@ import { filmDuration, filmJson } from '../../../src/studio/film';
 import { checkPlayPlacements, describeGame, generatePlayGuide, parsePlayInput } from '../../../src/play/assist';
 import { gameProjects } from '../../../src/play/project';
 import { fileLink } from '../../../src/app/links';
+import { clipOf, clipSchema, describeClipFile, parseClipFile } from '../../../src/tools/clip/file';
+import { compileClip } from '../../../src/tools/clip/compile';
 import { guideAnswer, textParts } from './guides';
 import { filmQuickstart } from './film-quickstart';
 import { compactSchema } from '../../../src/app/character-assist';
@@ -68,11 +70,15 @@ When writing files, choose only the animations needed (list_animations): every c
 Each result includes a link that opens the character in the Ara builder, so the user can see it and keep editing.
 Films: call film_guide once with the brief and the set's location. It returns a short quickstart (the format, a worked example, sets, presets and everyday clips) and that set's map; it is enough for most films. Give characters a start point and walk them with "to" points; Ara works out facing, travel and timing. Use hidden for entrances and exits, and builder links from create_character for characters made earlier. Then call create_film: it checks the film as Studio does (including the staging check), saves it and returns a Studio link; fix anything it reports and call it again. Read further film_guide topics only when the film needs them. Never ask the user to export a set's map. A set the user made in Blender (an Ara Studio set file, .glb) goes in set_files, given to film_guide and create_film alike: its ID (author/set) is then a location, with its own staging note and map. The user imports the same file in Studio (Import a set…) to see the film there.
 Lessons: call lesson_guide with the brief (and the lesson to revise, if any), write the lesson it describes, then call create_lesson: it checks the lesson as Ara Educate does, lists anything worth a look (writing that goes over earlier writing, long speeches), saves it and returns an Educate link where the user hears it, changes it and exports the video. Lessons are facts people learn from: be accurate, and leave out anything you're unsure of.
+Code animations: for a short clip of code typing itself out (then lines highlighted, a bug marked and fixed, a change, a terminal's output), or of writing, maths and data-structure diagrams on a whiteboard, with a voice-over if wanted, call create_clip with the steps. It checks them, saves an .ara-clip.json and returns a link to the Code animations page, where the user plays it and downloads an MP4, a GIF or a transparent video.
 Games: read game_guide (an overview, then the topics you need), write the game, then call create_game, which checks it as Ara Play does, saves it and returns a Play link.
 Every answer fits in one tool result: a long topic or schema comes in numbered parts. Read them with these tools, not with shell commands on saved files.
 People: follow the user's description of who a character is. Don't assume a nationality, ethnicity or culture they didn't ask for, and don't carry one character's background over to the next. The catalogue includes clothes, props and places from many cultures; none is a default. When the brief leaves it open, choose to suit the story or ask.`;
 
 const SET_FILES = { type: 'array', items: { type: 'string' }, description: 'Ara Studio set files the user made in Blender (.glb files with the Export for Ara Studio add-on), as paths or https addresses. Their sets join the catalogue with their staging notes and maps, by their author/set IDs.' };
+
+/** A clip file's schema, as create_clip's input. */
+const CLIP_INPUT = (() => { const { $schema: _a, $id: _b, ...rest } = clipSchema();return rest; })();
 
 const TOOLS = [
   {
@@ -204,6 +210,11 @@ const TOOLS = [
     name: 'create_lesson',
     description: 'Checks an Ara Educate lesson as Educate does (every step, the writing and graphs, the 10-minute limit), lists anything worth a look before the user films it, saves it as .ara-lesson.json and returns a link that opens it in Ara Educate. Errors name the step or field to fix.',
     inputSchema: { type: 'object', properties: { lesson: { type: 'object', description: 'The lesson, written following lesson_guide.' }, out_dir: { type: 'string', description: `The folder to write to (default ${OUT}).` } }, required: ['lesson'], additionalProperties: false },
+  },
+  {
+    name: 'create_clip',
+    description: 'Checks a code animation (code that types itself out, then highlights, an error and its fix, a change and a terminal; or handwriting, maths, marks and arrays, stacks, queues, lists and trees that change step by step on a whiteboard or chalkboard, with an optional voice-over line per step), saves it as .ara-clip.json and returns a link that opens it in the Code animations page, where the user plays it and downloads an MP4, GIF or transparent video. Keep code under about 20 lines and 60 characters a line. Errors name the step or field to fix.',
+    inputSchema: { type: 'object', properties: { clip: CLIP_INPUT, out_dir: { type: 'string', description: `The folder to write to (default ${OUT}).` } }, required: ['clip'], additionalProperties: false },
   },
   {
     name: 'game_guide',
@@ -467,6 +478,16 @@ function setFiles(args: Args): string[] {
   return args.set_files.map(String);
 }
 
+/** Checks a clip, saves it and returns what it holds and the link that opens it in the Code animations page. */
+function createClip(args: Args): string {
+  if (!args.clip || typeof args.clip !== 'object') throw Error('Pass the clip as an object in "clip".');
+  const clip = parseClipFile(JSON.stringify({ kind: 'ara-clip', version: 1, ...(args.clip as object) })), json = JSON.stringify(clip, null, 2);
+  const path = join(outDir(args), `${fileName(clip.title ?? '', 'clip')}.ara-clip.json`);
+  writeSafely(path, new TextEncoder().encode(json));
+  return [`Checked: ${describeClipFile(clip, compileClip(clipOf(clip)).length)}`, `Saved: ${path}`,
+    `Open it in the Code animations page to play it and download an MP4, a GIF or a transparent video${clip.voice ? ' (the voice-over is made in the browser)' : ''}: ${fileLink('clip', JSON.stringify(clip))}`].join('\n\n');
+}
+
 /** Checks a lesson, saves it and returns what it holds, what to look over and the link that opens it in Educate. */
 function createLesson(args: Args) {
   if (!args.lesson || typeof args.lesson !== 'object') throw Error('Pass the lesson as an object in "lesson".');
@@ -540,6 +561,7 @@ async function callTool(name: string, args: Args, progress: (done: number, messa
     return lessonGuide(typeof args.brief === 'string' ? args.brief : '', current);
   }
   if (name === 'create_lesson') return createLesson(args);
+  if (name === 'create_clip') return createClip(args);
   throw Error(`Unknown tool "${name}".`);
 }
 

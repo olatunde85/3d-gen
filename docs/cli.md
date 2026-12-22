@@ -17,7 +17,7 @@ The first run downloads the character data (about 50 MB) and caches it, so later
 | `ara3d animations [--pack <file\|address>]` | Lists the 261 animation clips by group, and those of any packs given |
 | `ara3d props` | Lists the weapons, carried items and vehicles |
 | `ara3d new <name> [--preset P]` | Writes a starter character file to edit |
-| `ara3d schema [character\|film\|game\|lesson\|pack\|set]` | Prints a JSON schema, for editors and AI tools |
+| `ara3d schema [character\|film\|game\|lesson\|clip\|pack\|set]` | Prints a JSON schema, for editors and AI tools |
 | `ara3d retarget <files\|folders...>` | Puts animation files (FBX such as Mixamo downloads, GLB, glTF, BVH) onto your own rigged character (`--model`) or an Ara character (`--preset`, `--params`), retargeted to its skeleton, and writes GLB, FBX or ZIP files. Takes `--formats`, `--separate-clips`, `--root-motion`, `--detail`, `--name`, `--out`, and `--save-pack` to keep the animations as a [content pack](packs.md) too |
 | `ara3d convert <model> [options]` | Writes your rigged character (GLB, glTF, VRM or FBX) in the other format, FBX for a GLB and GLB for an FBX, with its own animations, as [GLB ↔ FBX](https://ara3dgen.com/tools/convert-glb-fbx/) does in the browser. It's read as any [model you bring](import-characters.md) is: its look, skin and face shapes are kept, it stands upright in metres, its skeleton takes the standard (Mixamo) bone names, and its animations move the body and fingers. Takes `--formats`, `--separate-clips`, `--root-motion` and `--out` |
 | `ara3d rig <model> [options]` | Gives a humanlike model without a skeleton (GLB, glTF or FBX, standing in a T- or A-pose) Ara's, and writes it as a rigged GLB, or in the `--formats` asked for. It's `ara3d export --model <model> --rig` without animations unless `--animations` is given, and takes the other export options; `--again` replaces a model's own skeleton. See [Rigging a model](#rigging-a-model) |
@@ -26,6 +26,7 @@ The first run downloads the character data (about 50 MB) and caches it, so later
 | `ara3d pack check <file\|address>` | Checks a pack and lists its animations |
 | `ara3d pack new <folder>`, `ara3d pack build <folder>` | Write a `pack.json` to set names, groups and other options yourself, then build the pack from it |
 | `ara3d set check <file\|address> [--json]` | Checks an [Ara Studio set file](studio-sets.md) as Studio does when it's imported: its details, what it costs to play against Studio's limits, and its staging map. `--json` prints the details, cost and map |
+| `ara3d clip <file> [--save <file>]` | Checks a code animation (an `.ara-clip.json`, or a code file to type out) and prints a link that opens it in [Code animations](https://ara3dgen.com/tools/code-animations/), to play and download as an MP4, GIF or transparent video. See [Code animations](#code-animations) |
 | `ara3d --help`, `ara3d --version` | Help and the installed version |
 
 ### Export options
@@ -93,6 +94,43 @@ npx ara3d speak --text-file intro.txt --lang fr --voice F1 --out intro.wav
 ```
 
 `ARA3D_VOICES` points at a folder holding the model instead of downloading it (its `supertonic-3` and `runtime` folders).
+
+## Code animations
+
+`ara3d clip` checks a clip for [Code animations](https://ara3dgen.com/tools/code-animations/) and prints a link that opens it there, where it plays and downloads as an MP4, a GIF, a transparent WebM or PNG frames. The clip is drawn and encoded in the browser; the link carries it after the `#`, which stays in the browser.
+
+Give it a code file, and the clip types it out, in colours for its language (JavaScript, Python, HTML, CSS or SQL, from the file's extension):
+
+```bash
+npx ara3d clip greet.py
+npx ara3d clip greet.py --save greet.ara-clip.json
+```
+
+`--save` writes the clip as an `.ara-clip.json` to add steps to. A clip file lists its steps and its look:
+
+```json
+{
+  "$schema": "https://ara3dgen.com/schemas/clip.v1.json",
+  "kind": "ara-clip", "version": 1, "title": "Off by one",
+  "theme": "light", "aspect": "9:16", "voice": "F3",
+  "steps": [
+    { "type": "code", "lang": "python", "title": "count.py", "text": "for i in range(1, 10):\n    print(i)", "say": "Let's count to ten." },
+    { "type": "error", "line": 1, "message": "stops at nine", "fix": "for i in range(1, 11):", "say": "But range stops before its end." },
+    { "type": "terminal", "text": "$ python count.py\n1\n2\n…\n10" }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `style` | `code` (an editor window), `whiteboard` or `chalkboard`; from the first step if left out |
+| `theme`, `backdrop` | For code: `dark` (the default) or `light`, and `night`, `dusk`, `ocean`, `forest`, `sunrise` or `plain` behind it |
+| `font` | For a board: the handwriting, such as `kalam` (the default) or `caveat` |
+| `aspect` | `16:9` (the default), `9:16` or `1:1` |
+| `speed`, `pause` | Typing and writing speed, 0.25 to 3 (1 is about 25 characters a second), and seconds after each step, 0 to 5 (1) |
+| `voice`, `language` | The voice-over for the steps' `say` lines: `F1` to `F5` or `M1` to `M5`, and a language such as `en` (the default). The lines are spoken in the browser, and each step lasts until its line is said |
+
+Code steps are `code` (typed out; later, a new snippet), `change` (the code becomes this), `highlight` (`from` and `to` lines), `error` (a `line`, a `message` and a `fix`) and `terminal` (`$ ` lines are commands, the lines under one its output). Board steps are `write` (writing and maths, such as `3/8`, `x^2` or `√x`), `mark` (`underline`, `box`, `circle`, `tick` or `cross` on what came before), `diagram` (an `array`, `stack`, `queue`, `list` or `tree` that changes when another of its kind follows) and `wipe`. `ara3d schema clip` prints every field. A mistake is named by its step and field.
 
 ## Progress and output
 
@@ -180,11 +218,12 @@ The schemas are published at [ara3dgen.com/schemas/](https://ara3dgen.com/schema
 - `character.v1.json`: a character, as used by `--params`, the builder's LLM Assist and Ara Play casts
 - `studio-film.v2.json`: an Ara 3D Studio film
 - `educate-lesson.v1.json`: an [Ara Educate](educate.md) lesson (`.ara-lesson.json`)
+- `clip.v1.json`: a [code animation](#code-animations) (`.ara-clip.json`)
 - `play-game.v2.json`: an Ara Play game (`.ara-play.json`)
 - `pack.v1.json`: a [content pack](packs.md) (`.ara-pack.json`), and `pack-source.v1.json`: the `pack.json` that `ara3d pack build` reads
 - `studio-set.v1.json`: the details inside a [Studio set file](studio-sets.md) (its GLB's `extras.ara_set`)
 
-`ara3d schema character` (or `film`, `game`, `lesson`, `pack` or `set`) prints the schema for the installed version, with no network needed after the first run. A file can name its schema in a `"$schema"` field, so editors check it and suggest values as you type.
+`ara3d schema character` (or `film`, `game`, `lesson`, `clip`, `pack` or `set`) prints the schema for the installed version, with no network needed after the first run. A file can name its schema in a `"$schema"` field, so editors check it and suggest values as you type.
 
 ## Settings
 

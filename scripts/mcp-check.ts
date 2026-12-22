@@ -18,6 +18,7 @@ import { playExample } from '../src/play/assist';
 import { QUICKSTART_EXAMPLE } from '../packages/cli/src/film-quickstart';
 import { FIXTURE_ID, setFile } from './set-fixture';
 import { TEMPLATES } from '../src/educate/templates';
+import { parseClipFile } from '../src/tools/clip/file';
 import { parseLesson } from '../src/educate/lesson';
 import { EXPRESSIONS } from '../src/studio/audio/expressions';
 import { ARA_VOICE_IDS, VOICE_LANGUAGES } from '../src/studio/audio/voices';
@@ -46,7 +47,7 @@ try {
   assert.equal(init.result.protocolVersion, '2025-06-18');assert.equal(init.result.serverInfo.name, 'ara3d');assert.ok(init.result.capabilities.tools);
   server.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
   const tools = (await request('tools/list')).result.tools.map((t: any) => t.name);
-  assert.deepEqual(tools, ['list_presets', 'list_animations', 'list_props', 'character_schema', 'create_character', 'retarget_animations', 'convert_character', 'text_to_speech', 'film_guide', 'create_film', 'lesson_guide', 'create_lesson', 'game_guide', 'create_game']);
+  assert.deepEqual(tools, ['list_presets', 'list_animations', 'list_props', 'character_schema', 'create_character', 'retarget_animations', 'convert_character', 'text_to_speech', 'film_guide', 'create_film', 'lesson_guide', 'create_lesson', 'create_clip', 'game_guide', 'create_game']);
   console.log('OK handshake and tools:', tools.join(', '));
 
   assert.match((await call('list_presets')).content[0].text, /^The Soldier$/m);
@@ -316,6 +317,20 @@ try {
   const imageLesson = await call('create_lesson', { lesson: { ...sample, steps: [{ type: 'image', image: 'abc' }] } });
   assert.equal(imageLesson.isError, true);assert.match(imageLesson.content[0].text, /image steps/);
   console.log('OK lesson review notes and mistakes:', badLesson.content[0].text.split('\n')[0]);
+
+  // Clips: checked, saved and opened in the Code animations page from the link; mistakes name the step and field.
+  const clipSteps = { title: 'Off by one', voice: 'F3', steps: [{ type: 'code', lang: 'python', text: 'for i in range(1, 10):\n    print(i)', title: 'count.py', say: 'Count to ten.' }, { type: 'error', line: 1, message: 'stops at nine', fix: 'for i in range(1, 11):' }, { type: 'terminal', text: '$ python count.py\n1\n…\n10' }] };
+  const clipCall = await call('create_clip', { clip: clipSteps });
+  assert.equal(clipCall.isError, false, clipCall.content[0].text);
+  const clipText = clipCall.content[0].text, clipLink = /(https:\/\/ara3dgen\.com\/tools\/code-animations\/#clip=[\w-]+)/.exec(clipText)![1];
+  assert.match(clipText, /^Checked: Code, 16:9: 1 snippet, 1 error, 1 terminal; about \d+ s before the voice-over \(1 line in voice F3/);
+  assert.ok(existsSync(/Saved: (.+\.ara-clip\.json)$/m.exec(clipText)![1]));
+  assert.deepEqual(parseClipFile((await linkedFile(new URL(clipLink).hash, 'clip'))!).steps, clipSteps.steps);
+  const badClip = await call('create_clip', { clip: { steps: [{ type: 'code', text: 'x' }, { type: 'highlight', from: 1, line: 2 }] } });
+  assert.equal(badClip.isError, true);assert.match(badClip.content[0].text, /Step 2: a highlight step has "type", "from", "to", "say", not "line"/);
+  const boardClip = await call('create_clip', { clip: { steps: [{ type: 'write', text: 'x^2' }, { type: 'code', text: 'x' }] } });
+  assert.equal(boardClip.isError, true);assert.match(boardClip.content[0].text, /Step 2: a whiteboard clip has "write", "mark", "diagram", "wipe" steps, not "code"/);
+  console.log('OK create_clip:', clipText.split('\n')[0]);
 
   assert.equal((await request('nope/method')).error.code, -32601);
   console.log('OK mistakes reported as tool errors');

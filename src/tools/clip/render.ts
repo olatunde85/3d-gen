@@ -10,16 +10,8 @@ import { ERASER, drawBoard, eraserAt, loadBoardFonts, type ClearItem } from '../
 import { clipShift, type CompiledClip } from './compile';
 import type { Spoken } from './voice';
 
-/** Backdrops behind the code: gradients, and plain dark. */
-export const CLIP_BACKDROPS = {
-  night: { label: 'Night', stops: ['#1e2a4a', '#0e1220'] },
-  dusk: { label: 'Dusk', stops: ['#5b3a8c', '#d0647a'] },
-  ocean: { label: 'Ocean', stops: ['#1b6f8f', '#2a3f8f'] },
-  forest: { label: 'Forest', stops: ['#1f5a46', '#0f2a26'] },
-  sunrise: { label: 'Sunrise', stops: ['#f0a35e', '#c8508a'] },
-  plain: { label: 'Plain', stops: ['#15171d', '#15171d'] },
-} as const;
-export type ClipBackdrop = keyof typeof CLIP_BACKDROPS;
+import { CLIP_BACKDROPS, type ClipBackdrop } from './backdrops';
+export { CLIP_BACKDROPS, type ClipBackdrop };
 
 /** What a clip downloads as. The transparent ones have no backdrop or board behind what's drawn, to lay over other footage. */
 export const CLIP_FORMATS = {

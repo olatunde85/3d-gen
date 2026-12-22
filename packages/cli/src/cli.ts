@@ -45,6 +45,9 @@ async function modelCharacter(lib: AssetLibrary, file: string, rig?: RigRequest 
 import { packSchema } from '../../../src/core/packs/schema';
 import { setSchema } from '../../../src/studio/set-schema';
 import { lessonSchema } from '../../../src/educate/schema';
+import { clipOf, clipOfCode, clipSchema, describeClipFile, parseClipFile } from '../../../src/tools/clip/file';
+import { compileClip } from '../../../src/tools/clip/compile';
+import { fileLink } from '../../../src/app/links';
 import { setCommand } from './set';
 import { carryForClips } from './library/generate';
 import { finish, megabytes, note, result, seconds, status } from './status';
@@ -66,7 +69,7 @@ Usage
   ara3d animations                List the animation clips and their groups
   ara3d props                     List the weapons, carried items and vehicles
   ara3d new <name> [--preset P]   Write a starter character file to edit
-  ara3d schema [character|film|game|lesson|pack|set]  Print a JSON schema (for editors and AI tools)
+  ara3d schema [character|film|game|lesson|clip|pack|set]  Print a JSON schema (for editors and AI tools)
   ara3d rig <model> [options]     Give a humanlike model without a skeleton Ara's, and write it as a
                                   rigged GLB (or FBX): the same as export --model <model> --rig
                                   --no-animations, and takes the export options
@@ -83,6 +86,10 @@ Usage
   ara3d pack new|build|check      Make a content pack from your own animations (FBX from
                                   Mixamo, glTF, BVH), or check one (ara3d pack --help)
   ara3d set check <file|address>  Check an Ara Studio set file, made in Blender (ara3d set --help)
+  ara3d clip <file> [--save F]    Check a code animation (an .ara-clip.json, or a code file to type
+                                  out) and print a link that opens it in the Code animations page,
+                                  to play and download as an MP4, GIF or transparent video.
+                                  --save F writes the checked clip file (ara3d schema clip)
   ara3d mcp                       Run as an MCP server, so AI assistants can make characters,
                                   films, lessons and games
                                   (Claude Code: claude mcp add ara3d -- npx -y ara3d mcp)
@@ -208,6 +215,24 @@ async function speakCommand(args: string[]) {
   writeSafely(out, made.bytes);
   result(`${made.voice}: ${made.seconds.toFixed(1)} s of speech, ${seconds(performance.now() - started)} -> ${resolvePath(out)} (${megabytes(made.bytes.length)})`);
   finish();
+}
+
+/** ara3d clip <file>: a clip file, or a code file to type out, checked, and the link that opens it in the Code animations page. */
+async function clipCommand(args: string[]) {
+  const { values, positionals } = parseArgs({ args, strict: true, allowPositionals: true, options: { save: { type: 'string' } } });
+  const path = positionals[0];
+  if (!path || positionals.length > 1) throw new UserError('Give one file: ara3d clip steps.ara-clip.json, or a code file such as ara3d clip app.py');
+  if (!existsSync(path)) throw new UserError(`No such file: ${path}`);
+  const text = readFileSync(path, 'utf8');
+  let clip;
+  try { clip = /\.json$/i.test(path) ? parseClipFile(text) : clipOfCode(text, basename(path)); } catch (error) { throw new UserError(`${path}: ${(error as Error).message}`); }
+  if (values.save) {
+    if (!/\.json$/i.test(values.save)) throw new UserError('--save ends in .json, such as clip.ara-clip.json.');
+    writeSafely(values.save, new TextEncoder().encode(JSON.stringify(clip, null, 2) + '\n'));
+  }
+  result(`Checked: ${describeClipFile(clip, compileClip(clipOf(clip)).length)}`);
+  if (values.save) result(`Saved: ${resolvePath(values.save)}`);
+  result(`Open it to play it and download an MP4, a GIF or a transparent video${clip.voice ? ' (the voice-over is made in the browser)' : ''}:\n${fileLink('clip', JSON.stringify(clip))}`);
 }
 
 /** ara3d rig <model>: export --model <model> --rig, without animations unless they're asked for. */
@@ -440,7 +465,8 @@ async function schemaCommand(args: string[]) {
   if (which === 'pack') return console.log(JSON.stringify(packSchema(), null, 2));
   if (which === 'set') return console.log(JSON.stringify({ $id: 'https://ara3dgen.com/schemas/studio-set.v1.json', ...setSchema() }, null, 2));
   if (which === 'lesson') return console.log(JSON.stringify({ $id: 'https://ara3dgen.com/schemas/educate-lesson.v1.json', ...lessonSchema() }, null, 2));
-  if (which !== 'character' && which !== 'film' && which !== 'game') throw new UserError('ara3d schema takes character, film, game, lesson, pack or set.');
+  if (which === 'clip') return console.log(JSON.stringify(clipSchema(), null, 2));
+  if (which !== 'character' && which !== 'film' && which !== 'game') throw new UserError('ara3d schema takes character, film, game, lesson, clip, pack or set.');
   const { catalog } = await loadLibrary();finish();
   console.log(JSON.stringify(which === 'character' ? characterSchema(catalog) : which === 'film' ? assistSchema(catalog) : playSchema(catalog), null, 2));
 }
@@ -462,6 +488,7 @@ async function main(argv: string[]) {
   if (command === 'new') return newCommand(rest);
   if (command === 'schema') return schemaCommand(rest);
   if (command === 'mcp') return mcpCommand();
+  if (command === 'clip') return clipCommand(rest);
   throw new UserError(`Unknown command "${command}". Run ara3d --help.`);
 }
 
@@ -469,7 +496,7 @@ async function main(argv: string[]) {
 const DEBUG = process.argv.includes('--debug') || !!process.env.ARA3D_DEBUG;
 function debug(error: unknown) { if (DEBUG) console.error((error as Error)?.stack ?? error); }
 
-const COMMANDS = ['export', 'presets', 'animations', 'retarget', 'convert', 'rig', 'speak', 'pack', 'set', 'props', 'new', 'schema', 'mcp', 'help', 'version'];
+const COMMANDS = ['export', 'presets', 'animations', 'retarget', 'convert', 'rig', 'speak', 'pack', 'set', 'props', 'new', 'schema', 'clip', 'mcp', 'help', 'version'];
 const argv = process.argv.slice(2).filter((a) => a !== '--debug');
 /** The command, for the usage count: a known name only (the MCP server counts its own tools). */
 const counted = (() => {

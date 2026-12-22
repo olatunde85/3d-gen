@@ -46,6 +46,7 @@ npx ara3d new hero && npx ara3d export --params hero.json --formats glb,fbx
 npx ara3d rig statue.glb --formats glb,fbx              # give a model without a skeleton Ara's
 npx ara3d convert hero.glb                               # your rigged GLB as FBX, with its animations
 npx ara3d speak "Welcome to the lab." --voice F3 --out welcome.mp3
+npx ara3d clip app.py                                    # a link to your code typing itself out, as MP4 or GIF
 ```
 
 The first run downloads the character data (about 50 MB) and caches it; `ara3d speak` downloads Ara's voices (about 220 MB) the first time. Needs Node 20+. Guide: [ara3dgen.com/docs/cli](https://ara3dgen.com/docs/cli/).

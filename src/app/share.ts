@@ -18,15 +18,8 @@ function diff(p: HumanParams): Partial<HumanParams> {
   return out as Partial<HumanParams>;
 }
 
-export const toB64Url = (b: Uint8Array) => {
-  let s = '';
-  for (const x of b) s += String.fromCharCode(x);
-  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-};
-export const fromB64Url = (s: string) => {
-  const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/'));
-  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
-};
+import { fromB64Url, toB64Url } from './b64';
+export { fromB64Url, toB64Url };
 
 export function encodeCharacter(p: HumanParams): string {
   return toB64Url(deflateSync(strToU8(JSON.stringify(diff(p))), { level: 9 }));
