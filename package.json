@@ -108,6 +108,7 @@
   "dependencies": {
     "@breezystack/lamejs": "^1.2.7",
     "fflate": "^0.8.3",
+    "gifenc": "^1.0.3",
     "mediabunny": "^1.65.0",
     "onnxruntime-web": "1.31.1",
     "three": "^0.186.1"

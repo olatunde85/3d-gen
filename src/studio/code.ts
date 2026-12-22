@@ -63,6 +63,16 @@ export const CODE_THEMES = {
   whiteboard: { keyword: '#7b2fa8', string: '#1e7a35', comment: '#7c8494', number: '#c45a10', function: '#1f3a93', tag: '#c0262d', attr: '#a1660a', punct: '#3a3f4a', plain: '#1b1b1b' },
   chalkboard: { keyword: '#f3a6ff', string: '#b9f0a0', comment: '#9fb3a6', number: '#ffc58a', function: '#9fd2ff', tag: '#ff9e9e', attr: '#ffe58a', punct: '#e8eadf', plain: '#f4f1e6' },
 } as const;
+/** An editor's light theme, for a window on a screen. */
+const LIGHT_SCREEN = { keyword: '#cf222e', string: '#0a3069', comment: '#6e7781', number: '#0550ae', function: '#8250df', tag: '#116329', attr: '#953800', punct: '#24292f', plain: '#24292f' } as const;
+/** An editor window's and a terminal's own colours, dark or light. */
+const EDITOR = {
+  dark: { window: '#1b1f2b', edge: '', bar: '#232838', title: '#9aa3bd', gutter: '#4b5370', caret: '#82aaff', lit: [130, 170, 255, 0.18], del: [255, 83, 112, 0.2], add: [126, 211, 106, 0.18], delInk: '#ff5370', strike: 'rgba(255,83,112,0.8)', addInk: '#7ed36a', error: '#ff5370', message: '#3a1f2a', shadow: 'rgba(0,0,0,0.45)',
+    term: { window: '#0d0f14', bar: '#1a1d26', label: '#8a91a8', prompt: '#28c840', command: '#e6e9f0', output: '#b4bccf', error: '#ff5370' } },
+  light: { window: '#ffffff', edge: '#d0d7de', bar: '#f0f2f5', title: '#57606a', gutter: '#8c959f', caret: '#0969da', lit: [84, 174, 255, 0.22], del: [255, 129, 130, 0.24], add: [74, 194, 107, 0.24], delInk: '#cf222e', strike: 'rgba(207,34,46,0.8)', addInk: '#1a7f37', error: '#cf222e', message: '#ffebe9', shadow: 'rgba(0,0,0,0.25)',
+    term: { window: '#f6f8fa', bar: '#eaeef2', label: '#57606a', prompt: '#1a7f37', command: '#24292f', output: '#57606a', error: '#cf222e' } },
+} as const;
+export type EditorTheme = keyof typeof EDITOR;
 
 // ---- Code items on a board ----
 
@@ -74,9 +84,10 @@ interface Timed { id: string; start: number; duration: number }
 /** A change to the code: it shows `from` first (typed out over the item's time), and changes to its text at `at`. */
 export interface CodeDiff { from: string; at: number }
 export interface CodeItem extends Timed { type: 'code'; text: string; lang: CodeLanguage; x: number; y: number; width: number; size: number; title?: string; lineNumbers: boolean; highlights: CodeHighlight[]; errors: CodeError[]; diff?: CodeDiff; /** A soft shadow under the window (clips, where it sits on a coloured backdrop). */ shadow?: boolean;
-  /** Where an error's message goes: beside its line (as it does unless told), or under the window, for a narrow frame. */ messages?: 'beside' | 'below' }
+  /** Where an error's message goes: beside its line (as it does unless told), or under the window, for a narrow frame. */ messages?: 'beside' | 'below';
+  /** The editor's theme on a screen: dark unless told. */ theme?: EditorTheme }
 /** A terminal: lines starting with "$ " are commands, typed out; the lines after each command appear once it has run. */
-export interface TerminalItem extends Timed { type: 'terminal'; text: string; x: number; y: number; width: number; size: number; shadow?: boolean }
+export interface TerminalItem extends Timed { type: 'terminal'; text: string; x: number; y: number; width: number; size: number; shadow?: boolean; theme?: EditorTheme }
 
 export const MONO = 'Menlo, "SF Mono", Consolas, "DejaVu Sans Mono", monospace';
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -167,18 +178,19 @@ function fixedShow(item: CodeItem, n: number, time: number) {
  * before it first, then marks the lines going in red, folds them away as the new lines open in green and type in.
  */
 export function drawCode(g: CanvasRenderingContext2D, item: CodeItem, time: number, p: number, k: number, W: number, H: number, kind: Kind, handFont: string) {
-  const screen = kind === 'screen', theme = CODE_THEMES[kind], rows = rowsAt(item, time, p);
+  const screen = kind === 'screen', ed = EDITOR[item.theme ?? 'dark'], theme = screen && item.theme === 'light' ? LIGHT_SCREEN : CODE_THEMES[kind], rows = rowsAt(item, time, p);
   const size = item.size * k, lineH = size * (screen ? 1.55 : 1.4), x0 = item.x * W, y0 = item.y * H, width = item.width * W;
   const font = screen ? `500 ${size}px ${MONO}` : handFont.replace('{size}', String(size));
   const header = screen ? size * 1.9 : 0, gutter = screen && item.lineNumbers ? size * 2.6 : 0, pad = screen ? size * 0.9 : 0;
   const height = header + pad * 2 + rows.reduce((s, r) => s + r.h, 0) * lineH;
   if (screen) {
     // The editor window: a title bar with its three dots and the file's name.
-    g.fillStyle = '#1b1f2b';g.beginPath();g.roundRect(x0, y0, width, height, size * 0.5);
-    if (item.shadow) { g.save();g.shadowColor = 'rgba(0,0,0,0.45)';g.shadowBlur = size * 1.6;g.shadowOffsetY = size * 0.5;g.fill();g.restore(); } else g.fill();
-    g.fillStyle = '#232838';g.beginPath();g.roundRect(x0, y0, width, header, [size * 0.5, size * 0.5, 0, 0]);g.fill();
+    g.fillStyle = ed.window;g.beginPath();g.roundRect(x0, y0, width, height, size * 0.5);
+    if (item.shadow) { g.save();g.shadowColor = ed.shadow;g.shadowBlur = size * 1.6;g.shadowOffsetY = size * 0.5;g.fill();g.restore(); } else g.fill();
+    if (ed.edge) { g.strokeStyle = ed.edge;g.lineWidth = Math.max(1, size * 0.04);g.stroke(); }
+    g.fillStyle = ed.bar;g.beginPath();g.roundRect(x0, y0, width, header, [size * 0.5, size * 0.5, 0, 0]);g.fill();
     ['#ff5f57', '#febc2e', '#28c840'].forEach((c, i) => { g.fillStyle = c;g.beginPath();g.arc(x0 + size * (0.95 + i * 0.75), y0 + header / 2, size * 0.22, 0, Math.PI * 2);g.fill(); });
-    if (item.title) { g.fillStyle = '#9aa3bd';g.font = `500 ${size * 0.72}px ${MONO}`;g.textBaseline = 'middle';g.textAlign = 'center';g.fillText(item.title, x0 + width / 2, y0 + header / 2);g.textAlign = 'left'; }
+    if (item.title) { g.fillStyle = ed.title;g.font = `500 ${size * 0.72}px ${MONO}`;g.textBaseline = 'middle';g.textAlign = 'center';g.fillText(item.title, x0 + width / 2, y0 + header / 2);g.textAlign = 'left'; }
   }
   g.font = font;g.textBaseline = 'alphabetic';
   const top = y0 + header + pad, left = x0 + (screen ? pad + gutter : 0), right = x0 + width - (screen ? pad * 0.5 : 0);
@@ -190,17 +202,17 @@ export function drawCode(g: CanvasRenderingContext2D, item: CodeItem, time: numb
   for (const h of item.highlights) {
     if (time < h.start || (h.duration !== undefined && time > h.start + h.duration)) continue;
     const sweep = smooth((time - h.start) / 0.35), fade = h.duration === undefined ? 1 : smooth((h.start + h.duration - time) / 0.3);
-    g.fillStyle = screen ? `rgba(130,170,255,${0.18 * fade})` : kind === 'chalkboard' ? `rgba(255,229,138,${0.22 * fade})` : `rgba(255,226,64,${0.5 * fade})`;
+    g.fillStyle = screen ? `rgba(${ed.lit[0]},${ed.lit[1]},${ed.lit[2]},${ed.lit[3] * fade})` : kind === 'chalkboard' ? `rgba(255,229,138,${0.22 * fade})` : `rgba(255,226,64,${0.5 * fade})`;
     const y = (lineTop[h.from - 1] ?? top) + lineH * 0.06, w = (width - (left - x0) - (screen ? pad : 0)) * sweep;
     g.fillRect(left - size * 0.3, y, w + size * 0.3, (lineTop[h.to - 1] ?? y) + lineH - y - lineH * 0.12);
   }
   // A change's colours: red behind lines going, green behind lines coming, with a − or + beside them.
-  const bands = { del: screen ? [255, 83, 112, 0.2] : kind === 'chalkboard' ? [255, 140, 140, 0.24] : [224, 49, 49, 0.16], add: screen ? [126, 211, 106, 0.18] : kind === 'chalkboard' ? [170, 240, 150, 0.22] : [34, 160, 70, 0.16] };
+  const bands = { del: screen ? ed.del : kind === 'chalkboard' ? [255, 140, 140, 0.24] : [224, 49, 49, 0.16], add: screen ? ed.add : kind === 'chalkboard' ? [170, 240, 150, 0.22] : [34, 160, 70, 0.16] };
   rows.forEach((r, n) => {
     if (r.kind === 'same' || r.band <= 0.01 || r.h <= 0.01) return;
     const [cr, cg, cb, ca] = bands[r.kind];
     g.fillStyle = `rgba(${cr},${cg},${cb},${ca * r.band})`;g.fillRect(x0 + (screen ? size * 0.25 : -size * 0.3), tops[n], right - x0 - (screen ? size * 0.25 : -size * 0.3), r.h * lineH);
-    g.save();g.globalAlpha = r.band * r.h * r.h;g.fillStyle = r.kind === 'del' ? (screen ? '#ff5370' : '#c92a2a') : (screen ? '#7ed36a' : kind === 'chalkboard' ? '#b9f0a0' : '#1e7a35');
+    g.save();g.globalAlpha = r.band * r.h * r.h;g.fillStyle = r.kind === 'del' ? (screen ? ed.delInk : '#c92a2a') : (screen ? ed.addInk : kind === 'chalkboard' ? '#b9f0a0' : '#1e7a35');
     if (r.h < 1) { g.beginPath();g.rect(x0 - size * 2, tops[n], width + size * 4, r.h * lineH);g.clip(); }
     g.fillText(r.kind === 'del' ? '−' : '+', screen ? x0 + size * 0.5 : x0 - size * 0.9, tops[n] + size * 1.02);g.restore();
   });
@@ -213,7 +225,7 @@ export function drawCode(g: CanvasRenderingContext2D, item: CodeItem, time: numb
     g.save();
     if (r.h < 1) { g.beginPath();g.rect(x0 - size * 2, tops[n], width + size * 4, r.h * lineH);g.clip(); }
     if (r.h < 1) g.globalAlpha = r.h * r.h;
-    if (screen && item.lineNumbers && r.number !== undefined) { g.fillStyle = r.kind === 'add' && r.band > 0.05 ? '#7ed36a' : r.kind === 'del' ? '#ff5370' : '#4b5370';g.textAlign = 'right';g.fillText(String(r.number), left - size * 0.9, y);g.textAlign = 'left'; }
+    if (screen && item.lineNumbers && r.number !== undefined) { g.fillStyle = r.kind === 'add' && r.band > 0.05 ? ed.addInk : r.kind === 'del' ? ed.delInk : ed.gutter;g.textAlign = 'right';g.fillText(String(r.number), left - size * 0.9, y);g.textAlign = 'left'; }
     let x = left, drawn = 0;
     for (const t of highlight(r.text, item.lang)) {
       if (drawn >= r.show) break;
@@ -222,12 +234,12 @@ export function drawCode(g: CanvasRenderingContext2D, item: CodeItem, time: numb
       x += g.measureText(text).width;drawn += text.length;
     }
     // Taken out: struck through as it goes.
-    if (r.kind === 'del' && r.band > 0.5) { const lead = g.measureText(r.text.slice(0, r.text.length - r.text.trimStart().length)).width;g.strokeStyle = screen ? 'rgba(255,83,112,0.8)' : '#c92a2a';g.lineWidth = Math.max(1.5, size * 0.06);g.beginPath();g.moveTo(left + lead, y - size * 0.32);g.lineTo(left + lead + (x - left - lead) * smooth((r.band - 0.5) * 2), y - size * 0.32);g.stroke(); }
+    if (r.kind === 'del' && r.band > 0.5) { const lead = g.measureText(r.text.slice(0, r.text.length - r.text.trimStart().length)).width;g.strokeStyle = screen ? ed.strike : '#c92a2a';g.lineWidth = Math.max(1.5, size * 0.06);g.beginPath();g.moveTo(left + lead, y - size * 0.32);g.lineTo(left + lead + (x - left - lead) * smooth((r.band - 0.5) * 2), y - size * 0.32);g.stroke(); }
     g.restore();
     if (r === typing) caret = [x, y];
   });
   // The cursor while typing.
-  if (caret && typing && typing.show < typing.text.length) { g.fillStyle = screen ? '#82aaff' : theme.plain;g.fillRect(caret[0] + 1, caret[1] - size * 0.85, Math.max(2, size * 0.08), size * 1.05); }
+  if (caret && typing && typing.show < typing.text.length) { g.fillStyle = screen ? ed.caret : theme.plain;g.fillRect(caret[0] + 1, caret[1] - size * 0.85, Math.max(2, size * 0.08), size * 1.05); }
   // Errors: a red wavy underline under the line, and the message beside it, until fixed.
   const lines = linesAt(item, time);
   for (const e of item.errors) {
@@ -236,17 +248,17 @@ export function drawCode(g: CanvasRenderingContext2D, item: CodeItem, time: numb
     const line = lines[e.line - 1] ?? '', lead = line.length - line.trimStart().length;
     const xa = left + g.measureText(line.slice(0, lead)).width, xb = left + g.measureText(line).width, y = base(e.line - 1) + size * 0.22;
     const reach = xa + (xb - xa) * smooth((time - e.start) / 0.3);
-    g.strokeStyle = '#ff5370';g.lineWidth = Math.max(1.5, size * 0.07);g.beginPath();
+    g.strokeStyle = screen ? ed.error : '#ff5370';g.lineWidth = Math.max(1.5, size * 0.07);g.beginPath();
     for (let x = xa, i = 0; x <= reach; x += size * 0.18, i++) { const yy = y + (i % 2 ? size * 0.09 : -size * 0.04);if (x === xa) g.moveTo(x, yy);else g.lineTo(x, yy); }
     g.stroke();
     if (e.message && time - e.start > 0.3) {
       const ms = Math.max(size * 0.78, 18 * k);g.font = `600 ${ms}px ${screen ? MONO : '"Helvetica Neue", Arial, sans-serif'}`;
       const below = item.messages === 'below', mw = g.measureText(e.message).width + ms * 1.2;
       const mx = below ? left - size * 0.3 : Math.min(xb + size, x0 + width - mw - size * 0.3), my = below ? y0 + height + size * 0.7 : base(e.line - 1) - ms * 1.05;
-      if (below) { g.fillStyle = '#ff5370';g.font = `600 ${ms}px ${MONO}`; }
+      if (below) g.font = `600 ${ms}px ${MONO}`;
       g.globalAlpha = smooth((time - e.start - 0.3) / 0.25);
-      g.fillStyle = screen ? '#3a1f2a' : '#ffe9ec';g.beginPath();g.roundRect(mx, my - ms * 0.15, mw, ms * 1.45, ms * 0.3);g.fill();
-      g.fillStyle = '#ff5370';g.fillText(e.message, mx + ms * 0.6, my + ms * 0.95);
+      g.fillStyle = screen ? ed.message : '#ffe9ec';g.beginPath();g.roundRect(mx, my - ms * 0.15, mw, ms * 1.45, ms * 0.3);g.fill();
+      g.fillStyle = screen ? ed.error : '#ff5370';g.fillText(e.message, mx + ms * 0.6, my + ms * 0.95);
       g.globalAlpha = 1;g.font = font;
     }
   }
@@ -255,11 +267,12 @@ export function drawCode(g: CanvasRenderingContext2D, item: CodeItem, time: numb
 /** A terminal: each command types out in turn, and the output under it appears once it has typed. */
 export function drawTerminal(g: CanvasRenderingContext2D, item: TerminalItem, p: number, k: number, W: number, H: number) {
   const lines = item.text.split('\n'), size = item.size * k, lineH = size * 1.5, x0 = item.x * W, y0 = item.y * H, width = item.width * W;
-  const header = size * 1.6, pad = size * 0.8, height = header + pad * 2 + lines.length * lineH;
-  g.fillStyle = '#0d0f14';g.beginPath();g.roundRect(x0, y0, width, height, size * 0.45);
-  if (item.shadow) { g.save();g.shadowColor = 'rgba(0,0,0,0.45)';g.shadowBlur = size * 1.6;g.shadowOffsetY = size * 0.5;g.fill();g.restore(); } else g.fill();
-  g.fillStyle = '#1a1d26';g.beginPath();g.roundRect(x0, y0, width, header, [size * 0.45, size * 0.45, 0, 0]);g.fill();
-  g.fillStyle = '#8a91a8';g.font = `500 ${size * 0.7}px ${MONO}`;g.textBaseline = 'middle';g.fillText('Terminal', x0 + pad, y0 + header / 2);
+  const header = size * 1.6, pad = size * 0.8, height = header + pad * 2 + lines.length * lineH, ed = EDITOR[item.theme ?? 'dark'], c = ed.term;
+  g.fillStyle = c.window;g.beginPath();g.roundRect(x0, y0, width, height, size * 0.45);
+  if (item.shadow) { g.save();g.shadowColor = ed.shadow;g.shadowBlur = size * 1.6;g.shadowOffsetY = size * 0.5;g.fill();g.restore(); } else g.fill();
+  if (ed.edge) { g.strokeStyle = ed.edge;g.lineWidth = Math.max(1, size * 0.04);g.stroke(); }
+  g.fillStyle = c.bar;g.beginPath();g.roundRect(x0, y0, width, header, [size * 0.45, size * 0.45, 0, 0]);g.fill();
+  g.fillStyle = c.label;g.font = `500 ${size * 0.7}px ${MONO}`;g.textBaseline = 'middle';g.fillText('Terminal', x0 + pad, y0 + header / 2);
   g.font = `500 ${size}px ${MONO}`;g.textBaseline = 'alphabetic';
   // Commands share the typing time; output shows as soon as the command before it is typed.
   const commands = lines.map((l, i) => [l, i] as const).filter(([l]) => l.startsWith('$ '));
@@ -270,10 +283,10 @@ export function drawTerminal(g: CanvasRenderingContext2D, item: TerminalItem, p:
     const y = y0 + header + pad + lineH * n + size * 1.02;
     if (line.startsWith('$ ')) {
       const cmd = line.slice(2), shown = Math.min(cmd.length, Math.floor(budget + 1e-6));budget -= cmd.length;
-      g.fillStyle = '#28c840';g.fillText('$', x0 + pad, y);
-      g.fillStyle = '#e6e9f0';g.fillText(cmd.slice(0, shown), x0 + pad + size * 1.3, y);
+      g.fillStyle = c.prompt;g.fillText('$', x0 + pad, y);
+      g.fillStyle = c.command;g.fillText(cmd.slice(0, shown), x0 + pad + size * 1.3, y);
       if (shown < cmd.length) { caret = [x0 + pad + size * 1.3 + g.measureText(cmd.slice(0, shown)).width, y];open = false; }
-    } else { g.fillStyle = /error|fail|traceback/i.test(line) ? '#ff5370' : '#b4bccf';g.fillText(line, x0 + pad, y); }
+    } else { g.fillStyle = /error|fail|traceback/i.test(line) ? c.error : c.output;g.fillText(line, x0 + pad, y); }
   });
-  if (caret) { g.fillStyle = '#e6e9f0';g.fillRect(caret[0] + 1, caret[1] - size * 0.85, size * 0.55, size * 1.05); }
+  if (caret) { g.fillStyle = c.command;g.fillRect(caret[0] + 1, caret[1] - size * 0.85, size * 0.55, size * 1.05); }
 }

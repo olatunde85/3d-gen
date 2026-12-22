@@ -6,7 +6,7 @@
 import { BOARD_FONTS, BOARD_W, type Board, type BoardFont, type BoardItem, type DiagramItem, type Wipe } from '../../studio/board';
 import { checkDiagram, diagramValues, diagramWeight, layoutDiagram, DIAGRAM_KINDS, type DiagramKind } from '../../studio/diagrams';
 import { layoutWrite, type Measure } from '../../studio/maths';
-import { CODE_LANGUAGES, diffLines, diffTime, type CodeError, type CodeHighlight, type CodeItem, type CodeLanguage } from '../../studio/code';
+import { CODE_LANGUAGES, diffLines, diffTime, type CodeError, type CodeHighlight, type CodeItem, type CodeLanguage, type EditorTheme } from '../../studio/code';
 
 export type ClipStep =
   /** New code, typed out (the first step, or a new snippet in place of the last). */
@@ -43,6 +43,8 @@ export interface Clip {
   /** For a board clip: the board and its handwriting. */
   board?: 'whiteboard' | 'chalkboard';
   font?: BoardFont;
+  /** For a code clip: the editor's theme, dark unless told. */
+  theme?: EditorTheme;
   steps: ClipStep[];
   aspect: ClipAspect;
   /** Typing speed: 1 is about 25 characters a second; 0.5 is half that, 2 twice it. */
@@ -84,6 +86,7 @@ export function checkClip(clip: Clip): string[] {
   if (!clip.steps.length) return ['Add some code to begin.'];
   if (clip.steps.length > MAX_CLIP_STEPS) notes.push(`A clip has up to ${MAX_CLIP_STEPS} steps.`);
   if (clip.steps[0].type !== 'code') notes.push('A clip starts with code.');
+  if (clip.theme && clip.theme !== 'dark' && clip.theme !== 'light') notes.push(`The editor's theme is dark or light.`);
   let lines = 0;
   clip.steps.forEach((s, i) => {
     const n = `Step ${i + 1}`;
@@ -123,6 +126,7 @@ export function compileClip(clip: Clip, measure?: Measure): CompiledClip {
   const board: Board = { id: 'clip', kind: 'screen', font: 'sans', place: 'frame', items: [] };
   const items = board.items as BoardItem[], times: CompiledClip['steps'] = [], shifts: CompiledClip['shifts'] = [];
   let t = 0.4, code: CodeItem | undefined, lines: string[] = [], lit: CodeHighlight | undefined, scene = 0;
+  const theme = clip.theme === 'light' ? { theme: 'light' as const } : {};
   // In font sizes, as drawCode and drawTerminal draw them: a window of `rows` lines, and a terminal at 0.85 of the size.
   const codeDown = (rows: number) => 3.7 + rows * 1.55, GAP = 1.2, MSG = 2.4, TERM = 0.85, termDown = (text: string) => (3.2 + text.split('\n').length * 1.5) * TERM;
   // Where a snippet goes: its window (x, width, top, size) and the height everything it shows takes, in board pixels.
@@ -176,7 +180,7 @@ export function compileClip(clip: Clip, measure?: Measure): CompiledClip {
         scene++;layout(i);terminalShown = false;
         centre(start, codeDown(step.text.split('\n').length) * place.size, false);
         const typing = typeTime(step.text, speed);
-        code = { id: `s${i}`, type: 'code', start, duration: typing, text: step.text, lang: step.lang ?? 'javascript', x: place.x, y: place.y, width: place.w, size: place.size, lineNumbers: true, highlights: [], errors: [], shadow: true, ...(place.below ? { messages: 'below' as const } : {}), ...(step.title ? { title: step.title } : {}) };
+        code = { id: `s${i}`, type: 'code', start, duration: typing, text: step.text, lang: step.lang ?? 'javascript', x: place.x, y: place.y, width: place.w, size: place.size, lineNumbers: true, highlights: [], errors: [], shadow: true, ...theme, ...(place.below ? { messages: 'below' as const } : {}), ...(step.title ? { title: step.title } : {}) };
         items.push(code);lines = step.text.split('\n');length = typing;
         break;
       }
@@ -218,7 +222,7 @@ export function compileClip(clip: Clip, measure?: Measure): CompiledClip {
         }
         const gap = GAP + (place.below ? MSG : 0), y = place.y * height + (codeDown(lines.length) + gap) * place.size;
         length = terminalTime(step.text, speed) + 0.5;
-        items.push({ id: `s${i}`, type: 'terminal', start: start + 0.5, duration: length - 0.5, text: step.text, x: place.x, y: y / height, width: place.w, size: place.size * TERM, shadow: true });
+        items.push({ id: `s${i}`, type: 'terminal', start: start + 0.5, duration: length - 0.5, text: step.text, x: place.x, y: y / height, width: place.w, size: place.size * TERM, shadow: true, ...theme });
         terminalShown = true;centre(start, (codeDown(lines.length) + gap + termDown(step.text)) * place.size, true);
         break;
       }
