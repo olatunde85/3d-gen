@@ -73,9 +73,10 @@ export interface CodeError { line: number; start: number; message?: string; fix?
 interface Timed { id: string; start: number; duration: number }
 /** A change to the code: it shows `from` first (typed out over the item's time), and changes to its text at `at`. */
 export interface CodeDiff { from: string; at: number }
-export interface CodeItem extends Timed { type: 'code'; text: string; lang: CodeLanguage; x: number; y: number; width: number; size: number; title?: string; lineNumbers: boolean; highlights: CodeHighlight[]; errors: CodeError[]; diff?: CodeDiff }
+export interface CodeItem extends Timed { type: 'code'; text: string; lang: CodeLanguage; x: number; y: number; width: number; size: number; title?: string; lineNumbers: boolean; highlights: CodeHighlight[]; errors: CodeError[]; diff?: CodeDiff; /** A soft shadow under the window (clips, where it sits on a coloured backdrop). */ shadow?: boolean;
+  /** Where an error's message goes: beside its line (as it does unless told), or under the window, for a narrow frame. */ messages?: 'beside' | 'below' }
 /** A terminal: lines starting with "$ " are commands, typed out; the lines after each command appear once it has run. */
-export interface TerminalItem extends Timed { type: 'terminal'; text: string; x: number; y: number; width: number; size: number }
+export interface TerminalItem extends Timed { type: 'terminal'; text: string; x: number; y: number; width: number; size: number; shadow?: boolean }
 
 export const MONO = 'Menlo, "SF Mono", Consolas, "DejaVu Sans Mono", monospace';
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -173,7 +174,8 @@ export function drawCode(g: CanvasRenderingContext2D, item: CodeItem, time: numb
   const height = header + pad * 2 + rows.reduce((s, r) => s + r.h, 0) * lineH;
   if (screen) {
     // The editor window: a title bar with its three dots and the file's name.
-    g.fillStyle = '#1b1f2b';g.beginPath();g.roundRect(x0, y0, width, height, size * 0.5);g.fill();
+    g.fillStyle = '#1b1f2b';g.beginPath();g.roundRect(x0, y0, width, height, size * 0.5);
+    if (item.shadow) { g.save();g.shadowColor = 'rgba(0,0,0,0.45)';g.shadowBlur = size * 1.6;g.shadowOffsetY = size * 0.5;g.fill();g.restore(); } else g.fill();
     g.fillStyle = '#232838';g.beginPath();g.roundRect(x0, y0, width, header, [size * 0.5, size * 0.5, 0, 0]);g.fill();
     ['#ff5f57', '#febc2e', '#28c840'].forEach((c, i) => { g.fillStyle = c;g.beginPath();g.arc(x0 + size * (0.95 + i * 0.75), y0 + header / 2, size * 0.22, 0, Math.PI * 2);g.fill(); });
     if (item.title) { g.fillStyle = '#9aa3bd';g.font = `500 ${size * 0.72}px ${MONO}`;g.textBaseline = 'middle';g.textAlign = 'center';g.fillText(item.title, x0 + width / 2, y0 + header / 2);g.textAlign = 'left'; }
@@ -239,7 +241,9 @@ export function drawCode(g: CanvasRenderingContext2D, item: CodeItem, time: numb
     g.stroke();
     if (e.message && time - e.start > 0.3) {
       const ms = Math.max(size * 0.78, 18 * k);g.font = `600 ${ms}px ${screen ? MONO : '"Helvetica Neue", Arial, sans-serif'}`;
-      const mw = g.measureText(e.message).width + ms * 1.2, mx = Math.min(xb + size, x0 + width - mw - size * 0.3), my = base(e.line - 1) - ms * 1.05;
+      const below = item.messages === 'below', mw = g.measureText(e.message).width + ms * 1.2;
+      const mx = below ? left - size * 0.3 : Math.min(xb + size, x0 + width - mw - size * 0.3), my = below ? y0 + height + size * 0.7 : base(e.line - 1) - ms * 1.05;
+      if (below) { g.fillStyle = '#ff5370';g.font = `600 ${ms}px ${MONO}`; }
       g.globalAlpha = smooth((time - e.start - 0.3) / 0.25);
       g.fillStyle = screen ? '#3a1f2a' : '#ffe9ec';g.beginPath();g.roundRect(mx, my - ms * 0.15, mw, ms * 1.45, ms * 0.3);g.fill();
       g.fillStyle = '#ff5370';g.fillText(e.message, mx + ms * 0.6, my + ms * 0.95);
@@ -252,7 +256,8 @@ export function drawCode(g: CanvasRenderingContext2D, item: CodeItem, time: numb
 export function drawTerminal(g: CanvasRenderingContext2D, item: TerminalItem, p: number, k: number, W: number, H: number) {
   const lines = item.text.split('\n'), size = item.size * k, lineH = size * 1.5, x0 = item.x * W, y0 = item.y * H, width = item.width * W;
   const header = size * 1.6, pad = size * 0.8, height = header + pad * 2 + lines.length * lineH;
-  g.fillStyle = '#0d0f14';g.beginPath();g.roundRect(x0, y0, width, height, size * 0.45);g.fill();
+  g.fillStyle = '#0d0f14';g.beginPath();g.roundRect(x0, y0, width, height, size * 0.45);
+  if (item.shadow) { g.save();g.shadowColor = 'rgba(0,0,0,0.45)';g.shadowBlur = size * 1.6;g.shadowOffsetY = size * 0.5;g.fill();g.restore(); } else g.fill();
   g.fillStyle = '#1a1d26';g.beginPath();g.roundRect(x0, y0, width, header, [size * 0.45, size * 0.45, 0, 0]);g.fill();
   g.fillStyle = '#8a91a8';g.font = `500 ${size * 0.7}px ${MONO}`;g.textBaseline = 'middle';g.fillText('Terminal', x0 + pad, y0 + header / 2);
   g.font = `500 ${size}px ${MONO}`;g.textBaseline = 'alphabetic';

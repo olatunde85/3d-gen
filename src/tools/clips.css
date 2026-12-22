@@ -1,0 +1,48 @@
+/* Code animations: the code, the steps after it, the preview and the download. */
+.ca-row { display: flex; gap: 8px; margin-bottom: 8px; }
+.ca-row select, .ca-row input, .ca-field input, .ca-field select { height: 34px; padding: 0 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--bg-2); color: var(--text); font: 13px var(--sans); min-width: 0; }
+.ca-row select { flex: none; width: 40%; }
+.ca-row input { flex: 1; }
+.ca-code { display: block; width: 100%; resize: vertical; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 9px; background: #12141b; color: #e6e9f0; font: 13px/1.5 var(--mono); tab-size: 2; white-space: pre; overflow-x: auto; }
+.ca-row :focus, .ca-field :focus, .ca-code:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+
+.ca-steps { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.ca-steps:empty { display: none; }
+.ca-item { border: 1px solid var(--line); border-radius: 10px; background: var(--bg-2); }
+.ca-item.on { border-color: var(--accent); }
+.ca-item-head { display: flex; align-items: center; gap: 2px; padding: 4px 4px 0 2px; }
+.ca-go { flex: 1; min-width: 0; padding: 6px 8px; border: 0; background: none; color: var(--text); font: 600 13px var(--sans); text-align: left; cursor: pointer; border-radius: 6px; }
+.ca-go:hover { background: rgba(255, 255, 255, .04); }
+.ca-icon { flex: none; width: 28px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--faint); font-size: 15px; cursor: pointer; }
+.ca-icon:hover:not(:disabled) { color: var(--text); background: rgba(255, 255, 255, .06); }
+.ca-icon:disabled { opacity: .3; cursor: default; }
+.ca-item-body { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 4px 10px 10px; }
+.ca-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); min-width: 0; }
+.ca-field.wide, .ca-fixes { grid-column: 1 / -1; }
+.ca-field input:disabled { opacity: .45; }
+.ca-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.ca-add button { padding: 6px 10px; border: 1px dashed var(--line-2); border-radius: 8px; background: none; color: var(--muted); font: 13px var(--sans); cursor: pointer; }
+.ca-add button:hover { border-color: var(--accent); color: var(--text); }
+#ca-notes.error { color: #fca5a5; }
+
+.ca-stage { display: grid; place-items: center; padding: 16px 16px 54px; }
+.ca-stage canvas { width: auto; height: auto; border-radius: 8px; box-shadow: 0 12px 40px rgba(0, 0, 0, .45); }
+.ca-play { flex: none; width: 32px; height: 32px; border: 1px solid var(--line-2); border-radius: 50%; background: var(--raise); color: var(--text); font-size: 12px; cursor: pointer; }
+.ca-play:hover { border-color: var(--accent); }
+.ca-track { position: relative; height: 6px; cursor: pointer; touch-action: none; }
+.ca-track b { height: 6px; }
+.ca-track i { position: absolute; top: -3px; width: 2px; height: 12px; margin-left: -1px; background: var(--muted); border-radius: 1px; pointer-events: none; }
+
+.ca-dl { grid-template-columns: 1fr 1fr; }
+.ca-sizes { grid-template-columns: repeat(3, 1fr); }
+.ca-look { display: flex; gap: 14px; align-items: flex-end; }
+.ca-look .ca-field:first-child { flex: none; }
+.ca-backdrops { display: flex; gap: 6px; height: 34px; align-items: center; }
+.ca-backdrops button { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line-2); cursor: pointer; padding: 0; }
+.ca-backdrops button[aria-pressed="true"] { border-color: var(--text); box-shadow: 0 0 0 2px var(--accent); }
+.ca-quality { flex: none; }
+
+@media (max-width: 900px) {
+  .ca-dl { grid-template-columns: minmax(0, 1fr); }
+  .ca-look { flex-wrap: wrap; }
+}
