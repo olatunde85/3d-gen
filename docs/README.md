@@ -21,6 +21,10 @@ Guides and reference for [Ara 3D Gen](../README.md), the open-source generator f
 - [Rigging](rigging.md): skeletons, skin weights, rest poses and the weapon socket
 - [Exporting](exporting.md): the Export panel and the file formats
 
+**Tools**
+
+- [Tools](tools.md): free single-job tools in the browser, also on the command line and for AI assistants: rig a model, animate it, retarget animations, GLB ↔ FBX, text to speech and code animations
+
 **Making films**
 
 - [Ara Studio](studio.md): direct films of up to five scenes, with up to five characters in 75 sets, with dialogue, sound effects, music and Assist, and export an MP4
