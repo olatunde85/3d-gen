@@ -220,7 +220,11 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
     reach = Math.max(reach, Math.hypot(offsets[i * 3], offsets[i * 3 + 1], offsets[i * 3 + 2]));
   }
 
-  // Hidden skin: body points well inside the garment, away from its open edges.
+  // Hidden skin: body points the garment covers, away from its open edges. A point is covered when it lies inside the
+  // cloth nearest it, or when cloth lies in front of it along its normal, as under a roomy sleeve at the armpit, where
+  // the nearest cloth can be several centimetres off. Skin near an opening with the cloth standing well off it stays,
+  // as does skin round the base of the neck the cloth doesn't touch (a collar, a lowered hood): there the gap is seen
+  // into, and it would show the hole.
   const edges = new Map<string, number>();
   for (let f = 0, c = 0; f < mesh.faceSizes.length; c += mesh.faceSizes[f], f++) for (let k = 0; k < mesh.faceSizes[f]; k++) {
     const a = mesh.faceVerts[c + k], b = mesh.faceVerts[c + ((k + 1) % mesh.faceSizes[f])], e = a < b ? `${a},${b}` : `${b},${a}`;
@@ -237,6 +241,19 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
       for (let q = 0; q < s; q++) for (let d = 0; d < 3; d++) N[mesh.faceVerts[c + q] * 3 + d] += nn[d];
     }
   }
+  // The skin's normals, and the height of the base of the neck.
+  const SN = new Float64Array(V.length);
+  let neckBase = Infinity;
+  for (let f = 0; f < bodyFaces.length; f += 4) {
+    const q = [bodyFaces[f], bodyFaces[f + 1], bodyFaces[f + 2], bodyFaces[f + 3]], a = vtx(q[0]);
+    for (const [j, k] of [[1, 2], [2, 3]]) {
+      const u = sub(vtx(q[j]), a), w = sub(vtx(q[k]), a);
+      const nn: Vec = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+      for (const v of q) for (let d = 0; d < 3; d++) SN[v * 3 + d] += nn[d];
+    }
+  }
+  for (let v = 0; v < onBody.length; v++) if (onBody[v] && regions[v] !== 255 && coarse(regions[v]) === NECK) neckBase = Math.min(neckBase, V[v * 3 + 1]);
+  const NEAR = 0.5, FAR = 1, CLEAR = 0.2, SNUG = 0.12, OPEN = 0.3, DEEP = 0.8, COLLAR = neckBase - 0.5;
   const coarseCloth = new Cells(0.3);
   for (let i = 0; i < n; i++) coarseCloth.add(i, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
   const hidden: number[] = [];
@@ -246,13 +263,24 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
     if (part !== TORSO && part !== ARM && part !== LEG && part !== NECK) continue;
     const p = vtx(v);
     let best = -1, bd = Infinity, edge = Infinity;
-    coarseCloth.near(p[0], p[1], p[2], 2, (i) => {
+    coarseCloth.near(p[0], p[1], p[2], 3, (i) => {
       const d = Math.hypot(P[i * 3] - p[0], P[i * 3 + 1] - p[1], P[i * 3 + 2] - p[2]);
       if (d < bd) { bd = d; best = i; }
-      if (open[i]) edge = Math.min(edge, d);
+      if (open[i] && d < 0.9) edge = Math.min(edge, d);
     });
-    if (best < 0 || bd > 0.5) continue;
-    if (dot(sub(p, at(best)), [N[best * 3], N[best * 3 + 1], N[best * 3 + 2]]) < 0 && edge > 0.3) hidden.push(v);
+    if (best < 0 || bd > FAR || edge <= OPEN) continue;
+    let covered = bd <= NEAR && dot(sub(p, at(best)), [N[best * 3], N[best * 3 + 1], N[best * 3 + 2]]) < 0;
+    if (!covered) {
+      const l = Math.hypot(SN[v * 3], SN[v * 3 + 1], SN[v * 3 + 2]) || 1, sn: Vec = [SN[v * 3] / l, SN[v * 3 + 1] / l, SN[v * 3 + 2] / l];
+      coarseCloth.near(p[0], p[1], p[2], 3, (i) => {
+        if (covered) return;
+        const d = sub(at(i), p), along = dot(d, sn);
+        if (along > 0 && along <= FAR && Math.hypot(d[0] - along * sn[0], d[1] - along * sn[1], d[2] - along * sn[2]) < 0.12 + 0.1 * along) covered = true;
+      });
+    }
+    if (covered && bd > CLEAR && edge < DEEP) covered = false;
+    if (covered && p[1] > COLLAR && bd > SNUG) covered = false;
+    if (covered) hidden.push(v);
   }
 
   const scale = SCALE_REFS.map(([a, b, d]) => [a, b, Math.abs(V[a * 3 + d] - V[b * 3 + d])] as [number, number, number]);

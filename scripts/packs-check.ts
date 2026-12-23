@@ -26,6 +26,7 @@ import { presetCode } from '../src/studio/project';
 import { clipIds } from '../packages/cli/src/library/generate';
 import { nodeLibrary } from './node-assets';
 import { fitGarment, referenceBodyObj } from '../src/core/packs/fit-garment';
+import { REGION } from '../src/core/garments/body';
 import { packOutfits } from '../src/core/packs/garments';
 import { readGarmentFile, readObj } from '../src/three/packs/garment-file';
 import { decodePack } from '../src/core/pack';
@@ -361,25 +362,27 @@ unregisterPack('test-pack');
 console.log('Garments');
 // A vest: the reference body's middle, 1 cm out from the skin, as a garment maker would export it (metres, feet at 0).
 const bodyObj = referenceBodyObj(lib), body = readObj(bodyObj, 'body');
-const vestObj = (() => {
+/** The reference body's skin between two heights and within `half` of the middle, `off` metres out from it. */
+const shellObj = (lo: number, hi: number, half: number, off: number) => {
   const P = body.positions, N = new Float32Array(P.length), keep: number[][] = [];
   for (let f = 0, c = 0; f < body.faceSizes.length; c += body.faceSizes[f], f++) {
     const v = [...body.faceVerts.subarray(c, c + body.faceSizes[f])], a = v[0] * 3, b = v[1] * 3, d = v[2] * 3;
     const u = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], w = [P[d] - P[a], P[d + 1] - P[a + 1], P[d + 2] - P[a + 2]];
     const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
     for (const k of v) for (let q = 0; q < 3; q++) N[k * 3 + q] += n[q];
-    if (v.every((k) => P[k * 3 + 1] > 1.0 && P[k * 3 + 1] < 1.3 && Math.abs(P[k * 3]) < 0.17)) keep.push(v);
+    if (v.every((k) => P[k * 3 + 1] > lo && P[k * 3 + 1] < hi && Math.abs(P[k * 3]) < half)) keep.push(v);
   }
   const used = new Map<number, number>(), lines: string[] = [];
   for (const f of keep) for (const k of f) if (!used.has(k)) {
     used.set(k, used.size + 1);
     const l = Math.hypot(N[k * 3], N[k * 3 + 1], N[k * 3 + 2]) || 1;
-    lines.push(`v ${[0, 1, 2].map((q) => P[k * 3 + q] + (N[k * 3 + q] / l) * 0.01).join(' ')}`);
+    lines.push(`v ${[0, 1, 2].map((q) => P[k * 3 + q] + (N[k * 3 + q] / l) * off).join(' ')}`);
   }
   for (const k of used.keys()) lines.push(`vt ${(P[k * 3] + 0.2) * 2} ${P[k * 3 + 1] - 1}`);
   for (const f of keep) lines.push(`f ${f.map((k) => `${used.get(k)}/${used.get(k)}`).join(' ')}`);
   return lines.join('\n');
-})();
+};
+const vestObj = shellObj(1.0, 1.3, 0.17, 0.01);
 const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
 const files: Record<string, Uint8Array> = { 'vest.obj': new TextEncoder().encode(vestObj), 'vest.png': PNG };
 const read = async (f: string) => files[f] ?? assert.fail(`no ${f}`);
@@ -405,6 +408,20 @@ await check('a fitted garment sits exactly where it was made on the reference bo
   assert.ok(worst < 1e-4, `${worst} dm off`);
   assert.ok(fitted.hidden > 100, `hides ${fitted.hidden}`);
   assert.ok(fitted.reach < 3, `reaches ${fitted.reach} cm`);
+});
+await check('skin under roomy cloth hides too, as at the armpit under a loose sleeve', () => {
+  const loose = fitGarment(lib, readObj(shellObj(1.0, 1.3, 0.17, 0.07), 'loose'));
+  assert.ok(loose.hidden > 100, `hides ${loose.hidden}`);
+});
+await check('skin round the base of the neck stays unless the cloth touches it, as under a collar standing off', () => {
+  const sliders = new Map(lib.catalog.sliders.flatMap((g) => g.sliders.map((x) => [x.id, x] as const)));
+  const V = applyTargets(lib, targetWeights({ ...DEFAULT_PARAMS, gender: 1 }, sliders)), regions = lib.base.arrays.regions as Uint8Array;
+  let neckBase = Infinity;
+  for (const v of lib.base.arrays.faceVerts as Uint32Array) if (regions[v] === REGION.neck) neckBase = Math.min(neckBase, V[v * 3 + 1]);
+  const high = (f: ReturnType<typeof fitGarment>) => Array.from(f.arrays.deleteVerts as Uint32Array).filter((v) => V[v * 3 + 1] > neckBase - 0.5).length;
+  const standing = fitGarment(lib, readObj(shellObj(1.38, 1.6, 0.17, 0.03), 'collar')), snug = fitGarment(lib, readObj(shellObj(1.38, 1.6, 0.17, 0.005), 'collar'));
+  assert.equal(high(standing), 0, 'skin hidden under a collar 3 cm off the neck');
+  assert.ok(high(snug) > 20, `a snug collar hides ${high(snug)} points round the neck`);
 });
 await check('garments are built into packs, read back and listed as outfits', () => {
   const back = parsePack(JSON.stringify(garmentPack));
