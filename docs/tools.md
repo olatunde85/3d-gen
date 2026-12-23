@@ -4,7 +4,7 @@ Ara's tools each do one job, free and with no account. They run in your browser,
 
 | Tool | What it does |
 | --- | --- |
-| [Rig your character](#rig-your-character) | Gives a humanlike model without a skeleton Ara's |
+| [Rig your character](#rig-your-character) | Gives a humanlike model without a skeleton Ara's own, so it can move |
 | [Animate your character](#animate-your-character) | Puts Ara's 261 animations and props on your rigged character |
 | [Retarget animations](#retarget-animations) | Puts your own animation files on your character or one of Ara's |
 | [GLB ↔ FBX](#glb--fbx) | Writes your rigged character in the other format, with its animations |
