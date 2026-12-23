@@ -20,6 +20,7 @@ import { ageToYears, type HumanParams } from './params';
 import { buildLooks, showsScalp } from './looks';
 import { skinRoughness } from './skin-rough';
 import { calibrateBlinks, EXPRESSION_WEIGHTS, faceDeltas, faceShapeDelta, faceShapeNames, sealLips, weightsArray } from './face';
+import { followLayer, hideUnder, outerCover, overInner, tuckInto, type BodyFrame } from './sewn-fit';
 
 export interface Character {
   params: HumanParams;
@@ -287,19 +288,22 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   const load = (item?: CatalogItem) => (item?.file ? lib.proxy(item.file) : Promise.resolve(undefined));
   const teethItem = find(cat.teeth ?? [], p.teeth ?? 'teeth_base');
   const tongueItem = p.tongue !== false && teethItem ? cat.tongue : undefined;
-  // Sewn pieces worn as a separate top and bottom (each a catalog outfit with a slot).
+  // Sewn pieces worn as a separate top (or a dress), bottom and outer layer (each a catalog outfit with a slot).
   const sewnBottomItem = pieces.sewnBottom ? find(cat.outfits, pieces.sewnBottom) : undefined;
   const sewnTopItem = pieces.sewnTop ? find(cat.outfits, pieces.sewnTop) : undefined;
-  const [pOutfit, pShoes, pHat, pHair, pBrows, pLashes, pEyes, pBody, pTeeth, pTongue, pSewnBottom, pSewnTop] = await Promise.all([
+  const sewnOuterItem = pieces.sewnOuter ? find(cat.outfits, pieces.sewnOuter) : undefined;
+  const [pOutfit, pShoes, pHat, pHair, pBrows, pLashes, pEyes, pBody, pTeeth, pTongue, pSewnBottom, pSewnTop, pSewnOuter] = await Promise.all([
     load(outfit), load(shoesItem), load(hat), load(hair), load(brows), load(lashes),
     lib.proxy(low ? cat.eyeMesh.replace('high-poly', 'low-poly') : cat.eyeMesh), load(bodyLod), load(teethItem), load(tongueItem),
-    load(sewnBottomItem), load(sewnTopItem),
+    load(sewnBottomItem), load(sewnTopItem), load(sewnOuterItem),
   ]);
-  // What is worn as fitted cloth, inner first: a full outfit, or a sewn bottom with a sewn top over it.
-  const worn: { px: Pack<ProxyMeta>; item: CatalogItem; slot?: 'top' | 'bottom' }[] = [];
+  // What is worn as fitted cloth, inner first: a full outfit, or a sewn bottom with a sewn top (or a dress) over it,
+  // and a sewn outer layer over all of them.
+  const worn: { px: Pack<ProxyMeta>; item: CatalogItem; slot?: 'top' | 'bottom' | 'outer' | 'dress' }[] = [];
   if (pOutfit && outfit) worn.push({ px: pOutfit, item: outfit });
   if (pSewnBottom && sewnBottomItem) worn.push({ px: pSewnBottom, item: sewnBottomItem, slot: 'bottom' });
-  if (pSewnTop && sewnTopItem) worn.push({ px: pSewnTop, item: sewnTopItem, slot: 'top' });
+  if (pSewnTop && sewnTopItem) worn.push({ px: pSewnTop, item: sewnTopItem, slot: pieces.dress ? 'dress' : 'top' });
+  if (pSewnOuter && sewnOuterItem) worn.push({ px: pSewnOuter, item: sewnOuterItem, slot: 'outer' });
 
   stage('Shaping body');
   const coords = applyTargets(lib, targetWeights(p, slidersOf(lib)));
@@ -366,10 +370,15 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     const ref = Uint32Array.from({ length: P.length / 3 }, (_, i) => skinGrid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v ?? 0);
     fitted[id] = { mesh, ref, deleteVerts: px.arrays.deleteVerts as Uint32Array, normalMap: item.material?.normal };
   }
-  // A sewn top, fitted before the generated pieces: necklaces and other accessories lie on it.
-  const sewnTopMesh = pSewnTop ? proxyMesh(pSewnTop, coords, bskin, faceD) : undefined;
-  if (sewnTopMesh && pSewnTop!.meta.sewn) smoothFit(sewnTopMesh, fit(pSewnTop!, lib.base.arrays.positions as Float32Array));
-  const gparts = buildGarments(lib, coords, bodyNormals, fv, pieces, fitted, sewnTopMesh?.positions);
+  // A sewn top and outer layer, fitted before the generated pieces: necklaces and other accessories lie on them.
+  const sewnFit = (px?: Pack<ProxyMeta>) => {
+    if (!px) return undefined;
+    const m = proxyMesh(px, coords, bskin, faceD);
+    if (px.meta.sewn) smoothFit(m, fit(px, lib.base.arrays.positions as Float32Array));
+    return m;
+  };
+  const sewnTopMesh = sewnFit(pSewnTop), sewnOuterMesh = sewnFit(pSewnOuter);
+  const gparts = buildGarments(lib, coords, bodyNormals, fv, pieces, fitted, sewnTopMesh?.positions, sewnOuterMesh?.positions);
 
   // --- Body (hide skin that clothes cover, to avoid poke-through) ---
   // Asset proxies hide any face touching one of their deleted vertices (MakeHuman behaviour); an outfit's deleted
@@ -502,12 +511,22 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     }
     return { ...m, skin: { j, w } };
   };
+  /** A generated part with its skin, as it is added to the character below. */
+  const gpartMesh = (g: (typeof gparts)[number]): PolyMesh =>
+    g.skinMix ? mixedSkin(g.mesh, g.skinMix) : g.skinAt ? { ...skinOf({ ...g.mesh, positions: g.skinAt }, 8), positions: g.mesh.positions } : skinOf(g.mesh, g.smooth ? 4 : 8);
+  // The body as sewn layers measure it (made when first needed).
+  let frameMade: BodyFrame | undefined;
+  const frame = () => (frameMade ??= { coords, normals: bodyNormals, regions, grid: new VertexGrid(coords, (v) => regions[v] !== 255) });
   const outfitMeshes: PolyMesh[] = [];
-  // A separate bottom's outermost cloth off the skin, by body vertex (-1: it doesn't reach there).
   let under: Float32Array | undefined;  // a sewn bottom's points (decimetres), once dressed
+  let underMesh: PolyMesh | undefined;  // and the bottom itself, skinned
+  // Cloth dressed so far (points in decimetres), which an outer layer goes over; and which of `parts` are tops.
+  const dressed: Float32Array[] = [], dressedParts: number[] = [];
+  let cover: { outer: PolyMesh; at: ReturnType<typeof outerCover> } | undefined;
   for (const { px: pOutfit, item: outfit, slot } of worn) {
-    let m = slot === 'top' && sewnTopMesh ? sewnTopMesh : proxyMesh(pOutfit, coords, bskin, faceD);
-    if (pOutfit.meta.sewn && m !== sewnTopMesh) smoothFit(m, fit(pOutfit, lib.base.arrays.positions as Float32Array));
+    const pre = slot === 'top' || slot === 'dress' ? sewnTopMesh : slot === 'outer' ? sewnOuterMesh : undefined;
+    let m = pre ?? proxyMesh(pOutfit, coords, bskin, faceD);
+    if (pOutfit.meta.sewn && !pre) smoothFit(m, fit(pOutfit, lib.base.arrays.positions as Float32Array));
     // Cloth fitted closer to the skin than a few millimetres (or inside it, over a full bust or broad shoulders) lets
     // the skin show through, worse as the body moves: it is lifted off the skin's surface.
     const P = m.positions, grid = new VertexGrid(coords, (v) => regions[v] !== 255), clear = 0.06;
@@ -523,11 +542,14 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     }
     liftLayers(P, short, near, bodyNormals);
     // A top worn over a separate bottom: where it overlaps the bottom (its hem over the waist), it is set outside it,
-    // the hem moving out as one ring.
-    if (slot === 'top' && under) overBottom(P, under);
-    // A generated bottom under a sewn top (shorts, their drawstring): where the top covers it, it is kept 3 mm inside
-    // the top's cloth.
-    if (slot === 'top' && gparts.some((g) => g.bottom)) {
+    // the hem moving out as one ring. Tucked in, it goes inside the bottom instead.
+    const tuck = slot === 'top' && pieces.tucked ? tuckInto(P, near, under ?? concat(gparts.filter((g) => g.bottom).map((g) => g.mesh.positions)), frame()) : undefined;
+    if (slot === 'top' && under && !tuck) overBottom(P, under);
+    // An outer layer: outside everything worn under it.
+    if (slot === 'outer') overInner(P, near, [...dressed, ...gparts.filter((g) => g.top || g.bottom).map((g) => g.mesh.positions)], frame());
+    // A generated bottom under a sewn top or dress (shorts, their drawstring; briefs): where the top covers it, it is
+    // kept 3 mm inside the top's cloth.
+    if ((slot === 'top' || slot === 'dress') && !tuck && gparts.some((g) => g.bottom)) {
       const inner = new Float32Array(coords.length / 3).fill(Infinity);
       for (let i = 0; i < near.length; i++) {
         const v = near[i];
@@ -570,18 +592,40 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       const to = shoes.some((g) => g.encloses!([x, y, z])) ? -0.08 : shoes.some((g) => g.encloses!([x, y - 0.1, z])) ? 0.035 : off;
       if (to < off) for (let k = 0; k < 3; k++) P[i * 3 + k] = coords[v * 3 + k] + to * bodyNormals[v * 3 + k];
     }
-    // Looser cloth over a shoe (a trouser hem): where the shoe's upper reaches past it, it is laid over the upper.
-    const footwear = slot === 'top' ? [] : [...(shoeMesh ? [shoeMesh] : []), ...gparts.filter((g) => g.encloses || g.ground || /shoe|sneaker|boot/i.test(g.material.name)).map((g) => g.mesh)];
+    // Looser cloth over a shoe (a trouser hem): where the shoe's upper reaches past it, it is laid over the upper. A dress
+    // or an outer layer hangs free of the shoes.
+    const free = slot === 'dress' || slot === 'outer';
+    const footwear = slot === 'top' || free ? [] : [...(shoeMesh ? [shoeMesh] : []), ...gparts.filter((g) => g.encloses || g.ground || /shoe|sneaker|boot/i.test(g.material.name)).map((g) => g.mesh)];
     if (footwear.length && pOutfit.meta.sewn) rideShoes(P, footwear);
     if (footwear.length) overShoes(P, footwear, !!pOutfit.meta.sewn);
     if (m.skin) m = { ...m, skin: smoothSkin(m, m.skin, pOutfit.meta.sewn ? 6 : 3) };
     if (pOutfit.meta.sewn && m.skin) m = { ...m, skin: layerSkin(m, m.skin) };
-    if (shoeMesh?.skin && m.skin) followShoes(m, shoeMesh);
+    if (shoeMesh?.skin && m.skin && !free) followShoes(m, shoeMesh);
     // A dress or gown: its skirt shared between the pelvis and both thighs, so it doesn't split as the legs part.
     const skirt = m.skin && slot !== 'top' && !pOutfit.meta.legs && outfitSkirt(lib, coords, bodyNormals, m.positions);
-    if (skirt) m = mixedSkin(m, skirt, m.skin);
+    if (skirt) m = mixedSkin(m, skirtWhere(skirt, pOutfit.arrays.skirt as Uint8Array | undefined), m.skin);
+    if (tuck) {
+      // Tucked in: round the waistband it moves with the bottom, and what lies well inside it is cut away, so nothing
+      // comes through as the hips move.
+      const inner = underMesh ?? concatMesh(gparts.filter((g) => g.bottom).map(gpartMesh));
+      if (m.skin && inner?.skin) m = { ...m, skin: followLayer(m, m.skin, { positions: inner.positions, skin: inner.skin }, 0.3, tuck.pull) };
+      m = compact(m, (_f, c) => !c.every((v) => tuck.depth[v] > 0.25));
+    }
     const mat = toMaterial(outfit.material!);
-    if (slot === 'bottom') under = Float32Array.from(m.positions);
+    if (slot === 'bottom') {
+      under = Float32Array.from(m.positions);
+      underMesh = m;
+      // A generated top over a sewn bottom is set outside it as a sewn top is (its parts as one, so they keep together).
+      const tops = gparts.filter((g) => g.top);
+      if (tops.length) {
+        const all = concat(tops.map((g) => g.mesh.positions));
+        overBottom(all, under);
+        let at = 0;
+        for (const g of tops) { g.mesh.positions.set(all.subarray(at, at + g.mesh.positions.length)); at += g.mesh.positions.length; }
+      }
+    }
+    if (slot === 'outer') cover = { outer: m, at: outerCover(m, frame()) };
+    else dressed.push(m.positions);
     const outfitMesh = hd ? subdivide(m) : m;
     outfitMeshes.push(outfitMesh);
     // A chosen colour dyes the outfit's grey copy (keeping its folds and weave); white keeps the outfit as made. Solid
@@ -590,13 +634,26 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     const look = p.outfitPattern === 'solid' && am.solid ? { map: am.solid, color: chosen ? p.outfitTint : am.average ?? '#d6d6d6' }
       : chosen && am.dye ? { map: am.dye, color: p.outfitTint } : { color: tint(mat.color, p.outfitTint) };
     // Separate pieces are worn as made, named for their slot.
-    parts.push([outfitMesh, slot ? { ...mat, name: slot === 'top' ? 'Top' : 'Bottom' } : { ...mat, name: 'Outfit', ...look }]);
+    if (slot !== 'outer' && slot !== 'bottom') dressedParts.push(parts.length);
+    parts.push([outfitMesh, slot ? { ...mat, name: SLOT_NAMES[slot] } : { ...mat, name: 'Outfit', ...look }]);
+  }
+  // Under an outer layer: the top it covers is hidden, and what is left (round its open edges) moves with it. A bottom
+  // is left whole: it shows in an open front, and round the hips the outer hangs clear of it.
+  const underOuter = (m: PolyMesh): PolyMesh => {
+    if (!cover) return m;
+    const kept = hideUnder(m, cover.at, frame());
+    return kept.skin && cover.outer.skin ? { ...kept, skin: followLayer(kept, kept.skin, { positions: cover.outer.positions, skin: cover.outer.skin }) } : kept;
+  };
+  if (cover) for (const k of dressedParts) {
+    const at = outfitMeshes.indexOf(parts[k][0]);
+    parts[k] = [underOuter(parts[k][0]), parts[k][1]];
+    if (at >= 0) outfitMeshes[at] = parts[k][0];
   }
   // Parts of a prop on its own joint (the camera): their skin is rebound to that joint once the rig is built.
   const propParts: { index: number; prop: NonNullable<(typeof gparts)[number]['prop']> }[] = [];
   for (const g of gparts) {
     if (g.prop) propParts.push({ index: parts.length, prop: g.prop });
-    const m = g.skinMix ? mixedSkin(g.mesh, g.skinMix) : g.skinAt ? { ...skinOf({ ...g.mesh, positions: g.skinAt }, 8), positions: g.mesh.positions } : skinOf(g.mesh, g.smooth ? 4 : 8);
+    const m = cover && g.top ? underOuter(gpartMesh(g)) : gpartMesh(g);
     parts.push([hd && g.smooth ? subdivide(m) : m, g.material]);
     if (g.ground) groundParts.push(g.mesh);
   }
@@ -719,6 +776,36 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   const asm = new MeshAssembler(faceInfo);
   for (const [m, mat] of out) asm.add(m, mat);
   return { params: p, mesh: asm.build(), rig, weapon, height: (maxBodyY - minY) * DM, face: faceInfo };
+}
+
+/** Material names of sewn pieces, by slot. */
+const SLOT_NAMES = { top: 'Top', bottom: 'Bottom', outer: 'Outer', dress: 'Dress' } as const;
+
+/** Points of several meshes (decimetres) end to end. */
+function concat(list: Float32Array[]): Float32Array {
+  const out = new Float32Array(list.reduce((n, a) => n + a.length, 0));
+  let at = 0;
+  for (const a of list) { out.set(a, at); at += a.length; }
+  return out;
+}
+
+/** Skinned meshes as one, for looking up the skin near a point (faces left out), or undefined for none. */
+function concatMesh(list: PolyMesh[]): PolyMesh | undefined {
+  if (!list.length || list.some((m) => !m.skin)) return undefined;
+  const none = new Uint8Array(0), idx = new Uint32Array(0);
+  return {
+    positions: concat(list.map((m) => m.positions)), faceSizes: none, faceVerts: idx, faceUVs: idx, uvs: new Float32Array(0),
+    skin: { j: Uint16Array.from(list.flatMap((m) => [...m.skin!.j])), w: concat(list.map((m) => m.skin!.w)) },
+  };
+}
+
+/**
+ * A skirt mix (see outfitSkirtMix) limited to the points a sewn piece marks as skirt (its `skirt` array, 0 to 255 per
+ * point): the rest keeps its own skin.
+ */
+function skirtWhere(mix: NonNullable<ReturnType<typeof outfitSkirt>>, skirt?: Uint8Array): NonNullable<ReturnType<typeof outfitSkirt>> {
+  if (!skirt || skirt.length !== mix[0].amount.length) return mix;
+  return mix.map((e, k) => ({ at: e.at, amount: e.amount.map((a, i) => (k ? a * (skirt[i] / 255) : 1 - (1 - a) * (skirt[i] / 255))) }));
 }
 
 /** Texture files referenced by a mesh. */

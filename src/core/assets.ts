@@ -3,7 +3,7 @@
  * MakeHuman data) and a loader that works in both the browser and Node.
  */
 import { decodePack, type Pack } from './pack';
-import { setSewnPieces, type SewnSlot } from './garments/sewn';
+import { setSewnPieces, type SewnSlot, type SewnStates } from './garments/sewn';
 
 export interface AssetMaterial {
   name: string;
@@ -87,8 +87,10 @@ export interface CatalogItem {
   /** Proxy pack file (relative to assets/), for mesh assets. */
   file?: string;
   material?: AssetMaterial;
-  /** An outfit that is one sewn piece, worn as a separate top or bottom instead of a full outfit. */
+  /** An outfit that is one sewn piece, worn in a slot (a top, a bottom, over them, a dress) instead of a full outfit. */
   slot?: SewnSlot;
+  /** A sewn piece's variants by wear state (see garments/sewn). */
+  states?: SewnStates;
 }
 
 export interface Slider {
