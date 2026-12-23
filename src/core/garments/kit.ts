@@ -55,6 +55,8 @@ export interface GarmentDef {
 export interface GPart {
   mesh: PolyMesh;
   material: Material;
+  /** A part of the bottom (trousers, shorts, a skirt and its trims): kept under a sewn top worn over it. */
+  bottom?: boolean;
   /** Body-face mask whose skin should be hidden under this part. */
   hides?: Uint8Array;
   /** Whether a point is inside this part (a closed shoe, up to its collar): close-fitting cloth there is tucked onto the skin. */

@@ -287,10 +287,19 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   const load = (item?: CatalogItem) => (item?.file ? lib.proxy(item.file) : Promise.resolve(undefined));
   const teethItem = find(cat.teeth ?? [], p.teeth ?? 'teeth_base');
   const tongueItem = p.tongue !== false && teethItem ? cat.tongue : undefined;
-  const [pOutfit, pShoes, pHat, pHair, pBrows, pLashes, pEyes, pBody, pTeeth, pTongue] = await Promise.all([
+  // Sewn pieces worn as a separate top and bottom (each a catalog outfit with a slot).
+  const sewnBottomItem = pieces.sewnBottom ? find(cat.outfits, pieces.sewnBottom) : undefined;
+  const sewnTopItem = pieces.sewnTop ? find(cat.outfits, pieces.sewnTop) : undefined;
+  const [pOutfit, pShoes, pHat, pHair, pBrows, pLashes, pEyes, pBody, pTeeth, pTongue, pSewnBottom, pSewnTop] = await Promise.all([
     load(outfit), load(shoesItem), load(hat), load(hair), load(brows), load(lashes),
     lib.proxy(low ? cat.eyeMesh.replace('high-poly', 'low-poly') : cat.eyeMesh), load(bodyLod), load(teethItem), load(tongueItem),
+    load(sewnBottomItem), load(sewnTopItem),
   ]);
+  // What is worn as fitted cloth, inner first: a full outfit, or a sewn bottom with a sewn top over it.
+  const worn: { px: Pack<ProxyMeta>; item: CatalogItem; slot?: 'top' | 'bottom' }[] = [];
+  if (pOutfit && outfit) worn.push({ px: pOutfit, item: outfit });
+  if (pSewnBottom && sewnBottomItem) worn.push({ px: pSewnBottom, item: sewnBottomItem, slot: 'bottom' });
+  if (pSewnTop && sewnTopItem) worn.push({ px: pSewnTop, item: sewnTopItem, slot: 'top' });
 
   stage('Shaping body');
   const coords = applyTargets(lib, targetWeights(p, slidersOf(lib)));
@@ -357,7 +366,10 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     const ref = Uint32Array.from({ length: P.length / 3 }, (_, i) => skinGrid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v ?? 0);
     fitted[id] = { mesh, ref, deleteVerts: px.arrays.deleteVerts as Uint32Array, normalMap: item.material?.normal };
   }
-  const gparts = buildGarments(lib, coords, bodyNormals, fv, pieces, fitted);
+  // A sewn top, fitted before the generated pieces: necklaces and other accessories lie on it.
+  const sewnTopMesh = pSewnTop ? proxyMesh(pSewnTop, coords, bskin, faceD) : undefined;
+  if (sewnTopMesh && pSewnTop!.meta.sewn) smoothFit(sewnTopMesh, fit(pSewnTop!, lib.base.arrays.positions as Float32Array));
+  const gparts = buildGarments(lib, coords, bodyNormals, fv, pieces, fitted, sewnTopMesh?.positions);
 
   // --- Body (hide skin that clothes cover, to avoid poke-through) ---
   // Asset proxies hide any face touching one of their deleted vertices (MakeHuman behaviour); an outfit's deleted
@@ -365,9 +377,9 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   // edge (a neckline, a hem), which would leave a hole in the skin there. Fitted garments hide faces they fully cover.
   const assetDel = new Uint8Array(lib.base.meta.vertexCount);
   for (const px of [pShoes, pHat]) if (px) for (const v of px.arrays.deleteVerts as Uint32Array) assetDel[v] = 1;
-  if (pOutfit) {
+  for (const { px } of worn) {
     const del = new Uint8Array(assetDel.length), edge = new Uint8Array(assetDel.length);
-    for (const v of pOutfit.arrays.deleteVerts as Uint32Array) del[v] = 1;
+    for (const v of px.arrays.deleteVerts as Uint32Array) del[v] = 1;
     for (let f = 0; f < fv.length / 4; f++) {
       const c = [fv[f * 4], fv[f * 4 + 1], fv[f * 4 + 2], fv[f * 4 + 3]];
       if (c.some((v) => !del[v])) for (const v of c) edge[v] = 1;
@@ -490,10 +502,12 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     }
     return { ...m, skin: { j, w } };
   };
-  let outfitMesh: PolyMesh | undefined;
-  if (pOutfit && outfit) {
-    let m = proxyMesh(pOutfit, coords, bskin, faceD);
-    if (pOutfit.meta.sewn) smoothFit(m, fit(pOutfit, lib.base.arrays.positions as Float32Array));
+  const outfitMeshes: PolyMesh[] = [];
+  // A separate bottom's outermost cloth off the skin, by body vertex (-1: it doesn't reach there).
+  let under: Float32Array | undefined;  // a sewn bottom's points (decimetres), once dressed
+  for (const { px: pOutfit, item: outfit, slot } of worn) {
+    let m = slot === 'top' && sewnTopMesh ? sewnTopMesh : proxyMesh(pOutfit, coords, bskin, faceD);
+    if (pOutfit.meta.sewn && m !== sewnTopMesh) smoothFit(m, fit(pOutfit, lib.base.arrays.positions as Float32Array));
     // Cloth fitted closer to the skin than a few millimetres (or inside it, over a full bust or broad shoulders) lets
     // the skin show through, worse as the body moves: it is lifted off the skin's surface.
     const P = m.positions, grid = new VertexGrid(coords, (v) => regions[v] !== 255), clear = 0.06;
@@ -508,9 +522,42 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       short[i / 3] = Math.max(0, clear - d);
     }
     liftLayers(P, short, near, bodyNormals);
+    // A top worn over a separate bottom: where it overlaps the bottom (its hem over the waist), it is set outside it,
+    // the hem moving out as one ring.
+    if (slot === 'top' && under) overBottom(P, under);
+    // A generated bottom under a sewn top (shorts, their drawstring): where the top covers it, it is kept 3 mm inside
+    // the top's cloth.
+    if (slot === 'top' && gparts.some((g) => g.bottom)) {
+      const inner = new Float32Array(coords.length / 3).fill(Infinity);
+      for (let i = 0; i < near.length; i++) {
+        const v = near[i];
+        if (v < 0) continue;
+        let d = 0;
+        for (let k = 0; k < 3; k++) d += (P[i * 3 + k] - coords[v * 3 + k]) * bodyNormals[v * 3 + k];
+        inner[v] = Math.min(inner[v], d);
+      }
+      const was = Float32Array.from(inner);
+      for (let f = 0; f < fv.length / 4; f++) {
+        const c = fv.subarray(f * 4, f * 4 + 4), least = Math.min(was[c[0]], was[c[1]], was[c[2]], was[c[3]]);
+        for (const v of c) inner[v] = Math.min(inner[v], least);
+      }
+      for (const g of gparts) {
+        if (!g.bottom) continue;
+        const Q = g.mesh.positions;
+        for (let i = 0; i < Q.length; i += 3) {
+          const v = grid.nearest([Q[i], Q[i + 1], Q[i + 2]], 1)[0]?.v;
+          if (v === undefined || !Number.isFinite(inner[v])) continue;
+          let d = 0;
+          for (let k = 0; k < 3; k++) d += (Q[i + k] - coords[v * 3 + k]) * bodyNormals[v * 3 + k];
+          const to = Math.max(0.01, inner[v] - 0.03);
+          if (d > to) for (let k = 0; k < 3; k++) Q[i + k] -= (d - to) * bodyNormals[v * 3 + k];
+        }
+      }
+    }
     // Close-fitting cloth in a closed shoe (leggings round the ankle) is tucked in: lifted clear of the skin, it is often
-    // wider than the shoe's heel and shows through it. Looser cloth (trousers over the shoe) stays where it is.
-    const shoes = gparts.filter((g) => g.encloses);
+    // wider than the shoe's heel and shows through it. Looser cloth (trousers over the shoe) stays where it is, and a
+    // sewn hem is left to the passes below: drawn to the skin over the instep, its front would hang onto the laces.
+    const shoes = pOutfit.meta.sewn ? [] : gparts.filter((g) => g.encloses);
     for (let i = 0; shoes.length && i < near.length; i++) {
       const v = near[i];
       if (v < 0) continue;
@@ -524,23 +571,26 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       if (to < off) for (let k = 0; k < 3; k++) P[i * 3 + k] = coords[v * 3 + k] + to * bodyNormals[v * 3 + k];
     }
     // Looser cloth over a shoe (a trouser hem): where the shoe's upper reaches past it, it is laid over the upper.
-    const footwear = [...(shoeMesh ? [shoeMesh] : []), ...gparts.filter((g) => g.encloses || g.ground || /shoe|sneaker|boot/i.test(g.material.name)).map((g) => g.mesh)];
+    const footwear = slot === 'top' ? [] : [...(shoeMesh ? [shoeMesh] : []), ...gparts.filter((g) => g.encloses || g.ground || /shoe|sneaker|boot/i.test(g.material.name)).map((g) => g.mesh)];
     if (footwear.length && pOutfit.meta.sewn) rideShoes(P, footwear);
-    if (footwear.length) overShoes(P, footwear);
+    if (footwear.length) overShoes(P, footwear, !!pOutfit.meta.sewn);
     if (m.skin) m = { ...m, skin: smoothSkin(m, m.skin, pOutfit.meta.sewn ? 6 : 3) };
     if (pOutfit.meta.sewn && m.skin) m = { ...m, skin: layerSkin(m, m.skin) };
     if (shoeMesh?.skin && m.skin) followShoes(m, shoeMesh);
     // A dress or gown: its skirt shared between the pelvis and both thighs, so it doesn't split as the legs part.
-    const skirt = m.skin && !pOutfit.meta.legs && outfitSkirt(lib, coords, bodyNormals, m.positions);
+    const skirt = m.skin && slot !== 'top' && !pOutfit.meta.legs && outfitSkirt(lib, coords, bodyNormals, m.positions);
     if (skirt) m = mixedSkin(m, skirt, m.skin);
     const mat = toMaterial(outfit.material!);
-    outfitMesh = hd ? subdivide(m) : m;
+    if (slot === 'bottom') under = Float32Array.from(m.positions);
+    const outfitMesh = hd ? subdivide(m) : m;
+    outfitMeshes.push(outfitMesh);
     // A chosen colour dyes the outfit's grey copy (keeping its folds and weave); white keeps the outfit as made. Solid
     // flattens the print: the chosen colour, or the outfit's own average colour.
     const am = outfit.material!, chosen = p.outfitTint.toLowerCase() !== '#ffffff';
     const look = p.outfitPattern === 'solid' && am.solid ? { map: am.solid, color: chosen ? p.outfitTint : am.average ?? '#d6d6d6' }
       : chosen && am.dye ? { map: am.dye, color: p.outfitTint } : { color: tint(mat.color, p.outfitTint) };
-    parts.push([outfitMesh, { ...mat, name: 'Outfit', ...look }]);
+    // Separate pieces are worn as made, named for their slot.
+    parts.push([outfitMesh, slot ? { ...mat, name: slot === 'top' ? 'Top' : 'Bottom' } : { ...mat, name: 'Outfit', ...look }]);
   }
   // Parts of a prop on its own joint (the camera): their skin is rebound to that joint once the rig is built.
   const propParts: { index: number; prop: NonNullable<(typeof gparts)[number]['prop']> }[] = [];
@@ -583,7 +633,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   for (const m of [body, ...groundParts]) for (let i = 1; i < m.positions.length; i += 3) minY = Math.min(minY, m.positions[i]);
   for (let i = 1; i < body.positions.length; i += 3) maxBodyY = Math.max(maxBodyY, body.positions[i]);
   // A floor-length outfit (a gown's train, a robe's hem) that reaches below the feet lies on the floor instead.
-  if (outfitMesh) for (let i = 1; i < outfitMesh.positions.length; i += 3) outfitMesh.positions[i] = Math.max(outfitMesh.positions[i], minY + 0.002);
+  for (const outfitMesh of outfitMeshes) for (let i = 1; i < outfitMesh.positions.length; i += 3) outfitMesh.positions[i] = Math.max(outfitMesh.positions[i], minY + 0.002);
   const xf = (src: Float32Array) => {
     const out = new Float32Array(src.length);
     for (let i = 0; i < src.length; i += 3) {
@@ -783,8 +833,8 @@ function rideShoes(P: Float32Array, shoes: PolyMesh[]) {
  * foot and the hem the shin, so the gap closes as the ankle bends). Only small moves are made: cloth far inside a shoe
  * (leggings tucked in) is left to the tuck rule.
  */
-function overShoes(P: Float32Array, shoes: PolyMesh[]) {
-  const A = 36, H = 0.1, gap = 0.08, most = 0.4;
+function overShoes(P: Float32Array, shoes: PolyMesh[], sewn = false) {
+  const A = 36, H = 0.1, gap = 0.08, most = sewn ? 0.15 : 0.4, ease = sewn ? 16 : 6;
   for (const side of [-1, 1]) {
     const s = shoeSamples(shoes, side);
     if (!s) continue;
@@ -798,7 +848,17 @@ function overShoes(P: Float32Array, shoes: PolyMesh[]) {
     // How far the cloth must move out, as a table by height and direction round the leg. The table is smoothed so a
     // hem moves as one ring: its lip and facing move together, the edge below a push goes at least as far, and the
     // leg above eases back in over a few centimetres.
-    const top = rows + 6, D = new Float32Array(top * A);
+    const top = rows + ease, D = new Float32Array(top * A);
+    // A sewn hem is measured by its outside: the facing behind it moves with it, so only the outside need clear the
+    // shoe. Other cloth is measured point by point.
+    const O = new Float32Array(rows * A);
+    if (sewn) for (let i = 0; i < P.length; i += 3) {
+      if (Math.sign(P[i]) !== side || P[i + 1] < lo || P[i + 1] > hi) continue;
+      const r = Math.hypot(P[i] - cx, P[i + 2] - cz);
+      if (r > 2) continue;
+      const k = Math.floor((P[i + 1] - lo) / H) * A + bin(P[i], P[i + 2]);
+      O[k] = Math.max(O[k], r);
+    }
     for (let i = 0; i < P.length; i += 3) {
       const [x, y, z] = [P[i], P[i + 1], P[i + 2]];
       if (Math.sign(x) !== side || y < lo || y > hi) continue;
@@ -807,7 +867,7 @@ function overShoes(P: Float32Array, shoes: PolyMesh[]) {
       const row = Math.floor((y - lo) / H), b = bin(x, z);
       let need = 0;
       for (let d = -1; d <= 1; d++) need = Math.max(need, R[row * A + ((b + d + A) % A)]);
-      const push = need + gap - r;
+      const push = need + gap - (sewn ? O[row * A + b] : r);
       if (push > 0 && push <= most) D[row * A + b] = Math.max(D[row * A + b], push);
     }
     const ring = new Float32Array(A);
@@ -823,7 +883,12 @@ function overShoes(P: Float32Array, shoes: PolyMesh[]) {
         D[row * A + b] = s / w;
       }
     }
-    for (let row = 1; row < top; row++) for (let b = 0; b < A; b++) D[row * A + b] = Math.max(D[row * A + b], D[(row - 1) * A + b] * 0.72);
+    if (sewn) {
+      // A sewn trouser leg widens evenly over the shoe from well up the shin, as a straight leg falls, not in a bell.
+      const step = new Float32Array(A);
+      for (let b = 0; b < A; b++) { let m = 0; for (let row = 0; row < top; row++) m = Math.max(m, D[row * A + b]); step[b] = m / ease; }
+      for (let row = 1; row < top; row++) for (let b = 0; b < A; b++) D[row * A + b] = Math.max(D[row * A + b], D[(row - 1) * A + b] - step[b]);
+    } else for (let row = 1; row < top; row++) for (let b = 0; b < A; b++) D[row * A + b] = Math.max(D[row * A + b], D[(row - 1) * A + b] * 0.72);
     for (let row = top - 2; row >= 0; row--) for (let b = 0; b < A; b++) D[row * A + b] = Math.max(D[row * A + b], D[(row + 1) * A + b]);
     for (let i = 0; i < P.length; i += 3) {
       if (Math.sign(P[i]) !== side || P[i + 1] < lo) continue;
@@ -839,6 +904,97 @@ function overShoes(P: Float32Array, shoes: PolyMesh[]) {
       P[i] = cx + ((P[i] - cx) * (r + d)) / r;
       P[i + 2] = cz + ((P[i + 2] - cz) * (r + d)) / r;
     }
+  }
+}
+
+/**
+ * Sets a top (points in decimetres) outside the bottom worn under it (`B`). Both are read as radii round the bottom's
+ * centre, by height and direction; where the top is not 6 mm outside the bottom's outermost cloth, it moves out. The
+ * table is smoothed so a hem moves as one ring, its facing with it: the cloth below a push goes at least as far, and
+ * the top eases back in over 6 cm above the bottom's waist.
+ */
+function overBottom(P: Float32Array, B: Float32Array) {
+  const A = 48, H = 0.1, gap = 0.06, most = 0.4, ease = 6;
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 1; i < P.length; i += 3) lo = Math.min(lo, P[i]);
+  for (let i = 1; i < B.length; i += 3) if (B[i] >= lo) hi = Math.max(hi, B[i]);
+  if (!(hi > lo)) return;
+  const rows = Math.ceil((hi - lo) / H) + 1, top = rows + ease;
+  // The bottom's centre in each row; rows above it use its waist's.
+  const cx = new Float64Array(top), cz = new Float64Array(top), n = new Float64Array(top);
+  for (let i = 0; i < B.length; i += 3) {
+    if (B[i + 1] < lo || B[i + 1] > hi) continue;
+    const row = Math.floor((B[i + 1] - lo) / H);
+    cx[row] += B[i]; cz[row] += B[i + 2]; n[row]++;
+  }
+  let last = -1;
+  for (let row = 0; row < top; row++) {
+    if (n[row]) { cx[row] /= n[row]; cz[row] /= n[row]; last = row; }
+    else if (last >= 0) { cx[row] = cx[last]; cz[row] = cz[last]; }
+  }
+  const first = n.findIndex((c) => c > 0);
+  if (first < 0) return;
+  for (let row = 0; row < first; row++) { cx[row] = cx[first]; cz[row] = cz[first]; }
+  const rowOf = (y: number) => Math.min(top - 1, Math.max(0, Math.floor((y - lo) / H)));
+  const bin = (x: number, z: number, row: number) => ((Math.round((Math.atan2(z - cz[row], x - cx[row]) / (2 * Math.PI)) * A) % A) + A) % A;
+  const R = new Float32Array(rows * A), O = new Float32Array(rows * A);
+  for (let i = 0; i < B.length; i += 3) {
+    if (B[i + 1] < lo || B[i + 1] > hi) continue;
+    const row = rowOf(B[i + 1]), k = row * A + bin(B[i], B[i + 2], row);
+    R[k] = Math.max(R[k], Math.hypot(B[i] - cx[row], B[i + 2] - cz[row]));
+  }
+  // The row's widest bottom: top points well outside it are the sleeves, not the body of the top.
+  const wide = new Float32Array(rows);
+  for (let row = 0; row < rows; row++) for (let b = 0; b < A; b++) wide[row] = Math.max(wide[row], R[row * A + b]);
+  const inBody = (x: number, y: number, z: number) => {
+    const row = rowOf(y);
+    return row < rows && wide[row] > 0 && Math.hypot(x - cx[row], z - cz[row]) < wide[row] + 0.5;
+  };
+  for (let i = 0; i < P.length; i += 3) {
+    if (P[i + 1] > hi || !inBody(P[i], P[i + 1], P[i + 2])) continue;
+    const row = rowOf(P[i + 1]), k = row * A + bin(P[i], P[i + 2], row);
+    O[k] = Math.max(O[k], Math.hypot(P[i] - cx[row], P[i + 2] - cz[row]));
+  }
+  const D = new Float32Array(top * A);
+  for (let row = 0; row < rows; row++) for (let b = 0; b < A; b++) {
+    const k = row * A + b;
+    if (!O[k]) continue;
+    let need = 0;
+    for (let d = -1; d <= 1; d++) need = Math.max(need, R[row * A + ((b + d + A) % A)]);
+    const push = need + gap - O[k];
+    if (push > 0) D[k] = Math.min(most, push);
+  }
+  const ring = new Float32Array(A);
+  for (let row = 0; row < rows; row++) {
+    for (let b = 0; b < A; b++) {
+      let m = 0;
+      for (let d = -2; d <= 2; d++) m = Math.max(m, D[row * A + ((b + d + A) % A)]);
+      ring[b] = m;
+    }
+    for (let b = 0; b < A; b++) {
+      let s = 0, w = 0;
+      for (let d = -3; d <= 3; d++) { const k = Math.exp(-(d * d) / 4.5); s += k * ring[(b + d + A) % A]; w += k; }
+      D[row * A + b] = s / w;
+    }
+  }
+  // Down to the hem: at least as far as above. Up past the waist: easing back in.
+  for (let row = top - 2; row >= 0; row--) for (let b = 0; b < A; b++) D[row * A + b] = Math.max(D[row * A + b], D[(row + 1) * A + b]);
+  const step = new Float32Array(A);
+  for (let b = 0; b < A; b++) step[b] = D[(rows - 1) * A + b] / ease;
+  for (let row = rows; row < top; row++) for (let b = 0; b < A; b++) D[row * A + b] = Math.max(0, D[(row - 1) * A + b] - step[b]);
+  for (let i = 0; i < P.length; i += 3) {
+    const fy = (P[i + 1] - lo) / H - 0.5;
+    if (fy >= top - 1) continue;
+    const r0 = Math.max(0, Math.floor(fy)), ty = Math.min(1, Math.max(0, fy - r0)), row = rowOf(P[i + 1]);
+    const r = Math.hypot(P[i] - cx[row], P[i + 2] - cz[row]);
+    if (r < 1e-6 || !inBody(P[i], Math.min(P[i + 1], hi), P[i + 2])) continue;
+    const fa = ((Math.atan2(P[i + 2] - cz[row], P[i] - cx[row]) / (2 * Math.PI)) * A + A) % A;
+    const b0 = Math.floor(fa) % A, b1 = (b0 + 1) % A, ta = fa - Math.floor(fa);
+    const at = (rr: number, b: number) => D[Math.min(top - 1, rr) * A + b];
+    const d = (at(r0, b0) * (1 - ta) + at(r0, b1) * ta) * (1 - ty) + (at(r0 + 1, b0) * (1 - ta) + at(r0 + 1, b1) * ta) * ty;
+    if (d <= 0) continue;
+    P[i] = cx[row] + ((P[i] - cx[row]) * (r + d)) / r;
+    P[i + 2] = cz[row] + ((P[i + 2] - cz[row]) * (r + d)) / r;
   }
 }
 
