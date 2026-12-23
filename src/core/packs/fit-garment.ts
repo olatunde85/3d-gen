@@ -1,0 +1,274 @@
+/**
+ * Fits a garment made on one of Ara's bodies to the base mesh, the way MakeHuman fits its own clothes: each point of
+ * the garment follows a triangle of the tights helper (a smooth suit over the skin) by three weights plus an offset,
+ * so it takes the shape of any body Ara builds. The skin the garment covers is listed for hiding.
+ *
+ * The garment comes in metres, worn by the reference body standing as Ara exports it (feet on the floor at y = 0,
+ * facing +z): the default character, or its female form (`body: 'female'`). Run in Node by `ara3d pack build`.
+ */
+import type { AssetLibrary, ProxyMeta } from '../assets';
+import { REGION } from '../garments/body';
+import { applyTargets, targetWeights } from '../morph';
+import { encodePack, type TypedArray } from '../pack';
+import { DEFAULT_PARAMS } from '../params';
+
+export interface GarmentMesh {
+  /** xyz per point, in metres. */
+  positions: Float32Array;
+  /** Points per face (3 or 4), and the faces' points. */
+  faceSizes: Uint8Array;
+  faceVerts: Uint32Array;
+  /** uv pairs, and the uv of each face corner (in faceVerts order). */
+  uvs: Float32Array;
+  faceUVs: Uint32Array;
+}
+
+export interface FitOptions {
+  /** The body the garment was made on. */
+  body?: 'male' | 'female';
+  /** Trousers or shorts: two leg tubes, never treated as a skirt, and the crotch follows the groin. */
+  legs?: boolean;
+}
+
+export interface FittedGarment {
+  meta: Omit<ProxyMeta, 'id' | 'material'>;
+  arrays: Record<string, TypedArray>;
+  /** Body points the garment hides. */
+  hidden: number;
+  /** The furthest any point sits from the body, in centimetres. */
+  reach: number;
+}
+
+type Vec = [number, number, number];
+const sub = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** Closest point on triangle abc to p, as barycentric weights (Ericson). */
+function closest(p: Vec, a: Vec, b: Vec, c: Vec): Vec {
+  const ab = sub(b, a), ac = sub(c, a), ap = sub(p, a);
+  const d1 = dot(ab, ap), d2 = dot(ac, ap);
+  if (d1 <= 0 && d2 <= 0) return [1, 0, 0];
+  const bp = sub(p, b), d3 = dot(ab, bp), d4 = dot(ac, bp);
+  if (d3 >= 0 && d4 <= d3) return [0, 1, 0];
+  const vc = d1 * d4 - d3 * d2;
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) { const v = d1 / (d1 - d3); return [1 - v, v, 0]; }
+  const cp = sub(p, c), d5 = dot(ab, cp), d6 = dot(ac, cp);
+  if (d6 >= 0 && d5 <= d6) return [0, 0, 1];
+  const vb = d5 * d2 - d1 * d6;
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) { const w = d2 / (d2 - d6); return [1 - w, 0, w]; }
+  const va = d3 * d6 - d5 * d4;
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { const w = (d4 - d3) / (d4 - d3 + (d5 - d6)); return [0, 1 - w, w]; }
+  const den = 1 / (va + vb + vc), v = vb * den, w = vc * den;
+  return [1 - v - w, v, w];
+}
+
+/** Points in cells of a uniform grid, for nearby-point searches. */
+class Cells {
+  private map = new Map<string, number[]>();
+  constructor(private size: number) {}
+  private key(x: number, y: number, z: number) { return `${Math.floor(x / this.size)},${Math.floor(y / this.size)},${Math.floor(z / this.size)}`; }
+  add(i: number, x: number, y: number, z: number) { const k = this.key(x, y, z), l = this.map.get(k); if (l) l.push(i); else this.map.set(k, [i]); }
+  /** Calls fn for every point in the cells within `r` cells of p. */
+  near(x: number, y: number, z: number, r: number, fn: (i: number) => void) {
+    const cx = Math.floor(x / this.size), cy = Math.floor(y / this.size), cz = Math.floor(z / this.size);
+    for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) for (let c = -r; c <= r; c++) for (const i of this.map.get(`${cx + a},${cy + b},${cz + c}`) ?? []) fn(i);
+  }
+}
+
+// Body parts, coarsely: what a garment point may follow.
+const ARM = 1, LEG = 2, FOOT = 3, TORSO = 4, NECK = 5, HEAD = 6;
+const coarse = (r: number) => r === REGION.upperarm || r === REGION.lowerarm || r === REGION.hand ? ARM
+  : r === REGION.upperleg || r === REGION.lowerleg ? LEG : r === REGION.foot ? FOOT
+  : r === REGION.torso || r === REGION.hips ? TORSO : r === REGION.neck ? NECK : HEAD;
+
+/** Which connected piece of cloth each point belongs to. */
+function pieces(n: number, faceSizes: Uint8Array, faceVerts: Uint32Array): Uint32Array {
+  const up = Uint32Array.from({ length: n }, (_, i) => i);
+  const root = (i: number) => { while (up[i] !== i) i = up[i] = up[up[i]];return i; };
+  for (let f = 0, c = 0; f < faceSizes.length; c += faceSizes[f], f++) for (let k = 1; k < faceSizes[f]; k++) up[root(faceVerts[c + k])] = root(faceVerts[c]);
+  for (let i = 0; i < n; i++) up[i] = root(i);
+  return up;
+}
+
+/** MakeHuman's scale references (as its own clothes use them): hip width, torso height and depth. */
+const SCALE_REFS: [number, number, 0 | 1 | 2][] = [[5399, 11998, 0], [791, 881, 1], [962, 5320, 2]];
+
+/** The reference body in decimetres (Ara's unit) and the height of its feet. */
+function referenceBody(lib: AssetLibrary, body: 'male' | 'female' = 'male') {
+  const sliders = new Map(lib.catalog.sliders.flatMap((g) => g.sliders.map((s) => [s.id, s] as const)));
+  const V = applyTargets(lib, targetWeights({ ...DEFAULT_PARAMS, gender: body === 'female' ? 0 : 1 }, sliders));
+  const faces = lib.base.arrays.faceVerts as Uint32Array;
+  let floor = Infinity;
+  for (let i = 0; i < faces.length; i++) floor = Math.min(floor, V[faces[i] * 3 + 1]);
+  return { V, floor };
+}
+
+/** The body garments are made on, as OBJ text: metres, feet on the floor at y = 0, facing +z, with its UVs. */
+export function referenceBodyObj(lib: AssetLibrary, body: 'male' | 'female' = 'male'): string {
+  const { V, floor } = referenceBody(lib, body), faces = lib.base.arrays.faceVerts as Uint32Array, fuv = lib.base.arrays.faceUVs as Uint32Array, uvs = lib.base.arrays.uvs as Float32Array;
+  const used = new Map<number, number>(), lines = [`# Ara's ${body} body: make garments on it for ara3d pack build (metres, feet at y = 0, facing +z)`, 'o body'];
+  for (let i = 0; i < faces.length; i++) if (!used.has(faces[i])) { used.set(faces[i], used.size + 1);const v = faces[i];lines.push(`v ${(V[v * 3] / 10).toFixed(5)} ${((V[v * 3 + 1] - floor) / 10).toFixed(5)} ${(V[v * 3 + 2] / 10).toFixed(5)}`); }
+  for (let i = 0; i < uvs.length; i += 2) lines.push(`vt ${uvs[i].toFixed(5)} ${uvs[i + 1].toFixed(5)}`);
+  for (let f = 0; f < faces.length; f += 4) lines.push(`f ${[0, 1, 2, 3].map((k) => `${used.get(faces[f + k])}/${fuv[f + k] + 1}`).join(' ')}`);
+  return lines.join('\n') + '\n';
+}
+
+/** Fits `mesh` to the base mesh: the proxy meta and arrays of an outfit. */
+export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOptions = {}): FittedGarment {
+  const tq = lib.base.arrays.tights as Uint16Array | undefined;
+  if (!tq?.length) throw Error('These assets are too old to fit garments (base.pack has no tights helper). Update Ara.');
+  const regions = lib.base.arrays.regions as Uint8Array, bodyFaces = lib.base.arrays.faceVerts as Uint32Array;
+  const { V, floor } = referenceBody(lib, options.body);
+  const vtx = (i: number): Vec => [V[i * 3], V[i * 3 + 1], V[i * 3 + 2]];
+
+  const n = mesh.positions.length / 3;
+  if (!n || n > 120_000) throw Error(`A garment has 1 to 120,000 points (this one has ${n}).`);
+  const P = new Float64Array(n * 3);
+  for (let i = 0; i < n; i++) { P[i * 3] = mesh.positions[i * 3] * 10; P[i * 3 + 1] = mesh.positions[i * 3 + 1] * 10 + floor; P[i * 3 + 2] = mesh.positions[i * 3 + 2] * 10; }
+  const at = (i: number): Vec => [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
+
+  // Body points by part, for the parts nearest each tights point and each garment point.
+  const skin = new Cells(0.3);
+  const onBody = new Uint8Array(V.length / 3);
+  for (let i = 0; i < bodyFaces.length; i++) onBody[bodyFaces[i]] = 1;
+  for (let v = 0; v < onBody.length; v++) if (onBody[v] && regions[v] !== 255) skin.add(v, V[v * 3], V[v * 3 + 1], V[v * 3 + 2]);
+  const partNear = (p: Vec) => {
+    let best = -1, bd = Infinity;
+    for (let r = 1; best < 0 && r < 12; r++) skin.near(p[0], p[1], p[2], r, (v) => { const d = Math.hypot(V[v * 3] - p[0], V[v * 3 + 1] - p[1], V[v * 3 + 2] - p[2]); if (d < bd) { bd = d; best = v; } });
+    return best < 0 ? HEAD : coarse(regions[best]);
+  };
+
+  // The tights' triangles, each with its body part.
+  const tris: [number, number, number][] = [];
+  for (let q = 0; q < tq.length; q += 4) tris.push([tq[q], tq[q + 1], tq[q + 2]], [tq[q], tq[q + 2], tq[q + 3]]);
+  const triPart = tris.map((t) => { const c = t.map(vtx); return partNear([(c[0][0] + c[1][0] + c[2][0]) / 3, (c[0][1] + c[1][1] + c[2][1]) / 3, (c[0][2] + c[1][2] + c[2][2]) / 3]); });
+  const triGrid = new Map<string, number[]>(), CELL = 0.5;
+  tris.forEach((t, i) => {
+    const ps = t.map(vtx);
+    const lo = [0, 1, 2].map((d) => Math.floor(Math.min(...ps.map((p) => p[d])) / CELL)), hi = [0, 1, 2].map((d) => Math.floor(Math.max(...ps.map((p) => p[d])) / CELL));
+    for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) {
+      const k = `${x},${y},${z}`, l = triGrid.get(k);
+      if (l) l.push(i); else triGrid.set(k, [i]);
+    }
+  });
+  const nearestTri = (p: Vec, ok: (t: number) => boolean) => {
+    let best = { t: -1, w: [1, 0, 0] as Vec, d: Infinity };
+    const c = p.map((x) => Math.floor(x / CELL));
+    for (let r = 0; r < 12; r++) {
+      for (let x = c[0] - r; x <= c[0] + r; x++) for (let y = c[1] - r; y <= c[1] + r; y++) for (let z = c[2] - r; z <= c[2] + r; z++) {
+        if (Math.max(Math.abs(x - c[0]), Math.abs(y - c[1]), Math.abs(z - c[2])) !== r) continue;
+        for (const t of triGrid.get(`${x},${y},${z}`) ?? []) {
+          if (!ok(t)) continue;
+          const [a, b, cc] = tris[t].map(vtx), w = closest(p, a, b, cc);
+          const q: Vec = [0, 1, 2].map((d) => w[0] * a[d] + w[1] * b[d] + w[2] * cc[d]) as Vec, dd = dot(sub(p, q), sub(p, q));
+          if (dd < best.d) best = { t, w, d: dd };
+        }
+      }
+      if (best.t >= 0 && Math.sqrt(best.d) < (r - 0.5) * CELL) break;
+    }
+    if (best.t < 0) best = nearestTri(p, () => true);
+    return best;
+  };
+
+  // What each point may follow. Each separate piece of cloth (a tee, a pair of jeans) is legwear when much of it lies on
+  // the legs: legwear follows the legs and hips, all of it, so the waistband moves as one. The rest follows the torso,
+  // neck and arms, a sleeve the arm or the torso, so a tee's hem stays on the hips as the legs stride under it.
+  // Legwear never follows the bottom of the legs (the feet change shape far more than the shins between bodies, and
+  // hide in shoes): hems follow the ankle.
+  const piece = pieces(n, mesh.faceSizes, mesh.faceVerts), part = new Uint8Array(n), onLegs = new Map<number, number>(), size = new Map<number, number>();
+  for (let i = 0; i < n; i++) {
+    part[i] = partNear(at(i));
+    size.set(piece[i], (size.get(piece[i]) ?? 0) + 1);
+    if (part[i] === LEG || part[i] === FOOT) onLegs.set(piece[i], (onLegs.get(piece[i]) ?? 0) + 1);
+  }
+  const legwear = (i: number) => (onLegs.get(piece[i]) ?? 0) > 0.3 * size.get(piece[i])!;
+  const ANKLE = floor + 0.93, low = tris.map((t) => t.every((v) => V[v * 3 + 1] < ANKLE));
+  const allow: ((t: number) => boolean)[] = [];
+  for (let i = 0; i < n; i++) {
+    allow.push(legwear(i) ? (t) => ((triPart[t] === LEG || triPart[t] === FOOT) && !low[t]) || triPart[t] === TORSO
+      : part[i] === ARM ? (t) => triPart[t] === ARM || triPart[t] === TORSO
+      : (t) => triPart[t] === TORSO || triPart[t] === NECK || triPart[t] === ARM);
+  }
+  // Cloth spanning between the thighs follows the groin, which moves with the pelvis as the body's own crotch does:
+  // bound to either thigh, it would stretch into a fin as the legs part.
+  if (options.legs) {
+    let cy = Infinity, cz = 0;
+    for (let i = 0; i < n; i++) if (Math.abs(P[i * 3]) < 0.1 && P[i * 3 + 1] < cy && P[i * 3 + 1] > floor + 4) { cy = P[i * 3 + 1]; cz = P[i * 3 + 2]; }
+    if (Number.isFinite(cy)) {
+      const mid = tris.map((t) => { const c = t.map(vtx), x = (c[0][0] + c[1][0] + c[2][0]) / 3, y = (c[0][1] + c[1][1] + c[2][1]) / 3; return Math.abs(x) < 0.4 && y > cy - 0.5 && y < cy + 1.5; });
+      for (let i = 0; i < n; i++) if (Math.hypot(P[i * 3], P[i * 3 + 1] - cy, P[i * 3 + 2] - cz) < 0.6) allow[i] = (t) => mid[t];
+    }
+  }
+
+  // Layers lying together (a turned hem's lip and facing, a band) follow the same spot on the body: each point binds
+  // from the middle of the cloth within 1.2 cm of it, so the layers keep their order as the body changes.
+  const LR = 0.12, cloth = new Cells(LR);
+  for (let i = 0; i < n; i++) cloth.add(i, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
+  const refs = new Uint32Array(n * 3), weights = new Float32Array(n * 3), offsets = new Float32Array(n * 3);
+  let reach = 0;
+  for (let i = 0; i < n; i++) {
+    const p = at(i);
+    let sx = 0, sy = 0, sz = 0, c = 0;
+    cloth.near(p[0], p[1], p[2], 1, (j) => {
+      if (Math.hypot(P[j * 3] - p[0], P[j * 3 + 1] - p[1], P[j * 3 + 2] - p[2]) > LR) return;
+      sx += P[j * 3]; sy += P[j * 3 + 1]; sz += P[j * 3 + 2]; c++;
+    });
+    const b = nearestTri(c ? [sx / c, sy / c, sz / c] : p, allow[i]);
+    const t = tris[b.t], [a, bb, cc] = t.map(vtx);
+    for (let k = 0; k < 3; k++) { refs[i * 3 + k] = t[k]; weights[i * 3 + k] = b.w[k]; }
+    for (let d = 0; d < 3; d++) offsets[i * 3 + d] = p[d] - (b.w[0] * a[d] + b.w[1] * bb[d] + b.w[2] * cc[d]);
+    reach = Math.max(reach, Math.hypot(offsets[i * 3], offsets[i * 3 + 1], offsets[i * 3 + 2]));
+  }
+
+  // Hidden skin: body points well inside the garment, away from its open edges.
+  const edges = new Map<string, number>();
+  for (let f = 0, c = 0; f < mesh.faceSizes.length; c += mesh.faceSizes[f], f++) for (let k = 0; k < mesh.faceSizes[f]; k++) {
+    const a = mesh.faceVerts[c + k], b = mesh.faceVerts[c + ((k + 1) % mesh.faceSizes[f])], e = a < b ? `${a},${b}` : `${b},${a}`;
+    edges.set(e, (edges.get(e) ?? 0) + 1);
+  }
+  const open = new Uint8Array(n);
+  for (const [e, c] of edges) if (c === 1) for (const v of e.split(',')) open[+v] = 1;
+  const N = new Float64Array(n * 3);
+  for (let f = 0, c = 0; f < mesh.faceSizes.length; c += mesh.faceSizes[f], f++) {
+    const s = mesh.faceSizes[f], a = at(mesh.faceVerts[c]);
+    for (let k = 1; k + 1 < s; k++) {
+      const u = sub(at(mesh.faceVerts[c + k]), a), w = sub(at(mesh.faceVerts[c + k + 1]), a);
+      const nn: Vec = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+      for (let q = 0; q < s; q++) for (let d = 0; d < 3; d++) N[mesh.faceVerts[c + q] * 3 + d] += nn[d];
+    }
+  }
+  const coarseCloth = new Cells(0.3);
+  for (let i = 0; i < n; i++) coarseCloth.add(i, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
+  const hidden: number[] = [];
+  for (let v = 0; v < onBody.length; v++) {
+    if (!onBody[v] || regions[v] === 255) continue;
+    const part = coarse(regions[v]);
+    if (part !== TORSO && part !== ARM && part !== LEG && part !== NECK) continue;
+    const p = vtx(v);
+    let best = -1, bd = Infinity, edge = Infinity;
+    coarseCloth.near(p[0], p[1], p[2], 2, (i) => {
+      const d = Math.hypot(P[i * 3] - p[0], P[i * 3 + 1] - p[1], P[i * 3 + 2] - p[2]);
+      if (d < bd) { bd = d; best = i; }
+      if (open[i]) edge = Math.min(edge, d);
+    });
+    if (best < 0 || bd > 0.5) continue;
+    if (dot(sub(p, at(best)), [N[best * 3], N[best * 3 + 1], N[best * 3 + 2]]) < 0 && edge > 0.3) hidden.push(v);
+  }
+
+  const scale = SCALE_REFS.map(([a, b, d]) => [a, b, Math.abs(V[a * 3 + d] - V[b * 3 + d])] as [number, number, number]);
+  return {
+    meta: { kind: 'outfit', zDepth: 50, scale, vertexCount: n, ...(options.legs ? { legs: true } : {}), sewn: true },
+    arrays: {
+      refs, weights, offsets,
+      faceSizes: mesh.faceSizes, faceVerts: mesh.faceVerts, faceUVs: mesh.faceUVs, uvs: mesh.uvs,
+      deleteVerts: Uint32Array.from(hidden),
+    },
+    hidden: hidden.length,
+    reach: reach * 10,
+  };
+}
+
+/** The fitted garment as proxy bytes (the `mesh` of a pack garment). */
+export function encodeGarment(id: string, fitted: FittedGarment): Uint8Array {
+  return encodePack({ id, ...fitted.meta }, fitted.arrays);
+}

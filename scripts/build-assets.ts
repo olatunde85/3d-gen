@@ -222,6 +222,9 @@ function buildBase() {
   const obj = parseObj(join(MH, '3dobjs/base.obj'));
   const body = obj.faces.filter((f) => f.group === 'body');
   if (body.some((f) => f.v.length !== 4)) throw new Error('base body is expected to be all quads');
+  // MakeHuman's tights helper: a smooth suit over the skin that garments are fitted to (ara3d pack build).
+  const tights = obj.faces.filter((f) => f.group === 'helper-tights');
+  if (!tights.length || tights.some((f) => f.v.length !== 4)) throw new Error('base.obj is expected to have helper-tights quads');
   const skel = JSON.parse(readFileSync(join(MH, 'rigs/default.mhskel'), 'utf8'));
   const meta: BaseMeta = {
     vertexCount: obj.v.length / 3,
@@ -279,6 +282,7 @@ function buildBase() {
     faceVerts: Uint32Array.from(body.flatMap((f) => f.v)),
     faceUVs: Uint32Array.from(body.flatMap((f) => f.t)),
     uvs: Float32Array.from(obj.vt),
+    tights: Uint16Array.from(tights.flatMap((f) => f.v)),
   });
   writeFileSync(join(OUT, 'base.pack'), data);
   log(`base.pack: ${meta.vertexCount} verts, ${meta.faceCount} body quads, ${meta.bones.length} bones (${kb(data.length)})`);
@@ -465,6 +469,8 @@ async function proxiesIn(folder: string, kind: ProxyKind, ext = '.mhclo', filter
 
 async function main() {
   if (!existsSync(MH) || !existsSync(SYS)) throw new Error('Source data missing. Run `npm run setup-assets` first.');
+  // --base-only rewrites base.pack and leaves the rest of public/assets as it is.
+  if (process.argv.includes('--base-only')) { buildBase(); return; }
   rmSync(OUT, { recursive: true, force: true });
   for (const d of ['', 'textures', 'thumbs', 'proxies']) mkdirSync(join(OUT, d), { recursive: true });
 

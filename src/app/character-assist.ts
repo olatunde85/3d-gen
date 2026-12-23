@@ -1,4 +1,5 @@
 /** Character-only LLM contract. IDs and ranges come from the installed builder catalogues. */
+import { packGarments } from '../core/packs/garments';
 import { EYE_MAKEUP, LIPSTICKS } from '../core/looks/makeup';
 import { BROW_SHAVES } from '../core/looks/brows';
 import type { Catalog } from '../core/assets';
@@ -44,7 +45,7 @@ Object.assign(FIELD_NOTES,{
   hairline:'A short cut\'s front hairline (buzz, crop_taper, waves): natural (rounded) or straight (a line-up, level across the forehead with sharp temple corners).',
   outfitTint:'#RRGGBB colour for a MakeHuman outfit: dyes the fabric that colour, keeping its folds and print as shading. #ffffff leaves the outfit as made.',
   outfitPattern:'MakeHuman outfit fabric: as-made keeps its print; solid makes it one plain colour (outfitTint, or the outfit\'s own average colour when outfitTint is #ffffff).',
-  outfit:'A complete outfit or outfit set ID, or none to dress with separate pieces (top, jacket, bottom, shoes, hat).',
+  outfit:'A complete outfit or outfit set ID, a loaded content pack\'s garment (<pack>/<garment>), or none to dress with separate pieces (top, jacket, bottom, shoes, hat).',
   underwear:'Briefs under the clothes. Only adults (18+) can switch it off.',
   garmentStyles:'Pattern and colour per garment ID: {"pattern": ..., "color": "#RRGGBB", "color2": "#RRGGBB"}; jerseys (football_shirt, basketball_jersey) also take "number" (0-99).',
   detail:'low: game proxy, about 5-10k triangles. medium: full body, about 30-40k. high: smoothed body and clothing, about 100-120k.',
@@ -67,7 +68,7 @@ export function characterRules(cat:Catalog){
   const garments=(slot:string)=>GARMENTS.filter(g=>g.slot===slot).map(g=>g.id);
   Object.assign(rules,{
     skin:enumeration(['auto',...items('skins')]),eyes:enumeration(items('eyes')),eyebrows:enumeration(['none',...items('eyebrows')]),eyelashes:enumeration(['none',...items('eyelashes')]),
-    hair:enumeration(['none',...items('hair'),...HAIRSTYLES.map(h=>h.id)]),outfit:enumeration(['none',...items('outfits'),...OUTFIT_SETS.map(s=>s.id)]),
+    hair:enumeration(['none',...items('hair'),...HAIRSTYLES.map(h=>h.id)]),outfit:enumeration(['none',...items('outfits'),...OUTFIT_SETS.map(s=>s.id),...packGarments().map(g=>g.id)]),
     top:enumeration(['none',...garments('top')]),jacket:enumeration(['none',...garments('jacket')]),bottom:enumeration(['none',...garments('bottom')]),
     shoes:enumeration(['none','sandals','combat_boots','flipflops',...items('shoes'),...garments('feet')]),hat:enumeration(['none',...items('hats'),...garments('hat')]),
     detail:enumeration(DETAILS),rig:enumeration(['none','game','game_lite','full']),restPose:enumeration(['A','T']),weapon:enumeration(WEAPONS),carry:enumeration(CARRIED),

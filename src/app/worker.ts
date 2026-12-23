@@ -26,6 +26,8 @@ export type FromWorker =
 let lib: Promise<AssetLibrary> | undefined;
 let current: Character | undefined;
 let packsUsed = false;
+/** The latest pack sync: a build waits for it, so a character wearing a pack's garment finds it. */
+let packsSynced: Promise<void> = Promise.resolve();
 const sent = new Set<string>();
 const post = (m: FromWorker, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
 
@@ -46,7 +48,8 @@ async function handle(m: ToWorker) {
   if (m.type === 'packs') {
     if (!m.packs.length && !packsUsed) return;
     packsUsed = true;
-    return (await import('../core/packs/registry')).syncPacks(m.packs);
+    packsSynced = packsSynced.then(() => import('../core/packs/registry')).then((r) => r.syncPacks(m.packs)).catch(() => undefined);
+    return packsSynced;
   }
   if (m.type === 'init') {
     // Body shapes load as each character needs them (see AssetLibrary.initWeb), not all up front.
@@ -62,6 +65,7 @@ async function handle(m: ToWorker) {
       post({ type: 'built', id: m.id, ch: current, textures: unsent(L) });
     } else if (m.type === 'build') {
       await L.loadTargets(neededTargets(L, m.params));
+      if (m.params.outfit.includes('/')) await packsSynced;
       current = await buildHuman(L, m.params, { onStage: (label) => post({ type: 'progress', id: m.id, label }) });
       post({ type: 'built', id: m.id, ch: current, textures: unsent(L) });
     } else {

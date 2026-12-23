@@ -1,7 +1,8 @@
 /**
  * Content packs: the pack format's checks, converting animation files (FBX and GLB written by Ara's own exporter,
  * so the result can be compared with the clip that made them; turned and helper-boned versions as other tools write
- * them; CMU BVH), loading packs into Ara's lists, and films, exports and the library using their animations.
+ * them; CMU BVH), loading packs into Ara's lists, and films, exports and the library using their animations; garments
+ * fitted to Ara's bodies, packed, loaded and worn.
  *   npm run test:packs
  */
 import assert from 'node:assert/strict';
@@ -24,6 +25,13 @@ import { filmJson, parseFilm } from '../src/studio/film';
 import { presetCode } from '../src/studio/project';
 import { clipIds } from '../packages/cli/src/library/generate';
 import { nodeLibrary } from './node-assets';
+import { fitGarment, referenceBodyObj } from '../src/core/packs/fit-garment';
+import { packOutfits } from '../src/core/packs/garments';
+import { readGarmentFile, readObj } from '../src/three/packs/garment-file';
+import { decodePack } from '../src/core/pack';
+import { fromBase64 } from '../src/core/packs/format';
+import { applyTargets, targetWeights } from '../src/core/morph';
+import { encodeCharacter } from '../src/app/share';
 
 // three.js's loaders can't decode images in Node; only motion is read.
 (globalThis as { self?: unknown }).self ??= globalThis;
@@ -349,5 +357,113 @@ await check('a missing pack item is named in messages', () => {
   assert.deepEqual(packRefsFor(['idle', 'test-pack/wave', 'other/x']), [{ id: 'other' }, { id: 'test-pack', name: 'Test pack', url }]);
 });
 unregisterPack('test-pack');
+
+console.log('Garments');
+// A vest: the reference body's middle, 1 cm out from the skin, as a garment maker would export it (metres, feet at 0).
+const bodyObj = referenceBodyObj(lib), body = readObj(bodyObj, 'body');
+const vestObj = (() => {
+  const P = body.positions, N = new Float32Array(P.length), keep: number[][] = [];
+  for (let f = 0, c = 0; f < body.faceSizes.length; c += body.faceSizes[f], f++) {
+    const v = [...body.faceVerts.subarray(c, c + body.faceSizes[f])], a = v[0] * 3, b = v[1] * 3, d = v[2] * 3;
+    const u = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], w = [P[d] - P[a], P[d + 1] - P[a + 1], P[d + 2] - P[a + 2]];
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+    for (const k of v) for (let q = 0; q < 3; q++) N[k * 3 + q] += n[q];
+    if (v.every((k) => P[k * 3 + 1] > 1.0 && P[k * 3 + 1] < 1.3 && Math.abs(P[k * 3]) < 0.17)) keep.push(v);
+  }
+  const used = new Map<number, number>(), lines: string[] = [];
+  for (const f of keep) for (const k of f) if (!used.has(k)) {
+    used.set(k, used.size + 1);
+    const l = Math.hypot(N[k * 3], N[k * 3 + 1], N[k * 3 + 2]) || 1;
+    lines.push(`v ${[0, 1, 2].map((q) => P[k * 3 + q] + (N[k * 3 + q] / l) * 0.01).join(' ')}`);
+  }
+  for (const k of used.keys()) lines.push(`vt ${(P[k * 3] + 0.2) * 2} ${P[k * 3 + 1] - 1}`);
+  for (const f of keep) lines.push(`f ${f.map((k) => `${used.get(k)}/${used.get(k)}`).join(' ')}`);
+  return lines.join('\n');
+})();
+const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+const files: Record<string, Uint8Array> = { 'vest.obj': new TextEncoder().encode(vestObj), 'vest.png': PNG };
+const read = async (f: string) => files[f] ?? assert.fail(`no ${f}`);
+const garmentPack = await buildPack({ id: 'test-garments', name: 'Test garments', garments: [{ file: 'vest.obj', texture: 'vest.png', name: 'Vest', tags: ['Male', 'Casual'] }] }, read, undefined, lib);
+await check('the reference body is in metres with its feet on the floor', () => {
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 1; i < body.positions.length; i += 3) { lo = Math.min(lo, body.positions[i]);hi = Math.max(hi, body.positions[i]); }
+  assert.ok(Math.abs(lo) < 1e-4, `feet at ${lo}`);
+  assert.ok(hi > 1.6 && hi < 2, `height ${hi}`);
+});
+await check('a fitted garment sits exactly where it was made on the reference body, and hides the skin it covers', () => {
+  const fitted = fitGarment(lib, readObj(vestObj, 'vest'));
+  const sliders = new Map(lib.catalog.sliders.flatMap((g) => g.sliders.map((x) => [x.id, x] as const)));
+  const V = applyTargets(lib, targetWeights({ ...DEFAULT_PARAMS, gender: 1 }, sliders));
+  let floor = Infinity;
+  for (const v of lib.base.arrays.faceVerts as Uint32Array) floor = Math.min(floor, V[v * 3 + 1]);
+  const { refs, weights, offsets } = fitted.arrays as { refs: Uint32Array; weights: Float32Array; offsets: Float32Array }, made = readObj(vestObj).positions;
+  let worst = 0;
+  for (let i = 0; i < fitted.meta.vertexCount; i++) for (let d = 0; d < 3; d++) {
+    const at = weights[i * 3] * V[refs[i * 3] * 3 + d] + weights[i * 3 + 1] * V[refs[i * 3 + 1] * 3 + d] + weights[i * 3 + 2] * V[refs[i * 3 + 2] * 3 + d] + offsets[i * 3 + d];
+    worst = Math.max(worst, Math.abs(at - (made[i * 3 + d] * 10 + (d === 1 ? floor : 0))));
+  }
+  assert.ok(worst < 1e-4, `${worst} dm off`);
+  assert.ok(fitted.hidden > 100, `hides ${fitted.hidden}`);
+  assert.ok(fitted.reach < 3, `reaches ${fitted.reach} cm`);
+});
+await check('garments are built into packs, read back and listed as outfits', () => {
+  const back = parsePack(JSON.stringify(garmentPack));
+  assert.equal(back.garments!.length, 1);
+  assert.equal(back.animations, undefined);
+  assert.equal(decodePack<{ vertexCount: number }>(fromBase64(back.garments![0].mesh)).meta.vertexCount, readObj(vestObj).positions.length / 3);
+  registerPack(JSON.stringify(garmentPack), { url: 'https://example.com/test-garments.ara-pack.json' });
+  assert.deepEqual(packOutfits().map((o) => [o.id, o.name, o.pack.id]), [['test-garments/vest', 'Vest', 'test-garments']]);
+  assert.equal(missingPackMessage('test-garments/vest'), undefined);
+});
+await check('characters wear pack garments, on any body', async () => {
+  for (const preset of ['The Adventurer', 'The Female Executive']) {
+    const worn = await buildHuman(lib, { ...DEFAULT_PARAMS, ...PRESETS[preset], outfit: 'test-garments/vest', detail: 'low' });
+    const outfit = worn.mesh.materials.find((m) => m.name === 'Outfit');
+    assert.ok(outfit, `${preset} has an outfit`);
+    assert.match(JSON.stringify(outfit), /pack_\d+_test-garments_vest\.png/);
+  }
+});
+await check('films record the pack an outfit comes from', () => {
+  const film = { kind: 'ara-studio', version: 2, title: 'Vest', template: 'portrait', camera: 'locked', aspect: 'landscape', caption: false, view: { azimuth: 0, elevation: 0, zoom: 1 },
+    actors: [{ id: 'a', character: encodeCharacter({ ...DEFAULT_PARAMS, ...PRESETS['The Adventurer'], outfit: 'test-garments/vest' }), detail: 'medium', x: 0, y: 0, z: 0, yaw: 0, beats: [{ clip: 'idle', duration: 3, move: false }] }],
+    shots: [{ duration: 3, shot: 'wide', target: 'all' }] };
+  assert.deepEqual(filmJson(parseFilm(JSON.stringify(film))).packs, [{ id: 'test-garments', name: 'Test garments', url: 'https://example.com/test-garments.ara-pack.json' }]);
+  unregisterPack('test-garments');
+  assert.deepEqual(packOutfits(), []);
+  throws(() => parseFilm(JSON.stringify(film)), /outfit of character 1: .*test-garments pack, which isn't loaded/, 'missing outfit pack');
+});
+await check('GLB garments read as their OBJ does, UVs the same way up', async () => {
+  // The vest as a GLB: one point per corner, as glTF stores them, UVs from the image's top left.
+  const obj = readObj(vestObj), pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  for (let f = 0, c = 0; f < obj.faceSizes.length; c += obj.faceSizes[f], f++) {
+    const base = pos.length / 3;
+    for (let k = 0; k < obj.faceSizes[f]; k++) { const v = obj.faceVerts[c + k], t = obj.faceUVs[c + k];pos.push(...obj.positions.subarray(v * 3, v * 3 + 3));uv.push(obj.uvs[t * 2], 1 - obj.uvs[t * 2 + 1]); }
+    for (let k = 1; k + 1 < obj.faceSizes[f]; k++) idx.push(base, base + k, base + k + 1);
+  }
+  const P = new Float32Array(pos), U = new Float32Array(uv), I = new Uint32Array(idx), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  P.forEach((x, i) => { lo[i % 3] = Math.min(lo[i % 3], x);hi[i % 3] = Math.max(hi[i % 3], x); });
+  const bin = new Uint8Array(P.byteLength + U.byteLength + I.byteLength);
+  bin.set(new Uint8Array(P.buffer), 0);bin.set(new Uint8Array(U.buffer), P.byteLength);bin.set(new Uint8Array(I.buffer), P.byteLength + U.byteLength);
+  const json = new TextEncoder().encode(JSON.stringify({ asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }], meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 }, indices: 2 }] }],
+    buffers: [{ byteLength: bin.length }], bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: P.byteLength }, { buffer: 0, byteOffset: P.byteLength, byteLength: U.byteLength }, { buffer: 0, byteOffset: P.byteLength + U.byteLength, byteLength: I.byteLength }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: P.length / 3, type: 'VEC3', min: lo, max: hi }, { bufferView: 1, componentType: 5126, count: U.length / 2, type: 'VEC2' }, { bufferView: 2, componentType: 5125, count: I.length, type: 'SCALAR' }] }));
+  const jl = Math.ceil(json.length / 4) * 4, glb = new Uint8Array(12 + 8 + jl + 8 + bin.length), dv = new DataView(glb.buffer);
+  dv.setUint32(0, 0x46546c67, true);dv.setUint32(4, 2, true);dv.setUint32(8, glb.length, true);
+  dv.setUint32(12, jl, true);dv.setUint32(16, 0x4e4f534a, true);glb.fill(0x20, 20, 20 + jl);glb.set(json, 20);
+  dv.setUint32(20 + jl, bin.length, true);dv.setUint32(24 + jl, 0x004e4942, true);glb.set(bin, 28 + jl);
+  const g = await readGarmentFile(glb, 'vest.glb');
+  assert.equal(g.positions.length, obj.positions.length, 'seams welded back');
+  for (let f = 0, c = 0, t = 0; f < obj.faceSizes.length; c += obj.faceSizes[f], t += obj.faceSizes[f] - 2, f++)
+    for (let k = 0; k < 3; k++) for (let d = 0; d < 2; d++) assert.ok(Math.abs(obj.uvs[obj.faceUVs[c + k] * 2 + d] - g.uvs[g.faceUVs[t * 3 + k] * 2 + d]) < 1e-6, 'uv');
+});
+await check('broken garments are refused with a reason', async () => {
+  const g = garmentPack.garments![0];
+  throws(() => parsePack(JSON.stringify({ ...garmentPack, garments: [{ ...g, texture: btoa('not an image') }] })), /JPEG or PNG/, 'bad texture');
+  throws(() => parsePack(JSON.stringify({ ...garmentPack, garments: [{ ...g, mesh: btoa('nonsense') }] })), /mesh/, 'bad mesh');
+  throws(() => parsePack(JSON.stringify({ ...garmentPack, garments: [g, g] })), /Two garments/, 'same id twice');
+  throws(() => parsePack(JSON.stringify({ ...good, garments: [{ ...g, id: good.animations![0].id }] })), /both have the id/, 'animation and garment ids clash');
+  throws(() => readObj('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3', 'flat.obj'), /UV/, 'no UVs');
+  await assert.rejects(buildPack({ id: 'x-garments', name: 'X', garments: [{ file: 'vest.obj', texture: 'vest.png' }] }, read), /character data/);
+});
 
 console.log(`Pack checks passed: ${passed} in ${((performance.now() - started) / 1000).toFixed(1)} s`);

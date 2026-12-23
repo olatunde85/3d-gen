@@ -3,7 +3,9 @@ import { GARMENTS, garmentById, type GarmentDef, OUTFIT_SETS, PATTERNS, setById,
 import { ageToYears, type HumanParams } from '../../core/params';
 import { CARRY_STYLES } from '../../core/props/carry';
 import type { Ctx } from './context';
-import { selectRow, thumb } from './controls';
+import { picker, selectRow, thumb, type PickerExtra } from './controls';
+import { packOutfits } from '../../core/packs/garments';
+import { onPacksChange } from '../../core/packs/registry';
 import { el } from './dom';
 
 /** Pattern + colour controls for whichever garment currently fills a slot. */
@@ -177,4 +179,26 @@ export const HAT_ENTRIES = GARMENTS.filter((g) => g.slot === 'hat').map((g) => (
 /** Colour (and finish) of generated shoes, when worn: high heels, sneakers, loafers. */
 export function shoeStyle(ctx: Ctx) {
   return styleControls(ctx, () => (garmentById.get(ctx.store.params.shoes)?.slot === 'feet' ? ctx.store.params.shoes : ''));
+}
+
+/**
+ * Outfits from the loaded content packs, under the pack each comes from. The list follows the packs as they are added
+ * and removed; a character wearing a removed pack's garment is rebuilt without it.
+ */
+export function packOutfitsPanel(ctx: Ctx) {
+  const box = el('div');
+  const render = () => {
+    const groups = new Map<string, { name: string; items: PickerExtra[] }>();
+    for (const o of packOutfits()) {
+      const g = groups.get(o.pack.id) ?? groups.set(o.pack.id, { name: o.pack.name, items: [] }).get(o.pack.id)!;
+      g.items.push({ id: o.id, name: o.name });
+    }
+    box.replaceChildren(...[...groups.values()].flatMap((g) => [el('div', { className: 'sub', textContent: `From ${g.name}` }), picker(ctx, [], 'outfit', g.items)]));
+  };
+  render();
+  onPacksChange(() => {
+    render();
+    if (ctx.store.params.outfit.includes('/')) ctx.store.set({});
+  });
+  return box;
 }
