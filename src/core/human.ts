@@ -466,8 +466,10 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   if (pTongue && tongueItem)
     parts.push([mouthPart(pTongue, coords, 'tongue', jawInfo, mouthBones), { ...toMaterial(tongueItem.material!), name: 'Tongue', roughness: 0.4, alpha: 'opaque' }]);
   const groundParts: PolyMesh[] = [];
+  let shoeMesh: PolyMesh | undefined;
   if (pShoes && shoesItem) {
     const m = proxyMesh(pShoes, coords, bskin, faceD);
+    shoeMesh = m;
     parts.push([hd ? subdivide(m) : m, { ...toMaterial(shoesItem.material!), name: 'Shoes' }]);
     groundParts.push(m);
   }
@@ -493,14 +495,16 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     // the skin show through, worse as the body moves: it is lifted off the skin's surface.
     const P = m.positions, grid = new VertexGrid(coords, (v) => regions[v] !== 255), clear = 0.06;
     const near = new Int32Array(P.length / 3).fill(-1);
+    const short = new Float32Array(P.length / 3);
     for (let i = 0; i < P.length; i += 3) {
       const v = grid.nearest([P[i], P[i + 1], P[i + 2]], 1)[0]?.v;
       if (v === undefined) continue;
       near[i / 3] = v;
       let d = 0;
       for (let k = 0; k < 3; k++) d += (P[i + k] - coords[v * 3 + k]) * bodyNormals[v * 3 + k];
-      if (d < clear) for (let k = 0; k < 3; k++) P[i + k] += (clear - d) * bodyNormals[v * 3 + k];
+      short[i / 3] = Math.max(0, clear - d);
     }
+    liftLayers(P, short, near, bodyNormals);
     // Close-fitting cloth in a closed shoe (leggings round the ankle) is tucked in: lifted clear of the skin, it is often
     // wider than the shoe's heel and shows through it. Looser cloth (trousers over the shoe) stays where it is.
     const shoes = gparts.filter((g) => g.encloses);
@@ -516,8 +520,13 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       const to = shoes.some((g) => g.encloses!([x, y, z])) ? -0.08 : shoes.some((g) => g.encloses!([x, y - 0.1, z])) ? 0.035 : off;
       if (to < off) for (let k = 0; k < 3; k++) P[i * 3 + k] = coords[v * 3 + k] + to * bodyNormals[v * 3 + k];
     }
+    // Looser cloth over a shoe (a trouser hem): where the shoe's upper reaches past it, it is laid over the upper.
+    const footwear = [...(shoeMesh ? [shoeMesh] : []), ...gparts.filter((g) => g.encloses || g.ground || /shoe|sneaker|boot/i.test(g.material.name)).map((g) => g.mesh)];
+    if (footwear.length) overShoes(P, footwear);
+    if (pOutfit.meta.sewn && m.skin) m = { ...m, skin: smoothSkin(m, m.skin) };
+    if (shoeMesh?.skin && m.skin) followShoes(m, shoeMesh);
     // A dress or gown: its skirt shared between the pelvis and both thighs, so it doesn't split as the legs part.
-    const skirt = m.skin && outfitSkirt(lib, coords, bodyNormals, m.positions);
+    const skirt = m.skin && !pOutfit.meta.legs && outfitSkirt(lib, coords, bodyNormals, m.positions);
     if (skirt) m = mixedSkin(m, skirt, m.skin);
     const mat = toMaterial(outfit.material!);
     outfitMesh = hd ? subdivide(m) : m;
@@ -658,6 +667,196 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
 }
 
 /** Texture files referenced by a mesh. */
+/**
+ * Pushes cloth points (decimetres) that fall inside the shoes out over them. Each foot's upper is read as a radius
+ * round its collar's centre, by height and direction; cloth within it moves out to it, 8 mm clear (the shoe follows the
+ * foot and the hem the shin, so the gap closes as the ankle bends). Only small moves are made: cloth far inside a shoe
+ * (leggings tucked in) is left to the tuck rule.
+ */
+function overShoes(P: Float32Array, shoes: PolyMesh[]) {
+  const A = 36, H = 0.1, gap = 0.08, most = 0.4;
+  for (const side of [-1, 1]) {
+    // Points over the shoes' faces, a few millimetres apart (their vertices alone leave gaps on a plain shaft).
+    const pts: Vec3[] = [];
+    for (const m of shoes) {
+      const X = m.positions, at = (v: number): Vec3 => [X[v * 3], X[v * 3 + 1], X[v * 3 + 2]];
+      for (let f = 0, c = 0; f < m.faceSizes.length; c += m.faceSizes[f], f++) {
+        const a = at(m.faceVerts[c]);
+        if (Math.sign(a[0]) !== side) continue;
+        for (let k = 1; k < m.faceSizes[f] - 1; k++) {
+          const b = at(m.faceVerts[c + k]), d = at(m.faceVerts[c + k + 1]);
+          const n = Math.min(12, Math.ceil(Math.max(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), Math.hypot(d[0] - a[0], d[1] - a[1], d[2] - a[2])) / 0.05));
+          for (let i = 0; i <= n; i++) for (let j = 0; i + j <= n; j++) {
+            const u = i / Math.max(1, n), w = j / Math.max(1, n);
+            pts.push([a[0] + (b[0] - a[0]) * u + (d[0] - a[0]) * w, a[1] + (b[1] - a[1]) * u + (d[1] - a[1]) * w, a[2] + (b[2] - a[2]) * u + (d[2] - a[2]) * w]);
+          }
+        }
+      }
+    }
+    if (pts.length < 8) continue;
+    let lo = Infinity, hi = -Infinity;
+    for (const q of pts) { lo = Math.min(lo, q[1]); hi = Math.max(hi, q[1]); }
+    let cx = 0, cz = 0, n = 0;
+    for (const q of pts) if (q[1] > hi - 0.3) { cx += q[0]; cz += q[2]; n++; }
+    cx /= n; cz /= n;
+    const rows = Math.ceil((hi - lo) / H) + 1, R = new Float32Array(rows * A);
+    const bin = (x: number, z: number) => ((Math.round((Math.atan2(z - cz, x - cx) / (2 * Math.PI)) * A) % A) + A) % A;
+    for (const q of pts) {
+      const k = Math.floor((q[1] - lo) / H) * A + bin(q[0], q[2]);
+      R[k] = Math.max(R[k], Math.hypot(q[0] - cx, q[2] - cz));
+    }
+    // How far the cloth must move out, as a table by height and direction round the leg. The table is smoothed so a
+    // hem moves as one ring: its lip and facing move together, the edge below a push goes at least as far, and the
+    // leg above eases back in over a few centimetres.
+    const top = rows + 6, D = new Float32Array(top * A);
+    for (let i = 0; i < P.length; i += 3) {
+      const [x, y, z] = [P[i], P[i + 1], P[i + 2]];
+      if (Math.sign(x) !== side || y < lo || y > hi) continue;
+      const r = Math.hypot(x - cx, z - cz);
+      if (r > 2 || r < 1e-6) continue;
+      const row = Math.floor((y - lo) / H), b = bin(x, z);
+      let need = 0;
+      for (let d = -1; d <= 1; d++) need = Math.max(need, R[row * A + ((b + d + A) % A)]);
+      const push = need + gap - r;
+      if (push > 0 && push <= most) D[row * A + b] = Math.max(D[row * A + b], push);
+    }
+    const ring = new Float32Array(A);
+    for (let row = 0; row < top; row++) {
+      for (let b = 0; b < A; b++) {
+        let m = 0;
+        for (let d = -2; d <= 2; d++) m = Math.max(m, D[row * A + ((b + d + A) % A)]);
+        ring[b] = m;
+      }
+      for (let b = 0; b < A; b++) {
+        let s = 0, w = 0;
+        for (let d = -3; d <= 3; d++) { const k = Math.exp(-(d * d) / 4.5); s += k * ring[(b + d + A) % A]; w += k; }
+        D[row * A + b] = s / w;
+      }
+    }
+    for (let row = 1; row < top; row++) for (let b = 0; b < A; b++) D[row * A + b] = Math.max(D[row * A + b], D[(row - 1) * A + b] * 0.72);
+    for (let row = top - 2; row >= 0; row--) for (let b = 0; b < A; b++) D[row * A + b] = Math.max(D[row * A + b], D[(row + 1) * A + b]);
+    for (let i = 0; i < P.length; i += 3) {
+      if (Math.sign(P[i]) !== side || P[i + 1] < lo) continue;
+      const fy = (P[i + 1] - lo) / H - 0.5;
+      if (fy >= top - 1) continue;
+      const r = Math.hypot(P[i] - cx, P[i + 2] - cz);
+      if (r > 2 || r < 1e-6) continue;
+      const fa = ((Math.atan2(P[i + 2] - cz, P[i] - cx) / (2 * Math.PI)) * A + A) % A;
+      const r0 = Math.max(0, Math.floor(fy)), ty = Math.min(1, Math.max(0, fy - r0)), b0 = Math.floor(fa) % A, b1 = (b0 + 1) % A, ta = fa - Math.floor(fa);
+      const at = (row: number, b: number) => D[Math.min(top - 1, row) * A + b];
+      const d = (at(r0, b0) * (1 - ta) + at(r0, b1) * ta) * (1 - ty) + (at(r0 + 1, b0) * (1 - ta) + at(r0 + 1, b1) * ta) * ty;
+      if (d <= 0) continue;
+      P[i] = cx + ((P[i] - cx) * (r + d)) / r;
+      P[i + 2] = cz + ((P[i + 2] - cz) * (r + d)) / r;
+    }
+  }
+}
+
+/**
+ * A sewn garment's skin, each point's influences averaged with its neighbours' a few times. Points side by side that
+ * took their influences from different limbs (where the legs meet, a hem's two layers) then move together instead of
+ * pulling the cloth between them into shards.
+ */
+function smoothSkin(m: PolyMesh, skin: Skin, rounds = 6): Skin {
+  const n = m.positions.length / 3, nb: number[][] = Array.from({ length: n }, () => []);
+  for (let f = 0, c = 0; f < m.faceSizes.length; c += m.faceSizes[f], f++)
+    for (let k = 0; k < m.faceSizes[f]; k++) {
+      const a = m.faceVerts[c + k], b = m.faceVerts[c + ((k + 1) % m.faceSizes[f])];
+      if (!nb[a].includes(b)) nb[a].push(b);
+      if (!nb[b].includes(a)) nb[b].push(a);
+    }
+  let { j, w } = skin;
+  const acc = new Map<number, number>();
+  for (let r = 0; r < rounds; r++) {
+    const j2 = new Uint16Array(n * 4), w2 = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) {
+      acc.clear();
+      const add = (v: number, f: number) => { for (let q = 0; q < 4; q++) if (w[v * 4 + q]) acc.set(j[v * 4 + q], (acc.get(j[v * 4 + q]) ?? 0) + w[v * 4 + q] * f); };
+      add(i, 1);
+      for (const v of nb[i]) add(v, 1 / nb[i].length);
+      blendInfluences(acc, j2, w2, i * 4);
+    }
+    j = j2; w = w2;
+  }
+  return { j, w };
+}
+
+/**
+ * Per point (decimetres), the largest of `val` among the points round it: in full within 6 mm, fading out by 15 mm. A
+ * move worked out for one layer of cloth so carries the layers lying on it.
+ */
+function spreadMax(P: Float32Array, val: Float32Array, r0 = 0.06, R = 0.15): Float32Array {
+  const n = val.length, cells = new Map<string, number[]>(), out = new Float32Array(n);
+  const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
+  for (let i = 0; i < n; i++) {
+    if (val[i] <= 0) continue;
+    const k = key(Math.floor(P[i * 3] / R), Math.floor(P[i * 3 + 1] / R), Math.floor(P[i * 3 + 2] / R));
+    let c = cells.get(k);
+    if (!c) cells.set(k, (c = []));
+    c.push(i);
+  }
+  if (!cells.size) return out;
+  for (let i = 0; i < n; i++) {
+    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+    const cx = Math.floor(x / R), cy = Math.floor(y / R), cz = Math.floor(z / R);
+    let best = 0;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+      const list = cells.get(key(cx + a, cy + b, cz + c));
+      if (!list) continue;
+      for (const j of list) {
+        if (val[j] <= best) continue;
+        const d = Math.hypot(P[j * 3] - x, P[j * 3 + 1] - y, P[j * 3 + 2] - z);
+        const w = d <= r0 ? 1 : d >= R ? 0 : 1 - (d - r0) / (R - r0);
+        best = Math.max(best, val[j] * w);
+      }
+    }
+    out[i] = best;
+  }
+  return out;
+}
+
+/**
+ * Lifts cloth points that sit closer to the skin than the clearance (`short`, decimetres each) along the body normal,
+ * and moves the cloth round them by the same amount (fully within 6 mm, fading out by 15 mm). Layers stay in order: a
+ * turned hem's facing, which lies under the outside, never comes up through it.
+ */
+function liftLayers(P: Float32Array, short: Float32Array, near: Int32Array, normals: Float32Array) {
+  const push = spreadMax(P, short);
+  for (let i = 0; i < push.length; i++) {
+    const v = near[i];
+    if (v < 0 || push[i] <= 0) continue;
+    for (let k = 0; k < 3; k++) P[i * 3 + k] += push[i] * normals[v * 3 + k];
+  }
+}
+
+/**
+ * Cloth beside a shoe moves with it: its skin is mixed with the nearest shoe point's, fully up to the shoe's top and
+ * fading out over 3 cm above it, so a bending ankle doesn't swing the shoe's collar through the hem.
+ */
+function followShoes(m: PolyMesh, shoe: PolyMesh) {
+  const P = m.positions, S = shoe.positions, sk = m.skin!, ss = shoe.skin!, fade = 0.3;
+  let top = -Infinity;
+  for (let i = 1; i < S.length; i += 3) top = Math.max(top, S[i]);
+  const acc = new Map<number, number>();
+  for (let i = 0; i < P.length / 3; i++) {
+    const y = P[i * 3 + 1];
+    if (y > top + fade) continue;
+    let best = -1, bd = Infinity;
+    for (let v = 0; v < S.length / 3; v++) {
+      const d = (S[v * 3] - P[i * 3]) ** 2 + (S[v * 3 + 1] - y) ** 2 + (S[v * 3 + 2] - P[i * 3 + 2]) ** 2;
+      if (d < bd) { bd = d; best = v; }
+    }
+    if (best < 0 || bd > 1) continue;  // more than 1 dm from the shoe
+    const f = Math.min(1, Math.max(0, (top + fade - y) / fade));
+    acc.clear();
+    for (let q = 0; q < 4; q++) {
+      if (sk.w[i * 4 + q]) acc.set(sk.j[i * 4 + q], (acc.get(sk.j[i * 4 + q]) ?? 0) + sk.w[i * 4 + q] * (1 - f));
+      if (ss.w[best * 4 + q]) acc.set(ss.j[best * 4 + q], (acc.get(ss.j[best * 4 + q]) ?? 0) + ss.w[best * 4 + q] * f);
+    }
+    blendInfluences(acc, sk.j, sk.w, i * 4);
+  }
+}
+
 export function textureFiles(mesh: MeshData): string[] {
   return [...new Set(mesh.materials.flatMap((m) => [m.map, m.normalMap, m.roughnessMap].filter((x): x is string => !!x)))];
 }

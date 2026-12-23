@@ -69,6 +69,10 @@ export interface ProxyMeta {
   scale: ([number, number, number] | null)[];
   material?: AssetMaterial;
   vertexCount: number;
+  /** An outfit with trouser legs (two tubes), even where heavy thighs bring them together: never treated as a skirt. */
+  legs?: boolean;
+  /** A garment sewn from flat pieces and settled on the body: its points follow the body as their neighbours do. */
+  sewn?: boolean;
 }
 // arrays: refs (Uint32 N*3), weights (Float32 N*3), offsets (Float32 N*3),
 //         faceSizes (Uint8), faceVerts (Uint32), faceUVs (Uint32), uvs (Float32), deleteVerts (Uint32)
