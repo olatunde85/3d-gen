@@ -523,7 +523,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     // Looser cloth over a shoe (a trouser hem): where the shoe's upper reaches past it, it is laid over the upper.
     const footwear = [...(shoeMesh ? [shoeMesh] : []), ...gparts.filter((g) => g.encloses || g.ground || /shoe|sneaker|boot/i.test(g.material.name)).map((g) => g.mesh)];
     if (footwear.length) overShoes(P, footwear);
-    if (pOutfit.meta.sewn && m.skin) m = { ...m, skin: smoothSkin(m, m.skin) };
+    if (m.skin) m = { ...m, skin: smoothSkin(m, m.skin, pOutfit.meta.sewn ? 6 : 3) };
     if (shoeMesh?.skin && m.skin) followShoes(m, shoeMesh);
     // A dress or gown: its skirt shared between the pelvis and both thighs, so it doesn't split as the legs part.
     const skirt = m.skin && !pOutfit.meta.legs && outfitSkirt(lib, coords, bodyNormals, m.positions);
@@ -753,28 +753,50 @@ function overShoes(P: Float32Array, shoes: PolyMesh[]) {
 }
 
 /**
- * A sewn garment's skin, each point's influences averaged with its neighbours' a few times. Points side by side that
- * took their influences from different limbs (where the legs meet, a hem's two layers) then move together instead of
- * pulling the cloth between them into shards.
+ * An outfit's skin, each point's influences averaged with its neighbours' a few times. Points side by side that took
+ * their influences from different limbs (where the legs meet, a hem's two layers, a collar's point beside the chest)
+ * then move together instead of pulling the cloth between them into shards. Sewn garments, finer and in more layers,
+ * take more rounds.
  */
 function smoothSkin(m: PolyMesh, skin: Skin, rounds = 6): Skin {
-  const n = m.positions.length / 3, nb: number[][] = Array.from({ length: n }, () => []);
-  for (let f = 0, c = 0; f < m.faceSizes.length; c += m.faceSizes[f], f++)
-    for (let k = 0; k < m.faceSizes[f]; k++) {
-      const a = m.faceVerts[c + k], b = m.faceVerts[c + ((k + 1) % m.faceSizes[f])];
-      if (!nb[a].includes(b)) nb[a].push(b);
-      if (!nb[b].includes(a)) nb[b].push(a);
-    }
-  let { j, w } = skin;
-  const acc = new Map<number, number>();
+  const n = m.positions.length / 3, deg = new Uint32Array(n + 1);
+  // Neighbours as flat lists (an edge shared by two faces counts twice on both sides, which keeps the average even).
+  const edge = (f: (a: number, b: number) => void) => {
+    for (let fi = 0, c = 0; fi < m.faceSizes.length; c += m.faceSizes[fi], fi++)
+      for (let k = 0; k < m.faceSizes[fi]; k++) f(m.faceVerts[c + k], m.faceVerts[c + ((k + 1) % m.faceSizes[fi])]);
+  };
+  edge((a, b) => { deg[a + 1]++; deg[b + 1]++; });
+  for (let i = 0; i < n; i++) deg[i + 1] += deg[i];
+  const nb = new Uint32Array(deg[n]), fill = deg.slice(0, n);
+  edge((a, b) => { nb[fill[a]++] = b; nb[fill[b]++] = a; });
+  let j = skin.j, w = skin.w;
+  const aj = new Int32Array(256), aw = new Float32Array(256);
   for (let r = 0; r < rounds; r++) {
     const j2 = new Uint16Array(n * 4), w2 = new Float32Array(n * 4);
     for (let i = 0; i < n; i++) {
-      acc.clear();
-      const add = (v: number, f: number) => { for (let q = 0; q < 4; q++) if (w[v * 4 + q]) acc.set(j[v * 4 + q], (acc.get(j[v * 4 + q]) ?? 0) + w[v * 4 + q] * f); };
-      add(i, 1);
-      for (const v of nb[i]) add(v, 1 / nb[i].length);
-      blendInfluences(acc, j2, w2, i * 4);
+      let cnt = 0;
+      const d = deg[i + 1] - deg[i];
+      for (let e = deg[i] - 1; e < deg[i + 1]; e++) {
+        const v = e < deg[i] ? i : nb[e], f = e < deg[i] ? 1 : 1 / d;
+        for (let q = 0; q < 4; q++) {
+          const x = w[v * 4 + q] * f;
+          if (!x) continue;
+          const jt = j[v * 4 + q];
+          let k = 0;
+          while (k < cnt && aj[k] !== jt) k++;
+          if (k === cnt) { if (cnt === 256) continue; aj[cnt] = jt; aw[cnt++] = 0; }
+          aw[k] += x;
+        }
+      }
+      // The four largest, normalised.
+      let sum = 0;
+      for (let q = 0; q < 4; q++) {
+        let best = -1;
+        for (let k = 0; k < cnt; k++) if (aw[k] > 1e-6 && (best < 0 || aw[k] > aw[best])) best = k;
+        if (best < 0) break;
+        j2[i * 4 + q] = aj[best]; w2[i * 4 + q] = aw[best]; sum += aw[best]; aw[best] = 0;
+      }
+      for (let q = 0; q < 4; q++) w2[i * 4 + q] /= sum || 1;
     }
     j = j2; w = w2;
   }
