@@ -209,6 +209,7 @@ The full guides live in [`docs/`](docs/README.md), also at [ara3dgen.com/docs](h
 - [Bodies, clothing and looks](docs/characters.md) · [Faces and lip-sync](docs/faces.md) · [Animations](docs/animations.md) · [Rigging](docs/rigging.md) · [Exporting](docs/exporting.md)
 - [Ara Studio](docs/studio.md) · [Ara Play](docs/play.md) · [Ara Educate](docs/educate.md)
 - [Your own characters](docs/import-characters.md) · [Content packs](docs/packs.md) · [Your own sets](docs/studio-sets.md) · [Your own AI and voices](docs/keys.md)
+- [Tools](docs/tools.md)
 
 Questions and showcases: [Discussions](https://github.com/olatunde85/3d-gen/discussions). Bugs and ideas: [Issues](https://github.com/olatunde85/3d-gen/issues). What changed in each version: [Releases](https://github.com/olatunde85/3d-gen/releases).
 
