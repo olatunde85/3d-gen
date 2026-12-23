@@ -30,7 +30,8 @@ export interface BaseMeta {
   joints: Record<string, number[]>;
   bones: { name: string; parent: string | null; head: string; tail: string }[];
 }
-// arrays: positions (Float32, decimetres), faceVerts (Uint32, quads), faceUVs (Uint32), uvs (Float32)
+// arrays: positions (Float32, decimetres), faceVerts (Uint32, quads), faceUVs (Uint32), uvs (Float32),
+//         regions (Uint8 per vertex), tights (Uint16, quads of MakeHuman's tights helper, which garments are fitted to)
 
 export interface TargetsMeta {
   /** 2 = values delta-coded per target and stored as low/high byte planes (see decodeTargets). */
@@ -237,6 +238,11 @@ export class AssetLibrary {
   async initCatalog(): Promise<this> {
     this.catalog = JSON.parse(new TextDecoder().decode(await this.source.read('catalog.json')));
     return this;
+  }
+
+  /** Supplies a proxy that isn't a file (a content pack's garment): the first one given for `file` is kept. */
+  provideProxy(file: string, make: () => Pack<ProxyMeta>): void {
+    if (!this.proxies.has(file)) this.proxies.set(file, Promise.resolve().then(make));
   }
 
   proxy(file: string): Promise<Pack<ProxyMeta>> {

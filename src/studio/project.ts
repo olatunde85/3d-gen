@@ -137,6 +137,7 @@ export function parseProject(text: string): StudioProject {
     if (!member(a.detail, ['low', 'medium', 'high']) || typeof a.character !== 'string' || !decodeCharacter(a.character, a.detail)) throw new Error('Invalid character recipe or detail.');
     if (!Array.isArray(a.beats) || !a.beats.length || a.beats.length > limits.actions) throw new Error(`Use one to ${limits.actions} actions per character.`);
     const actorParams=decodeCharacter(a.character,a.detail)!,inherited=actorParams.vehicle,legacy=a.vehicle??inherited;
+    { const missing = actorParams.outfit.includes('/') ? missingPackMessage(actorParams.outfit) : undefined;if (missing) throw Error(`The outfit of character ${i + 1}: ${missing}`); }
     const migrate=(clip:string)=>a.vehicle!=='auto'&&(legacy==='sports_car'||legacy==='suv')?(clip==='drive_car'?(legacy==='suv'?'drive_suv':'drive_sports_car'):clip==='sit_passenger'?(legacy==='suv'?'sit_suv_passenger':'sit_sports_car_passenger'):clip):clip;
     const beats = a.beats.map((rawBeat, j) => { const b = record(rawBeat);
       if (typeof b.clip === 'string' && !clipById.has(b.clip)) { const missing = missingPackMessage(b.clip);if (missing) throw Error(`Action ${j + 1} on character ${i + 1}: ${missing}`); }

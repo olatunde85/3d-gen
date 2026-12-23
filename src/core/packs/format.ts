@@ -3,12 +3,15 @@
  * any pack is safe to open; its contents are checked here before Ara uses them.
  *
  *   { "kind": "ara-pack", "version": 1, "id": "salsa", "name": "Salsa", "author": "…", "license": "CC-BY-4.0",
- *     "animations": [{ "id": "basic", "name": "Salsa basic", "category": "Emotes", "motion": { …MocapData… } }] }
+ *     "animations": [{ "id": "basic", "name": "Salsa basic", "category": "Emotes", "motion": { …MocapData… } }],
+ *     "garments": [{ "id": "tee", "name": "Tee", "tags": ["Male", "Female"], "mesh": "…", "texture": "…" }] }
  *
  * Everything a pack adds is named "<pack>/<item>" (salsa/basic), so packs never clash with Ara's own items or with
  * each other, and films and games that use them can say which packs they need.
  */
 import type { ClipCategory } from '../anim/clips/types';
+import type { ProxyMeta } from '../assets';
+import { decodePack, type Pack as AssetPack } from '../pack';
 import { MOCAP_BONES, REQUIRED_MOCAP_BONES } from '../anim/mocap-bones';
 import type { MocapData } from '../anim/mocap';
 
@@ -21,6 +24,15 @@ export const MAX_PACK_SIZE = 32_000_000;
 export const MAX_PACK_ANIMATIONS = 400;
 /** Longest animation, in seconds. */
 export const MAX_ANIMATION_SECONDS = 120;
+export const MAX_PACK_GARMENTS = 40;
+/** Largest garment mesh and texture, in bytes. */
+export const MAX_GARMENT_BYTES = 12_000_000;
+/** Most points in a garment. */
+export const MAX_GARMENT_POINTS = 120_000;
+/** Points in Ara's base mesh, which garments are fitted to. */
+export const BASE_POINTS = 19158;
+/** Tags a garment can have: who it's cut for, and the kinds of outfit it is listed with. */
+export const GARMENT_TAGS = ['Male', 'Female', 'Casual', 'Elegant', 'Sport', 'Work', 'Uniform', 'Historical', 'Dress', 'Swimwear', 'Sleepwear'] as const;
 /** A pack's ID: 2 to 40 lower-case letters, digits and hyphens, starting with a letter or digit. */
 export const PACK_ID = /^[a-z0-9][a-z0-9-]{1,39}$/;
 /** An item's ID inside its pack: 1 to 48 lower-case letters, digits and underscores. */
@@ -43,6 +55,19 @@ export interface PackAnimation {
   motion: MocapData;
 }
 
+export interface PackGarment {
+  /** ID inside the pack (the full ID, the outfit's, is "<pack>/<id>"). */
+  id: string;
+  name: string;
+  tags?: (typeof GARMENT_TAGS)[number][];
+  /** The garment fitted to Ara's base mesh (as `ara3d pack build` writes it): an Ara proxy, base64. */
+  mesh: string;
+  /** Its colour texture: JPEG or PNG, base64. */
+  texture: string;
+  /** Its normal map (folds and weave): JPEG or PNG, base64. */
+  normal?: string;
+}
+
 export interface Pack {
   kind: typeof PACK_KIND;
   version: typeof PACK_VERSION;
@@ -55,6 +80,7 @@ export interface Pack {
   homepage?: string;
   description?: string;
   animations?: PackAnimation[];
+  garments?: PackGarment[];
 }
 
 /** The pack and item of a full item ID ("salsa/basic"), or undefined for Ara's own items. */
@@ -136,6 +162,60 @@ function parseMotion(v: unknown, where: string): MocapData {
   return motion;
 }
 
+/** Bytes of base64 text. */
+export function fromBase64(s: string): Uint8Array {
+  const bin = atob(s), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+/** Base64 text of bytes. */
+export function toBase64(b: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** Checks an image: base64 JPEG or PNG, not too large. */
+function imageText(v: unknown, name: string): string {
+  if (base64Bytes(v, name) > MAX_GARMENT_BYTES) fail(`${name} is larger than ${MAX_GARMENT_BYTES / 1e6} MB.`);
+  const head = fromBase64((v as string).slice(0, 12));
+  const jpeg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff, png = head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47;
+  if (!jpeg && !png) fail(`${name} must be a JPEG or PNG image.`);
+  return v as string;
+}
+
+/** A garment mesh, read and checked: every point follows a base-mesh triangle and every face uses its own points. */
+export function readGarmentMesh(mesh: string, where = 'The garment'): AssetPack<ProxyMeta> {
+  let px: AssetPack<ProxyMeta>;
+  try { px = decodePack<ProxyMeta>(fromBase64(mesh)); } catch { return fail(`${where}: mesh isn't an Ara garment mesh. Build the pack with ara3d pack build.`); }
+  const a = px.arrays as Record<string, ArrayLike<number> | undefined>, m = px.meta;
+  const n = m?.vertexCount;
+  if (!Number.isInteger(n) || n < 3 || n > MAX_GARMENT_POINTS) fail(`${where}: a garment has 3 to ${MAX_GARMENT_POINTS} points.`);
+  const kinds: [string, ArrayLike<number> | undefined, number][] = [['refs', a.refs, n * 3], ['weights', a.weights, n * 3], ['offsets', a.offsets, n * 3]];
+  for (const [k, arr, len] of kinds) if (!arr || arr.length !== len) fail(`${where}: mesh ${k} doesn't match its ${n} points.`);
+  for (let i = 0; i < n * 3; i++) {
+    if (a.refs![i] >= BASE_POINTS) fail(`${where}: mesh follows a point Ara's body doesn't have.`);
+    if (!Number.isFinite(a.weights![i]) || Math.abs(a.weights![i]) > 2) fail(`${where}: mesh weights must be numbers near 0 to 1.`);
+    if (!Number.isFinite(a.offsets![i]) || Math.abs(a.offsets![i]) > 10) fail(`${where}: mesh points must lie within a metre of the body.`);
+  }
+  const sizes = a.faceSizes, verts = a.faceVerts, fuv = a.faceUVs, uvs = a.uvs;
+  if (!sizes?.length || !verts || !fuv || !uvs) fail(`${where}: mesh has no faces.`);
+  let corners = 0;
+  for (let f = 0; f < sizes!.length; f++) { if (sizes![f] < 3 || sizes![f] > 4) fail(`${where}: mesh faces have 3 or 4 points.`);corners += sizes![f]; }
+  if (verts!.length !== corners || fuv!.length !== corners) fail(`${where}: mesh faces don't match their corners.`);
+  for (let i = 0; i < corners; i++) if (verts![i] >= n || fuv![i] * 2 >= uvs!.length) fail(`${where}: a mesh face uses a point it doesn't have.`);
+  for (let i = 0; i < uvs!.length; i++) if (!Number.isFinite(uvs![i])) fail(`${where}: mesh uvs must be numbers.`);
+  for (const v of Array.from(a.deleteVerts ?? [])) if (v >= BASE_POINTS) fail(`${where}: mesh hides a point Ara's body doesn't have.`);
+  if (!Array.isArray(m.scale) || m.scale.length !== 3) fail(`${where}: mesh has no scale references.`);
+  for (const r of m.scale) if (r !== null && (!Array.isArray(r) || r.length !== 3 || r[0] >= BASE_POINTS || r[1] >= BASE_POINTS || !(r[2] > 0))) fail(`${where}: mesh scale references are wrong.`);
+  return px;
+}
+function garmentMeshText(v: unknown, where: string): string {
+  if (base64Bytes(v, `${where} mesh`) > MAX_GARMENT_BYTES) fail(`${where}: mesh is larger than ${MAX_GARMENT_BYTES / 1e6} MB.`);
+  readGarmentMesh(v as string, where);
+  return v as string;
+}
+
 /** Checks a pack file and returns the pack, or throws an error that says what to fix. */
 export function parsePack(source: string | unknown): Pack {
   try {
@@ -164,7 +244,31 @@ export function parsePack(source: string | unknown): Pack {
         return { id: aid, name: text(a.name, `${where} name`, 60, true)!, category: a.category as PackAnimation['category'], motion: parseMotion(a.motion, `${where} (${aid})`) };
       });
     }
-    if (!pack.animations?.length) fail('The pack has nothing in it: add animations.');
+    if (raw.garments !== undefined) {
+      if (!Array.isArray(raw.garments) || raw.garments.length > MAX_PACK_GARMENTS) fail(`garments must be a list of up to ${MAX_PACK_GARMENTS}.`);
+      const seen = new Set<string>();
+      pack.garments = (raw.garments as unknown[]).map((g, i) => {
+        const where = `Garment ${i + 1}`;
+        if (!isRecord(g)) return fail(`${where} must be an object.`);
+        const gid = text(g.id, `${where} id`, 48, true)!;
+        if (!ITEM_ID.test(gid)) fail(`${where}: the id "${gid}" must be lower-case letters, digits and underscores.`);
+        if (seen.has(gid)) fail(`Two garments have the id "${gid}".`);
+        seen.add(gid);
+        const at = `${where} (${gid})`;
+        const out: PackGarment = { id: gid, name: text(g.name, `${at} name`, 60, true)!, mesh: '', texture: '' };
+        if (g.tags !== undefined) {
+          if (!Array.isArray(g.tags) || g.tags.some((t) => !(GARMENT_TAGS as readonly unknown[]).includes(t))) fail(`${at}: tags must be a list of ${GARMENT_TAGS.join(', ')}.`);
+          out.tags = [...new Set(g.tags as NonNullable<PackGarment["tags"]>)];
+        }
+        out.mesh = garmentMeshText(g.mesh, at);
+        out.texture = imageText(g.texture, `${at} texture`);
+        if (g.normal !== undefined) out.normal = imageText(g.normal, `${at} normal`);
+        return out;
+      });
+    }
+    if (!pack.animations?.length && !pack.garments?.length) fail('The pack has nothing in it: add animations or garments.');
+    const both = pack.garments?.find((g) => pack.animations?.some((a) => a.id === g.id));
+    if (both) fail(`An animation and a garment both have the id "${both.id}": give one of them another.`);
     return pack;
   } catch (error) {
     if (error instanceof PackError) throw Error(error.message);

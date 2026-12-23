@@ -3,10 +3,10 @@
  * (/schemas/pack-source.v1.json), so editors check them as they're written.
  */
 import { MOCAP_BONES } from '../anim/mocap';
-import { ITEM_ID, MAX_ANIMATION_SECONDS, MAX_PACK_ANIMATIONS, PACK_CATEGORIES, PACK_ID, PACK_KIND, PACK_VERSION } from './format';
+import { GARMENT_TAGS, ITEM_ID, MAX_ANIMATION_SECONDS, MAX_PACK_ANIMATIONS, MAX_PACK_GARMENTS, PACK_CATEGORIES, PACK_ID, PACK_KIND, PACK_VERSION } from './format';
 
 const details = {
-  id: { type: 'string', pattern: PACK_ID.source, description: 'The pack\'s ID: its animations are named "<id>/<animation>".' },
+  id: { type: 'string', pattern: PACK_ID.source, description: 'The pack\'s ID: its animations and garments are named "<id>/<item>".' },
   name: { type: 'string', minLength: 1, maxLength: 60 },
   author: { type: 'string', maxLength: 100 },
   license: { type: 'string', maxLength: 60, description: 'An SPDX licence ID (such as CC-BY-4.0) or a short licence name.' },
@@ -14,6 +14,8 @@ const details = {
   description: { type: 'string', maxLength: 500 },
 };
 const category = { enum: [...PACK_CATEGORIES], description: 'The group the animation joins in Ara.' };
+const tags = { type: 'array', items: { enum: [...GARMENT_TAGS] }, uniqueItems: true, description: 'Who wears it and for what, as Ara lists outfits.' };
+const image = { type: 'string', contentEncoding: 'base64', description: 'A PNG or JPEG image, base64.' };
 
 export function packSchema() {
   const vec = (n: number) => ({ type: 'array', minItems: n, maxItems: n, items: { type: 'number' } });
@@ -21,10 +23,17 @@ export function packSchema() {
   return {
     $schema: 'https://json-schema.org/draft/2020-12/schema', $id: 'https://ara3dgen.com/schemas/pack.v1.json', title: 'Ara content pack, version 1',
     description: 'Written by ara3d pack build. Holds data only; every app checks it before use.',
-    type: 'object', additionalProperties: false, required: ['kind', 'version', 'id', 'name', 'animations'],
+    type: 'object', additionalProperties: false, required: ['kind', 'version', 'id', 'name'], anyOf: [{ required: ['animations'] }, { required: ['garments'] }],
     properties: {
       $schema: { type: 'string' }, kind: { const: PACK_KIND }, version: { const: PACK_VERSION }, ...details,
-      animations: { type: 'array', minItems: 1, maxItems: MAX_PACK_ANIMATIONS, items: {
+      garments: { type: 'array', minItems: 1, maxItems: MAX_PACK_GARMENTS, description: 'Outfits, fitted to Ara\'s bodies by ara3d pack build.', items: {
+        type: 'object', additionalProperties: false, required: ['id', 'name', 'mesh', 'texture'],
+        properties: {
+          id: { type: 'string', pattern: ITEM_ID.source }, name: { type: 'string', minLength: 1, maxLength: 60 }, tags,
+          mesh: { type: 'string', contentEncoding: 'base64', description: 'The fitted garment: each point follows the body by three weights and an offset, as MakeHuman\'s clothes do (Ara\'s proxy format), base64.' },
+          texture: image, normal: { ...image, description: 'Its normal map: a PNG or JPEG image, base64.' },
+        } } },
+      animations: { type: 'array', maxItems: MAX_PACK_ANIMATIONS, items: {
         type: 'object', additionalProperties: false, required: ['id', 'name', 'category', 'motion'],
         properties: {
           id: { type: 'string', pattern: ITEM_ID.source }, name: { type: 'string', minLength: 1, maxLength: 60 }, category,
@@ -46,11 +55,22 @@ export function packSchema() {
 export function packSourceSchema() {
   return {
     $schema: 'https://json-schema.org/draft/2020-12/schema', $id: 'https://ara3dgen.com/schemas/pack-source.v1.json', title: 'Ara pack source (pack.json)',
-    description: 'The animation files of a pack and how to use them. ara3d pack new writes one; ara3d pack build reads it.',
-    type: 'object', additionalProperties: false, required: ['id', 'name', 'animations'],
+    description: 'The animation and garment files of a pack and how to use them. ara3d pack new writes one; ara3d pack build reads it.',
+    type: 'object', additionalProperties: false, required: ['id', 'name'], anyOf: [{ required: ['animations'] }, { required: ['garments'] }],
     properties: {
       $schema: { type: 'string' }, ...details,
-      animations: { type: 'array', minItems: 1, maxItems: MAX_PACK_ANIMATIONS, items: {
+      garments: { type: 'array', minItems: 1, maxItems: MAX_PACK_GARMENTS, items: {
+        type: 'object', additionalProperties: false, required: ['file', 'texture'],
+        properties: {
+          file: { type: 'string', pattern: '\\.(obj|glb|gltf)$', description: 'The garment, next to pack.json: OBJ, GLB or glTF with UVs, in metres, worn by the body ara3d pack body writes.' },
+          texture: { type: 'string', pattern: '\\.(png|jpe?g)$', description: 'Its colour texture: PNG or JPEG.' },
+          normal: { type: 'string', pattern: '\\.(png|jpe?g)$', description: 'Its normal map: PNG or JPEG.' },
+          id: { type: 'string', pattern: ITEM_ID.source, description: 'Default: from the file name.' },
+          name: { type: 'string', minLength: 1, maxLength: 60 }, tags,
+          legs: { type: 'boolean', description: 'Trousers or shorts: two leg tubes, and a crotch that follows the groin.' },
+          body: { enum: ['male', 'female'], description: 'The body it was made on (default male).' },
+        } } },
+      animations: { type: 'array', maxItems: MAX_PACK_ANIMATIONS, items: {
         type: 'object', additionalProperties: false, required: ['file'],
         properties: {
           file: { type: 'string', pattern: '\\.(fbx|glb|gltf|bvh)$', description: 'The file, next to pack.json: FBX (Mixamo and most tools), glTF/GLB or BVH.' },

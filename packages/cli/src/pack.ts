@@ -1,6 +1,7 @@
 /**
- * ara3d pack: content packs from the command line. `new` lists a folder's animation files in a pack.json, `build`
- * converts them into one .ara-pack.json, `check` reads a pack (a file or an address) and lists what it adds.
+ * ara3d pack: content packs from the command line. `new` lists a folder's animation and garment files in a pack.json,
+ * `build` converts them into one .ara-pack.json, `check` reads a pack (a file or an address) and lists what it adds,
+ * `body` writes the body garments are made on.
  */
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -10,10 +11,12 @@ import { Texture, TextureLoader } from 'three';
 import { ANIMATION_FILE_TYPES, animationNames, buildPack, cleanName, guessCategory, idFrom, importAnimations, parsePackSource, readAnimationFile, type AnimationSource, type ImportFile } from '../../../src/three/packs/build';
 import { PACK_CATEGORIES, PACK_EXTENSION, PACK_ID, parsePack, type Pack } from '../../../src/core/packs/format';
 import { loadPack, registerPack, type LoadedPack } from '../../../src/core/packs';
+import { loadLibrary } from './data';
+import { referenceBodyObj } from '../../../src/core/packs/fit-garment';
 import { finish, note, result, status } from './status';
 import { UserError, writeSafely } from './safety';
 
-export const PACK_HELP = `ara3d pack: add your own animations to Ara
+export const PACK_HELP = `ara3d pack: add your own animations and garments to Ara
 
 Usage
   ara3d pack <folder|files...>     Turn animation files (FBX, GLB, glTF, BVH) into one pack,
@@ -25,8 +28,14 @@ Options
   --out <file>     Where to write the pack
 
 To set names and groups yourself, or for skeletons Ara doesn't recognise:
-  ara3d pack new <folder>          Write <folder>/pack.json listing its animations, to edit
+  ara3d pack new <folder>          Write <folder>/pack.json listing its animations and garments, to edit
   ara3d pack build <folder>        Build the pack from pack.json
+
+Garments:
+  ara3d pack body [--female] [--out <file>]
+                                   Write the body to make garments on (OBJ, metres). Garments worn by it
+                                   (OBJ, GLB, glTF, with a PNG or JPEG texture) are listed in pack.json
+                                   and fitted to every body Ara builds
 
 Animations from Mixamo (FBX), Blender and most tools (glTF/GLB) and motion capture (BVH) are
 retargeted onto Ara's rig. Add the pack in the builder, Studio or Play (Add animations), give its
@@ -62,6 +71,12 @@ export async function textureBytes(texture: Texture): Promise<{ bytes: Uint8Arra
 }
 
 const isAnimationFile = (f: string) => (ANIMATION_FILE_TYPES as readonly string[]).includes(f.split('.').pop()!.toLowerCase());
+/** A garment's texture beside it: the same name as a PNG or JPEG, or with _diffuse/_color after it. */
+const textureFor = (folder: string, file: string, kind: 'texture' | 'normal') => {
+  const stem = file.replace(/\.[^.]+$/, ''), names = kind === 'normal' ? [`${stem}_normal`] : [stem, `${stem}_diffuse`, `${stem}_color`];
+  for (const n of names) for (const e of ['png', 'jpg', 'jpeg']) if (existsSync(join(folder, `${n}.${e}`))) return `${n}.${e}`;
+  return undefined;
+};
 const slugId = (s: string, max = 40) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, max);
 
 async function newPack(args: string[]) {
@@ -88,11 +103,22 @@ async function newPack(args: string[]) {
     }
   }
   finish();
-  if (!animations.length) throw new UserError(`${folder} has no animation files. Put FBX (such as Mixamo downloads), GLB, glTF or BVH files in it.`);
-  const source = { $schema: 'https://ara3dgen.com/schemas/pack-source.v1.json', id, name: values.name ?? cleanName(basename(resolve(folder))), author: '', license: '', description: '', animations };
+  // OBJ files are garments (GLB and glTF files are read as animations: move one into "garments" if it is a garment).
+  const garments = readdirSync(folder).filter((f) => /\.obj$/i.test(f)).sort().map((f) => {
+    const label = cleanName(f.replace(/\.obj$/i, '')), gid = idFrom(label, used, 'item');
+    used.add(gid);
+    const texture = textureFor(folder, f, 'texture'), normal = textureFor(folder, f, 'normal');
+    return { file: f, texture: texture ?? `${f.replace(/\.obj$/i, '')}.png`, ...(normal ? { normal } : {}), id: gid, name: label, tags: ['Male', 'Female'] };
+  });
+  if (!animations.length && !garments.length) throw new UserError(`${folder} has no animation or garment files. Put FBX (such as Mixamo downloads), GLB, glTF or BVH animations in it, or OBJ garments.`);
+  const source = { $schema: 'https://ara3dgen.com/schemas/pack-source.v1.json', id, name: values.name ?? cleanName(basename(resolve(folder))), author: '', license: '', description: '', ...(animations.length ? { animations } : {}), ...(garments.length ? { garments } : {}) };
   writeFileSync(file, JSON.stringify(source, null, 2) + '\n');
-  result(`Wrote ${file} with ${animations.length} animation${animations.length === 1 ? '' : 's'}.`);
-  console.log(`Names and groups (${PACK_CATEGORIES.join(', ')}) are filled in; change any, set loop where it repeats, then: ara3d pack build ${folder}`);
+  const what = [animations.length && `${animations.length} animation${animations.length === 1 ? '' : 's'}`, garments.length && `${garments.length} garment${garments.length === 1 ? '' : 's'}`].filter(Boolean).join(' and ');
+  result(`Wrote ${file} with ${what}.`);
+  for (const g of garments) if (!existsSync(join(folder, g.texture))) note(`${g.file} has no texture beside it: add ${g.texture}, or set "texture" in pack.json.`);
+  if (animations.length) console.log(`Animation names and groups (${PACK_CATEGORIES.join(', ')}) are filled in; change any, set loop where it repeats.`);
+  if (garments.length) console.log(`Garment names and tags are filled in; change any, set "legs": true for trousers and shorts, and "body": "female" for garments made on the female body.`);
+  console.log(`Then: ara3d pack build ${folder}`);
 }
 
 async function build(args: string[]) {
@@ -106,17 +132,22 @@ async function build(args: string[]) {
   let source;
   try { source = parsePackSource(raw); } catch (error) { throw new UserError(`${file}: ${(error as Error).message}`); }
   const folder = dirname(file);
-  for (const a of source.animations) if (!existsSync(join(folder, a.file))) throw new UserError(`${file}: no such file ${a.file} next to it.`);
+  const needed = [...(source.animations ?? []).map((a) => a.file), ...(source.garments ?? []).flatMap((g) => [g.file, g.texture, ...(g.normal ? [g.normal] : [])])];
+  for (const f of needed) if (!existsSync(join(folder, f))) throw new UserError(`${file}: no such file ${f} next to it.`);
   nodeLoaders();
+  const lib = source.garments?.length ? await loadLibrary() : undefined;
   const started = performance.now();
   let pack: Pack;
-  try { pack = await buildPack(source, async (f) => new Uint8Array(await readFile(join(folder, f))), (message) => result(`  ${message}`)); }
+  try { pack = await buildPack(source, async (f) => new Uint8Array(await readFile(join(folder, f))), (message) => result(`  ${message}`), lib); }
   catch (error) { throw new UserError((error as Error).message); }
   const text = JSON.stringify(pack), out = values.out ?? join(dirname(resolve(folder)), `${pack.id}${PACK_EXTENSION}`);
   writeSafely(out, new TextEncoder().encode(text));
   finish();
-  result(`Wrote ${out}: ${pack.animations!.length} animation${pack.animations!.length === 1 ? '' : 's'}, ${(text.length / 1024).toFixed(0)} KB, in ${((performance.now() - started) / 1000).toFixed(1)} s.`);
-  console.log(`Host it anywhere that allows other sites to read it (GitHub, jsDelivr, your own site), then add its address in Ara (Add animations), or try it with: ara3d export --preset "The Soldier" --pack ${out} --animations ${pack.id}`);
+  const anims = pack.animations?.length ?? 0, garments = pack.garments?.length ?? 0;
+  const what = [anims && `${anims} animation${anims === 1 ? '' : 's'}`, garments && `${garments} garment${garments === 1 ? '' : 's'}`].filter(Boolean).join(', ');
+  result(`Wrote ${out}: ${what}, ${(text.length / 1024).toFixed(0)} KB, in ${((performance.now() - started) / 1000).toFixed(1)} s.`);
+  const tryIt = garments ? `ara3d export --preset "The Adventurer" --pack ${out} --outfit ${pack.id}/${pack.garments![0].id}` : `ara3d export --preset "The Soldier" --pack ${out} --animations ${pack.id}`;
+  console.log(`Host it anywhere that allows other sites to read it (GitHub, jsDelivr, your own site), then add its address in Ara's Packs window, or try it with: ${tryIt}`);
 }
 
 /** Loads packs given as files or addresses into this process, for export and the animation list. */
@@ -147,6 +178,18 @@ async function check(args: string[]) {
   console.log(`${pack.name} (${pack.id})${about ? ` ${about}` : ''}: OK`);
   if (pack.description) console.log(pack.description);
   for (const a of pack.animations ?? []) console.log(`  ${pack.id}/${a.id}  ${a.name} · ${a.category} · ${a.motion.duration.toFixed(2)} s${a.motion.loop ? ' (loop)' : ''}`);
+  for (const g of pack.garments ?? []) console.log(`  ${pack.id}/${g.id}  ${g.name} · outfit${g.tags?.length ? ` · ${g.tags.join(', ')}` : ''}`);
+}
+
+/** ara3d pack body: the body garments are made on, as OBJ in metres (feet on the floor, facing +z). */
+async function body(args: string[]) {
+  const { values } = parseArgs({ args, options: { female: { type: 'boolean' }, out: { type: 'string' } } });
+  const lib = await loadLibrary();
+  const out = values.out ?? `ara-body-${values.female ? 'female' : 'male'}.obj`;
+  writeSafely(out, new TextEncoder().encode(referenceBodyObj(lib, values.female ? 'female' : 'male')));
+  finish();
+  result(`Wrote ${out}: Ara's ${values.female ? 'female' : 'male'} body in metres, feet on the floor, facing +z.`);
+  console.log(`Make or simulate a garment on it, export the garment as OBJ or GLB in the same place, then list it under "garments" in pack.json${values.female ? ' with "body": "female"' : ''}.`);
 }
 
 /** Every animation file in these folders and files (folders read through), with its path. */
@@ -199,5 +242,6 @@ export async function packCommand(args: string[]) {
   if (sub === 'new') return newPack(rest);
   if (sub === 'build') return build(rest);
   if (sub === 'check') return check(rest);
+  if (sub === 'body') return body(rest);
   return quick(args);
 }

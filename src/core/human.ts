@@ -4,6 +4,7 @@
  */
 import type { AssetLibrary, AssetMaterial, CatalogItem, ProxyMeta, Slider } from './assets';
 import { blendInfluences, compact, subdivide, vertexNormals, type PolyMesh } from './geometry';
+import { packOutfit } from './packs/garments';
 import { browSlitFaces, greyBrows } from './looks/brows';
 import { archFeet, buildGarments, dressing, outfitSkirt, outfitsUsed } from './garments';
 import type { Vec3 } from './math';
@@ -266,7 +267,8 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   const stage = opts.onStage ?? (() => {});
   const cat = lib.catalog;
   const find = (items: CatalogItem[], id: string) => (id === 'none' ? undefined : items.find((i) => i.id === id));
-  const outfit = find(cat.outfits, p.outfit);
+  // An outfit ID with a slash names a content pack's garment ("street/tee").
+  const outfit = find(cat.outfits, p.outfit) ?? (p.outfit.includes('/') ? packOutfit(lib, p.outfit) : undefined);
   const hat = find(cat.hats, p.hat);
   const hair = find(cat.hair, p.hair);
   const brows = find(cat.eyebrows, p.eyebrows);

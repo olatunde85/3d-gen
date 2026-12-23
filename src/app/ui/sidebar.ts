@@ -7,7 +7,7 @@ import { ageToYears, DETAILS, OUTFIT_PATTERN_LABELS, OUTFIT_PATTERNS, yearsToAge
 import type { Ctx } from './context';
 import { color, macro, none, picker, section, selectRow, slider, thumb } from './controls';
 import { $, el } from './dom';
-import { accessoriesPanel, HAT_ENTRIES, hatStyle, shoeStyle, outfitSetEntries, outfitSetStyle, piecesPanel } from './sidebar-clothing';
+import { accessoriesPanel, HAT_ENTRIES, hatStyle, shoeStyle, outfitSetEntries, outfitSetStyle, packOutfitsPanel, piecesPanel } from './sidebar-clothing';
 import { carryPanel, earringPanel, hairPanel, tattooPanel, vehiclePanel, weaponPanel } from './sidebar-looks';
 
 export function sidebar(ctx: Ctx): void {
@@ -47,7 +47,7 @@ export function sidebar(ctx: Ctx): void {
     section('Tattoos', false, tattooPanel(ctx)),
     section('Clothing', true,
       el('div', { className: 'hint', textContent: 'Pick a full outfit, or "Separate pieces" to combine tops, bottoms, wrappers and accessories.' }),
-      picker(ctx, cat.outfits, 'outfit', [{ id: 'none', name: 'Separate pieces', src: thumb('picker-thumbs/separate-pieces.png') }], outfitSetEntries(ctx)), outfitSetStyle(ctx), color(ctx, 'Outfit colour', 'outfitTint'),
+      picker(ctx, cat.outfits, 'outfit', [{ id: 'none', name: 'Separate pieces', src: thumb('picker-thumbs/separate-pieces.png') }], outfitSetEntries(ctx)), packOutfitsPanel(ctx), outfitSetStyle(ctx), color(ctx, 'Outfit colour', 'outfitTint'),
       selectRow(ctx, 'Fabric', OUTFIT_PATTERNS.map((l) => [l, OUTFIT_PATTERN_LABELS[l]]), () => ctx.store.params.outfitPattern, (v) => ctx.store.set({ outfitPattern: v as OutfitPattern })),
       piecesPanel(ctx),
       el('div', { className: 'sub', textContent: 'Footwear' }),

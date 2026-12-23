@@ -5,6 +5,7 @@
  */
 import { durationOf, parseProject, type StudioProject } from './project';
 import { packRefsFor } from '../core/packs/registry';
+import { decodeCharacter } from '../app/share';
 
 export const MAX_SCENES = 5;
 /** Largest film file, in characters: five full scenes. */
@@ -28,9 +29,10 @@ export function shareFilmSettings(scenes: StudioProject[], from = scenes[0]): St
   });
 }
 
-/** The content packs a film's actions come from, as its "packs" list (left out when it uses only Ara's own). */
+/** The content packs a film's actions and outfits come from, as its "packs" list (left out when it uses only Ara's own). */
 function filmPacks(scenes: StudioProject[]) {
-  const refs = packRefsFor(scenes.flatMap((s) => s.actors.flatMap((a) => a.beats.map((b) => b.clip))));
+  // Clips, and outfits, from packs.
+  const refs = packRefsFor(scenes.flatMap((s) => s.actors.flatMap((a) => [...a.beats.map((b) => b.clip), decodeCharacter(a.character, a.detail)?.outfit ?? 'none'])));
   return refs.length ? { packs: refs } : {};
 }
 

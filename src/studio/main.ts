@@ -626,7 +626,7 @@ function fillAnimationCategories(){const menu=select('animation-category'),chose
 fillAnimationCategories();
 onClipsChange(()=>{fillAnimationCategories();renderAnimations();});
 /** Packs used by the open film, which can't be removed while it uses them. */
-const packsInUse=()=>[...new Set(film().flatMap(s=>s.actors.flatMap(a=>a.beats.map(b=>splitItemId(b.clip)?.pack))).filter((id):id is string=>!!id))];
+const packsInUse=()=>[...new Set(film().flatMap(s=>s.actors.flatMap(a=>[...a.beats.map(b=>b.clip),decodeCharacter(a.character,a.detail)?.outfit??''].map(id=>splitItemId(id)?.pack))).filter((id):id is string=>!!id))];
 button('animation-packs').addEventListener('click',()=>openPacks({inUse:packsInUse}));
 input('animation-search').addEventListener('input',renderAnimations);select('animation-category').addEventListener('change',renderAnimations);
 /** Characters imported in the builder, kept in this browser (listed again when the page comes back into view). */

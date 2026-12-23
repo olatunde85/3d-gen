@@ -54,8 +54,9 @@ export function picker(ctx: Ctx, items: CatalogItem[], key: keyof HumanParams, e
   const buttons = new Map<string, HTMLButtonElement>();
   for (const it of [...extra, ...items, ...after] as (PickerExtra | CatalogItem)[]) {
     const src = 'src' in it && it.src ? it.src : 'thumb' in it && it.thumb ? ctx.lib.source.url!(it.thumb as string) : '';
-    const thumb = src ? el('img', { src, alt: '', loading: 'lazy', fetchPriority: 'low' }) : it.name;
-    const b = el('button', { title: it.name }, thumb, el('span', { className: 'cap', textContent: it.name }));
+    // Without a picture (a pack's garment), the name fills the tile.
+    const b = src ? el('button', { title: it.name }, el('img', { src, alt: '', loading: 'lazy', fetchPriority: 'low' }), el('span', { className: 'cap', textContent: it.name }))
+      : el('button', { title: it.name, className: 'named' }, el('span', { textContent: it.name }));
     b.addEventListener('click', () => ('pick' in it && it.pick ? it.pick() : ctx.store.set({ [key]: it.id })));
     buttons.set(it.id, b);
     grid.append(b);

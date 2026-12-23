@@ -14,7 +14,8 @@ import { playSchema } from '../../../src/play/schema';
 import { loadLibrary } from './data';
 import { mcpCommand } from './mcp';
 import { convertAnimationFiles, packCommand, usePackFiles } from './pack';
-import { registerPack, type Pack } from '../../../src/core/packs';
+import { loadedPack, missingPackMessage, registerPack, type Pack } from '../../../src/core/packs';
+import { setById } from '../../../src/core/garments';
 import { PACK_EXTENSION } from '../../../src/core/packs/format';
 import { marksFile, readMarks, readModel, type RigRequest } from './models';
 import { LANGUAGES_TEXT, speak, SPEAK_FORMATS, SPEAK_LIMIT, VOICES_TEXT, type SpeakFormat } from './speak';
@@ -83,8 +84,9 @@ Usage
   ara3d retarget <files|folders>  Put animation files (FBX from Mixamo, GLB, glTF, BVH) onto your
                                   own rigged character or an Ara character, as GLB or FBX
                                   (ara3d retarget --help)
-  ara3d pack new|build|check      Make a content pack from your own animations (FBX from
-                                  Mixamo, glTF, BVH), or check one (ara3d pack --help)
+  ara3d pack new|build|check|body Make a content pack from your own animations (FBX from
+                                  Mixamo, glTF, BVH) and garments (OBJ, GLB), or check one
+                                  (ara3d pack --help)
   ara3d set check <file|address>  Check an Ara Studio set file, made in Blender (ara3d set --help)
   ara3d clip <file> [--save F]    Check a code animation (an .ara-clip.json, or a code file to type
                                   out) and print a link that opens it in the Code animations page,
@@ -117,8 +119,10 @@ Export options
   --animations <list>    Only these clips or groups, comma-separated, such as
                          walk,run,idle or locomotion,shooter (see ara3d animations)
   --no-animations        Rigged but without animation clips (smaller files)
-  --pack <file|url>      A content pack whose animations to add (repeatable): its clips are
-                         named <pack>/<clip>, and the pack's ID picks all of them
+  --pack <file|url>      A content pack whose animations and garments to add (repeatable): its
+                         clips are named <pack>/<clip>, and the pack's ID picks all of them
+  --outfit <id>          Dress every character in this outfit: an outfit or outfit set ID, or a
+                         pack's garment, <pack>/<garment> (see ara3d pack check)
   --root-motion          Walks, runs and strafes move forward instead of playing in place
   --separate-clips       The model plus one file per clip, in a zip (Unity's model@clip style)
   --weapon <id>          A weapon in the hand: rifle, pistol, sword, knife or grenade
@@ -250,7 +254,7 @@ async function exportCommand(args: string[]) {
     formats: { type: 'string', default: 'glb' }, detail: { type: 'string' }, animations: { type: 'string' }, 'no-animations': { type: 'boolean' },
     'root-motion': { type: 'boolean' }, 'separate-clips': { type: 'boolean' }, out: { type: 'string', default: 'ara3d-out' },
     weapon: { type: 'string' }, carry: { type: 'string' }, vehicle: { type: 'string' }, 'separate-props': { type: 'boolean' },
-    pack: { type: 'string', multiple: true }, model: { type: 'string', multiple: true }, 'new-face': { type: 'string' },
+    outfit: { type: 'string' }, pack: { type: 'string', multiple: true }, model: { type: 'string', multiple: true }, 'new-face': { type: 'string' },
     rig: { type: 'boolean' }, 'rig-again': { type: 'boolean' }, marks: { type: 'string' },
   } });
   await usePackFiles(values.pack ?? []);
@@ -281,6 +285,11 @@ async function exportCommand(args: string[]) {
   if (values.carry) overrides.carry = values.carry as HumanParams['carry'];
   else if (values.animations && carryForClips(clips)) overrides.carry = carryForClips(clips);
   if (values.vehicle) overrides.vehicle = values.vehicle as HumanParams['vehicle'];
+  if (values.outfit) {
+    const id = values.outfit, missing = missingPackMessage(id);
+    if (id.includes('/') ? missing : id !== 'none' && !setById.has(id) && !lib.catalog.outfits.some((o) => o.id === id)) throw new UserError(id.includes('/') ? (loadedPack(id.split('/')[0]) ? missing! : `"${id}" comes from the ${id.split('/')[0]} pack: add it with --pack <file|url>.`) : `Unknown outfit "${id}". The outfit IDs are listed in ara3d schema character.`);
+    overrides.outfit = id;
+  }
   const jobs: (HumanParams & { model?: string })[] = [];
   const presets = values['all-presets'] ? Object.keys(PRESETS) : values.preset ?? [];
   for (const name of presets) jobs.push({ ...DEFAULT_PARAMS, ...PRESETS[name], name, ...overrides });

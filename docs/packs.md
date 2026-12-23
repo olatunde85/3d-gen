@@ -2,11 +2,13 @@
 
 A content pack adds animations made anywhere, such as Mixamo, Blender, another 3D tool or a motion capture session, to the builder, Ara Studio, Ara Play, the [library](library.md), the [embed](embed.md), the [command line](cli.md) and the [MCP server](mcp.md). Ara retargets each animation onto its own rig, so it plays on every character like the built-in clips: in the viewer, in films and in GLB and FBX exports.
 
+A pack can also add outfits: garments made or simulated in Blender or another tool on Ara's body. Ara fits each one to every body it builds, as it fits its own outfits, so they work in the builder, in films and in exports (see [Make garments](#make-garments)).
+
 To play Ara's animations on a character made elsewhere instead, see [Your own characters](import-characters.md).
 
 A pack is one `.ara-pack.json` file holding data only, never code. Every app checks a pack before using it, so opening anyone's pack is safe.
 
-Everything a pack adds is named `<pack>/<animation>`, such as `salsa/basic`. Pack names never clash with Ara's own clips or with other packs, and a film or game that uses a pack's animations lists the pack, so it can load the pack wherever it opens.
+Everything a pack adds is named `<pack>/<item>`, such as `salsa/basic` or `street/tee_and_jeans`. Pack names never clash with Ara's own clips and outfits or with other packs, and a film or game that uses a pack's animations or outfits lists the pack, so it can load the pack wherever it opens.
 
 ## Import animations
 
@@ -89,6 +91,45 @@ Ara reads the skeleton's rest pose and each frame's rotations, then retargets th
 
 The motion is stored as 16-bit rotations per bone and frame. A one-second clip at 30 frames a second with fingers is about 16 KB, and an animation decodes the first time it plays, so a large pack opens quickly.
 
+## Make garments
+
+A garment is a mesh with UVs and a texture, worn by Ara's reference body. Write the body, then make the garment on it in any tool, by hand or with cloth simulation:
+
+```sh
+npx ara3d pack body            # ara-body-male.obj
+npx ara3d pack body --female   # ara-body-female.obj
+```
+
+The body is in metres, standing with its feet on the floor at height 0 and facing +z, with its UVs. Export the garment in the same place, as OBJ, GLB or glTF, with a PNG or JPEG texture (and a normal map, if it has one). Put them in a folder and list them:
+
+```sh
+npx ara3d pack new street      # lists street/*.obj with the texture of the same name
+npx ara3d pack build street    # street.ara-pack.json
+```
+
+`pack new` lists each OBJ file with the image of the same name (`tee.obj` with `tee.png`, `tee_diffuse.png` or `tee_color.png`, and `tee_normal.png`). GLB and glTF files are read as animations by `pack new`; list a garment in one under `garments` yourself.
+
+Each garment in `pack.json`:
+
+| Field | Meaning |
+|---|---|
+| `file` | The garment, next to `pack.json`: OBJ, GLB or glTF, with UVs |
+| `texture` | Its colour texture: PNG or JPEG |
+| `normal` | Its normal map: PNG or JPEG |
+| `id` | Its ID in the pack: lower-case letters, digits and underscores (the default comes from the file name) |
+| `name` | The name shown in the builder |
+| `tags` | Any of `Male`, `Female`, `Casual`, `Elegant`, `Sport`, `Work`, `Uniform`, `Historical`, `Dress`, `Swimwear`, `Sleepwear` |
+| `legs` | `true` for trousers and shorts: the crotch follows the groin as the legs part, and the legs are never held together like a skirt |
+| `body` | `"female"` for a garment made on the female body (the default is `"male"`) |
+
+Several pieces can be one garment, such as a tee over jeans: each separate piece of cloth is fitted on its own. A piece that lies mostly on the legs follows the legs and hips; any other piece follows the torso, neck and arms, so a tee's hem stays on the hips as the legs stride under it. List the outer piece's cloth clear of the inner one's where they overlap, as it would be worn.
+
+### How the fitting works
+
+Ara fits garments the way MakeHuman fits its clothes. Each point of the garment follows a triangle of MakeHuman's tights helper, a smooth suit over the skin, by three weights plus an offset, so it takes the shape of any body Ara builds, from children to heavy adults. Points that lie together, such as a turned hem and its facing, follow the same spot, so the layers keep their order. Trouser hems follow the ankle, not the foot. The skin under the garment, away from its open edges, is hidden. On a moving character, the garment's skinning is smoothed so collars and seams don't tear, and its hems ride over the shoes.
+
+`pack build` prints, for each garment, how many points it has, how much of the body it hides and how far it reaches from the skin. A garment that reaches far (more than about 10 cm) was probably not made on the reference body, or is in centimetres.
+
 ## Host a pack
 
 Put the `.ara-pack.json` file anywhere that lets other sites read it (CORS), such as:
@@ -96,7 +137,7 @@ Put the `.ara-pack.json` file anywhere that lets other sites read it (CORS), suc
 - a GitHub repository, through jsDelivr: `https://cdn.jsdelivr.net/gh/<user>/<repo>@<tag>/salsa.ara-pack.json`
 - your own site, with the `Access-Control-Allow-Origin: *` header
 
-Pack addresses start with `https://`. A pack can be up to 32 MB and hold up to 400 animations of up to 120 seconds each.
+Pack addresses start with `https://`. A pack can be up to 32 MB and hold up to 400 animations of up to 120 seconds each, and up to 40 garments of up to 120,000 points each. A garment with a 2048-pixel JPEG texture and normal map is about 3 MB.
 
 Read the source's terms before sharing a pack: some services let you use their animations in your own work but not pass the files on. Packs you only use yourself can stay on your computer.
 
@@ -104,13 +145,13 @@ Read the source's terms before sharing a pack: some services let you use their a
 
 ### In the builder, Studio and Play
 
-**Add animations…** (at the top of the builder's animation browser, and under Studio's performance picker) opens the Packs window. Drop animation files or pack files into it, or open **Add a pack by its address** and paste one. Its animations then appear under the pack's name in the builder's animation browser and Export panel, and in Studio's performance picker and category menu.
+**Add animations…** (at the top of the builder's animation browser, and under Studio's performance picker) opens the Packs window. Drop animation files or pack files into it, or open **Add a pack by its address** and paste one. Its animations then appear under the pack's name in the builder's animation browser and Export panel, and in Studio's performance picker and category menu. Its outfits appear in the builder's **Clothing** section, under "From" and the pack's name; **Outfit colour** tints them.
 
-Packs stay in the browser, shared by the builder, Studio and Play, and work offline. Importing asks the browser to keep them when space runs low; clearing the site's data removes them, so **Download** keeps a copy of an imported pack. The Packs window lists each pack's author, licence and source, and removes packs. A pack that your Studio film uses can't be removed until its animations are taken out of the film. Adding a pack again, or a new version of it, replaces the one there.
+Packs stay in the browser, shared by the builder, Studio and Play, and work offline. Importing asks the browser to keep them when space runs low; clearing the site's data removes them, so **Download** keeps a copy of an imported pack. The Packs window lists each pack's author, licence and source, and removes packs. A pack that your Studio film uses can't be removed until its animations and outfits are taken out of the film. Adding a pack again, or a new version of it, replaces the one there.
 
 ### In films and games
 
-A Studio film that uses a pack's animations lists the pack when it is saved, shared as a link or downloaded:
+A Studio film that uses a pack's animations, or has a character in a pack's outfit, lists the pack when it is saved, shared as a link or downloaded:
 
 ```json
 "packs": [{ "id": "salsa", "name": "Salsa", "url": "https://cdn.jsdelivr.net/gh/me/moves@1.0/salsa.ara-pack.json" }]
@@ -143,10 +184,16 @@ npx ara3d export --preset "The Soldier" --pack salsa.ara-pack.json --animations 
 npx ara3d animations --pack salsa.ara-pack.json
 ```
 
-`--pack` takes a file or an address, and can be repeated. In exported files, an animation named like another (a pack's "Walk" beside Ara's) carries the pack's name too, such as `Walk (Salsa)`.
+`--pack` takes a file or an address, and can be repeated. `--outfit <pack>/<garment>` dresses the characters in a pack's outfit:
+
+```sh
+npx ara3d export --preset "The Adventurer" --pack street.ara-pack.json --outfit street/tee_and_jeans
+```
+
+In exported files, an animation named like another (a pack's "Walk" beside Ara's) carries the pack's name too, such as `Walk (Salsa)`.
 
 The MCP tools `create_character`, `list_animations` and `create_film` take a `packs` list of files or addresses, and films can list their packs as above.
 
 ## The pack file
 
-`ara3d pack build` writes the file; [pack.v1.json](https://ara3dgen.com/schemas/pack.v1.json) describes it. `kind` is `"ara-pack"` and `version` is `1`. Each animation holds its `id`, `name`, `category` and its `motion`: the length, whether it loops, its root-motion travel, the frame count, the bones it moves, the rotations and hips positions as base64, and each limb's rest direction. The apps check every field, including that the data matches the frame and bone counts, before a pack's animations join the lists.
+`ara3d pack build` writes the file; [pack.v1.json](https://ara3dgen.com/schemas/pack.v1.json) describes it. `kind` is `"ara-pack"` and `version` is `1`. Each animation holds its `id`, `name`, `category` and its `motion`: the length, whether it loops, its root-motion travel, the frame count, the bones it moves, the rotations and hips positions as base64, and each limb's rest direction. Each garment holds its `id`, `name`, `tags`, its fitted `mesh` (each point's body triangle, weights and offset, its faces and UVs, and the skin it hides, in Ara's proxy format, base64) and its `texture` and `normal` images as base64. The apps check every field, including that the data matches the frame and bone counts and that every garment point follows points of the body, before a pack's animations and outfits join the lists.

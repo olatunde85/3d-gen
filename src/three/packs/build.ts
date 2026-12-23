@@ -9,7 +9,10 @@ import type { AnimationClip, Object3D } from 'three';
 import { bakeMocap, mocapClip, parseBvh, mirrorBvh, bvhTake, uprightTake, MOCAP_BONES, type MocapOptions, type Take } from '../../core/anim/mocap';
 import { boneMapFor, jointNames, jointParents, keyRate, takeFromClip } from '../anim/take-three';
 import { qmul, qconj, type Q } from '../../core/anim/quat';
-import { ITEM_ID, PACK_CATEGORIES, PACK_ID, PACK_KIND, PACK_VERSION, parsePack, type Pack, type PackAnimation } from '../../core/packs/format';
+import { GARMENT_TAGS, ITEM_ID, PACK_CATEGORIES, PACK_ID, PACK_KIND, PACK_VERSION, parsePack, toBase64, type Pack, type PackAnimation, type PackGarment } from '../../core/packs/format';
+import { encodeGarment, fitGarment } from '../../core/packs/fit-garment';
+import type { AssetLibrary } from '../../core/assets';
+import { readGarmentFile } from './garment-file';
 
 /** One animation of a pack, as written in a pack's pack.json. */
 export interface AnimationSource {
@@ -42,7 +45,25 @@ export interface AnimationSource {
   bones?: Record<string, string>;
 }
 
-/** A pack's pack.json: the pack's details and its animations. */
+/** One garment of a pack, as written in a pack's pack.json. */
+export interface GarmentSource {
+  /** The garment, relative to pack.json: .obj, .glb or .gltf, in metres, worn by the body `ara3d pack body` writes. */
+  file: string;
+  /** Its colour texture (PNG or JPEG), relative to pack.json. */
+  texture: string;
+  /** Its normal map (PNG or JPEG). */
+  normal?: string;
+  /** ID inside the pack (default: from the file name). */
+  id?: string;
+  name?: string;
+  tags?: PackGarment['tags'];
+  /** Trousers or shorts: two leg tubes, and a crotch that follows the groin. */
+  legs?: boolean;
+  /** The body it was made on (default male). */
+  body?: 'male' | 'female';
+}
+
+/** A pack's pack.json: the pack's details, its animations and its garments. */
 export interface PackSource {
   id: string;
   name: string;
@@ -50,7 +71,8 @@ export interface PackSource {
   license?: string;
   homepage?: string;
   description?: string;
-  animations: AnimationSource[];
+  animations?: AnimationSource[];
+  garments?: GarmentSource[];
 }
 
 /** A file's recordings: three.js's scene and clips (FBX, glTF) or a parsed BVH. */
@@ -270,23 +292,50 @@ export function parsePackSource(raw: unknown): PackSource {
   if (!s || typeof s !== 'object') throw Error('pack.json must be an object: { "id", "name", "animations": [...] }.');
   if (typeof s.id !== 'string' || !PACK_ID.test(s.id)) throw Error('pack.json needs an "id": 2 to 40 lower-case letters, digits and hyphens, such as "salsa-moves".');
   if (typeof s.name !== 'string' || !s.name.trim()) throw Error('pack.json needs a "name", such as "Salsa moves".');
-  if (!Array.isArray(s.animations) || !s.animations.length) throw Error('pack.json needs "animations": a list such as [{ "file": "basic.fbx", "name": "Salsa basic", "category": "Emotes" }].');
-  for (const [i, a] of s.animations.entries()) if (!a || typeof a.file !== 'string') throw Error(`Animation ${i + 1} in pack.json needs a "file".`);
+  if (s.animations !== undefined && !Array.isArray(s.animations)) throw Error('pack.json "animations" must be a list.');
+  if (s.garments !== undefined && !Array.isArray(s.garments)) throw Error('pack.json "garments" must be a list.');
+  if (!s.animations?.length && !s.garments?.length) throw Error('pack.json needs "animations", a list such as [{ "file": "basic.fbx", "name": "Salsa basic", "category": "Emotes" }], or "garments", such as [{ "file": "tee.obj", "texture": "tee.png", "name": "Tee" }].');
+  for (const [i, a] of (s.animations ?? []).entries()) if (!a || typeof a.file !== 'string') throw Error(`Animation ${i + 1} in pack.json needs a "file".`);
+  for (const [i, g] of (s.garments ?? []).entries()) {
+    if (!g || typeof g.file !== 'string') throw Error(`Garment ${i + 1} in pack.json needs a "file" (.obj, .glb or .gltf).`);
+    if (typeof g.texture !== 'string') throw Error(`Garment ${i + 1} (${g.file}) in pack.json needs a "texture" (a PNG or JPEG file).`);
+    if (g.body !== undefined && g.body !== 'male' && g.body !== 'female') throw Error(`Garment ${i + 1} (${g.file}): "body" is "male" or "female".`);
+    if (g.tags !== undefined && (!Array.isArray(g.tags) || g.tags.some((t) => !(GARMENT_TAGS as readonly string[]).includes(t)))) throw Error(`Garment ${i + 1} (${g.file}): "tags" are from ${GARMENT_TAGS.join(', ')}.`);
+  }
   return s as PackSource;
 }
 
-/** Builds a pack from its pack.json and a way to read its files. Reports each animation as it is converted. */
-export async function buildPack(source: PackSource, read: (file: string) => Promise<Uint8Array>, progress?: (message: string) => void): Promise<Pack> {
+/**
+ * Builds a pack from its pack.json and a way to read its files. Reports each animation and garment as it is made.
+ * Garments are fitted to Ara's bodies, so they need `lib` (the character data).
+ */
+export async function buildPack(source: PackSource, read: (file: string) => Promise<Uint8Array>, progress?: (message: string) => void, lib?: AssetLibrary): Promise<Pack> {
   const files = new Map<string, Promise<AnimationFile>>();
   const animations: PackAnimation[] = [];
-  for (const a of source.animations) {
+  for (const a of source.animations ?? []) {
     let file = files.get(a.file);
     if (!file) { file = read(a.file).then((bytes) => readAnimationFile(bytes, a.file));files.set(a.file, file); }
     const anim = packAnimation(await file, a.file, a);
     progress?.(`${anim.id}: ${anim.motion.duration.toFixed(2)} s${anim.motion.loop ? ', loops' : ''}, ${anim.motion.bones.length} bones`);
     animations.push(anim);
   }
-  const pack: Pack = { kind: PACK_KIND, version: PACK_VERSION, id: source.id, name: source.name.trim(), animations };
+  const garments: PackGarment[] = [], taken = new Set(animations.map((a) => a.id));
+  for (const g of source.garments ?? []) {
+    if (!lib) throw Error('Garments are fitted to Ara\'s bodies: build this pack with the character data (ara3d pack build).');
+    const label = g.name ?? cleanName(g.file.replace(/\.(obj|glb|gltf)$/i, ''));
+    const id = g.id ?? idFrom(label, taken, 'item');
+    if (!ITEM_ID.test(id)) throw Error(`${g.file}: the id "${id}" must be lower-case letters, digits and underscores.`);
+    taken.add(id);
+    const fitted = fitGarment(lib, await readGarmentFile(await read(g.file), g.file), { body: g.body, legs: g.legs });
+    const out: PackGarment = { id, name: label.slice(0, 60), mesh: toBase64(encodeGarment(id, fitted)), texture: toBase64(await read(g.texture)) };
+    if (g.tags?.length) out.tags = g.tags;
+    if (g.normal) out.normal = toBase64(await read(g.normal));
+    progress?.(`${id}: ${fitted.meta.vertexCount} points, hides ${fitted.hidden} of the body's, reaches ${fitted.reach.toFixed(1)} cm from it`);
+    garments.push(out);
+  }
+  const pack: Pack = { kind: PACK_KIND, version: PACK_VERSION, id: source.id, name: source.name.trim() };
+  if (animations.length) pack.animations = animations;
+  if (garments.length) pack.garments = garments;
   for (const key of ['author', 'license', 'homepage', 'description'] as const) if (source[key]) pack[key] = source[key];
   // The same checks every app makes when it opens the pack.
   return parsePack(JSON.stringify(pack));
