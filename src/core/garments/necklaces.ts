@@ -225,16 +225,26 @@ function goldNecklace(g: GCtx, st: GarmentStyle, drop = cm(7)): GPart[] {
   return [{ mesh: merge([cord(s.ring, cm(0.12), true), pendant])!, material: metal }];
 }
 
+/** True when the top worn lies in front of the lowest point of a strand on the skin: the neckline is closed there. */
+function frontCovered(g: GCtx, s: { ring: Vec3[] } | null): boolean {
+  if (!s || !g.worn?.length) return false;
+  let front = s.ring[0];
+  for (const p of s.ring) if (p[2] > front[2]) front = p;
+  return g.worn.some((q) => Math.abs(q[0] - front[0]) < cm(1) && Math.abs(q[1] - front[1]) < cm(1) && q[2] > front[2] - cm(0.2) && q[2] < front[2] + cm(2.5));
+}
+
 /**
  * A fine gold chain with a small drop pendant, resting on the skin inside an open neckline (under
  * the collars of a blouse and jacket).
  */
 function finePendant(g: GCtx, st: GarmentStyle): GPart[] {
-  const s = strand(g, cm(9), 0.1, true);
+  // A closed neckline (a crew-neck tee) would hide the chain: then it lies over the top.
+  const over = frontCovered(g, strand(g, cm(9), 0.1, true));
+  const s = strand(g, cm(9), 0.1, !over);
   if (!s) return [];
   // Under the top's cloth (wherever it lies in front of the chain) the chain sinks out of sight; it
   // shows only in the neckline's opening.
-  const worn = g.worn ?? [];
+  const worn = over ? [] : g.worn ?? [];
   s.ring = s.ring.map((p) => {
     const covered = worn.some((q) => Math.abs(q[0] - p[0]) < cm(0.8) && Math.abs(q[1] - p[1]) < cm(0.8) && q[2] > p[2] - cm(0.3) && q[2] < p[2] + cm(2));
     return covered ? v3.madd(p, v3.norm([p[0] - s.centre[0], 0, p[2] - s.centre[2]]), -cm(0.6)) : p;
@@ -398,7 +408,9 @@ function cubanChain(g: GCtx, st: GarmentStyle): GPart[] {
 function goldChains(g: GCtx, st: GarmentStyle): GPart[] {
   // Compact: two layers close round the neck, inside the collars, the lower resting on the top of
   // the sternum.
-  const rope = strand(g, cm(3), 0.1, true), curb = strand(g, cm(7), 0, true);
+  // Over a closed neckline (a crew-neck tee), where they would sink out of sight, they lie on the top.
+  const over = frontCovered(g, strand(g, cm(7), 0, true));
+  const rope = strand(g, cm(3), 0.1, !over), curb = strand(g, cm(7), 0, !over);
   const metal = mat('Gold chains', null, { color: st.color, roughness: 0.18, metalness: 1 });
   return part(merge([rope && ropeChain(rope, cm(0.24)), curb && curbLinks(curb, 0.6, 8, 3)]), metal);
 }

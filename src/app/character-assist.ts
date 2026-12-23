@@ -65,11 +65,12 @@ export function characterRules(cat:Catalog){
   rules.seed={type:'integer',minimum:0,maximum:1e9};rules.age=numeric(yearsToAge(12),1);rules.ageYears={...numeric(12,90),description:'Human years; use instead of normalized age, never both.'};
   for(const key of ['skinTint','hairTint','hairColor','outfitTint','beardColor','tattooInk'])rules[key]={type:'string',pattern:'^#[a-fA-F0-9]{6}$'};
   const items=(key:'skins'|'eyes'|'eyebrows'|'eyelashes'|'hair'|'outfits'|'shoes'|'hats'|'teeth')=>cat[key].map(i=>i.id);
+  const sewn=(slot:'top'|'bottom')=>cat.outfits.filter(o=>o.slot===slot).map(o=>o.id);
   const garments=(slot:string)=>GARMENTS.filter(g=>g.slot===slot).map(g=>g.id);
   Object.assign(rules,{
     skin:enumeration(['auto',...items('skins')]),eyes:enumeration(items('eyes')),eyebrows:enumeration(['none',...items('eyebrows')]),eyelashes:enumeration(['none',...items('eyelashes')]),
-    hair:enumeration(['none',...items('hair'),...HAIRSTYLES.map(h=>h.id)]),outfit:enumeration(['none',...items('outfits'),...OUTFIT_SETS.map(s=>s.id),...packGarments().map(g=>g.id)]),
-    top:enumeration(['none',...garments('top')]),jacket:enumeration(['none',...garments('jacket')]),bottom:enumeration(['none',...garments('bottom')]),
+    hair:enumeration(['none',...items('hair'),...HAIRSTYLES.map(h=>h.id)]),outfit:enumeration(['none',...cat.outfits.filter(o=>!o.slot).map(o=>o.id),...OUTFIT_SETS.map(s=>s.id),...packGarments().map(g=>g.id)]),
+    top:enumeration(['none',...sewn('top'),...garments('top')]),jacket:enumeration(['none',...garments('jacket')]),bottom:enumeration(['none',...sewn('bottom'),...garments('bottom')]),
     shoes:enumeration(['none','sandals','combat_boots','flipflops',...items('shoes'),...garments('feet')]),hat:enumeration(['none',...items('hats'),...garments('hat')]),
     detail:enumeration(DETAILS),rig:enumeration(['none','game','game_lite','full']),restPose:enumeration(['A','T']),weapon:enumeration(WEAPONS),carry:enumeration(CARRIED),
     vehicle:enumeration(VEHICLE_CHOICES),expression:enumeration(EXPRESSIONS),facialHair:enumeration(FACIAL_HAIR),hairSides:enumeration(HAIR_SIDES),hairline:enumeration(HAIRLINES),earrings:enumeration(EARRINGS),lipstick:enumeration(LIPSTICKS),outfitPattern:enumeration(OUTFIT_PATTERNS),eyeMakeup:enumeration(EYE_MAKEUP),browShave:enumeration(BROW_SHAVES),earringMetal:enumeration(['gold','silver']),teeth:enumeration(['none',...items('teeth')]),
@@ -194,7 +195,7 @@ PRESETS AND THEIR SETTINGS
 ${json(PRESETS)}
 
 INSTALLED ASSET CATALOGUE
-${json(Object.fromEntries((['skins','eyes','eyebrows','eyelashes','hair','outfits','shoes','hats','teeth']as const).map(key=>[key,cat[key].map(i=>({id:i.id,name:i.name,tags:i.tags}))])))}
+${json(Object.fromEntries((['skins','eyes','eyebrows','eyelashes','hair','outfits','shoes','hats','teeth']as const).map(key=>[key,cat[key].map(i=>({id:i.id,name:i.name,tags:i.tags,...(i.slot?{slot:i.slot}:{})}))])))}
 
 PROCEDURAL HAIR
 ${json(HAIRSTYLES)}

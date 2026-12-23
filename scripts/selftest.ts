@@ -296,7 +296,10 @@ cases.push(['extremes min', { ...DEFAULT_PARAMS, age: 0.2, muscle: 0, weight: 0,
 cases.push(['extremes max', { ...DEFAULT_PARAMS, age: 1, muscle: 1, weight: 1, height: 1, proportions: 1, gender: 1, detail: 'high' }]);
 const allSliders = Object.fromEntries(lib.catalog.sliders.flatMap((g) => g.sliders.map((s) => [s.id, s.bipolar ? -0.7 : 0.7])));
 cases.push(['every slider', { ...DEFAULT_PARAMS, modifiers: allSliders }]);
-for (const o of lib.catalog.outfits) cases.push([`outfit ${o.id}`, { ...DEFAULT_PARAMS, outfit: o.id, gender: o.tags.includes('Female') ? 0 : 1 }]);
+for (const o of lib.catalog.outfits) {
+  if (o.slot) cases.push([`sewn ${o.slot} ${o.id}`, { ...DEFAULT_PARAMS, outfit: 'none', [o.slot]: o.id }]);
+  else cases.push([`outfit ${o.id}`, { ...DEFAULT_PARAMS, outfit: o.id, gender: o.tags.includes('Female') ? 0 : 1 }]);
+}
 for (const h of lib.catalog.hair) cases.push([`hair ${h.id}`, { ...DEFAULT_PARAMS, hair: h.id, hat: 'fedora01' }]);
 // Every procedural garment, on a female and a male body, at medium and HD.
 for (const g of GARMENTS) {

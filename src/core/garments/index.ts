@@ -8,10 +8,12 @@ import { PATTERNS, type Pattern, type TexOut } from './textures';
 import { flipFlops } from './beach';
 import { setById, setStyles } from './sets';
 import { outfitSkirtMix } from './gowns';
+import { sewnSlot } from './sewn';
 
 export { GARMENTS, garmentById } from './catalog';
 export type { GarmentDef } from './kit';
 export { PATTERNS } from './textures';
+export { sewnSlot, setSewnPieces, type SewnSlot } from './sewn';
 export { archFeet } from './heels';
 export { OUTFIT_SETS, setById, setStyles, sharedPieces, type OutfitSet } from './sets';
 
@@ -24,6 +26,9 @@ export interface Dressing {
   top?: string;
   jacket?: string;
   bottom?: string;
+  /** Sewn pieces (catalog outfits with a slot) worn as the top and the bottom, in place of generated ones. */
+  sewnTop?: string;
+  sewnBottom?: string;
   underwear: boolean;
   accessories: string[];
   /** Built-in footwear, or a generated shoe's garment id (heels, sneakers, loafers). */
@@ -49,12 +54,16 @@ export function dressing(p: HumanParams): Dressing {
   // A fitted full outfit can still carry an outer jacket (the street racer's sportsuit).
   const jacket = garmentById.get(jacketId)?.slot === 'jacket' ? jacketId : undefined;
   const styles = set ? setStyles(set, p.garmentStyles) : p.garmentStyles;
-  if (pieces && !bottom && underwear && !(top && garmentById.get(top)?.fullLength)) bottom = 'briefs';
-  if (pieces && !top && p.gender < 0.5 && minor) top = 'tank_top';
+  const sewnTop = pieces && sewnSlot(topId) === 'top' ? topId : undefined;
+  const sewnBottom = pieces && sewnSlot(bottomId) === 'bottom' ? bottomId : undefined;
+  if (pieces && !bottom && !sewnBottom && underwear && !(top && garmentById.get(top)?.fullLength)) bottom = 'briefs';
+  if (pieces && !top && !sewnTop && p.gender < 0.5 && minor) top = 'tank_top';
   return {
     top,
     jacket,
     bottom,
+    sewnTop,
+    sewnBottom,
     underwear,
     accessories: [
       ...p.accessories.filter((a) => garmentById.get(a)?.slot === 'acc'),
@@ -100,17 +109,19 @@ export function genTexture(lib: AssetLibrary, key: string, make: () => TexOut): 
   return { map: color, normalMap: lib.hasTexture(normal) ? normal : undefined, alpha };
 }
 
-export function buildGarments(lib: AssetLibrary, coords: Float32Array, normals: Float32Array, faceVerts: Uint32Array, d: Dressing, outfits: Record<string, FittedOutfit> = {}): GPart[] {
+/** `under`: a sewn top already fitted (points in decimetres), which the accessories lie on. */
+export function buildGarments(lib: AssetLibrary, coords: Float32Array, normals: Float32Array, faceVerts: Uint32Array, d: Dressing, outfits: Record<string, FittedOutfit> = {}, under?: Float32Array): GPart[] {
   if (!d.top && !d.jacket && !d.bottom && !d.accessories.length && !d.footwear) return [];
   const body = makeBody(coords, normals, lib.base.arrays.regions as Uint8Array, lib.base.meta.joints);
   const g: GCtx = {
     body,
     faceVerts,
-    layered: { top: !!d.top, bottom: !!d.bottom && d.bottom !== 'briefs', topId: d.top, bottomId: d.bottom },
+    layered: { top: !!d.top || !!under, bottom: !!d.bottom && d.bottom !== 'briefs', topId: d.top, bottomId: d.bottom },
     underwear: d.underwear,
     texture: (key, make) => genTexture(lib, key, make),
     outfits,
   };
+  if (under) g.worn = Array.from({ length: under.length / 3 }, (_, i) => [under[i * 3], under[i * 3 + 1], under[i * 3 + 2]] as [number, number, number]);
   const parts: GPart[] = [];
   // Which parts are the top's and the jacket's.
   const tops = { top: new Set<GPart>(), jacket: new Set<GPart>() };
@@ -118,6 +129,7 @@ export function buildGarments(lib: AssetLibrary, coords: Float32Array, normals: 
     if (!id) return;
     const built = garmentById.get(id)!.build(g, styleOf(id, d.styles));
     parts.push(...built);
+    if (id === d.bottom) built.forEach((p) => (p.bottom = true));
     if (id === d.top) g.topParts = built;
     if (id === d.jacket) g.jacketParts = built;
     if (id === d.top && d.jacket) built.forEach((p) => tops.top.add(p));

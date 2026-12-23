@@ -3,6 +3,7 @@
  * MakeHuman data) and a loader that works in both the browser and Node.
  */
 import { decodePack, type Pack } from './pack';
+import { setSewnPieces, type SewnSlot } from './garments/sewn';
 
 export interface AssetMaterial {
   name: string;
@@ -86,6 +87,8 @@ export interface CatalogItem {
   /** Proxy pack file (relative to assets/), for mesh assets. */
   file?: string;
   material?: AssetMaterial;
+  /** An outfit that is one sewn piece, worn as a separate top or bottom instead of a full outfit. */
+  slot?: SewnSlot;
 }
 
 export interface Slider {
@@ -184,7 +187,7 @@ export class AssetLibrary {
       this.source.read('base.pack'),
       this.source.read('targets.pack'),
     ]);
-    this.catalog = JSON.parse(new TextDecoder().decode(cat));
+    this.useCatalog(JSON.parse(new TextDecoder().decode(cat)));
     this.base = decodePack<BaseMeta>(base);
     this.targets = decodeTargets(decodePack<TargetsMeta>(targets));
     return this;
@@ -201,7 +204,7 @@ export class AssetLibrary {
       this.source.read('web/index.json').catch(() => undefined),
     ]);
     if (!index) return this.init();
-    this.catalog = JSON.parse(new TextDecoder().decode(cat));
+    this.useCatalog(JSON.parse(new TextDecoder().decode(cat)));
     this.base = decodePack<BaseMeta>(base);
     const web = JSON.parse(new TextDecoder().decode(index)) as { textureSize: number; targets: Record<string, string>; full?: string[] };
     this.targetFiles = web.targets;this.webTextureSize = web.textureSize;this.fullTextures = new Set(web.full ?? []);
@@ -234,9 +237,14 @@ export class AssetLibrary {
     for (const [name, [offset, count, scale]] of Object.entries(pack.meta.targets)) table[name] = [start + offset, count, scale];
   }
 
+  private useCatalog(catalog: Catalog) {
+    this.catalog = catalog;
+    setSewnPieces(catalog.outfits);
+  }
+
   /** Catalog only (for UIs that delegate building to a worker). */
   async initCatalog(): Promise<this> {
-    this.catalog = JSON.parse(new TextDecoder().decode(await this.source.read('catalog.json')));
+    this.useCatalog(JSON.parse(new TextDecoder().decode(await this.source.read('catalog.json'))));
     return this;
   }
 

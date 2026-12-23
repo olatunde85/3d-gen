@@ -812,7 +812,7 @@ export function randomParams(seed: number, cat: Catalog, base: HumanParams = DEF
     const s = pick(r, sliders);
     modifiers[s.id] = s.bipolar ? Math.max(-1, Math.min(1, bell(0.55))) : range(0, 0.5);
   }
-  const outfits = ids(cat.outfits, female ? 'female' : 'male');
+  const outfits = ids(cat.outfits.filter((o) => !o.slot), female ? 'female' : 'male');
   return {
     ...base,
     seed,

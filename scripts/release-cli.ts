@@ -19,6 +19,8 @@ const root = resolve(import.meta.dirname, '..'), assets = join(root, 'public/ass
 const versionFile = join(cli, 'src/data-version.json'), DATA = JSON.parse(readFileSync(versionFile, 'utf8'));
 // Interface thumbnails are only used by the website, and the web copy (public/assets/web) only by the library.
 const SKIP = new Set(['thumbs', 'web']);
+// Sewn pieces are shown only in the local builder until they are released (see scripts/sewn-preview.ts).
+if (/"slot":/.test(readFileSync(join(assets, 'catalog.json'), 'utf8'))) throw Error('public/assets lists sewn pieces that are not released yet: rebuild it without them');
 execFileSync('npx', ['tsx', join(root, 'scripts/build-web-assets.ts')], { cwd: root, stdio: 'inherit' });
 
 function files(dir: string): string[] {

@@ -62,8 +62,12 @@ export function styleControls(ctx: Ctx, current: () => string) {
 
 export function piecesPanel(ctx: Ctx) {
   const { store } = ctx;
-  const opts = (slot: 'top' | 'jacket' | 'bottom', none: string): [string, string][] =>
-    [['none', none], ...GARMENTS.filter((g) => g.slot === slot && g.id !== 'briefs' && !g.setOnly).map((g) => [g.id, g.label] as [string, string])];
+  // Sewn pieces from the asset catalog (a polo, chinos) come first, then the generated garments.
+  const opts = (slot: 'top' | 'jacket' | 'bottom', none: string): [string, string][] => [
+    ['none', none],
+    ...ctx.lib.catalog.outfits.filter((o) => o.slot === slot).map((o) => [o.id, o.name] as [string, string]),
+    ...GARMENTS.filter((g) => g.slot === slot && g.id !== 'briefs' && !g.setOnly).map((g) => [g.id, g.label] as [string, string]),
+  ];
   // Always available: picking a top or bottom while a full outfit is worn switches to separate pieces
   // (an outfit set's pieces and colours carry over).
   const pick = (patch: Partial<HumanParams>) => {

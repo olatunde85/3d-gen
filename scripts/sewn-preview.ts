@@ -1,0 +1,37 @@
+/**
+ * Sewn pieces in preview: on the dev server only, the builder lists the pieces in vendor/sewn (pieces.json with their
+ * packs and textures, under the same paths as in public/assets) as if they were installed. Nothing is copied into
+ * public/assets, so site builds and the data release never carry them.
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { join, normalize } from 'node:path';
+import type { Plugin } from 'vite';
+
+export function sewnPreview(root: string): Plugin {
+  const dir = join(root, 'vendor/sewn'), list = join(dir, 'pieces.json');
+  return {
+    name: 'sewn-preview',
+    apply: 'serve',
+    configureServer(server) {
+      const base = server.config.base.replace(/\/$/, '') + '/assets/';
+      server.middlewares.use((req, res, next) => {
+        const path = (req.url ?? '').split('?')[0];
+        if (!existsSync(list) || !path.startsWith(base)) return next();
+        const rel = normalize(path.slice(base.length));
+        if (rel === 'catalog.json') {
+          const catalog = JSON.parse(readFileSync(join(root, 'public/assets/catalog.json'), 'utf8'));
+          const pieces = JSON.parse(readFileSync(list, 'utf8')) as { id: string }[], ids = new Set(pieces.map((p) => p.id));
+          catalog.outfits = [...catalog.outfits.filter((o: { id: string }) => !ids.has(o.id)), ...pieces];
+          res.setHeader('Content-Type', 'application/json');res.setHeader('Cache-Control', 'no-store');
+          res.end(JSON.stringify(catalog));return;
+        }
+        const file = join(dir, rel);
+        if (/^(proxies|textures)\/outfit_ara_[\w.-]+$/.test(rel) && file.startsWith(dir) && existsSync(file)) {
+          res.setHeader('Content-Type', rel.endsWith('.jpg') ? 'image/jpeg' : rel.endsWith('.png') ? 'image/png' : 'application/octet-stream');
+          res.setHeader('Cache-Control', 'no-store');res.end(readFileSync(file));return;
+        }
+        next();
+      });
+    },
+  };
+}

@@ -2,7 +2,7 @@
  * Refuses a deploy whose dist/ is missing part of the site: run by `npm run deploy:site` after the full build, so a
  * plain `npx vite build` (which leaves out the docs and the published schemas) can never go to production.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const dist = resolve(import.meta.dirname, '../dist');
@@ -14,6 +14,12 @@ const needed = [
 const missing = needed.filter((f) => !existsSync(join(dist, f)));
 if (missing.length) {
   console.error(`dist/ is incomplete, not deploying. Missing: ${missing.join(', ')}`);
+  process.exit(1);
+}
+// Sewn pieces are shown only in the local builder until they are released (see scripts/sewn-preview.ts).
+const sewn = readdirSync(join(dist, 'assets'), { recursive: true }).map(String).filter((f) => f.includes('outfit_ara_'));
+if (sewn.length || /"slot":/.test(readFileSync(join(dist, 'assets/catalog.json'), 'utf8'))) {
+  console.error(`dist/ carries sewn pieces that are not released yet, not deploying: ${sewn.slice(0, 4).join(', ') || 'catalog.json'}`);
   process.exit(1);
 }
 console.log(`dist/ complete (${needed.length} key files checked)`);
