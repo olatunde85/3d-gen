@@ -2,6 +2,11 @@
 
 Releases of the `ara3d` package (command-line tool, browser library, `<ara-character>` embed and MCP server) and of `ara3d-data`, the character data the library loads. Versions follow [semantic versioning](https://semver.org/). While the version starts with 0, a minor release (0.6 → 0.7) can change how something behaves; patch releases only fix things.
 
+## 0.34.0 — 2026-12-23 (with ara3d-data 1.4.0)
+
+- **Code animations:** `ara3d clip <file>` checks a clip and prints a link that opens it in the [Code animations](https://ara3dgen.com/tools/code-animations/) page, to play and download as an MP4, a GIF, a transparent WebM or PNG frames. Give it a code file (`ara3d clip app.py`) and the clip types it out in its language's colours; `--save` writes it as an `.ara-clip.json` to add steps to: highlights, an error and its fix, a change, a terminal's output, or writing, maths and diagrams on a whiteboard, with a voice-over line per step. `ara3d schema clip` prints the format.
+- **MCP:** `create_clip` lets an AI assistant write a code animation: it checks the steps, saves the `.ara-clip.json` and returns the link.
+
 ## 0.33.0 — 2026-12-22 (with ara3d-data 1.4.0)
 
 - **Usage counts:** the command line and MCP server count which commands and tools run and whether they worked, the version, and which assistant app started the MCP server, so improvements go where they help most. They never send files, names, paths, prompts or characters, and the site keeps daily totals only. A notice shows once, on stderr. Off with `ARA3D_TELEMETRY=0` or `DO_NOT_TRACK=1`, and off in CI. The library and the `<ara-character>` embed count nothing. Details: [Usage counts](https://ara3dgen.com/docs/usage-counts/).
