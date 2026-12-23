@@ -4,7 +4,7 @@ import { EYE_MAKEUP, LIPSTICKS } from '../core/looks/makeup';
 import { BROW_SHAVES } from '../core/looks/brows';
 import type { Catalog } from '../core/assets';
 import { DEFAULT_PARAMS, PRESETS, DETAILS, OUTFIT_PATTERNS, newFace, sanitizeParams, yearsToAge, type HumanParams } from '../core/params';
-import { GARMENTS, OUTFIT_SETS, PATTERNS } from '../core/garments';
+import { GARMENTS, OUTFIT_SETS, PATTERNS, WEAR_STATES } from '../core/garments';
 import { HAIRSTYLES, FACIAL_HAIR, EARRINGS, TATTOOS, HAIR_SIDES, HAIRLINES } from '../core/looks';
 import { EXPRESSIONS } from '../core/face';
 import { WEAPONS } from '../core/props/weapons';
@@ -47,7 +47,7 @@ Object.assign(FIELD_NOTES,{
   outfitPattern:'MakeHuman outfit fabric: as-made keeps its print; solid makes it one plain colour (outfitTint, or the outfit\'s own average colour when outfitTint is #ffffff).',
   outfit:'A complete outfit or outfit set ID, a loaded content pack\'s garment (<pack>/<garment>), or none to dress with separate pieces (top, jacket, bottom, shoes, hat).',
   underwear:'Briefs under the clothes. Only adults (18+) can switch it off.',
-  garmentStyles:'Pattern and colour per garment ID: {"pattern": ..., "color": "#RRGGBB", "color2": "#RRGGBB"}; jerseys (football_shirt, basketball_jersey) also take "number" (0-99).',
+  garmentStyles:'Pattern and colour per garment ID: {"pattern": ..., "color": "#RRGGBB", "color2": "#RRGGBB"}; jerseys (football_shirt, basketball_jersey) also take "number" (0-99); sewn pieces take "wear", how they are worn (["tucked"] tucks a top into the bottom; "open", "rolled", "cuffed" where the piece has them).',
   detail:'low: game proxy, about 5-10k triangles. medium: full body, about 30-40k. high: smoothed body and clothing, about 100-120k.',
   rig:'game: 65 bones with Mixamo names (retargets to Mixamo, Unity Humanoid and Unreal). game_lite: 25 bones, no fingers. full: 163 MakeHuman bones including the face. none: no skeleton.',
   faceBones:'Adds jaw and eye bones for facial animation.',
@@ -65,12 +65,12 @@ export function characterRules(cat:Catalog){
   rules.seed={type:'integer',minimum:0,maximum:1e9};rules.age=numeric(yearsToAge(12),1);rules.ageYears={...numeric(12,90),description:'Human years; use instead of normalized age, never both.'};
   for(const key of ['skinTint','hairTint','hairColor','outfitTint','beardColor','tattooInk'])rules[key]={type:'string',pattern:'^#[a-fA-F0-9]{6}$'};
   const items=(key:'skins'|'eyes'|'eyebrows'|'eyelashes'|'hair'|'outfits'|'shoes'|'hats'|'teeth')=>cat[key].map(i=>i.id);
-  const sewn=(slot:'top'|'bottom')=>cat.outfits.filter(o=>o.slot===slot).map(o=>o.id);
+  const sewn=(slot:'top'|'bottom'|'outer'|'dress')=>cat.outfits.filter(o=>o.slot===slot).map(o=>o.id);
   const garments=(slot:string)=>GARMENTS.filter(g=>g.slot===slot).map(g=>g.id);
   Object.assign(rules,{
     skin:enumeration(['auto',...items('skins')]),eyes:enumeration(items('eyes')),eyebrows:enumeration(['none',...items('eyebrows')]),eyelashes:enumeration(['none',...items('eyelashes')]),
     hair:enumeration(['none',...items('hair'),...HAIRSTYLES.map(h=>h.id)]),outfit:enumeration(['none',...cat.outfits.filter(o=>!o.slot).map(o=>o.id),...OUTFIT_SETS.map(s=>s.id),...packGarments().map(g=>g.id)]),
-    top:enumeration(['none',...sewn('top'),...garments('top')]),jacket:enumeration(['none',...garments('jacket')]),bottom:enumeration(['none',...sewn('bottom'),...garments('bottom')]),
+    top:enumeration(['none',...sewn('top'),...sewn('dress'),...garments('top')]),jacket:enumeration(['none',...sewn('outer'),...garments('jacket')]),bottom:enumeration(['none',...sewn('bottom'),...garments('bottom')]),
     shoes:enumeration(['none','sandals','combat_boots','flipflops',...items('shoes'),...garments('feet')]),hat:enumeration(['none',...items('hats'),...garments('hat')]),
     detail:enumeration(DETAILS),rig:enumeration(['none','game','game_lite','full']),restPose:enumeration(['A','T']),weapon:enumeration(WEAPONS),carry:enumeration(CARRIED),
     vehicle:enumeration(VEHICLE_CHOICES),expression:enumeration(EXPRESSIONS),facialHair:enumeration(FACIAL_HAIR),hairSides:enumeration(HAIR_SIDES),hairline:enumeration(HAIRLINES),earrings:enumeration(EARRINGS),lipstick:enumeration(LIPSTICKS),outfitPattern:enumeration(OUTFIT_PATTERNS),eyeMakeup:enumeration(EYE_MAKEUP),browShave:enumeration(BROW_SHAVES),earringMetal:enumeration(['gold','silver']),teeth:enumeration(['none',...items('teeth')]),
@@ -124,10 +124,13 @@ export function parseCharacterInput(source:string,cat:Catalog,initial:HumanParam
   if(object(patch.garmentStyles)){
     const defs=new Map<string,{patterns?:readonly string[]}>([...GARMENTS,...OUTFIT_SETS].map(g=>[g.id,g]));for(const [id,def]of Object.entries(CARRY_STYLES))defs.set(id,def);
     for(const preset of Object.values(PRESETS))for(const id of Object.keys(preset.garmentStyles??{}))if(!defs.has(id))defs.set(id,{patterns:PATTERNS});
+    for(const o of cat.outfits)if(o.slot&&!defs.has(o.id))defs.set(o.id,{patterns:PATTERNS});
     if(Object.keys(patch.garmentStyles).length>60)throw Error('Use at most 60 garment style overrides.');
     for(const [id,style]of Object.entries(patch.garmentStyles)){
       const def=defs.get(id);if(!def||!object(style))throw Error(`Unknown garment style: ${id}.`);
-      for(const [key,value]of Object.entries(style)){if(!['pattern','color','color2','number'].includes(key))throw Error(`Unsupported style field: ${key}.`);check(value,key==='pattern'?enumeration(def.patterns??PATTERNS):key==='number'?{type:'integer',minimum:0,maximum:99}:{type:'string',pattern:'^#[a-fA-F0-9]{6}$'},`garmentStyles.${id}.${key}`);}
+      for(const [key,value]of Object.entries(style)){
+        if(key==='wear'){if(!Array.isArray(value)||new Set(value).size!==value.length||value.some(w=>!(WEAR_STATES as readonly unknown[]).includes(w)))throw Error(`garmentStyles.${id}.wear: use ${WEAR_STATES.join(', ')}.`);continue;}
+        if(!['pattern','color','color2','number'].includes(key))throw Error(`Unsupported style field: ${key}.`);check(value,key==='pattern'?enumeration(def.patterns??PATTERNS):key==='number'?{type:'integer',minimum:0,maximum:99}:{type:'string',pattern:'^#[a-fA-F0-9]{6}$'},`garmentStyles.${id}.${key}`);}
     }
   }
   const result={...base,...patch,...('ageYears'in patch?{age:yearsToAge(patch.ageYears as number)}:{})};delete (result as Record<string,unknown>).ageYears;
@@ -141,7 +144,7 @@ export function characterSchema(cat:Catalog){
   properties.accessories={type:'array',maxItems:40,uniqueItems:true,items:enumeration(GARMENTS.filter(g=>g.slot==='acc').map(g=>g.id))};
   properties.tattoos={type:'array',maxItems:20,uniqueItems:true,items:enumeration(TATTOOS)};
   properties.modifiers={type:'object',additionalProperties:false,maxProperties:400,properties:Object.fromEntries([...modifierRanges(cat)].map(([id,range])=>[id,{type:'number',minimum:range.minimum,maximum:range.maximum,description:range.label}]))};
-  properties.garmentStyles={type:'object',maxProperties:60,propertyNames:{enum:[...new Set([...GARMENTS.map(g=>g.id),...OUTFIT_SETS.map(s=>s.id),...Object.keys(CARRY_STYLES),...Object.values(PRESETS).flatMap(p=>Object.keys(p.garmentStyles??{}))])]},additionalProperties:{type:'object',additionalProperties:false,properties:{pattern:enumeration(PATTERNS),color:{type:'string',pattern:'^#[a-fA-F0-9]{6}$'},color2:{type:'string',pattern:'^#[a-fA-F0-9]{6}$'},number:{type:'integer',minimum:0,maximum:99,description:'Jersey number (football_shirt, basketball_jersey).'}}}};
+  properties.garmentStyles={type:'object',maxProperties:60,propertyNames:{enum:[...new Set([...GARMENTS.map(g=>g.id),...OUTFIT_SETS.map(s=>s.id),...Object.keys(CARRY_STYLES),...Object.values(PRESETS).flatMap(p=>Object.keys(p.garmentStyles??{})),...cat.outfits.filter(o=>o.slot).map(o=>o.id)])]},additionalProperties:{type:'object',additionalProperties:false,properties:{pattern:enumeration(PATTERNS),color:{type:'string',pattern:'^#[a-fA-F0-9]{6}$'},color2:{type:'string',pattern:'^#[a-fA-F0-9]{6}$'},number:{type:'integer',minimum:0,maximum:99,description:'Jersey number (football_shirt, basketball_jersey).'},wear:{type:'array',uniqueItems:true,items:enumeration(WEAR_STATES),description:'How a sewn piece is worn: tucked (a top into the bottom), or open, rolled, cuffed where the piece has them.'}}}};
   for(const [key,description] of Object.entries(FIELD_NOTES))if(properties[key])properties[key]={...(properties[key] as object),description};
   return{$schema:'https://json-schema.org/draft/2020-12/schema',title:'Ara character input',type:'object',additionalProperties:false,required:['kind','version'],anyOf:[{required:['preset']},{required:['params']}],properties:{$schema:{type:'string',description:'Optional link to this schema, for editors.'},kind:{const:'ara-character'},version:{const:1},preset:enumeration(Object.keys(PRESETS)),newFace:{type:'integer',minimum:0,maximum:1_000_000_000,description:'A different face for the preset or character: new face features and brows, with everything else kept. The same number gives the same face. params still apply on top.'},params:{type:'object',additionalProperties:false,properties,not:{required:['age','ageYears']}}}};
 }

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { Catalog } from '../src/core/assets';
-import { PRESETS, DEFAULT_PARAMS, ageToYears } from '../src/core/params';
+import { PRESETS, DEFAULT_PARAMS, ageToYears, sanitizeParams } from '../src/core/params';
 import { characterExample, characterRules, characterSchema, generateCharacterGuide, parseCharacterInput } from '../src/app/character-assist';
 import {VEHICLE_CHOICES} from '../src/core/props/vehicles';
 import {characterSettings,readCharacterSettings} from '../src/app/character-file';
@@ -21,6 +21,19 @@ assert.equal(schema.properties.kind.const,'ara-character');assert.ok(guide.inclu
 for(const item of cat.hair)assert.ok(guide.includes('"'+item.id+'"'));for(const group of cat.sliders)for(const slider of group.sliders)assert.ok(guide.includes('"'+slider.id+'"'));
 for(const patch of [{height:5},{ageYears:4},{age:.5,ageYears:32},{seed:1.5},{hair:'invented'},{skin:'https://example.com/texture.png'},{outfit:'made-up'},{top:'made-up'},{accessories:['imaginary']},{accessories:['gloves','gloves']},{tattoos:['imaginary']},{modifiers:{'invented/slider':1}},{garmentStyles:{tank_top:{pattern:'invented'}}},{garmentStyles:{tank_top:{color:'red'}}},{garmentStyles:{unknown:{color:'#ffffff'}}},{faceBones:'yes'},{camera:'orbit'}])assert.throws(()=>parseCharacterInput(JSON.stringify({kind:'ara-character',version:1,params:patch}),cat),JSON.stringify(patch));
 for(const input of ['{bad','null',JSON.stringify({kind:'ara-studio',version:2}),JSON.stringify({kind:'ara-character',version:1,preset:'toString'}),JSON.stringify({kind:'ara-character',version:1,actors:[]}),JSON.stringify({kind:'ara-character',version:1,params:{__unsupported:true}}),' '.repeat(100001)])assert.throws(()=>parseCharacterInput(input,cat));
+// Sewn pieces by slot (served on the dev server only): a dress is a top, an outer layer a jacket, and each takes how it is worn.
+{
+ const piece=(id:string,slot:string,states?:Record<string,string>)=>({...cat.outfits[0],id,name:id,slot,...(states?{states}:{})});
+ const sewnCat={...cat,outfits:[...cat.outfits,piece('t_tee','top'),piece('t_coat','outer',{open:'t_coat_open'}),piece('t_coat_open','outer'),piece('t_dress','dress')]}as Catalog;
+ const read=(params:unknown)=>parseCharacterInput(JSON.stringify({kind:'ara-character',version:1,params}),sewnCat);
+ const worn=read({outfit:'none',top:'t_tee',jacket:'t_coat',bottom:'suit_trousers',garmentStyles:{t_tee:{wear:['tucked']},t_coat:{wear:['open']}}});
+ assert.equal(worn.jacket,'t_coat');assert.deepEqual(worn.garmentStyles.t_tee.wear,['tucked']);assert.deepEqual(worn.garmentStyles.t_coat.wear,['open']);
+ assert.equal(read({outfit:'none',top:'t_dress'}).top,'t_dress');
+ for(const params of [{jacket:'t_dress'},{top:'t_coat'},{garmentStyles:{t_tee:{wear:['inside-out']}}},{garmentStyles:{t_tee:{wear:'tucked'}}},{garmentStyles:{t_tee:{wear:['tucked','tucked']}}}])assert.throws(()=>read(params),JSON.stringify(params));
+ const styles=(characterSchema(sewnCat).properties.params.properties as Record<string,any>).garmentStyles;
+ assert.ok(styles.propertyNames.enum.includes('t_coat'));assert.deepEqual(styles.additionalProperties.properties.wear.items.enum,['tucked','open','rolled','cuffed']);
+ assert.equal(sanitizeParams({...DEFAULT_PARAMS,garmentStyles:{t_tee:{wear:['tucked','bogus']}}}as never).garmentStyles.t_tee.wear?.join(),'tucked');
+}
 console.log(`Character Assist: ${Object.keys(PRESETS).length} preset/params round trips, live catalogues, body ranges, styles, schema and invalid JSON passed (${guide.length} guide characters).`);
 
 for(const vehicle of VEHICLE_CHOICES){const p=parseCharacterInput(JSON.stringify({vehicle,vehicleStyle:{color:'#176a80',accentColor:'#e5ddd0',seatColor:'#393129',finish:'gloss',variant:'sport'}}),cat);assert.equal(p.vehicle,vehicle);assert.equal(p.vehicleStyle.color,'#176a80');assert.deepEqual(parseCharacterInput(JSON.stringify(p),cat),p);}

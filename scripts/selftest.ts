@@ -297,7 +297,7 @@ cases.push(['extremes max', { ...DEFAULT_PARAMS, age: 1, muscle: 1, weight: 1, h
 const allSliders = Object.fromEntries(lib.catalog.sliders.flatMap((g) => g.sliders.map((s) => [s.id, s.bipolar ? -0.7 : 0.7])));
 cases.push(['every slider', { ...DEFAULT_PARAMS, modifiers: allSliders }]);
 for (const o of lib.catalog.outfits) {
-  if (o.slot) cases.push([`sewn ${o.slot} ${o.id}`, { ...DEFAULT_PARAMS, outfit: 'none', [o.slot]: o.id }]);
+  if (o.slot) cases.push([`sewn ${o.slot} ${o.id}`, { ...DEFAULT_PARAMS, outfit: 'none', [o.slot === 'outer' ? 'jacket' : o.slot === 'dress' ? 'top' : o.slot]: o.id }]);
   else cases.push([`outfit ${o.id}`, { ...DEFAULT_PARAMS, outfit: o.id, gender: o.tags.includes('Female') ? 0 : 1 }]);
 }
 for (const h of lib.catalog.hair) cases.push([`hair ${h.id}`, { ...DEFAULT_PARAMS, hair: h.id, hat: 'fedora01' }]);

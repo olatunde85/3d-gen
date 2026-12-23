@@ -62,10 +62,13 @@ export function styleControls(ctx: Ctx, current: () => string) {
 
 export function piecesPanel(ctx: Ctx) {
   const { store } = ctx;
-  // Sewn pieces from the asset catalog (a polo, chinos) come first, then the generated garments.
+  // Sewn pieces from the asset catalog (a polo, chinos) come first, then the generated garments. A dress is picked as a
+  // top and an outer layer as a jacket; a piece's variants (worn open, rolled) come from how it is worn, not the list.
+  const sewn = ctx.lib.catalog.outfits, variants = new Set(sewn.flatMap((o) => Object.values(o.states ?? {})));
+  const slots = { top: ['top', 'dress'], jacket: ['outer'], bottom: ['bottom'] } as const;
   const opts = (slot: 'top' | 'jacket' | 'bottom', none: string): [string, string][] => [
     ['none', none],
-    ...ctx.lib.catalog.outfits.filter((o) => o.slot === slot).map((o) => [o.id, o.name] as [string, string]),
+    ...sewn.filter((o) => o.slot && (slots[slot] as readonly string[]).includes(o.slot) && !variants.has(o.id)).map((o) => [o.id, o.name] as [string, string]),
     ...GARMENTS.filter((g) => g.slot === slot && g.id !== 'briefs' && !g.setOnly).map((g) => [g.id, g.label] as [string, string]),
   ];
   // Always available: picking a top or bottom while a full outfit is worn switches to separate pieces
