@@ -10,7 +10,7 @@ import { boneFor } from '../src/core/rig/poses';
 import { qaxis,qmul,qrot, type Q } from '../src/core/anim/quat';
 const lib=await nodeLibrary();
 const distance=(a:number[],b:number[])=>Math.hypot(...a.map((x,i)=>x-b[i]));
-const affected=['walk_back','walk_proud','walk_cool','walk_hip_sway','walk_sultry','walk_strut','strafe_left','strafe_right','jump','jump_running','punch_low','laugh','wave','put_down',...CLIPS.filter(c=>c.category==='Turns'||/^pistol_|^rifle_/.test(c.id)).map(c=>c.id)];
+const affected=['walk_back','walk_proud','walk_cool','walk_hip_sway','walk_sultry','walk_strut','walk_relaxed','walk_brisk','walk_swagger','walk_cross_step','walk_hip_wiggle','stand_easy','stand_tall','pose_hands_on_hips','pose_arms_folded','pose_hands_in_pockets','strafe_left','strafe_right','jump','jump_running','punch_low','laugh','wave','put_down',...CLIPS.filter(c=>c.category==='Turns'||/^pistol_|^rifle_/.test(c.id)).map(c=>c.id)];
 let checks=0;
 for(const rig of ['game','game_lite','full']as const)for(const restPose of ['A','T']as const)for(const [name,body]of [['average',{}],['short female',{gender:0,height:.15,weight:.3,proportions:.2}],['tall broad',{gender:1,height:.9,weight:.85,muscle:.9}]]as const){
  const ch=await buildHuman(lib,{...DEFAULT_PARAMS,...body,rig,restPose,detail:'low',outfit:'none',hair:'none',faceShapes:false,carry:'parcel',weapon:'pistol'});

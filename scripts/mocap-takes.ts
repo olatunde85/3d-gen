@@ -1,8 +1,8 @@
 import type { MocapOptions } from '../src/core/anim/mocap';
 
 /**
- * Which CMU takes become which clips, and how they're cut. Takes are CMU trial ids
- * (subject_trial); see vendor/mocap/cmu/index.txt for descriptions.
+ * Which recorded takes become which clips, and how they're cut. CMU takes are trial ids (subject_trial; see
+ * vendor/mocap/cmu/index.txt for descriptions); 100STYLE takes are style_kind (FW a walk forwards, ID standing).
  */
 export interface MocapTake {
   /** Clip id: replaces the keyframed clip with that id, or adds a clip (see clips/index.ts). */
@@ -16,7 +16,19 @@ export interface MocapTake {
   ground?: boolean;
   /** Mirror left to right (e.g. a strafe left from a recorded strafe right). */
   mirror?: boolean;
+  /** Where the take comes from (default CMU). */
+  source?: '100style';
+  /** Frames a second it is baked at (default 60; standing takes keep their look at 30, in half the data). */
+  fps?: number;
 }
+
+/** 100STYLE's skeleton (Xsens) -> our game-rig bones: its four chest joints share our three, toes left out like CMU's. */
+export const STYLE100_MAP: Readonly<Record<string, string>> = {
+  Hips: 'Hips', Chest: 'Spine', Chest2: 'Spine1', Chest4: 'Spine2', Neck: 'Neck', Head: 'Head',
+  ...Object.fromEntries(['Left', 'Right'].flatMap((s) => [['Collar', 'Shoulder'], ['Shoulder', 'Arm'], ['Elbow', 'ForeArm'], ['Wrist', 'Hand'], ['Hip', 'UpLeg'], ['Knee', 'Leg'], ['Ankle', 'Foot']].map(([a, b]) => [s + a, s + b]))),
+};
+/** 100STYLE (Ian Mason, Sebastian Starke, Taku Komura; CC BY 4.0): one zip, its takes read out of it by range requests. */
+export const STYLE100_ZIP = 'https://zenodo.org/api/records/8127870/files/100STYLE.zip/content';
 
 export const MOCAP_TAKES: MocapTake[] = [
   { id: 'walk', take: '07_01', loop: true, cut: { start: 1.0, loopSearch: [0.9, 1.4] } },
@@ -49,6 +61,16 @@ export const MOCAP_TAKES: MocapTake[] = [
   { id: 'walk_hip_sway', take: '105_30', loop: true, cut: { start: 6.858, loopSearch: [1.9, 2.05] } },
   { id: 'walk_sultry', take: '137_38', loop: true, cut: { start: 3.067, loopSearch: [1.62, 1.78] } },
   { id: 'walk_strut', take: '142_18', loop: true, cut: { start: 2.2, loopSearch: [1.74, 1.9] } },
+  // 100STYLE: walks a stride from a straight pass, standing takes and held poses looped from where the actor has
+  // settled, and spins in place looped over whole turns.
+  ...([
+    ['walk_relaxed', 'Neutral_FW', 10.034, 1.35], ['walk_brisk', 'Proud_FW', 11.5, 1.233], ['walk_swagger', 'Strutting_FW', 13.667, 1.367],
+    ['walk_cross_step', 'CrossOver_FW', 12.9, 1.567], ['walk_hip_wiggle', 'WiggleHips_FW', 1.867, 1.483],
+    ['stand_easy', 'Neutral_ID', 13.734, 4.1], ['stand_tall', 'Proud_ID', 10.734, 4.0],
+    ['pose_hands_on_hips', 'Akimbo_ID', 10.0, 4.033], ['pose_arms_folded', 'ArmsFolded_ID', 12.2, 6.5], ['pose_hands_in_pockets', 'HandsInPockets_ID', 16.967, 4.0],
+  ] as const).map(([id, take, start, len]): MocapTake => ({ id, take, source: '100style', loop: true, ...(take.endsWith('_ID') ? { fps: 30 } : {}), cut: { start, loopSearch: [len - 0.04, len + 0.04] } })),
+  { id: 'spin_right', take: 'SpinClock_ID', source: '100style', loop: true, cut: { start: 8.5, loopSearch: [3.0, 4.4] } },
+  { id: 'spin_left', take: 'SpinAntiClock_ID', source: '100style', loop: true, cut: { start: 8.5, loopSearch: [3.0, 4.4] } },
 ];
 
 /** Where setup-assets downloads each take: cgspeed's BVH conversion, mirrored on GitHub (zip per take). */
