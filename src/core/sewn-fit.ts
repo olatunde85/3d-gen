@@ -518,8 +518,6 @@ export function intoWaistband(P: Float32Array, bottom: Float32Array, over: Float
   }
   for (const v of own) for (let a = 0; a < A; a++) if (v[a] === Infinity) v[a] = NaN;
   if (!out.every((v) => round(v, 2)) || !own.every((v) => round(v, 1))) return;
-  // A belt is stiff: its edges flare at most 4 mm from its middle where the cloth widens below or above it.
-  for (const k of [0, 2]) for (let a = 0; a < A; a++) out[k][a] = Math.min(out[k][a], out[1][a] + 0.04);
   const shift = T.map((_, k) => { const v = new Float64Array(A); for (let a = 0; a < A; a++) v[a] = out[k][a] + gap - own[k][a]; round(v, 1); return v; });
   // A top hanging over the bottom across the belt's height: the belt stays under it.
   const hang = new Float64Array(A).fill(Infinity);
