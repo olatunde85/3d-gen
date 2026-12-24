@@ -116,6 +116,7 @@ export class StudioActor {
     this.skirtLegs = SkirtLegs.for(character);
     this.skirtLegs?.dress(geo, m.hang!, materials);
     this.mesh = new THREE.SkinnedMesh(geo, materials);
+    this.skirtLegs?.shadows(this.mesh);
     this.bones = rig.bones.map((b, i) => { const bone = new THREE.Bone(), { t, R } = localTransform(rig.bones, i);
       bone.name = b.name; bone.position.set(...t); bone.quaternion.set(...quatOf(R)); return bone; });
     rig.bones.forEach((b, i) => (b.parent < 0 ? this.mesh : this.bones[b.parent]).add(this.bones[i]));

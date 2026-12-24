@@ -106,11 +106,41 @@ export class SkirtLegs {
     for (const i of this.materials) if (materials[i]) this.shade(materials[i]);
   }
 
-  dispose() {
-    this.data.dispose();
+  /**
+   * Casts the mesh's hanging cloth's shadow as it is drawn, off the legs. three.js draws a mesh's shadow with one depth
+   * material for all its parts (or its own copies for alpha-tested parts, such as hair); the cloth's parts take a
+   * depth material that pushes them as `shade` does, and the rest keep three's own: the mesh's custom depth material is
+   * the cloth's for the part about to be drawn, which follows the one just drawn.
+   */
+  shadows(mesh: THREE.Mesh) {
+    const depth = new THREE.MeshDepthMaterial(), distance = new THREE.MeshDistanceMaterial(), mine = new Set(this.materials);
+    this.shade(depth, true);
+    this.shade(distance, true);
+    this.shadowMaterials = [depth, distance];
+    const materials = () => (Array.isArray(mesh.material) ? mesh.material : [mesh.material]);
+    const groups = mesh.geometry.groups;
+    /** The next group drawn after `from` (the first, from -1), as three.js goes through them. */
+    const after = (from: number) => {
+      const ms = materials();
+      for (let k = 1; k <= groups.length; k++) { const g = (from + k + groups.length) % groups.length; if (ms[groups[g].materialIndex ?? 0]?.visible) return g; }
+      return -1;
+    };
+    let next = after(-1);
+    const cloth = () => next >= 0 && mine.has(groups[next].materialIndex ?? 0);
+    Object.defineProperty(mesh, 'customDepthMaterial', { configurable: true, get: () => (cloth() ? depth : undefined), set: () => {} });
+    Object.defineProperty(mesh, 'customDistanceMaterial', { configurable: true, get: () => (cloth() ? distance : undefined), set: () => {} });
+    mesh.onAfterShadow = (_r, _o, _c, _s, _g, _d, group) => { next = after(group ? groups.indexOf(group as unknown as (typeof groups)[number]) : -1); };
   }
 
-  private shade(material: THREE.Material) {
+  private shadowMaterials: THREE.Material[] = [];
+
+  dispose() {
+    this.data.dispose();
+    this.shadowMaterials.forEach((m) => m.dispose());
+  }
+
+  /** Pushes the cloth off the legs in a material's skinning; `depth`: a shadow's depth material (points only). */
+  private shade(material: THREE.Material, depth = false) {
     const legs = this.legs, data = this.data;
     const before = material.onBeforeCompile.bind(material), key = material.customProgramCacheKey.bind(material);
     const f = (x: number) => x.toFixed(5);
@@ -168,7 +198,7 @@ vec3 hangPoint(float slot, out vec3 rest) {
   return p + offLegs(a.xyz, p) * a.w;
 }
 #endif`)
-        .replace('#include <skinnormal_vertex>', `#include <skinnormal_vertex>
+        .replace('#include <skinnormal_vertex>', depth ? '#include <skinnormal_vertex>' : `#include <skinnormal_vertex>
 #ifdef USE_SKINNING
   vec3 legOffset = vec3(0.0);
   if (hang > 0.001) {
@@ -188,7 +218,10 @@ vec3 hangPoint(float slot, out vec3 rest) {
     }
   }
 #endif`)
-        .replace('#include <skinning_vertex>', `#include <skinning_vertex>
+        .replace('#include <skinning_vertex>', depth ? `#include <skinning_vertex>
+#ifdef USE_SKINNING
+  if (hang > 0.001) transformed += offLegs(position, skinPoint(position, skinIndex, skinWeight)) * hang;
+#endif` : `#include <skinning_vertex>
 #ifdef USE_SKINNING
   transformed += legOffset;
 #endif`);

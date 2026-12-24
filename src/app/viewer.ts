@@ -211,6 +211,7 @@ export class Viewer {
       this.skirtLegs = SkirtLegs.for(ch);
       this.skirtLegs?.dress(geo, m.hang!, mats);
       const sk = new THREE.SkinnedMesh(geo, mats);
+      this.skirtLegs?.shadows(sk);
       this.bones = ch.rig.bones.map((b, i) => {
         const bone = new THREE.Bone();
         bone.name = b.name;
