@@ -371,7 +371,7 @@ function dropSpecks(m: PolyMesh, hidden: Uint8Array, most: number) {
 /**
  * Tucks a top (`P`, its body vertices `near`) into the bottom worn under it (`bottom`, its points): round the waist,
  * read as the bottom's top edge by direction round its centre, the top is drawn in along the body's normal to 3 mm
- * inside the bottom's innermost layer there, eased in over the 3 cm above the edge (the top blouses over it). Its
+ * inside the bottom's innermost layer there, eased in over the 3 cm above the edge, where the cloth blouses out a little. Its
  * sleeves are left as they are. Returns, per point, how deep under the edge it lies (`depth`, decimetres, 0 above it),
  * for the caller to cut away what lies well inside, and how far it is drawn in (`pull`, 0 to 1 once under the edge).
  */
@@ -429,9 +429,13 @@ export function tuckInto(P: Float32Array, near: Int32Array, bottom: Float32Array
     let local = inner[v];
     inB(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], (j) => { local = Math.min(local, offB[j]); });
     const d = offset(P, i, v, b), want = Math.max(0.012, Math.min(at(to, a), local - 0.03));
-    if (d <= want) continue;
-    const by = (want - d) * s;
-    for (let k = 0; k < 3; k++) P[i * 3 + k] += by * b.normals[v * 3 + k];
+    // Above the edge the cloth blouses: it eases out a few millimetres, most about 1 cm up and gone by 5 cm, as
+    // fabric does where it is pulled down into a waistband; more at the back and sides (9 mm) than the front (4 mm).
+    const h = y - e, front = Math.max(0, (P[i * 3 + 2] - cz) / (Math.hypot(P[i * 3] - cx, P[i * 3 + 2] - cz) || 1));
+    const rise = Math.min(1, Math.max(0, h / 0.08)), fall = Math.min(1, Math.max(0, (h - 0.12) / 0.38));
+    const blouse = h > 0 ? (0.09 - 0.05 * front) * rise * rise * (3 - 2 * rise) * (1 - fall * fall * (3 - 2 * fall)) : 0;
+    const by = (d > want ? (want - d) * s : 0) + blouse;
+    if (by) for (let k = 0; k < 3; k++) P[i * 3 + k] += by * b.normals[v * 3 + k];
   }
   return { depth, pull };
 }

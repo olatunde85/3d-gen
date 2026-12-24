@@ -145,7 +145,7 @@ An outfit dresses the whole character, as Ara's full outfits do. The other slots
 
 Make every garment on the reference body where it is worn, except a bag held in the hand: make that on its own, in metres, with the grip of its handle at the origin, hanging down (−y) and its front toward +z.
 
-A skirt (`"slot": "bottom", "skirt": true`) hangs free of the shoes, and past the knees it moves as one round both legs, shared between the hips and the thighs, so it never splits between the legs as they stride. A top tucked into it goes inside its waistband.
+A skirt (`"slot": "bottom", "skirt": true`) hangs free of the shoes, and past the knees it moves as one round both legs, shared between the hips and the thighs, so it never splits between the legs as they stride. In the apps its cloth is kept off the legs as they move: a knee stepping forward or a calf kicking back carries the cloth with it instead of coming through (exported files carry the skin weights, not this). A top tucked into it goes inside its waistband.
 
 ```json
 {
