@@ -51,6 +51,7 @@ export class Viewer {
   onTick?: (clip: Clip | null, t: number) => void;
   private loader = new THREE.TextureLoader();
   private texCache = new Map<string, THREE.Texture>();
+  private pendingTextures = 0;
   private framedHeight = 0;
   /** The shown character's height (the close-up always follows it). */
   private height = 0;
@@ -79,6 +80,7 @@ export class Viewer {
     const rim = new THREE.DirectionalLight('#b8c8ff', 1.2);
     rim.position.set(-2.5, 3, -3);
     this.scene.add(rim);
+    this.lights = { key, rim };
 
     const ground = new THREE.Mesh(
       new THREE.CircleGeometry(4, 64).rotateX(-Math.PI / 2),
@@ -108,11 +110,18 @@ export class Viewer {
 
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
+    let last = performance.now();
     const loop = () => {
+      requestAnimationFrame(loop);
+      if (this.paused) return;
+      const now = performance.now();
+      if (this.turnSpeed) this.facing = (this.facing + this.turnSpeed * (now - last) / 1000) % 360;
+      last = now;
+      if (this.mesh) this.mesh.rotation.y = (this.facing * Math.PI) / 180;
+      this.walk();
       this.tick();
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
-      requestAnimationFrame(loop);
     };
     loop();
   }
@@ -129,7 +138,9 @@ export class Viewer {
     const key = file + color;
     let t = this.texCache.get(key);
     if (!t) {
-      t = this.loader.load(this.textureUrl(file));
+      this.pendingTextures++;
+      const done = () => { this.pendingTextures--; };
+      t = this.loader.load(this.textureUrl(file), done, undefined, done);
       t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       t.anisotropy = 8;
       t.wrapS = t.wrapT = THREE.RepeatWrapping; // procedural fabrics tile beyond 0..1
@@ -268,6 +279,8 @@ export class Viewer {
       this.camera.position.set(0.22, h * 0.95, 0.7);
     } else if(this.ride){
       const box=this.ride.bounds,size=box.getSize(new THREE.Vector3()),centre=box.getCenter(new THREE.Vector3());centre.y=Math.max(centre.y,this.height*.55);const d=Math.max(size.x,size.y+this.height*.4,size.z)*1.4+.5;this.controls.target.copy(centre);this.camera.position.copy(centre).add(new THREE.Vector3(d*.4,d*.28,d));
+    } else if (this.straightOn && !this.climbing) {
+      this.frontView();
     } else {
       // Full body with a little headroom for jumps and raised weapons; a climb from the floor to the top of the reach.
       const dist = this.climbing ? h * 3 + 0.5 : h * 2.45 + 0.5, mid = this.climbing ? h * 0.75 : h * 0.5;
@@ -350,7 +363,7 @@ export class Viewer {
     // Blood keeps spreading while the last pose holds.
     this.updateBlood(el);
     const swimming = this.clip?.category === 'Swimming';
-    this.floor.water.visible = swimming;this.floor.ground.visible = this.floor.grid.visible = !swimming;
+    this.floor.water.visible = swimming;this.floor.ground.visible = !swimming && this.stage !== 'venue';this.floor.grid.visible = !swimming && this.stage === 'floor';
     this.updateVehicle(frame,t);
     this.onTick?.(this.clip, t);
   }
@@ -416,6 +429,130 @@ export class Viewer {
   setSkeleton(on: boolean) {
     this.showSkeleton = on;
     if (this.helper) this.helper.visible = on;
+  }
+
+  private lights!: { key: THREE.DirectionalLight; rim: THREE.DirectionalLight };
+  private wall: THREE.Mesh | null = null;
+  private stage: 'floor' | 'wall' | 'venue' = 'floor';
+  private venue: THREE.Group | null = null;
+  /** Which way the character faces, in degrees (0 = towards the camera's start); the set and lights stay put. */
+  facing = 0;
+  /** Degrees per second the character turns on the spot (0 = still). */
+  turnSpeed = 0;
+
+  /**
+   * The set the character stands in: the builder's dark floor with its grid; Ara Style's warm studio wall, lit from the
+   * front left so the character casts a soft shadow on the wall behind; or one of Studio's sets (a venue: its group,
+   * colours and exposure), the character standing at its origin.
+   */
+  setStage(stage: 'floor' | 'wall' | { group: THREE.Group; background: string; key: string; fill: string; exposure: number }) {
+    const kind = typeof stage === 'string' ? stage : 'venue';
+    if (this.venue) { this.scene.remove(this.venue); this.venue = null; }
+    this.stage = kind;
+    const wall = kind === 'wall', venue = typeof stage === 'string' ? null : stage, { key, rim } = this.lights, ground = this.floor.ground as THREE.Mesh;
+    if (wall && !this.wall) {
+      this.wall = new THREE.Mesh(new THREE.PlaneGeometry(16, 8), new THREE.MeshStandardMaterial({ color: '#ad8670', roughness: 1 }));
+      this.wall.position.set(0, 4, -0.55);
+      this.wall.receiveShadow = true;
+      this.scene.add(this.wall);
+    }
+    if (this.wall) this.wall.visible = wall;
+    if (venue) {
+      this.venue = venue.group;
+      // Ceilings would hide the character from the camera's height; the camera stays inside the set's open floor.
+      venue.group.traverse((o) => { if (o.userData.ceiling) o.visible = false; });
+      this.scene.add(venue.group);
+    }
+    (this.scene.background as THREE.Color).set(venue ? venue.background : wall ? '#ad8670' : '#18181b');
+    this.scene.fog = venue ? new THREE.Fog(venue.background, 12, 45) : null;
+    this.renderer.toneMappingExposure = venue ? venue.exposure : 1.1;
+    (ground.material as THREE.MeshStandardMaterial).color.set(wall ? '#9c7560' : '#2a2a2f');
+    ground.visible = kind !== 'venue';
+    this.floor.grid.visible = kind === 'floor';
+    key.position.set(...((venue ? [3.2, 6, 4] : wall ? [-2.6, 3.0, 3.2] : [2, 4, 3]) as [number, number, number]));
+    key.color.set(venue ? venue.key : wall ? '#ffdcb8' : '#fff4ea');
+    key.intensity = venue ? 3 : wall ? 2.6 : 2.4;
+    Object.assign(key.shadow.camera, venue ? { left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 25 } : wall ? { left: -3, right: 3, top: 3.5, bottom: -1.5, near: 0.5, far: 14 } : { left: -1.5, right: 1.5, top: 2.5, bottom: -0.5, near: 0.5, far: 12 });
+    key.shadow.camera.updateProjectionMatrix();
+    rim.color.set(venue ? venue.fill : wall ? '#ffd0a8' : '#b8c8ff');
+    rim.intensity = venue ? 1.8 : wall ? 0.5 : 1.2;
+    this.scene.environmentIntensity = venue ? 0.5 : wall ? 0.7 : 0.55;
+  }
+
+  /**
+   * A walkway (Ara Style's runway): while a clip that travels plays, the character walks along z from the first value
+   * to the second, then starts again from the first, the camera and the key light keeping with it. Null = in place.
+   */
+  walkway: [number, number] | null = null;
+  private walked = 0;
+  private walk() {
+    if (!this.mesh) return;
+    let z = 0;
+    if (this.walkway && this.clip?.travel?.[2]) {
+      const [a, b] = this.walkway, speed = this.clip.travel[2] / this.clip.duration, t = performance.now() / 1000 - this.clipStart;
+      z = a + ((t * speed) % (b - a));
+    }
+    const dz = z - this.walked;
+    if (!dz) return;
+    this.walked = z;
+    this.mesh.position.z = z;
+    this.camera.position.z += dz;
+    this.controls.target.z += dz;
+    this.lights.key.position.z += dz;
+    this.lights.key.target.position.z += dz;
+    this.lights.key.target.updateMatrixWorld();
+  }
+
+  /** Frame the character straight on whenever it is framed (Ara Style), instead of from the front right. */
+  straightOn = false;
+  /** Looks at the character straight on (front, side or back come from turning it with `facing`). */
+  frontView() {
+    const h = this.framedHeight || 1.75, dist = h * 2.0 + 0.5;
+    this.controls.target.set(0, h * 0.5, 0);
+    this.camera.position.set(0, h * 0.56, dist);
+  }
+
+  /** Stops drawing frames (a viewer that only makes stills: see `still`). */
+  paused = false;
+
+  /** Resolves once every texture asked for so far has loaded (or failed). */
+  async texturesReady(): Promise<void> {
+    while (this.pendingTextures > 0) await new Promise((r) => setTimeout(r, 40));
+  }
+
+  /**
+   * Draws one frame of the shown character `t` seconds into `clip`, straight on, framed from the top of the head
+   * down `span` of its height (1 = the whole figure), and returns it as a JPEG.
+   */
+  async still(clip: Clip | null, t: number, span = 1): Promise<Blob | null> {
+    this.blendFrom = null;
+    this.clip = clip;
+    this.clipStart = performance.now() / 1000 - t;
+    const h = this.height || this.framedHeight || 1.75, fov = (this.camera.fov * Math.PI) / 180;
+    const view = h * (span + 0.06), centre = h * (1.02 - span / 2) ;
+    const dist = view / (2 * Math.tan(fov / 2));
+    this.controls.target.set(0, centre, 0);
+    this.camera.position.set(0, centre + h * 0.02, dist);
+    this.camera.lookAt(this.controls.target);
+    await this.texturesReady();
+    if (this.mesh) this.mesh.rotation.y = (this.facing * Math.PI) / 180;
+    this.tick();
+    this.renderer.render(this.scene, this.camera);
+    return new Promise((res) => this.canvas.toBlob(res, 'image/jpeg', 0.86));
+  }
+
+  /** Limits how far the camera can be swung round (radians either side of the front; Infinity = freely). */
+  limitOrbit(azimuth: number) {
+    this.controls.minAzimuthAngle = -azimuth;
+    this.controls.maxAzimuthAngle = azimuth;
+  }
+
+  /** Where a bone of the shown character is on the canvas (CSS pixels, current pose), or undefined. */
+  bonePoint(name: string): { x: number; y: number } | undefined {
+    const bone = this.bones.find((b) => b.name === name);
+    if (!bone) return undefined;
+    const v = bone.getWorldPosition(new THREE.Vector3()).project(this.camera);
+    return { x: ((v.x + 1) / 2) * this.canvas.clientWidth, y: ((1 - v.y) / 2) * this.canvas.clientHeight };
   }
 
   /** The canvas this viewer renders to (for share images). */

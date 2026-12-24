@@ -1,0 +1,40 @@
+/**
+ * Ara Style: try complete looks on a muse (or the character from the builder), change any piece or how it is worn, and see it
+ * live on a studio set. The same services as the builder (asset library, build worker, viewer, store, undo), with a
+ * character of its own.
+ */
+import { AssetLibrary, fetchSource } from '../core/assets';
+import { Engine } from '../app/engine';
+import { Viewer } from '../app/viewer';
+import { Store } from '../app/ui/store';
+import { generation } from '../app/ui/generation';
+import { history } from '../app/ui/history';
+import { $ } from '../app/ui/dom';
+import { encodeCharacter } from '../app/share';
+import { loadWardrobe } from './looks';
+import { lookbook } from './lookbook';
+import { Previews } from './previews';
+import { clipById } from '../core/anim/clips';
+
+const assetsUrl = new URL(`${import.meta.env.BASE_URL}assets/`, location.href).href;
+const lib = await new AssetLibrary(fetchSource(assetsUrl)).initCatalog();
+const engine = new Engine(lib, assetsUrl);
+const viewer = new Viewer($<HTMLCanvasElement>('#viewport'), (f) => lib.textureUrl(f));
+viewer.straightOn = true;
+viewer.limitOrbit(0.6);
+// Its own character, so trying muses and looks here leaves the builder's alone.
+const store = new Store('ara.style.human');
+const base = { lib, cat: lib.catalog, viewer, engine, store };
+const gen = generation(base);
+const wardrobe = await loadWardrobe(assetsUrl, lib.catalog);
+const previews = new Previews(lib, assetsUrl, () => clipById.get('idle') ?? null);
+lookbook({ ...base, whenIdle: gen.whenIdle, playClip: () => {} }, wardrobe, history(store), previews);
+store.emit('sync');
+gen.regenerate();
+
+$('#to-studio').addEventListener('click', async () => {
+  await gen.whenIdle();
+  const url = new URL(`${import.meta.env.BASE_URL}studio/`, location.href);
+  url.hash = new URLSearchParams({ c: encodeCharacter(store.params), detail: store.params.detail }).toString();
+  location.assign(url.href);
+});

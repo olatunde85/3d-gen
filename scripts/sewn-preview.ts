@@ -1,7 +1,8 @@
 /**
  * Sewn pieces in preview: on the dev server only, the builder lists the pieces in vendor/sewn (pieces.json with their
  * packs and textures, under the same paths as in public/assets) as if they were installed. Nothing is copied into
- * public/assets, so site builds and the data release never carry them.
+ * public/assets, so site builds and the data release never carry them. Ara Style's looks for those pieces (style/looks.json,
+ * style/wardrobe.json and the lineup pictures) are served from vendor/sewn/style the same way.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join, normalize } from 'node:path';
@@ -26,6 +27,11 @@ export function sewnPreview(root: string): Plugin {
           res.end(JSON.stringify(catalog));return;
         }
         const file = join(dir, rel);
+        // Ara Style's private looks and wardrobe notes, with their lineup pictures.
+        if (/^style\/[\w.-]+\.(json|jpg|webp)$/.test(rel) && file.startsWith(dir) && existsSync(file)) {
+          res.setHeader('Content-Type', rel.endsWith('.json') ? 'application/json' : rel.endsWith('.jpg') ? 'image/jpeg' : 'image/webp');
+          res.setHeader('Cache-Control', 'no-store');res.end(readFileSync(file));return;
+        }
         if (/^(proxies|textures)\/outfit_ara_[\w.-]+$/.test(rel) && file.startsWith(dir) && existsSync(file)) {
           res.setHeader('Content-Type', rel.endsWith('.jpg') ? 'image/jpeg' : rel.endsWith('.png') ? 'image/png' : 'application/octet-stream');
           res.setHeader('Cache-Control', 'no-store');res.end(readFileSync(file));return;

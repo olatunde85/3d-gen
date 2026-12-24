@@ -688,7 +688,11 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     if (slot !== 'outer' && slot !== 'bottom') dressedParts.push(parts.length);
     // Sewn cloth's inside (seen through a hem, a cuff or a hood) is in its own shade.
     const inside = pOutfit.meta.sewn && mat.doubleSided ? { inside: INSIDE_SHADE } : {};
-    parts.push([outfitMesh, slot ? { ...mat, name: SLOT_NAMES[slot], ...inside } : { ...mat, name: 'Outfit', ...look, ...inside }]);
+    // A sewn piece in a chosen colour (garmentStyles[<id>].color): its grey copy dyed, as an outfit's is.
+    const pieceId = slot === 'bottom' ? p.bottom : slot === 'outer' ? p.jacket : slot ? p.top : undefined;
+    const dyeTo = pieceId && pOutfit.meta.sewn ? pieces.styles[pieceId]?.color : undefined;
+    const dyed = dyeTo && am.dye && am.dye !== am.diffuse ? { map: am.dye, color: dyeTo } : {};
+    parts.push([outfitMesh, slot ? { ...mat, name: SLOT_NAMES[slot], ...inside, ...dyed } : { ...mat, name: 'Outfit', ...look, ...inside }]);
   }
   // Under an outer layer: the top it covers is hidden, and what is left (round its open edges) moves with it. A bottom
   // is left whole: it shows in an open front, and round the hips the outer hangs clear of it.

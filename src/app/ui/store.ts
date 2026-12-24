@@ -15,12 +15,17 @@ import { DEFAULT_EXPORT, type ExportSettings } from '../../export';
 type Events = { sync: []; params: []; export: []; character: [Character, HumanParams, number]; clip: [string]; imported: [] };
 
 export class Store {
-  params: HumanParams = loadSaved() ?? { ...DEFAULT_PARAMS, name: 'Athletic man' };
+  params: HumanParams;
   current: Character | undefined;
   /** The imported character shown instead of one built from params (its ID), kept across reloads. */
   imported: string | undefined = savedImport();
   readonly exportSettings: ExportSettings = loadExportSettings();
   private listeners: { [K in keyof Events]: ((...a: Events[K]) => void)[] } = { sync: [], params: [], export: [], character: [], clip: [], imported: [] };
+
+  /** `key`: where the character is kept between visits (Ara Style keeps its own, apart from the builder's). */
+  constructor(readonly key = '3dgen.human') {
+    this.params = loadSaved(key) ?? { ...DEFAULT_PARAMS, name: 'Athletic man' };
+  }
 
   on<K extends keyof Events>(event: K, fn: (...a: Events[K]) => void): void {
     this.listeners[event].push(fn);
@@ -52,7 +57,7 @@ export class Store {
   setCharacter(ch: Character, p: HumanParams, ms: number): void {
     this.current = ch;
     try {
-      localStorage.setItem('3dgen.human', JSON.stringify(p));
+      localStorage.setItem(this.key, JSON.stringify(p));
     } catch {
       /* storage unavailable */
     }
@@ -94,9 +99,10 @@ function savedImport(): string | undefined {
   try { return localStorage.getItem('3dgen.imported') || undefined; } catch { return undefined; }
 }
 
-function loadSaved(): HumanParams | null {
+/** The character kept under `key` (the builder's by default), or null. */
+export function loadSaved(key = '3dgen.human'): HumanParams | null {
   try {
-    const s = localStorage.getItem('3dgen.human');
+    const s = localStorage.getItem(key);
     return s ? { ...DEFAULT_PARAMS, ...JSON.parse(s) } : null;
   } catch {
     return null;
