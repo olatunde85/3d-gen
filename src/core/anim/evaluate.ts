@@ -1085,7 +1085,9 @@ export class Animator {
     const B = this.rig.bones;
     // Origin: base of the neck (just above the shoulder line), carried by the chest bone.
     const chest = this.chestSpace(world, pos);
-    const { cd, origin } = t.space === 'floor' ? { cd: QI, origin: this.floorShift } : chest;
+    // Or the hips joint (where the full rig's root, which starts behind it, turns about), carried by the pelvis.
+    const hips = this.idx.get('Hips') ?? 0, joint = this.hipPivot ? add3(pos[hips], qrot(world[hips], this.hipPivot)) : pos[hips];
+    const { cd, origin } = t.space === 'floor' ? { cd: QI, origin: this.floorShift } : t.space === 'hips' ? { cd: qmul(world[hips], qconj(this.animRest[hips])), origin: joint } : chest;
     const toWorld = (v: Vec3) => qrot(cd, v);
     const fore = this.idx.get(`${side}ForeArm`)!, hand = this.idx.get(`${side}Hand`)!;
     if (part === 'Arm') {

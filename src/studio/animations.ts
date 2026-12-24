@@ -58,6 +58,8 @@ export function actionNote(id: string, weapon?: string, seats?: number) {
   if(['push_up','plank','sit_up'].includes(id))return 'Performed on the floor (the Gym set has exercise mats on its training floor). Movement off.';
   if(clipById.get(id)?.category==='Fitness')return id==='coach_clap'?'Four claps, then a point to the class with a nod. Loops; face the class.':'An exercise on the spot; it loops for the action’s duration. Movement off.';
   if(id==='sweep')return 'Choose Broom under Carry: the broom appears while sweeping, through both hands with the bristles on the floor. Keep Weapon set to None.';
+  if(id==='pose_over_shoulder')return 'A held pose: the body turns three-quarters away from the way the actor faces and the head looks back over the right shoulder, so face the actor towards the camera. Movement off.';
+  if(clipById.get(id)?.category==='Poses')return 'A held pose with a breath and a slow shift of weight; the feet stay planted. It loops for the action’s duration. Movement off.';
   if(id==='lean_wall')return 'Leans back against a wall about 20 cm behind the heels, arms folded, one foot against it. Place the actor with their back to a wall.';
   if(id==='head_load_idle'||id==='head_load_walk')return 'Choose Head load (basin) under Carry: an enamel basin of produce on a cloth head pad. The right hand steadies the rim and the head stays level; the walk keeps the recorded footfalls at a steadier pace. Keep Weapon set to None.';
   if(['carry_idle','carry_walk','pick_up','put_down'].includes(id))return 'Choose Box / parcel under Carry for a fitted box. Keep Weapon set to None for the two-hand grip. Pick up lifts it, carry clips hold it between the wrists, and Put down / drop returns it to the floor.';

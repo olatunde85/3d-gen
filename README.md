@@ -37,7 +37,7 @@
 
 ### The character builder
 
-Shape a body, dress it, give it hair, tattoos and a weapon, pick from **261 animations** and export **GLB, FBX, OBJ or a ZIP bundle** for Unity, Unreal, Godot, Blender or the web. Start from 78 ready-made characters, or open your own.
+Shape a body, dress it, give it hair, tattoos and a weapon, pick from **266 animations** and export **GLB, FBX, OBJ or a ZIP bundle** for Unity, Unreal, Godot, Blender or the web. Start from 78 ready-made characters, or open your own.
 
 <p align="center"><img src="docs/media/demo.gif" alt="Ara 3D Gen characters: a motion-captured walk and run, the Covert Spy smiling, looking surprised and talking, then the Clown on a motorcycle that turns into an SUV and then a jet" width="560"></p>
 
@@ -77,7 +77,7 @@ Each runs in your browser, and your files stay on your computer. Those with a co
 | Tool | What it does | Command line |
 | --- | --- | --- |
 | [**Rig your character**](https://ara3dgen.com/tools/rig-a-character/) | Gives a humanlike model without a skeleton Ara's: mark eight points, and Ara places its skeleton inside and copies its body's skin weights across. | `ara3d rig model.glb` |
-| [**Animate your character**](https://ara3dgen.com/tools/animate-your-character/) | Plays Ara's 261 animations and props on your rigged character, and downloads it as GLB or FBX for Unity, Unreal, Godot or Blender. | `ara3d export --model hero.fbx` |
+| [**Animate your character**](https://ara3dgen.com/tools/animate-your-character/) | Plays Ara's 266 animations and props on your rigged character, and downloads it as GLB or FBX for Unity, Unreal, Godot or Blender. | `ara3d export --model hero.fbx` |
 | [**Code animations**](https://ara3dgen.com/tools/code-animations/) | Code that types itself out, with lines highlighted, a bug fixed, changes and terminal output; or handwriting, maths and diagrams that change step by step on a whiteboard. An MP4 or GIF for tutorials, YouTube, Shorts or posts, in a dark or light editor, or a transparent WebM or PNG frames to lay over other footage. | `ara3d clip app.py` |
 | [**GLB ↔ FBX**](https://ara3dgen.com/tools/convert-glb-fbx/) | Turns your rigged character from GLB into FBX, or FBX into GLB, with its skin, face shapes and its own animations. | `ara3d convert hero.glb` |
 | [**Retarget animations**](https://ara3dgen.com/tools/retarget-animations/) | Puts Mixamo, motion capture and glTF animations on your own rigged character or one of Ara's. | `ara3d retarget` |
@@ -144,7 +144,7 @@ Online character generators are convenient, but you rent them. Ara 3D Gen is you
 </details>
 
 <details>
-<summary><strong>261 animations</strong></summary>
+<summary><strong>266 animations</strong></summary>
 
 Motion-captured walks, a catwalk, runs and turns; jumps; unarmed and sword fighting; football (shots, passes, slide tackles, goalkeeping, throw-ins and the Siu celebration); gunshot reactions; a shooter set with cover, rifle hits and deaths; reactions and get-ups; picking up, pressing, opening doors, pushing and carrying (in the hands or on the head); everyday actions (talking, phone calls, texting, leaning, sweeping); emotes and dances; sitting and lying; swimming and diving; ladders, vaults and ledges; rolls and dodges; parachuting; and riding all fourteen vehicles. Optional root motion, and what you see in the preview is what you export. [Animations](docs/animations.md).
 

@@ -1,10 +1,11 @@
 # Animations
 
-There are 261 clips. The character loads playing **Idle**. The animation bar at the top of the viewport has quick buttons (Bind pose, Idle, Walk, Run), previous / next, and **All animations**, a drawer with search and categories that keeps the character in view.
+There are 266 clips. The character loads playing **Idle**. The animation bar at the top of the viewport has quick buttons (Bind pose, Idle, Walk, Run), previous / next, and **All animations**, a drawer with search and categories that keeps the character in view.
 
 | Category | Clips |
 | --- | --- |
 | Idle & stance | Idle, Crouch idle (loops) |
+| Poses | Contrapposto, Hand on hip, Hands in pockets, Arms crossed, Look over the shoulder: held stances for a lookbook, with a breath, a slow shift of weight and the face's own blinks and glances; the feet stay planted (loops) |
 | Locomotion | Walk, Slouch walk, Model walk (catwalk), Run, Run leaning left/right, Walk backwards, Strafe left/right (loops; in place, or with root motion) |
 | Turns | Left/right 45° and 90°, full 360° |
 | Actions | Jump, Fall, Hit reaction; Jump start, Jump (in air) (loop), Jump land and Running jump for engine character controllers; Forward roll, Side dodge left/right; Running slide, Stumble and recover |
@@ -283,7 +284,7 @@ The **Aerial** category has `skydive`, `parachute_deploy`, `parachute_glide` and
 ## How clips work
 
 - **Keyframed clips** are defined once (`src/core/anim/clips/`, one file per set). Each bone is posed in its own frame (X = flex forward, Y = twist, Z = side), on an "animation rest" with relaxed arms and nearly straight elbows.
-- **Hand targets** are given relative to the chest (most clips) or to the floor (`HandTarget.space: 'floor'`, for hands on something fixed, like handlebars, a broom or a ladder rung). `HandTarget.tip` targets the index fingertip instead of the wrist, using the rig's own finger length. `Sample.feet` places the ankles on floor-space holds the same way, and `Sample.ikWeight` eases a hand onto or off its hold. `Root.yaw`, `pitch` and `roll` turn the whole body (a dive rolls it on to its side). `Sample.plant` keeps a foot where it stood in the clip's first frame on each body, so turning hips and twisting stances (punches, kicks, sword cuts) don't slide it.
+- **Hand targets** are given relative to the chest (most clips) , to the floor (`HandTarget.space: 'floor'`, for hands on something fixed, like handlebars, a broom or a ladder rung) or to the pelvis (`HandTarget.space: 'hips'`, for a hand on the hip or in a pocket, which stays there as the hips tilt and sway). `HandTarget.tip` targets the index fingertip instead of the wrist, using the rig's own finger length. `Sample.feet` places the ankles on floor-space holds the same way, and `Sample.ikWeight` eases a hand onto or off its hold. `Root.yaw`, `pitch` and `roll` turn the whole body (a dive rolls it on to its side). `Sample.plant` keeps a foot where it stood in the clip's first frame on each body, so turning hips and twisting stances (punches, kicks, sword cuts) don't slide it.
 - **One evaluator:** `src/core/anim/evaluate.ts` drives the viewer and both exporters, so one clip works on every skeleton type and on A- or T-pose binds, and the preview matches the export exactly.
 
 GLB has one glTF animation per clip (30 fps, rotation channels plus root translation), and FBX has one AnimationStack (take) per clip. `scripts/blender_anim_check.py` imports the files into Blender and renders key frames of every action.
