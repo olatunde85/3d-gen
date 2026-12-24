@@ -30,7 +30,7 @@ import { REGION } from '../src/core/garments/body';
 import { packOutfits, packSlot, wearPackGarment } from '../src/core/packs/garments';
 import { readGarmentFile, readObj } from '../src/three/packs/garment-file';
 import { decodePack } from '../src/core/pack';
-import { fromBase64 } from '../src/core/packs/format';
+import { fromBase64, GARMENT_SLOTS } from '../src/core/packs/format';
 import { applyTargets, targetWeights } from '../src/core/morph';
 import { encodeCharacter } from '../src/app/share';
 
@@ -623,6 +623,16 @@ await check('pack garments go on in place of what is worn in their slot', () => 
   assert.equal(packSlot('test-slots/nope'), undefined);
   unregisterPack('test-slots');
   assert.equal(packSlot('test-slots/tee'), undefined);
+});
+
+await check('the docs list every garment slot', () => {
+  const doc = (f: string) => readFileSync(join(import.meta.dirname, '../docs', f), 'utf8');
+  const packs = doc('packs.md'), cli = doc('cli.md');
+  for (const slot of GARMENT_SLOTS) if (slot !== 'outfit') assert.ok(packs.includes(`| \`${slot}\` |`), `docs/packs.md: no row for the ${slot} slot`);
+  const listed = (text: string) => GARMENT_SLOTS.every((s) => text.includes(s));
+  assert.ok(listed(cli.split('\n').find((l) => l.includes('ara3d pack check')) ?? ''), 'docs/cli.md: pack check lists every slot');
+  assert.ok(listed(packs.split('\n').find((l) => l.startsWith('| `slot` |')) ?? ''), 'docs/packs.md: the slot field lists every slot');
+  assert.ok(cli.includes('| `--wear <pack/garment>` |'), 'docs/cli.md: --wear');
 });
 
 console.log(`Pack checks passed: ${passed} in ${((performance.now() - started) / 1000).toFixed(1)} s`);
