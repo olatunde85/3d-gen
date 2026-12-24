@@ -141,6 +141,15 @@ export class Viewer {
   /** Keeps the shown character's skirt off its legs. */
   private skirtLegs?: SkirtLegs;
 
+  /**
+   * Where point `index` of the shown character's mesh is drawn, in the mesh's space: skinned, and pushed off the legs
+   * where the cloth hangs free of them (see SkirtLegs.getVertexPosition). Undefined before a character is shown.
+   */
+  vertexPosition(index: number, target = new THREE.Vector3()): THREE.Vector3 | undefined {
+    if (!(this.mesh instanceof THREE.SkinnedMesh)) return this.mesh ? target.fromBufferAttribute(this.mesh.geometry.getAttribute('position') as THREE.BufferAttribute, index) : undefined;
+    return this.skirtLegs ? this.skirtLegs.getVertexPosition(this.mesh, index, target) : this.mesh.getVertexPosition(index, target);
+  }
+
   show(ch: Character) {
     const { mesh: m } = ch;
     this.bleed?.dispose();

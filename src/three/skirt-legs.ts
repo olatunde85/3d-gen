@@ -136,6 +136,50 @@ export class SkirtLegs {
 
   private shadowMaterials: THREE.Material[] = [];
 
+  /**
+   * Where the shader draws a point of the mesh (in its own space, as THREE.SkinnedMesh.getVertexPosition gives it): the
+   * point skinned on the CPU and pushed off the legs as the shader pushes it, so checks for skin coming through the
+   * cloth (and anything else that reads posed points) see the cloth where it is drawn. The push here mirrors `offLegs`
+   * in the shader below; the two are kept in step.
+   */
+  getVertexPosition(mesh: THREE.SkinnedMesh, index: number, target: THREE.Vector3): THREE.Vector3 {
+    mesh.getVertexPosition(index, target);
+    const hang = mesh.geometry.getAttribute('hang')?.getX(index) ?? 0;
+    if (hang <= 0.001) return target;
+    const rest = new THREE.Vector3().fromBufferAttribute(mesh.geometry.getAttribute('position') as THREE.BufferAttribute, index);
+    return target.add(this.offLegs(mesh, rest, target.clone()).multiplyScalar(hang));
+  }
+
+  /** How far a point of hanging cloth (at rest, and as skinned) is pushed off the legs: the shader's `offLegs`. */
+  private offLegs(mesh: THREE.SkinnedMesh, rest: THREE.Vector3, posed: THREE.Vector3): THREE.Vector3 {
+    const legs = this.legs, start = posed.clone(), sk = mesh.skeleton;
+    const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const boneSpace = (bone: number) => new THREE.Matrix4().copy(mesh.bindMatrixInverse).multiply(new THREE.Matrix4().fromArray(sk.boneMatrices!, bone * 16)).multiply(mesh.bindMatrix);
+    const joint = (j: number) => new THREE.Vector3(...legs.joints[j]);
+    for (let k = 0; k < 4; k++) {
+      const ja = k + Math.floor(k / 2), side = Math.floor(k / 2);
+      const A0 = joint(ja), ab0 = joint(ja + 1).sub(A0);
+      const t0 = rest.clone().sub(A0).dot(ab0) / ab0.lengthSq();
+      let span = smooth(-0.3, 0, t0) * (1 - smooth(1, 1.3, t0));
+      const off0 = rest.clone().sub(A0.clone().addScaledVector(ab0, Math.min(1, Math.max(0, t0)))), d0 = off0.length();
+      if (t0 <= (k % 2 === 1 ? -0.5 : -0.3) || t0 >= 1.3 || d0 < 1e-4) continue;
+      const M = boneSpace(legs.bones[k]), M3 = new THREE.Matrix3().setFromMatrix4(M);
+      const A = A0.clone().applyMatrix4(M), ab = ab0.clone().applyMatrix3(M3), n = off0.clone().applyMatrix3(M3).normalize();
+      if (k % 2 === 1 && t0 < 0) {
+        const thigh = A0.clone().sub(joint(ja - 1)).applyMatrix3(new THREE.Matrix3().setFromMatrix4(boneSpace(legs.bones[k - 1])));
+        span = Math.max(span, smooth(0.05, 0.6, 1 - ab.clone().normalize().dot(thigh.normalize())) * smooth(-0.5, -0.15, t0));
+      }
+      if (span <= 0) continue;
+      const t = Math.min(1, Math.max(0, posed.clone().sub(A).dot(ab) / ab.lengthSq())), along = t * 3;
+      const r0 = side * 7 + (k % 2) * 3 + Math.min(Math.floor(along), 2), f = along - Math.floor(Math.min(along, 2));
+      const R = Math.min(legs.radius[r0] + (legs.radius[r0 + 1] - legs.radius[r0]) * f + MARGIN, d0);
+      if (R <= 0) continue;
+      const x = R - posed.clone().sub(A.clone().addScaledVector(ab, t)).dot(n);
+      posed.addScaledVector(n, span * (x >= SOFT ? x - SOFT / 2 : x > 0 ? (x * x) / (2 * SOFT) : 0));
+    }
+    return posed.sub(start);
+  }
+
   dispose() {
     this.data.dispose();
     this.shadowMaterials.forEach((m) => m.dispose());
@@ -159,7 +203,7 @@ uniform highp sampler2D hangData;
 const vec3 legJoint[6] = vec3[6](${legs.joints.map(vec).join(', ')});
 const float legRadius[14] = float[14](${legs.radius.map(f).join(', ')});
 const float legBone[4] = float[4](${legs.bones.map((b) => b.toFixed(1)).join(', ')});
-// How far a point of hanging cloth (at rest, and as skinned) is pushed off the legs.
+// How far a point of hanging cloth (at rest, and as skinned) is pushed off the legs (SkirtLegs.offLegs on the CPU).
 vec3 offLegs(vec3 rest, vec3 posed) {
   vec3 start = posed;
   for (int k = 0; k < 4; k++) {
