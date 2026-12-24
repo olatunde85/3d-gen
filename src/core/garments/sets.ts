@@ -108,8 +108,12 @@ export const setById = new Map(OUTFIT_SETS.map((x) => [x.id, x]));
 /** Tops worn alone in their set (a gown, a thobe), and sewn and pack dresses: they cover the legs too. */
 const wholeTops = new Set(OUTFIT_SETS.filter((x) => x.bottom === 'none').map((x) => x.top));
 const coversLegs = (top: string) => wholeTops.has(top) || sewnSlot(top) === 'dress';
-/** The plain pieces that take a full outfit's place where nothing else is chosen. */
-export const PLAIN_TOP = 'oversized_tee', PLAIN_BOTTOM = 'uniform_trousers';
+/**
+ * The plain pieces that take a full outfit's place where nothing else is chosen: a tee and straight trousers, the
+ * trousers in plain charcoal unless they have a style already.
+ */
+export const PLAIN_TOP = 'oversized_tee', PLAIN_BOTTOM = 'suit_trousers';
+export const PLAIN_BOTTOM_STYLE = { pattern: 'solid', color: '#33363c' };
 
 /**
  * The params for wearing a top, jacket or bottom (Ara's own, sewn or a pack's): picked over a full outfit, it takes
@@ -126,5 +130,7 @@ export function wearSeparates(p: HumanParams, patch: Partial<Pick<HumanParams, '
     ...(patch.top === undefined && top === 'none' ? { top: PLAIN_TOP } : {}),
     ...(patch.bottom === undefined && (bottom === 'none' || bottom === 'briefs') && !coversLegs(patch.top === undefined && top === 'none' ? PLAIN_TOP : top) ? { bottom: PLAIN_BOTTOM } : {}),
   };
-  return { outfit: 'none', ...pieces, ...plain, ...patch };
+  const styles = pieces.garmentStyles ?? p.garmentStyles;
+  const dyed = plain.bottom && !styles[PLAIN_BOTTOM] ? { garmentStyles: { ...styles, [PLAIN_BOTTOM]: { ...PLAIN_BOTTOM_STYLE } } } : {};
+  return { outfit: 'none', ...pieces, ...plain, ...dyed, ...patch };
 }

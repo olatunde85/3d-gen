@@ -27,7 +27,7 @@ import { clipIds } from '../packages/cli/src/library/generate';
 import { nodeLibrary } from './node-assets';
 import { fitGarment, heldGarment, referenceBodyObj } from '../src/core/packs/fit-garment';
 import { REGION } from '../src/core/garments/body';
-import { PLAIN_BOTTOM, PLAIN_TOP, wearSeparates } from '../src/core/garments/sets';
+import { PLAIN_BOTTOM, PLAIN_BOTTOM_STYLE, PLAIN_TOP, wearSeparates } from '../src/core/garments/sets';
 import { WEAR_STATES } from '../src/core/garments/sewn';
 import { packOutfits, packSlot, wearPackGarment } from '../src/core/packs/garments';
 import { readGarmentFile, readObj } from '../src/three/packs/garment-file';
@@ -682,11 +682,13 @@ await check('pack garments go on in place of what is worn in their slot', () => 
   assert.equal(wearPackGarment(set, 'test-slots/skirt').outfit, 'none');
   // A ready-made outfit comes off for a separate piece; a plain tee or trousers take the other half, none under a dress.
   const suit: HumanParams = { ...DEFAULT_PARAMS, ...PRESETS['Businesswoman'] };
-  assert.deepEqual(wearPackGarment(suit, 'test-slots/tee'), { outfit: 'none', top: 'test-slots/tee', bottom: PLAIN_BOTTOM });
+  const plainBottom = { bottom: PLAIN_BOTTOM, garmentStyles: { ...suit.garmentStyles, [PLAIN_BOTTOM]: PLAIN_BOTTOM_STYLE } };
+  assert.deepEqual(wearPackGarment(suit, 'test-slots/tee'), { outfit: 'none', top: 'test-slots/tee', ...plainBottom }, 'plain charcoal trousers');
+  assert.equal(wearPackGarment({ ...suit, garmentStyles: { [PLAIN_BOTTOM]: { color: '#ffffff' } } }, 'test-slots/tee').garmentStyles, undefined, 'the trousers keep a style of their own');
   assert.deepEqual(wearPackGarment(suit, 'test-slots/skirt'), { outfit: 'none', top: PLAIN_TOP, bottom: 'test-slots/skirt' });
   assert.deepEqual(wearPackGarment(suit, 'test-slots/gown'), { outfit: 'none', top: 'test-slots/gown' });
   assert.deepEqual(wearPackGarment({ ...suit, bottom: 'baggy_jeans' }, 'test-slots/tee'), { outfit: 'none', top: 'test-slots/tee' }, 'a bottom chosen before is kept');
-  assert.deepEqual(wearSeparates(suit, { top: 'none' }), { outfit: 'none', top: 'none', bottom: PLAIN_BOTTOM }, 'shirtless stays shirtless');
+  assert.deepEqual(wearSeparates(suit, { top: 'none' }), { outfit: 'none', top: 'none', ...plainBottom }, 'shirtless stays shirtless');
   assert.equal(wearSeparates({ ...suit, outfit: 'set_cocktail_dress' }, { top: 'test-slots/tee' }).bottom, PLAIN_BOTTOM, 'a dress set gives way to trousers under a top');
   assert.equal(packSlot('test-slots/nope'), undefined);
   unregisterPack('test-slots');
