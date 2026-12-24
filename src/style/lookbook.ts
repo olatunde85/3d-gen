@@ -303,13 +303,20 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   const play = (id: string) => {
     st.motion = id; save();
     viewer.turnSpeed = id === 'turn' ? 36 : 0;
-    // A walk goes somewhere: down the catwalk towards the audience on the runway, out from the wall on the wall, elsewhere
-    // a few strides the way the character faces (then it starts again), the camera keeping with it.
-    viewer.walkway = id === 'walk' ? (st.stage === 'runway' ? [-9, 4] : st.stage === 'wall' ? (Math.cos((viewer.facing * Math.PI) / 180) < -0.2 ? [-4.5, 0] : [0, 4.5]) : [-1.5, 3.5]) : null;
+    // A walk goes somewhere and back: down the catwalk towards the audience on the runway, out from the wall on the wall,
+    // elsewhere across the set the way the character faces; a moment's pose at the end, a half turn, the walk back seen
+    // from behind, another half turn.
     if (id === 'walk' && st.stage === 'runway') viewer.facing = 0;
+    const c = Math.cos((viewer.facing * Math.PI) / 180);
+    const span: [number, number] = st.stage === 'runway' ? [-9, 5] : st.stage === 'wall' ? (c < -0.2 ? [-8, 0] : c > 0.2 ? [0, 8] : [-4, 4]) : [-4.5, 4.5];
     const clip = clipById.get(id === 'turn' ? 'idle' : id) ?? null;
     if (id === 'model_walk') { play('walk'); return; }
-    if (id === 'walk') void loadMocap().then(() => { if (st.motion === id) viewer.play(clip); });
+    viewer.route = null;
+    if (id === 'walk') void loadMocap().then(() => {
+      if (st.motion !== id || !clip) return;
+      viewer.play(clip);
+      viewer.route = { from: span[0], to: span[1], walk: clip, hold: clipById.get('pose_contrapposto'), holdFor: 1.2, turn: clipById.get('turn_left_180')!, turnBack: clipById.get('turn_right_180')! };
+    });
     else viewer.play(clip);
   };
   const renderViews = seg($('#views'), VIEWS.map(([label, deg]) => [label, () => { st.view = deg; save(); viewer.facing = deg; play(st.motion === 'turn' ? 'idle' : st.motion); }, () => st.motion !== 'turn' && st.view === deg]));

@@ -59,7 +59,7 @@ Other apps take the same command: `npx -y ara3d mcp`.
 | `convert_character` | Writes your rigged character (a GLB, glTF, VRM or FBX path) in the other format, FBX for a GLB and GLB for an FBX, with its own animations, as [GLB ↔ FBX](https://ara3dgen.com/tools/convert-glb-fbx/) does. It's read as any model from another tool is: its look, skin and face shapes are kept, it stands upright in metres and its skeleton takes the standard (Mixamo) bone names. Takes the formats, one file per animation and root motion |
 | `text_to_speech` | Speaks words in one of Ara's own voices on your computer and writes an MP3 or WAV: narration, a game line, a voice-over for a lesson. Takes the voice, the language, the format and a file name. The voices download once (about 220 MB), so the first call takes a few minutes |
 | `list_presets` | The 78 preset characters |
-| `list_animations` | The 273 animation clips, searchable, such as "dance" or "rifle", and those of any content packs given |
+| `list_animations` | The 271 animation clips, searchable, such as "dance" or "rifle", and those of any content packs given |
 | `list_props` | Weapons, carried items, vehicles and expressions |
 | `character_schema` | Every field of a character, so the assistant can design one: body, face, hair, clothes, colours and rig. It comes in parts |
 | `create_film` | Checks an [Ara Studio](studio.md) film of one scene, or up to five scenes in different sets, as Studio does, saves it as `.ara-studio.json` and returns a link that opens it in Studio, to watch, edit and record as a video. It also runs Studio's staging check on every scene and lists any place a character or vehicle walks or drives through something, so the assistant can fix the route. A film in a [set made in Blender](studio-sets.md) is checked against that set when its file is given in `set_files`, and the answer says to import the file in Studio |
@@ -84,5 +84,5 @@ Films, lessons, clips and games are small files, so they are written straight aw
 
 ## Good to know
 
-- **Smaller, faster files:** ask for only the animations you need. Every clip makes the file bigger and the build slower; a character with all 273 is about 28 MB.
+- **Smaller, faster files:** ask for only the animations you need. Every clip makes the file bigger and the build slower; a character with all 271 is about 28 MB.
 - **Licence:** characters are built from CC0 MakeHuman data, with animations from the CMU Graphics Lab Motion Capture Database, so you can use them in commercial projects.

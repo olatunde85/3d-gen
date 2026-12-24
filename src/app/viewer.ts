@@ -11,6 +11,9 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import type { Character } from '../core/human';
 import { Animator, type Frame } from '../core/anim/evaluate';
 import type { Clip } from '../core/anim/clips';
+
+/** A walk there and back (see Viewer.route). */
+export interface Route { from: number; to: number; walk: Clip; turn: Clip; turnBack: Clip; hold?: Clip; holdFor?: number }
 import { localTransform, quatOf } from '../core/rig/rig';
 
 /** three.js viewport that displays a generated Character. */
@@ -117,7 +120,7 @@ export class Viewer {
       const now = performance.now();
       if (this.turnSpeed) this.facing = (this.facing + this.turnSpeed * (now - last) / 1000) % 360;
       last = now;
-      if (this.mesh) this.mesh.rotation.y = (this.facing * Math.PI) / 180;
+      if (this.mesh) this.mesh.rotation.y = ((this.facing + this.routeYaw) * Math.PI) / 180;
       this.walk();
       this.tick();
       this.controls.update();
@@ -480,19 +483,58 @@ export class Viewer {
   }
 
   /**
-   * A walkway (Ara Style): while a clip that travels plays, the character walks the way it faces, from the first
-   * distance to the second, then starts again from the first, the camera and the key light keeping with it. Null = in
-   * place.
+   * A route (Ara Style): the character walks `walk` the way it faces from `from` to `to` metres (as many whole strides
+   * as fit), holds `hold` for `holdFor` seconds, turns round with `turn`, walks back with its back to the camera, turns
+   * round with `turnBack` and sets out again, over and over. The camera and the key light keep with it, looking from
+   * where they were, so the walk back is seen from behind. Null = in place.
    */
-  walkway: [number, number] | null = null;
+  get route(): Route | null { return this.routeOf; }
+  set route(r: Route | null) {
+    this.routeOf = r;
+    this.legs = [];
+    if (!r || !this.animator || !r.walk.travel?.[2]) { if (r) this.routeOf = null; this.routeYaw = 0; return; }
+    // A recorded walk can travel a little off the way its hips face: the walker is turned to put its travel on the line.
+    const [tx, , tz] = r.walk.travel, off = (Math.atan2(tx, tz) * 180) / Math.PI;
+    const stride = Math.hypot(tx, tz) * r.walk.duration * this.animator.scale, n = Math.max(1, Math.floor((r.to - r.from) / stride));
+    const walk = n * r.walk.duration, end = r.from + n * stride, hold = r.hold ? r.holdFor ?? 1 : 0;
+    this.legs = [
+      { clip: r.walk, d: walk, at: (t) => r.from + (t / walk) * (end - r.from), yaw: -off },
+      ...(r.hold ? [{ clip: r.hold, d: hold, at: () => end, yaw: 0 }] : []),
+      { clip: r.turn, d: r.turn.duration, at: () => end, yaw: 0 },
+      { clip: r.walk, d: walk, at: (t) => end - (t / walk) * (end - r.from), yaw: 180 - off },
+      { clip: r.turnBack, d: r.turnBack.duration, at: () => r.from, yaw: 180 },
+    ];
+    this.routeStart = performance.now() / 1000;
+    this.leg = -1;
+  }
+  private routeOf: Route | null = null;
+  private legs: { clip: Clip; d: number; at: (t: number) => number; yaw: number }[] = [];
+  private leg = -1;
+  private routeStart = 0;
+  /** Degrees the route has turned the character from `facing` (about 180 on the way back). */
+  private routeYaw = 0;
   private walked = new THREE.Vector3();
   private walk() {
     if (!this.mesh) return;
     const to = new THREE.Vector3();
-    if (this.walkway && this.clip?.travel?.[2]) {
-      const [a, b] = this.walkway, speed = this.clip.travel[2] / this.clip.duration, t = (performance.now() / 1000 - this.clipStart) * this.speed;
+    if (this.routeOf && this.legs.length) {
+      const now = performance.now() / 1000, total = this.legs.reduce((s, l) => s + l.d, 0);
+      let t = ((now - this.routeStart) * this.speed) % total, i = 0;
+      while (i < this.legs.length - 1 && t >= this.legs[i].d) t -= this.legs[i++].d;
+      const leg = this.legs[i];
+      if (i !== this.leg) {
+        // Into the next leg: crossfade from the last frame, turned with the character when it has just turned round
+        // (the turn's own last frame faces back, the walk's first faces forward).
+        const from = this.lastFrame, turned = leg.yaw - this.routeYaw;
+        this.leg = i;
+        this.clip = leg.clip;
+        this.routeYaw = leg.yaw;
+        if (from) { this.blendFrom = turned ? this.turnFrame(from, -turned) : from; this.blendStart = now; }
+      }
+      this.clipStart = now - t / (this.speed || 1);
       const yaw = (this.facing * Math.PI) / 180;
-      to.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(a + ((t * speed) % (b - a)));
+      to.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(leg.at(t));
+      this.mesh.rotation.y = ((this.facing + this.routeYaw) * Math.PI) / 180;
     }
     const d = to.clone().sub(this.walked);
     if (!d.lengthSq()) return;
@@ -504,6 +546,15 @@ export class Viewer {
     this.lights.key.position.add(d);
     this.lights.key.target.position.add(d);
     this.lights.key.target.updateMatrixWorld();
+  }
+  /** A frame as seen by a character turned `deg` degrees: its root bones turned back by as much, so it stays put. */
+  private turnFrame(f: Frame, deg: number): Frame {
+    const B = this.animator!.rig.bones, q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (deg * Math.PI) / 180), a = new THREE.Quaternion(), v = new THREE.Vector3();
+    return {
+      ...f,
+      rot: f.rot.map((r, i) => (B[i].parent < 0 ? (a.set(...r).premultiply(q), [a.x, a.y, a.z, a.w]) : r)),
+      rootPos: new Map([...f.rootPos].map(([i, p]) => [i, (v.set(...p).applyQuaternion(q), [v.x, v.y, v.z])])),
+    };
   }
 
   /** Frame the character straight on whenever it is framed (Ara Style), instead of from the front right. */
