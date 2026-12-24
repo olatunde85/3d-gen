@@ -4,9 +4,10 @@
  */
 import type { AssetLibrary, AssetMaterial, CatalogItem, ProxyMeta, Slider } from './assets';
 import { blendInfluences, compact, subdivide, vertexNormals, type PolyMesh } from './geometry';
-import { packOutfit } from './packs/garments';
+import { packHandBag, packOutfit, packSlot } from './packs/garments';
 import { browSlitFaces, greyBrows } from './looks/brows';
-import { archFeet, buildGarments, dressing, outfitSkirt, outfitsUsed } from './garments';
+import { archFeet, buildGarments, dressing, outfitSkirt, outfitsUsed, sewnSlot } from './garments';
+import { REGION } from './garments/body';
 import type { Vec3 } from './math';
 import { applyTPose, baseSkin, placeBones, skeletonDefs, skinFromRefs, skinPart, VertexGrid, type Rig } from './rig/rig';
 import { socketBone, type HandJoints } from './rig/socket';
@@ -272,8 +273,10 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   const cat = lib.catalog;
   const find = (items: CatalogItem[], id: string) => (id === 'none' ? undefined : items.find((i) => i.id === id));
   // An outfit ID with a slash names a content pack's garment ("street/tee").
-  const outfit = find(cat.outfits, p.outfit) ?? (p.outfit.includes('/') ? packOutfit(lib, p.outfit) : undefined);
-  const hat = find(cat.hats, p.hat);
+  const outfit = find(cat.outfits, p.outfit) ?? (p.outfit.includes('/') ? packOutfit(lib, p.outfit, 'outfit') : undefined);
+  // Pack shoes, hats and sewn pieces stand where Ara's own would.
+  const packed = (id: string, slot: Parameters<typeof packOutfit>[2]) => (id.includes('/') ? packOutfit(lib, id, slot) : undefined);
+  const hat = find(cat.hats, p.hat) ?? packed(p.hat, 'hat');
   const hair = find(cat.hair, p.hair);
   const brows = find(cat.eyebrows, p.eyebrows);
   const lashes = find(cat.eyelashes, p.eyelashes);
@@ -284,7 +287,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   const bodyLod = low ? cat.bodies.find((b) => b.id === (p.gender >= 0.5 ? 'male1591' : 'female1605')) : undefined;
   // Procedural footwear: combat boots reuse the boots asset plus generated shafts; cowboy boots use
   // their procedural upper together with the same source boot sole/foot base.
-  const shoesItem = p.shoes === 'combat_boots' ? find(cat.shoes, 'shoes03') : find(cat.shoes, p.shoes);
+  const shoesItem = p.shoes === 'combat_boots' ? find(cat.shoes, 'shoes03') : find(cat.shoes, p.shoes) ?? packed(p.shoes, 'feet');
   const pieces = dressing(p);
 
   stage('Loading assets');
@@ -292,9 +295,8 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   const teethItem = find(cat.teeth ?? [], p.teeth ?? 'teeth_base');
   const tongueItem = p.tongue !== false && teethItem ? cat.tongue : undefined;
   // Sewn pieces worn as a separate top (or a dress), bottom and outer layer (each a catalog outfit with a slot).
-  const sewnBottomItem = pieces.sewnBottom ? find(cat.outfits, pieces.sewnBottom) : undefined;
-  const sewnTopItem = pieces.sewnTop ? find(cat.outfits, pieces.sewnTop) : undefined;
-  const sewnOuterItem = pieces.sewnOuter ? find(cat.outfits, pieces.sewnOuter) : undefined;
+  const piece = (id?: string) => (id ? find(cat.outfits, id) ?? packed(id, sewnSlot(id)) : undefined);
+  const sewnBottomItem = piece(pieces.sewnBottom), sewnTopItem = piece(pieces.sewnTop), sewnOuterItem = piece(pieces.sewnOuter);
   const [pOutfit, pShoes, pHat, pHair, pBrows, pLashes, pEyes, pBody, pTeeth, pTongue, pSewnBottom, pSewnTop, pSewnOuter] = await Promise.all([
     load(outfit), load(shoesItem), load(hat), load(hair), load(brows), load(lashes),
     lib.proxy(low ? cat.eyeMesh.replace('high-poly', 'low-poly') : cat.eyeMesh), load(bodyLod), load(teethItem), load(tongueItem),
@@ -431,6 +433,16 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   // Hair and earrings follow the skull only; beards also the jaw and neck.
   const skinTo = (m: PolyMesh, mask: (v: number) => boolean): PolyMesh =>
     bskin ? { ...m, skin: skinPart(m, bskin, new VertexGrid(coords, mask), 4) } : m;
+  // Rigid on the body: every point moves as the middle of the part's points does.
+  const rigidOn = (m: PolyMesh, mask: (v: number) => boolean): PolyMesh => {
+    const P = m.positions, n = P.length / 3, c = new Float32Array(3);
+    if (!bskin || !n) return m;
+    for (let i = 0; i < n; i++) for (let d = 0; d < 3; d++) c[d] += P[i * 3 + d] / n;
+    const one = skinTo({ positions: c, faceSizes: new Uint8Array(0), faceVerts: new Uint32Array(0), faceUVs: new Uint32Array(0), uvs: new Float32Array(0) }, mask).skin!;
+    const j = new Uint16Array(n * 4), w = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) { j.set(one.j.subarray(0, 4), i * 4); w.set(one.w.subarray(0, 4), i * 4); }
+    return { ...m, skin: { j, w } };
+  };
   const skull = (v: number) => regions[v] === 0 && coords[v * 3 + 1] > neckY + 1.0;
   const face = (v: number) => regions[v] === 0 || regions[v] === 1;
 
@@ -605,8 +617,8 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       if (to < off) for (let k = 0; k < 3; k++) P[i * 3 + k] = coords[v * 3 + k] + to * bodyNormals[v * 3 + k];
     }
     // Looser cloth over a shoe (a trouser hem): where the shoe's upper reaches past it, it is laid over the upper. A dress
-    // or an outer layer hangs free of the shoes.
-    const free = slot === 'dress' || slot === 'outer';
+    // an outer layer or a skirt hangs free of the shoes.
+    const free = slot === 'dress' || slot === 'outer' || (slot === 'bottom' && (!!outfit.skirt || !!pOutfit.arrays.skirt));
     const footwear = slot === 'top' || free ? [] : [...(shoeMesh ? [shoeMesh] : []), ...gparts.filter((g) => g.encloses || g.ground || /shoe|sneaker|boot/i.test(g.material.name)).map((g) => g.mesh)];
     if (footwear.length && pOutfit.meta.sewn) rideShoes(P, footwear);
     if (footwear.length) overShoes(P, footwear, !!pOutfit.meta.sewn);
@@ -679,7 +691,32 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     const again = skinParts(body);
     if (again.length === (parts[bodyAt + 1]?.[1].name === 'Mouth' ? 2 : 1)) again.forEach((e, k) => (parts[bodyAt + k] = e));
   }
-  const hatMesh = pHat ? proxyMesh(pHat, coords, bskin, faceD) : undefined;
+  // A pack's glasses, belt or bag worn on the body (one carried in the hand is held once the rig is built).
+  for (const id of p.accessories) {
+    const slot = id.includes('/') ? packSlot(id) : undefined;
+    if (slot !== 'glasses' && slot !== 'belt' && slot !== 'bag') continue;
+    const item = packOutfit(lib, id, slot);
+    const px = item?.file ? await lib.proxy(item.file) : undefined;
+    if (!item || !px || px.meta.kind === 'carry') continue;
+    let m = proxyMesh(px, coords, bskin, faceD);
+    if (slot === 'glasses') m = rigidOn(m, skull);
+    else {
+      // A belt goes round the bottom's waistband and moves with it; a bag worn on the body goes over everything and
+      // moves with the trunk.
+      const P = m.positions, near = new Int32Array(P.length / 3), grid = frame().grid;
+      for (let i = 0; i < near.length; i++) near[i] = grid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v ?? -1;
+      const cloth = [...dressed, ...gparts.filter((g) => g.top || g.bottom).map((g) => g.mesh.positions), ...(slot === 'bag' && cover ? [cover.outer.positions] : [])];
+      if (cloth.length) overInner(P, near, cloth, frame());
+      const bottom = underMesh ?? gparts.filter((g) => g.bottom).map(gpartMesh)[0];
+      if (slot === 'belt' && m.skin && bottom?.skin) m = { ...m, skin: followLayer(m, m.skin, { positions: bottom.positions, skin: bottom.skin }) };
+      else if (slot === 'bag') m = rigidOn(m, (v) => regions[v] === REGION.torso);
+      if (slot === 'belt') m = underOuter(m);
+    }
+    parts.push([hd ? subdivide(m) : m, { ...toMaterial(item.material!), name: slot === 'glasses' ? 'Glasses' : slot === 'belt' ? 'Belt' : 'Bag' }]);
+  }
+  let hatMesh = pHat ? proxyMesh(pHat, coords, bskin, faceD) : undefined;
+  // A pack's hat is rigid on the head.
+  if (hatMesh && hat?.file?.startsWith('packs/')) hatMesh = rigidOn(hatMesh, skull);
   // Lowest point of anything covering the crown: hair above it is trimmed.
   let brim = Infinity;
   for (const m of [hatMesh, ...gparts.filter((g) => g.headwear).map((g) => g.mesh)])
@@ -784,7 +821,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     rig = { type: p.rig, restPose: p.restPose, bones };
     // Carried items and the held weapon (see props/equip). Its code (with the animations a weapon is fitted to) loads
     // only for characters that carry something.
-    if ((p.weapon && p.weapon !== 'none') || (p.carry && p.carry !== 'none')) {
+    if ((p.weapon && p.weapon !== 'none') || (p.carry && p.carry !== 'none') || p.accessories.some((a) => a.includes('/') && packHandBag(a))) {
       const { attachProps } = await import('./props/equip');
       const props = attachProps(rig, p, lib, out, sizeK);
       out.push(...props.parts);

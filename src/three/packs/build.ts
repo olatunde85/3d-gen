@@ -9,8 +9,8 @@ import type { AnimationClip, Object3D } from 'three';
 import { bakeMocap, mocapClip, parseBvh, mirrorBvh, bvhTake, uprightTake, MOCAP_BONES, type MocapOptions, type Take } from '../../core/anim/mocap';
 import { boneMapFor, jointNames, jointParents, keyRate, takeFromClip } from '../anim/take-three';
 import { qmul, qconj, type Q } from '../../core/anim/quat';
-import { GARMENT_TAGS, ITEM_ID, PACK_CATEGORIES, PACK_ID, PACK_KIND, PACK_VERSION, parsePack, toBase64, type Pack, type PackAnimation, type PackGarment } from '../../core/packs/format';
-import { encodeGarment, fitGarment } from '../../core/packs/fit-garment';
+import { BAG_HOLDS, GARMENT_SLOTS, GARMENT_TAGS, ITEM_ID, PACK_CATEGORIES, PACK_ID, PACK_KIND, PACK_VERSION, parsePack, toBase64, type Pack, type PackAnimation, type PackGarment } from '../../core/packs/format';
+import { encodeGarment, fitGarment, heldGarment } from '../../core/packs/fit-garment';
 import type { AssetLibrary } from '../../core/assets';
 import { readGarmentFile } from './garment-file';
 
@@ -61,6 +61,12 @@ export interface GarmentSource {
   legs?: boolean;
   /** The body it was made on (default male). */
   body?: 'male' | 'female';
+  /** Where it is worn (default `outfit`; see GARMENT_SLOTS). */
+  slot?: PackGarment['slot'];
+  /** A bottom that is a skirt. */
+  skirt?: boolean;
+  /** A bag's carry: `hand` (default; made on its own, its handle at the origin) or `body` (made on the body). */
+  hold?: PackGarment['hold'];
 }
 
 /** A pack's pack.json: the pack's details, its animations and its garments. */
@@ -300,6 +306,10 @@ export function parsePackSource(raw: unknown): PackSource {
     if (!g || typeof g.file !== 'string') throw Error(`Garment ${i + 1} in pack.json needs a "file" (.obj, .glb or .gltf).`);
     if (typeof g.texture !== 'string') throw Error(`Garment ${i + 1} (${g.file}) in pack.json needs a "texture" (a PNG or JPEG file).`);
     if (g.body !== undefined && g.body !== 'male' && g.body !== 'female') throw Error(`Garment ${i + 1} (${g.file}): "body" is "male" or "female".`);
+    if (g.slot !== undefined && !(GARMENT_SLOTS as readonly string[]).includes(g.slot)) throw Error(`Garment ${i + 1} (${g.file}): "slot" is one of ${GARMENT_SLOTS.join(', ')}.`);
+    if (g.skirt !== undefined && (typeof g.skirt !== 'boolean' || (g.skirt && g.slot !== 'bottom'))) throw Error(`Garment ${i + 1} (${g.file}): "skirt" is true for a garment with "slot": "bottom".`);
+    if (g.skirt && g.legs) throw Error(`Garment ${i + 1} (${g.file}): a skirt has no "legs".`);
+    if (g.hold !== undefined && (!(BAG_HOLDS as readonly string[]).includes(g.hold) || g.slot !== 'bag')) throw Error(`Garment ${i + 1} (${g.file}): "hold" is ${BAG_HOLDS.map((h) => `"${h}"`).join(' or ')}, for a garment with "slot": "bag".`);
     if (g.tags !== undefined && (!Array.isArray(g.tags) || g.tags.some((t) => !(GARMENT_TAGS as readonly string[]).includes(t)))) throw Error(`Garment ${i + 1} (${g.file}): "tags" are from ${GARMENT_TAGS.join(', ')}.`);
   }
   return s as PackSource;
@@ -326,11 +336,16 @@ export async function buildPack(source: PackSource, read: (file: string) => Prom
     const id = g.id ?? idFrom(label, taken, 'item');
     if (!ITEM_ID.test(id)) throw Error(`${g.file}: the id "${id}" must be lower-case letters, digits and underscores.`);
     taken.add(id);
-    const fitted = fitGarment(lib, await readGarmentFile(await read(g.file), g.file), { body: g.body, legs: g.legs });
+    const mesh = await readGarmentFile(await read(g.file), g.file), held = g.slot === 'bag' && g.hold !== 'body';
+    const fitted = held ? heldGarment(mesh) : fitGarment(lib, mesh, { body: g.body, legs: g.legs, slot: g.slot });
     const out: PackGarment = { id, name: label.slice(0, 60), mesh: toBase64(encodeGarment(id, fitted)), texture: toBase64(await read(g.texture)) };
     if (g.tags?.length) out.tags = g.tags;
+    if (g.slot && g.slot !== 'outfit') out.slot = g.slot;
+    if (g.skirt) out.skirt = true;
+    if (g.hold === 'body') out.hold = 'body';
     if (g.normal) out.normal = toBase64(await read(g.normal));
-    progress?.(`${id}: ${fitted.meta.vertexCount} points, hides ${fitted.hidden} of the body's, reaches ${fitted.reach.toFixed(1)} cm from it`);
+    progress?.(held ? `${id}: bag, ${fitted.meta.vertexCount} points, ${fitted.reach.toFixed(1)} cm from its handle at most`
+      : `${id}: ${out.slot ?? 'outfit'}${out.skirt ? ' (skirt)' : ''}, ${fitted.meta.vertexCount} points, hides ${fitted.hidden} of the body's, reaches ${fitted.reach.toFixed(1)} cm from it`);
     garments.push(out);
   }
   const pack: Pack = { kind: PACK_KIND, version: PACK_VERSION, id: source.id, name: source.name.trim() };
@@ -368,6 +383,27 @@ const CATEGORY_WORDS: [PackAnimation['category'], RegExp][] = [
 export function guessCategory(name: string): PackAnimation['category'] {
   const words = name.replace(/[_-]+/g, ' ');
   return CATEGORY_WORDS.find(([, re]) => re.test(words))?.[0] ?? 'Actions';
+}
+
+/** Words in a garment file's name, and where such a garment is worn (checked in order: a "skirt suit" is a dress). */
+const SLOT_WORDS: [RegExp, Pick<GarmentSource, 'slot' | 'legs' | 'skirt' | 'hold'>][] = [
+  [/\b(backpack|rucksack)\b/, { slot: 'bag', hold: 'body' }],
+  [/\b(bag|tote|purse|handbag|clutch|briefcase|satchel)\b/, { slot: 'bag' }],
+  [/\b(glasses|sunglasses|spectacles|goggles|shades)\b/, { slot: 'glasses' }],
+  [/\b(hat|cap|beanie|beret|fedora|helmet|turban|headscarf)\b/, { slot: 'hat' }],
+  [/\bbelt\b/, { slot: 'belt' }],
+  [/\b(shoes?|sneakers?|trainers?|boots?|heels|sandals?|loafers?|slippers?)\b/, { slot: 'feet' }],
+  [/\b(dress|gown|jumpsuit|overalls|robe|kimono)\b/, { slot: 'dress' }],
+  [/\bskirt\b/, { slot: 'bottom', skirt: true }],
+  [/\b(jeans|trousers|pants|chinos|joggers|shorts|leggings|slacks)\b/, { slot: 'bottom', legs: true }],
+  [/\b(hoodie|jacket|coat|blazer|cardigan|parka|vest|waistcoat|overshirt)\b/, { slot: 'outer' }],
+  [/\b(tee|t ?shirt|shirt|top|blouse|polo|sweater|jumper|tank|camisole)\b/, { slot: 'top' }],
+];
+
+/** Where a garment is worn, guessed from its name ("Denim jeans" -> a bottom with legs); outfit when nothing matches. */
+export function guessSlot(name: string): Pick<GarmentSource, 'slot' | 'legs' | 'skirt' | 'hold'> {
+  const words = name.toLowerCase().replace(/[_-]+/g, ' ');
+  return SLOT_WORDS.find(([re]) => re.test(words))?.[1] ?? { slot: 'outfit' };
 }
 
 /** A pack or item ID from a name, made unique against `taken`. */

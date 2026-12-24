@@ -17,6 +17,7 @@ import { convertAnimationFiles, packCommand, usePackFiles } from './pack';
 import { loadedPack, missingPackMessage, registerPack, type Pack } from '../../../src/core/packs';
 import { setById } from '../../../src/core/garments';
 import { PACK_EXTENSION } from '../../../src/core/packs/format';
+import { packSlot, wearPackGarment } from '../../../src/core/packs/garments';
 import { marksFile, readMarks, readModel, type RigRequest } from './models';
 import { LANGUAGES_TEXT, speak, SPEAK_FORMATS, SPEAK_LIMIT, VOICES_TEXT, type SpeakFormat } from './speak';
 import type { AssetLibrary } from '../../../src/core/assets';
@@ -123,6 +124,9 @@ Export options
                          clips are named <pack>/<clip>, and the pack's ID picks all of them
   --outfit <id>          Dress every character in this outfit: an outfit or outfit set ID, or a
                          pack's garment, <pack>/<garment> (see ara3d pack check)
+  --wear <pack/garment>  Put a pack's garment on every character (repeatable): a top, bottom,
+                         outer layer or dress with its other clothes, shoes, a hat, glasses, a
+                         belt or a bag
   --root-motion          Walks, runs and strafes move forward instead of playing in place
   --separate-clips       The model plus one file per clip, in a zip (Unity's model@clip style)
   --weapon <id>          A weapon in the hand: rifle, pistol, sword, knife or grenade
@@ -254,7 +258,7 @@ async function exportCommand(args: string[]) {
     formats: { type: 'string', default: 'glb' }, detail: { type: 'string' }, animations: { type: 'string' }, 'no-animations': { type: 'boolean' },
     'root-motion': { type: 'boolean' }, 'separate-clips': { type: 'boolean' }, out: { type: 'string', default: 'ara3d-out' },
     weapon: { type: 'string' }, carry: { type: 'string' }, vehicle: { type: 'string' }, 'separate-props': { type: 'boolean' },
-    outfit: { type: 'string' }, pack: { type: 'string', multiple: true }, model: { type: 'string', multiple: true }, 'new-face': { type: 'string' },
+    outfit: { type: 'string' }, wear: { type: 'string', multiple: true }, pack: { type: 'string', multiple: true }, model: { type: 'string', multiple: true }, 'new-face': { type: 'string' },
     rig: { type: 'boolean' }, 'rig-again': { type: 'boolean' }, marks: { type: 'string' },
   } });
   await usePackFiles(values.pack ?? []);
@@ -290,6 +294,14 @@ async function exportCommand(args: string[]) {
     if (id.includes('/') ? missing : id !== 'none' && !setById.has(id) && !lib.catalog.outfits.some((o) => o.id === id)) throw new UserError(id.includes('/') ? (loadedPack(id.split('/')[0]) ? missing! : `"${id}" comes from the ${id.split('/')[0]} pack: add it with --pack <file|url>.`) : `Unknown outfit "${id}". The outfit IDs are listed in ara3d schema character.`);
     overrides.outfit = id;
   }
+  // A pack's garments worn by every Ara character, in the order given (each replaces what is worn in its slot).
+  const wear = [...(values.outfit?.includes('/') && packSlot(values.outfit) !== 'outfit' ? [values.outfit] : []), ...(values.wear ?? [])];
+  if (wear.includes(overrides.outfit ?? '')) delete overrides.outfit;
+  for (const id of wear) {
+    const missing = missingPackMessage(id);
+    if (!id.includes('/') || missing) throw new UserError(!id.includes('/') ? `--wear takes a pack's garment, <pack>/<garment> (see ara3d pack check): "${id}" isn't one.` : loadedPack(id.split('/')[0]) ? missing! : `"${id}" comes from the ${id.split('/')[0]} pack: add it with --pack <file|url>.`);
+    if (!packSlot(id)) throw new UserError(`"${id}" is an animation, not a garment.`);
+  }
   const jobs: (HumanParams & { model?: string })[] = [];
   const presets = values['all-presets'] ? Object.keys(PRESETS) : values.preset ?? [];
   for (const name of presets) jobs.push({ ...DEFAULT_PARAMS, ...PRESETS[name], name, ...overrides });
@@ -299,6 +311,7 @@ async function exportCommand(args: string[]) {
     try { jobs.push({ ...parseCharacterInput(readFileSync(file, 'utf8'), lib.catalog), ...overrides }); }
     catch (error) { throw new UserError(`${file}: ${(error as Error).message}`); }
   }
+  for (const job of jobs) for (const id of wear) Object.assign(job, wearPackGarment(job, id));
   // New faces: each Ara character once per face seed, named after it.
   if (values['new-face']) {
     if (!jobs.length) throw new UserError('--new-face changes Ara characters: use it with --preset, --all-presets, --random or --params.');

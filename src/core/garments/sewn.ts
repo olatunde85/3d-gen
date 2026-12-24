@@ -6,6 +6,8 @@
  * A piece's catalog entry (vendor/sewn/pieces.json in preview) carries, besides an outfit's fields:
  * - `slot`: 'top' and 'bottom' are worn through the `top` and `bottom` params; 'outer' (a hoodie, an open shirt over a
  *   tank) through `jacket`, over the top and the bottom; 'dress' through `top`, in place of both the top and the bottom.
+ * - `skirt` (optional, a bottom): true for a skirt, worn as a dress's skirt is: it hangs free of the shoes, and past the
+ *   knees moves as one round both legs (see the `skirt` array below).
  * - `states` (optional): variants of the piece by wear state, as `{ "open": "<pieceId>", "rolled": "<pieceId>" }`. With
  *   the state on (`garmentStyles[<id>].wear`), the variant is worn instead: its own catalog entry in the same slot,
  *   its own sim. A variant may declare states of its own (the open shirt's rolled-sleeve version), so states combine.
@@ -24,16 +26,26 @@ export type WearState = (typeof WEAR_STATES)[number];
 export type SewnStates = Partial<Record<WearState, string>>;
 
 const SLOTS: readonly string[] = ['top', 'bottom', 'outer', 'dress'];
-const pieces = new Map<string, { slot: SewnSlot; states?: SewnStates }>();
+const pieces = new Map<string, { slot: SewnSlot; states?: SewnStates; skirt?: boolean }>();
 
 /** Lists the catalog's sewn pieces (outfits with a slot). */
-export function setSewnPieces(outfits: readonly { id: string; slot?: SewnSlot; states?: SewnStates }[]) {
+export function setSewnPieces(outfits: readonly { id: string; slot?: SewnSlot; states?: SewnStates; skirt?: boolean }[]) {
   pieces.clear();
-  for (const o of outfits) if (o.slot && SLOTS.includes(o.slot)) pieces.set(o.id, { slot: o.slot, states: o.states });
+  for (const o of outfits) if (o.slot && SLOTS.includes(o.slot)) pieces.set(o.id, { slot: o.slot, states: o.states, ...(o.skirt && o.slot === 'bottom' ? { skirt: true } : {}) });
 }
 
-/** The slot a sewn piece fills, or undefined for anything else (a full outfit, a generated garment, 'none'). */
-export const sewnSlot = (id: string): SewnSlot | undefined => pieces.get(id)?.slot;
+/** Lists the loaded content packs' tops, bottoms, outer layers and dresses (called as packs are added and removed). */
+export function setPackPieces(list: readonly { id: string; slot: SewnSlot; skirt?: boolean }[]) {
+  packPieces.clear();
+  for (const o of list) packPieces.set(o.id, { slot: o.slot, ...(o.skirt && o.slot === 'bottom' ? { skirt: true } : {}) });
+}
+const packPieces = new Map<string, { slot: SewnSlot; skirt?: boolean }>();
+const piece = (id: string) => pieces.get(id) ?? packPieces.get(id);
+
+/** The slot a sewn piece (or a pack's) fills, or undefined for anything else (a full outfit, a generated garment, 'none'). */
+export const sewnSlot = (id: string): SewnSlot | undefined => piece(id)?.slot;
+/** Whether a sewn bottom is a skirt. */
+export const sewnSkirt = (id: string): boolean => !!piece(id)?.skirt;
 
 /**
  * The piece worn for `id` with the given states on: for each state in the order of WEAR_STATES, a variant the piece

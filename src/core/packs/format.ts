@@ -4,7 +4,7 @@
  *
  *   { "kind": "ara-pack", "version": 1, "id": "salsa", "name": "Salsa", "author": "…", "license": "CC-BY-4.0",
  *     "animations": [{ "id": "basic", "name": "Salsa basic", "category": "Emotes", "motion": { …MocapData… } }],
- *     "garments": [{ "id": "tee", "name": "Tee", "tags": ["Male", "Female"], "mesh": "…", "texture": "…" }] }
+ *     "garments": [{ "id": "tee", "name": "Tee", "tags": ["Male", "Female"], "slot": "top", "mesh": "…", "texture": "…" }] }
  *
  * Everything a pack adds is named "<pack>/<item>" (salsa/basic), so packs never clash with Ara's own items or with
  * each other, and films and games that use them can say which packs they need.
@@ -33,6 +33,17 @@ export const MAX_GARMENT_POINTS = 120_000;
 export const BASE_POINTS = 19158;
 /** Tags a garment can have: who it's cut for, and the kinds of outfit it is listed with. */
 export const GARMENT_TAGS = ['Male', 'Female', 'Casual', 'Elegant', 'Sport', 'Work', 'Uniform', 'Historical', 'Dress', 'Swimwear', 'Sleepwear'] as const;
+/**
+ * Where a garment is worn. `outfit` (the default) dresses the whole character; `top`, `bottom`, `outer` (over the top
+ * and bottom) and `dress` (in place of both) are worn as Ara's sewn pieces are, with any other top or bottom; `feet`
+ * is a pair of shoes. The rest are accessories, rigid on the body: `hat` (on the head; hair under it is trimmed),
+ * `glasses` (at the eyes), `bag` (held in the left hand, or worn on the body) and `belt` (round the waist, over the
+ * bottom's waistband).
+ */
+export const GARMENT_SLOTS = ['outfit', 'top', 'bottom', 'outer', 'dress', 'feet', 'hat', 'glasses', 'bag', 'belt'] as const;
+export type GarmentSlot = (typeof GARMENT_SLOTS)[number];
+/** How a bag is carried: in the left hand (made on its own, its handle at the origin) or worn on the body as made. */
+export const BAG_HOLDS = ['hand', 'body'] as const;
 /** A pack's ID: 2 to 40 lower-case letters, digits and hyphens, starting with a letter or digit. */
 export const PACK_ID = /^[a-z0-9][a-z0-9-]{1,39}$/;
 /** An item's ID inside its pack: 1 to 48 lower-case letters, digits and underscores. */
@@ -60,7 +71,16 @@ export interface PackGarment {
   id: string;
   name: string;
   tags?: (typeof GARMENT_TAGS)[number][];
-  /** The garment fitted to Ara's base mesh (as `ara3d pack build` writes it): an Ara proxy, base64. */
+  /** Where it is worn (default `outfit`). */
+  slot?: GarmentSlot;
+  /** A bottom that is a skirt: it hangs free of the shoes and, past the knees, moves as one round both legs. */
+  skirt?: boolean;
+  /** A bag's carry (default `hand`). */
+  hold?: (typeof BAG_HOLDS)[number];
+  /**
+   * The garment fitted to Ara's base mesh (as `ara3d pack build` writes it): an Ara proxy, base64. A bag carried in
+   * the hand isn't fitted: its proxy holds the bag as made (`rest`, metres, its handle at the origin).
+   */
   mesh: string;
   /** Its colour texture: JPEG or PNG, base64. */
   texture: string;
@@ -191,9 +211,11 @@ export function readGarmentMesh(mesh: string, where = 'The garment'): AssetPack<
   const a = px.arrays as Record<string, ArrayLike<number> | undefined>, m = px.meta;
   const n = m?.vertexCount;
   if (!Number.isInteger(n) || n < 3 || n > MAX_GARMENT_POINTS) fail(`${where}: a garment has 3 to ${MAX_GARMENT_POINTS} points.`);
-  const kinds: [string, ArrayLike<number> | undefined, number][] = [['refs', a.refs, n * 3], ['weights', a.weights, n * 3], ['offsets', a.offsets, n * 3]];
+  const held = m.kind === 'carry';
+  const kinds: [string, ArrayLike<number> | undefined, number][] = held ? [['rest', a.rest, n * 3]] : [['refs', a.refs, n * 3], ['weights', a.weights, n * 3], ['offsets', a.offsets, n * 3]];
   for (const [k, arr, len] of kinds) if (!arr || arr.length !== len) fail(`${where}: mesh ${k} doesn't match its ${n} points.`);
   for (let i = 0; i < n * 3; i++) {
+    if (held) { if (!Number.isFinite(a.rest![i]) || Math.abs(a.rest![i]) > 1) fail(`${where}: a bag's points must lie within a metre of its handle.`); continue; }
     if (a.refs![i] >= BASE_POINTS) fail(`${where}: mesh follows a point Ara's body doesn't have.`);
     if (!Number.isFinite(a.weights![i]) || Math.abs(a.weights![i]) > 2) fail(`${where}: mesh weights must be numbers near 0 to 1.`);
     if (!Number.isFinite(a.offsets![i]) || Math.abs(a.offsets![i]) > 10) fail(`${where}: mesh points must lie within a metre of the body.`);
@@ -206,6 +228,7 @@ export function readGarmentMesh(mesh: string, where = 'The garment'): AssetPack<
   for (let i = 0; i < corners; i++) if (verts![i] >= n || fuv![i] * 2 >= uvs!.length) fail(`${where}: a mesh face uses a point it doesn't have.`);
   for (let i = 0; i < uvs!.length; i++) if (!Number.isFinite(uvs![i])) fail(`${where}: mesh uvs must be numbers.`);
   for (const v of Array.from(a.deleteVerts ?? [])) if (v >= BASE_POINTS) fail(`${where}: mesh hides a point Ara's body doesn't have.`);
+  if (held) return px;
   if (!Array.isArray(m.scale) || m.scale.length !== 3) fail(`${where}: mesh has no scale references.`);
   for (const r of m.scale) if (r !== null && (!Array.isArray(r) || r.length !== 3 || r[0] >= BASE_POINTS || r[1] >= BASE_POINTS || !(r[2] > 0))) fail(`${where}: mesh scale references are wrong.`);
   return px;
@@ -260,7 +283,22 @@ export function parsePack(source: string | unknown): Pack {
           if (!Array.isArray(g.tags) || g.tags.some((t) => !(GARMENT_TAGS as readonly unknown[]).includes(t))) fail(`${at}: tags must be a list of ${GARMENT_TAGS.join(', ')}.`);
           out.tags = [...new Set(g.tags as NonNullable<PackGarment["tags"]>)];
         }
+        if (g.slot !== undefined) {
+          if (!(GARMENT_SLOTS as readonly unknown[]).includes(g.slot)) fail(`${at}: slot must be one of ${GARMENT_SLOTS.join(', ')}.`);
+          if (g.slot !== 'outfit') out.slot = g.slot as GarmentSlot;
+        }
+        if (g.skirt !== undefined) {
+          if (g.skirt !== true && g.skirt !== false) fail(`${at}: skirt must be true or false.`);
+          if (g.skirt && out.slot !== 'bottom') fail(`${at}: only a bottom can be a skirt.`);
+          if (g.skirt) out.skirt = true;
+        }
+        if (g.hold !== undefined) {
+          if (!(BAG_HOLDS as readonly unknown[]).includes(g.hold)) fail(`${at}: hold must be one of ${BAG_HOLDS.join(', ')}.`);
+          if (out.slot !== 'bag') fail(`${at}: only a bag has a hold.`);
+          if (g.hold !== 'hand') out.hold = g.hold as PackGarment['hold'];
+        }
         out.mesh = garmentMeshText(g.mesh, at);
+        if ((readGarmentMesh(out.mesh, at).meta.kind === 'carry') !== (out.slot === 'bag' && out.hold !== 'body')) fail(`${at}: ${out.slot === 'bag' && out.hold !== 'body' ? 'a bag carried in the hand is made on its own' : 'only a bag carried in the hand is made on its own'}. Build the pack again with ara3d pack build.`);
         out.texture = imageText(g.texture, `${at} texture`);
         if (g.normal !== undefined) out.normal = imageText(g.normal, `${at} normal`);
         return out;

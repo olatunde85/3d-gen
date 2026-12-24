@@ -61,7 +61,8 @@ export function decodeTargets(p: Pack<TargetsMeta>): Pack<TargetsMeta> {
   return { meta: p.meta, arrays: { idx: p.arrays.idx, dx: out[0], dy: out[1], dz: out[2] } };
 }
 
-export type ProxyKind = 'body' | 'eyes' | 'eyebrows' | 'eyelashes' | 'hair' | 'outfit' | 'shoes' | 'hat' | 'teeth' | 'tongue';
+/** `carry`: a pack's bag held in the hand, not fitted to the body (its `rest` array holds it as made, in metres). */
+export type ProxyKind = 'body' | 'eyes' | 'eyebrows' | 'eyelashes' | 'hair' | 'outfit' | 'shoes' | 'hat' | 'teeth' | 'tongue' | 'carry';
 
 export interface ProxyMeta {
   id: string;
@@ -91,6 +92,8 @@ export interface CatalogItem {
   slot?: SewnSlot;
   /** A sewn piece's variants by wear state (see garments/sewn). */
   states?: SewnStates;
+  /** A sewn bottom that is a skirt (see garments/sewn). */
+  skirt?: boolean;
 }
 
 export interface Slider {

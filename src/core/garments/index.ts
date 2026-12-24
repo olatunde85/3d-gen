@@ -13,7 +13,7 @@ import { sewnSlot, sewnVariant } from './sewn';
 export { GARMENTS, garmentById } from './catalog';
 export type { GarmentDef } from './kit';
 export { PATTERNS } from './textures';
-export { sewnSlot, sewnVariant, setSewnPieces, WEAR_STATES, type SewnSlot, type WearState } from './sewn';
+export { sewnSkirt, sewnSlot, sewnVariant, setSewnPieces, WEAR_STATES, type SewnSlot, type WearState } from './sewn';
 export { archFeet } from './heels';
 export { OUTFIT_SETS, setById, setStyles, sharedPieces, type OutfitSet } from './sets';
 

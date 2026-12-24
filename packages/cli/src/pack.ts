@@ -8,8 +8,8 @@ import { readFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { Texture, TextureLoader } from 'three';
-import { ANIMATION_FILE_TYPES, animationNames, buildPack, cleanName, guessCategory, idFrom, importAnimations, parsePackSource, readAnimationFile, type AnimationSource, type ImportFile } from '../../../src/three/packs/build';
-import { PACK_CATEGORIES, PACK_EXTENSION, PACK_ID, parsePack, type Pack } from '../../../src/core/packs/format';
+import { ANIMATION_FILE_TYPES, animationNames, buildPack, cleanName, guessCategory, guessSlot, idFrom, importAnimations, parsePackSource, readAnimationFile, type AnimationSource, type ImportFile } from '../../../src/three/packs/build';
+import { GARMENT_SLOTS, PACK_CATEGORIES, PACK_EXTENSION, PACK_ID, parsePack, type Pack, type PackGarment } from '../../../src/core/packs/format';
 import { loadPack, registerPack, type LoadedPack } from '../../../src/core/packs';
 import { loadLibrary } from './data';
 import { referenceBodyObj } from '../../../src/core/packs/fit-garment';
@@ -21,7 +21,7 @@ export const PACK_HELP = `ara3d pack: add your own animations and garments to Ar
 Usage
   ara3d pack <folder|files...>     Turn animation files (FBX, GLB, glTF, BVH) into one pack,
                                    <name>${PACK_EXTENSION}. Names, groups and loops are filled in
-  ara3d pack check <file|address>  Check a pack and list its animations
+  ara3d pack check <file|address>  Check a pack and list its animations and garments
 
 Options
   --name <name>    The pack's name (default: the folder's name, or My animations)
@@ -35,7 +35,9 @@ Garments:
   ara3d pack body [--female] [--out <file>]
                                    Write the body to make garments on (OBJ, metres). Garments worn by it
                                    (OBJ, GLB, glTF, with a PNG or JPEG texture) are listed in pack.json
-                                   and fitted to every body Ara builds
+                                   and fitted to every body Ara builds. Each has a slot: outfit (the
+                                   default), top, bottom, outer, dress, feet, hat, glasses, bag or belt;
+                                   pack new guesses it from the file name
 
 Animations from Mixamo (FBX), Blender and most tools (glTF/GLB) and motion capture (BVH) are
 retargeted onto Ara's rig. Add the pack in the builder, Studio or Play (Add animations), give its
@@ -108,7 +110,7 @@ async function newPack(args: string[]) {
     const label = cleanName(f.replace(/\.obj$/i, '')), gid = idFrom(label, used, 'item');
     used.add(gid);
     const texture = textureFor(folder, f, 'texture'), normal = textureFor(folder, f, 'normal');
-    return { file: f, texture: texture ?? `${f.replace(/\.obj$/i, '')}.png`, ...(normal ? { normal } : {}), id: gid, name: label, tags: ['Male', 'Female'] };
+    return { file: f, texture: texture ?? `${f.replace(/\.obj$/i, '')}.png`, ...(normal ? { normal } : {}), id: gid, name: label, tags: ['Male', 'Female'], ...guessSlot(label) };
   });
   if (!animations.length && !garments.length) throw new UserError(`${folder} has no animation or garment files. Put FBX (such as Mixamo downloads), GLB, glTF or BVH animations in it, or OBJ garments.`);
   const source = { $schema: 'https://ara3dgen.com/schemas/pack-source.v1.json', id, name: values.name ?? cleanName(basename(resolve(folder))), author: '', license: '', description: '', ...(animations.length ? { animations } : {}), ...(garments.length ? { garments } : {}) };
@@ -117,7 +119,7 @@ async function newPack(args: string[]) {
   result(`Wrote ${file} with ${what}.`);
   for (const g of garments) if (!existsSync(join(folder, g.texture))) note(`${g.file} has no texture beside it: add ${g.texture}, or set "texture" in pack.json.`);
   if (animations.length) console.log(`Animation names and groups (${PACK_CATEGORIES.join(', ')}) are filled in; change any, set loop where it repeats.`);
-  if (garments.length) console.log(`Garment names and tags are filled in; change any, set "legs": true for trousers and shorts, and "body": "female" for garments made on the female body.`);
+  if (garments.length) console.log(`Garment names, tags and slots (from the file names) are filled in; change any. A slot is one of ${GARMENT_SLOTS.join(', ')}; "legs": true marks trousers and shorts, "skirt": true a skirt, and "body": "female" a garment made on the female body. A bag is held in the hand (made on its own, its handle at the origin) unless "hold" is "body".`);
   console.log(`Then: ara3d pack build ${folder}`);
 }
 
@@ -146,7 +148,8 @@ async function build(args: string[]) {
   const anims = pack.animations?.length ?? 0, garments = pack.garments?.length ?? 0;
   const what = [anims && `${anims} animation${anims === 1 ? '' : 's'}`, garments && `${garments} garment${garments === 1 ? '' : 's'}`].filter(Boolean).join(', ');
   result(`Wrote ${out}: ${what}, ${(text.length / 1024).toFixed(0)} KB, in ${((performance.now() - started) / 1000).toFixed(1)} s.`);
-  const tryIt = garments ? `ara3d export --preset "The Adventurer" --pack ${out} --outfit ${pack.id}/${pack.garments![0].id}` : `ara3d export --preset "The Soldier" --pack ${out} --animations ${pack.id}`;
+  const first = pack.garments?.[0];
+  const tryIt = first ? `ara3d export --preset "The Adventurer" --pack ${out} --${(first.slot ?? 'outfit') === 'outfit' ? 'outfit' : 'wear'} ${pack.id}/${first.id}` : `ara3d export --preset "The Soldier" --pack ${out} --animations ${pack.id}`;
   console.log(`Host it anywhere that allows other sites to read it (GitHub, jsDelivr, your own site), then add its address in Ara's Packs window, or try it with: ${tryIt}`);
 }
 
@@ -178,8 +181,11 @@ async function check(args: string[]) {
   console.log(`${pack.name} (${pack.id})${about ? ` ${about}` : ''}: OK`);
   if (pack.description) console.log(pack.description);
   for (const a of pack.animations ?? []) console.log(`  ${pack.id}/${a.id}  ${a.name} · ${a.category} · ${a.motion.duration.toFixed(2)} s${a.motion.loop ? ' (loop)' : ''}`);
-  for (const g of pack.garments ?? []) console.log(`  ${pack.id}/${g.id}  ${g.name} · outfit${g.tags?.length ? ` · ${g.tags.join(', ')}` : ''}`);
+  for (const g of pack.garments ?? []) console.log(`  ${pack.id}/${g.id}  ${g.name} · ${garmentKind(g)}${g.tags?.length ? ` · ${g.tags.join(', ')}` : ''}`);
 }
+
+/** Where a pack garment is worn, as `check` lists it: "top", "bottom (skirt)", "bag (held)". */
+const garmentKind = (g: PackGarment) => `${g.slot ?? 'outfit'}${g.skirt ? ' (skirt)' : g.slot === 'bag' ? (g.hold === 'body' ? ' (worn)' : ' (held)') : ''}`;
 
 /** ara3d pack body: the body garments are made on, as OBJ in metres (feet on the floor, facing +z). */
 async function body(args: string[]) {
