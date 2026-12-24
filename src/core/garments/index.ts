@@ -8,12 +8,12 @@ import { PATTERNS, type Pattern, type TexOut } from './textures';
 import { flipFlops } from './beach';
 import { setById, setStyles } from './sets';
 import { hasSkirt, outfitSkirtMix, skirtHang } from './gowns';
-import { sewnSlot, sewnVariant } from './sewn';
+import { sewnSlot, sewnVariant, wearStates } from './sewn';
 
 export { GARMENTS, garmentById } from './catalog';
 export type { GarmentDef } from './kit';
 export { PATTERNS } from './textures';
-export { sewnSlot, sewnStates, sewnVariant, setSewnPieces, WEAR_STATES, type SewnSlot, type WearState } from './sewn';
+export { sewnSlot, sewnStates, sewnVariant, setSewnPieces, WEAR_EXCLUSIVE, WEAR_LABELS, WEAR_STATES, wearStates, type SewnSlot, type WearState } from './sewn';
 export { archFeet } from './heels';
 export { OUTFIT_SETS, PLAIN_BOTTOM, PLAIN_TOP, setById, setStyles, sharedPieces, wearSeparates, type OutfitSet } from './sets';
 
@@ -46,6 +46,8 @@ export interface Dressing {
   dress?: boolean;
   /** The sewn top is tucked into the bottom. */
   tucked?: boolean;
+  /** Only the sewn top's left front tail is tucked into the bottom (with `tucked`). */
+  halfTucked?: boolean;
   underwear: boolean;
   accessories: string[];
   /** Built-in footwear, or a generated shoe's garment id (heels, sneakers, loafers). */
@@ -79,7 +81,8 @@ export function dressing(p: HumanParams): Dressing {
   const sewnOuter = sewnSlot(jacketId) === 'outer' ? sewnVariant(jacketId, wear(jacketId)) : undefined;
   if (pieces && !bottom && !sewnBottom && underwear && !(top && garmentById.get(top)?.fullLength)) bottom = 'briefs';
   if (pieces && !top && !sewnTop && p.gender < 0.5 && minor) top = 'tank_top';
-  const tucked = !!sewnTop && !dress && wear(topId).includes('tucked') && (!!sewnBottom || (!!bottom && bottom !== 'briefs'));
+  const tuckedAs = wearStates(wear(topId)).find((w) => w === 'tucked' || w === 'halfTucked');
+  const tucked = !!sewnTop && !dress && !!tuckedAs && (!!sewnBottom || (!!bottom && bottom !== 'briefs'));
   return {
     top,
     jacket,
@@ -88,7 +91,7 @@ export function dressing(p: HumanParams): Dressing {
     sewnBottom,
     ...(sewnOuter ? { sewnOuter } : {}),
     ...(dress ? { dress } : {}),
-    ...(tucked ? { tucked } : {}),
+    ...(tucked ? { tucked, ...(tuckedAs === 'halfTucked' ? { halfTucked: true } : {}) } : {}),
     underwear,
     accessories: [
       ...p.accessories.filter((a) => garmentById.get(a)?.slot === 'acc'),

@@ -4,7 +4,7 @@ import { EYE_MAKEUP, LIPSTICKS } from '../core/looks/makeup';
 import { BROW_SHAVES } from '../core/looks/brows';
 import type { Catalog } from '../core/assets';
 import { DEFAULT_PARAMS, PRESETS, DETAILS, OUTFIT_PATTERNS, newFace, sanitizeParams, yearsToAge, type HumanParams } from '../core/params';
-import { GARMENTS, OUTFIT_SETS, PATTERNS, WEAR_STATES } from '../core/garments';
+import { GARMENTS, OUTFIT_SETS, PATTERNS, WEAR_EXCLUSIVE, WEAR_STATES } from '../core/garments';
 import { HAIRSTYLES, FACIAL_HAIR, EARRINGS, TATTOOS, HAIR_SIDES, HAIRLINES } from '../core/looks';
 import { EXPRESSIONS } from '../core/face';
 import { WEAPONS } from '../core/props/weapons';
@@ -47,7 +47,7 @@ Object.assign(FIELD_NOTES,{
   outfitPattern:'MakeHuman outfit fabric: as-made keeps its print; solid makes it one plain colour (outfitTint, or the outfit\'s own average colour when outfitTint is #ffffff).',
   outfit:'A complete outfit or outfit set ID, a loaded content pack\'s garment (<pack>/<garment>), or none to dress with separate pieces (top, jacket, bottom, shoes, hat).',
   underwear:'Briefs under the clothes. Only adults (18+) can switch it off.',
-  garmentStyles:'Pattern and colour per garment ID: {"pattern": ..., "color": "#RRGGBB", "color2": "#RRGGBB"}; jerseys (football_shirt, basketball_jersey) also take "number" (0-99); sewn pieces take "wear", how they are worn (["tucked"] tucks a top into the bottom; "open", "rolled", "cuffed" where the piece has them).',
+  garmentStyles:'Pattern and colour per garment ID: {"pattern": ..., "color": "#RRGGBB", "color2": "#RRGGBB"}; jerseys (football_shirt, basketball_jersey) also take "number" (0-99); sewn pieces take "wear", how they are worn (["tucked"] tucks a top into the bottom, ["halfTucked"] only its left front tail, one or the other; "open", "rolled", "cuffed" where the piece has them).',
   detail:'low: game proxy, about 5-10k triangles. medium: full body, about 30-40k. high: smoothed body and clothing, about 100-120k.',
   rig:'game: 65 bones with Mixamo names (retargets to Mixamo, Unity Humanoid and Unreal). game_lite: 25 bones, no fingers. full: 163 MakeHuman bones including the face. none: no skeleton.',
   faceBones:'Adds jaw and eye bones for facial animation.',
@@ -131,7 +131,7 @@ export function parseCharacterInput(source:string,cat:Catalog,initial:HumanParam
     for(const [id,style]of Object.entries(patch.garmentStyles)){
       const def=defs.get(id);if(!def||!object(style))throw Error(`Unknown garment style: ${id}.`);
       for(const [key,value]of Object.entries(style)){
-        if(key==='wear'){if(!Array.isArray(value)||new Set(value).size!==value.length||value.some(w=>!(WEAR_STATES as readonly unknown[]).includes(w)))throw Error(`garmentStyles.${id}.wear: use ${WEAR_STATES.join(', ')}.`);continue;}
+        if(key==='wear'){if(!Array.isArray(value)||new Set(value).size!==value.length||value.some(w=>!(WEAR_STATES as readonly unknown[]).includes(w)))throw Error(`garmentStyles.${id}.wear: use ${WEAR_STATES.join(', ')}.`);const both=WEAR_EXCLUSIVE.find(g=>g.filter(w=>value.includes(w)).length>1);if(both)throw Error(`garmentStyles.${id}.wear: use one of ${both.join(', ')}.`);continue;}
         if(!['pattern','color','color2','number'].includes(key))throw Error(`Unsupported style field: ${key}.`);check(value,key==='pattern'?enumeration(def.patterns??PATTERNS):key==='number'?{type:'integer',minimum:0,maximum:99}:{type:'string',pattern:'^#[a-fA-F0-9]{6}$'},`garmentStyles.${id}.${key}`);}
     }
   }

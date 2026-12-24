@@ -374,8 +374,14 @@ function dropSpecks(m: PolyMesh, hidden: Uint8Array, most: number) {
  * inside the bottom's innermost layer there, eased in over the 3 cm above the edge, where the cloth blouses out a little. Its
  * sleeves are left as they are. Returns, per point, how deep under the edge it lies (`depth`, decimetres, 0 above it),
  * for the caller to cut away what lies well inside, and how far it is drawn in (`pull`, 0 to 1 once under the edge).
+ *
+ * `half`: a half tuck, only the wearer's left front tail going in. From just left of centre front to the left side the
+ * cloth is tucked as above; right of centre front, and from the left side round to the back, it hangs as it was
+ * (outside the bottom). Between, over about 45 degrees at centre front and 80 from the side to the back, its hem rises from where
+ * it hangs to the waistband: below the edge, cloth deeper than the hem's drop times the share left out goes in, so
+ * the hem runs across in a slant, as the tail pulled into the waistband draws it.
  */
-export function tuckInto(P: Float32Array, near: Int32Array, bottom: Float32Array, b: BodyFrame): { depth: Float32Array; pull: Float32Array } {
+export function tuckInto(P: Float32Array, near: Int32Array, bottom: Float32Array, b: BodyFrame, half = false): { depth: Float32Array; pull: Float32Array } {
   const A = 48, ease = 0.3;
   let hi = -Infinity;
   for (let i = 1; i < bottom.length; i += 3) hi = Math.max(hi, bottom[i]);
@@ -416,13 +422,26 @@ export function tuckInto(P: Float32Array, near: Int32Array, bottom: Float32Array
   const trunk: readonly number[] = [REGION.torso, REGION.hips, REGION.upperleg];
   const nearB = bodyUnder(bottom, b), inB = cloud(bottom, 0.4);
   const offB = Float32Array.from(nearB, (u, j) => (u < 0 ? Infinity : offset(bottom, j, u, b)));
+  const sm = (t: number) => { const c = Math.min(1, Math.max(0, t)); return c * c * (3 - 2 * c); };
+  // The share of the tuck round the waist: 1 throughout, or for a half tuck, the wearer's left front (+x) only. From
+  // centre front (0) round towards the left side (pi/2).
+  const share = (x: number, z: number) => {
+    if (!half) return 1;
+    const t = Math.atan2(x - cx, z - cz);
+    return sm((t + 0.5) / 0.8) * (1 - sm((t - 0.9) / 1.4));
+  };
+  // How far the hem hangs below the edge, at most.
+  let drop = 0;
+  for (let i = 0; half && i < near.length; i++) if (near[i] >= 0 && trunk.includes(b.regions[near[i]])) drop = Math.max(drop, at(top, angle(P[i * 3], P[i * 3 + 2])) - P[i * 3 + 1]);
   for (let i = 0; i < near.length; i++) {
     const v = near[i];
     if (v < 0 || !trunk.includes(b.regions[v])) continue;
-    const a = angle(P[i * 3], P[i * 3 + 2]), y = P[i * 3 + 1], e = at(top, a);
-    if (y > e + ease) continue;
-    depth[i] = Math.max(0, e - y);
-    const w = Math.min(1, Math.max(0, (e + ease - y) / (ease + 0.05))), s = w * w * (3 - 2 * w);
+    const a = angle(P[i * 3], P[i * 3 + 2]), y = P[i * 3 + 1], e = at(top, a), share0 = share(P[i * 3], P[i * 3 + 2]);
+    // Above the edge, the share; below it, in where the cloth lies deeper than the hem's slant (over 2 cm).
+    const q = !half || y >= e ? share0 : share0 <= 0 ? 0 : sm((e - y - (1 - share0) * drop) / 0.2 + 1);
+    if (y > e + ease || q <= 0) continue;
+    depth[i] = Math.max(0, e - y) * q;
+    const w = Math.min(1, Math.max(0, (e + ease - y) / (ease + 0.05))), s = w * w * (3 - 2 * w) * q;
     pull[i] = s;
     // Under the waistband's depth, and under the bottom's own cloth where it sits closer lower down (its nearest points
     // by distance: not every body vertex has one of its own).
@@ -433,7 +452,7 @@ export function tuckInto(P: Float32Array, near: Int32Array, bottom: Float32Array
     // fabric does where it is pulled down into a waistband; more at the back and sides (9 mm) than the front (4 mm).
     const h = y - e, front = Math.max(0, (P[i * 3 + 2] - cz) / (Math.hypot(P[i * 3] - cx, P[i * 3 + 2] - cz) || 1));
     const rise = Math.min(1, Math.max(0, h / 0.08)), fall = Math.min(1, Math.max(0, (h - 0.12) / 0.38));
-    const blouse = h > 0 ? (0.09 - 0.05 * front) * rise * rise * (3 - 2 * rise) * (1 - fall * fall * (3 - 2 * fall)) : 0;
+    const blouse = h > 0 ? q * (0.09 - 0.05 * front) * rise * rise * (3 - 2 * rise) * (1 - fall * fall * (3 - 2 * fall)) : 0;
     const by = (d > want ? (want - d) * s : 0) + blouse;
     if (by) for (let k = 0; k < 3; k++) P[i * 3 + k] += by * b.normals[v * 3 + k];
   }

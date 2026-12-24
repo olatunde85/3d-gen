@@ -24,10 +24,22 @@
  */
 export type SewnSlot = 'top' | 'bottom' | 'outer' | 'dress';
 
-/** How a piece can be worn: `tucked` (a top inside the bottom) is done by the fitting; the others pick a variant. */
-export const WEAR_STATES = ['tucked', 'open', 'rolled', 'cuffed'] as const;
+/**
+ * How a piece can be worn: `tucked` (a top inside the bottom) and `halfTucked` (only the wearer's left front tail inside
+ * it), one or the other, are done by the fitting; the others pick a variant.
+ */
+export const WEAR_STATES = ['tucked', 'halfTucked', 'open', 'rolled', 'cuffed'] as const;
 export type WearState = (typeof WEAR_STATES)[number];
 export type SewnStates = Partial<Record<WearState, string>>;
+/** What each wear state is called in the apps. */
+export const WEAR_LABELS: Record<WearState, string> = { tucked: 'Tucked in', halfTucked: 'Half tucked', open: 'Open', rolled: 'Rolled sleeves', cuffed: 'Cuffed' };
+/** Wear states of which a piece is worn in one at most. */
+export const WEAR_EXCLUSIVE: readonly (readonly WearState[])[] = [['tucked', 'halfTucked']];
+/** The states of `wear`, in the order of WEAR_STATES, without any another state before it rules out (tucked over half tucked). */
+export const wearStates = (wear: readonly string[]): WearState[] => {
+  const on = WEAR_STATES.filter((w) => wear.includes(w));
+  return on.filter((w) => !WEAR_EXCLUSIVE.some((g) => g.includes(w) && on.some((x) => g.includes(x) && WEAR_STATES.indexOf(x) < WEAR_STATES.indexOf(w))));
+};
 
 const SLOTS: readonly string[] = ['top', 'bottom', 'outer', 'dress'];
 const pieces = new Map<string, { slot: SewnSlot; states?: SewnStates }>();
@@ -64,11 +76,11 @@ export function sewnVariant(id: string, wear: readonly string[] = []): string {
 }
 
 /**
- * The wear states a piece can be worn in, in the order of WEAR_STATES: `tucked` for a top; the others where the piece,
+ * The wear states a piece can be worn in, in the order of WEAR_STATES: `tucked` and `halfTucked` for a top; the others where the piece,
  * or a variant it leads to, has a variant for them.
  */
 export function sewnStates(id: string): WearState[] {
-  const has = new Set<WearState>(sewnSlot(id) === 'top' ? ['tucked'] : []), seen = new Set<string>();
+  const has = new Set<WearState>(sewnSlot(id) === 'top' ? ['tucked', 'halfTucked'] : []), seen = new Set<string>();
   const walk = (at: string) => {
     if (seen.has(at)) return;
     seen.add(at);

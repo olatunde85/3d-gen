@@ -571,9 +571,10 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     }
     liftLayers(P, short, near, bodyNormals);
     // A top worn over a separate bottom: where it overlaps the bottom (its hem over the waist), it is set outside it,
-    // the hem moving out as one ring. Tucked in, it goes inside the bottom instead.
-    const tuck = slot === 'top' && pieces.tucked ? tuckInto(P, near, under ?? concat(gparts.filter((g) => g.bottom).map((g) => g.mesh.positions)), frame()) : undefined;
-    if (slot === 'top' && under && !tuck) overBottom(P, under);
+    // the hem moving out as one ring. Tucked in, it goes inside the bottom instead; half tucked, it is set outside
+    // first, and its left front tail then goes inside.
+    if (slot === 'top' && under && (!pieces.tucked || pieces.halfTucked)) overBottom(P, under);
+    const tuck = slot === 'top' && pieces.tucked ? tuckInto(P, near, under ?? concat(gparts.filter((g) => g.bottom).map((g) => g.mesh.positions)), frame(), !!pieces.halfTucked) : undefined;
     // An outer layer: outside everything worn under it.
     if (slot === 'outer') overInner(P, near, [...dressed, ...gparts.filter((g) => g.top || g.bottom).map((g) => g.mesh.positions)], frame());
     // A generated bottom under a sewn top or dress (shorts, their drawstring; briefs): where the top covers it, it is

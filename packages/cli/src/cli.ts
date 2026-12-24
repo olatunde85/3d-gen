@@ -15,7 +15,7 @@ import { loadLibrary } from './data';
 import { mcpCommand } from './mcp';
 import { convertAnimationFiles, packCommand, usePackFiles } from './pack';
 import { loadedPack, missingPackMessage, registerPack, type Pack } from '../../../src/core/packs';
-import { setById } from '../../../src/core/garments';
+import { setById, WEAR_EXCLUSIVE, WEAR_STATES, type WearState } from '../../../src/core/garments';
 import { PACK_EXTENSION } from '../../../src/core/packs/format';
 import { packSlot, wearPackGarment } from '../../../src/core/packs/garments';
 import { marksFile, readMarks, readModel, type RigRequest } from './models';
@@ -126,7 +126,8 @@ Export options
                          pack's garment, <pack>/<garment> (see ara3d pack check)
   --wear <pack/garment>  Put a pack's garment on every character (repeatable): a top, bottom,
                          outer layer or dress with its other clothes, shoes, a hat, glasses, a
-                         belt or a bag
+                         belt or a bag. After a colon, how it is worn: street/tee:halfTucked
+                         (tucked, halfTucked, open, rolled or cuffed, comma-separated)
   --root-motion          Walks, runs and strafes move forward instead of playing in place
   --separate-clips       The model plus one file per clip, in a zip (Unity's model@clip style)
   --weapon <id>          A weapon in the hand: rifle, pistol, sword, knife or grenade
@@ -295,7 +296,17 @@ async function exportCommand(args: string[]) {
     overrides.outfit = id;
   }
   // A pack's garments worn by every Ara character, in the order given (each replaces what is worn in its slot).
-  const wear = [...(values.outfit?.includes('/') && packSlot(values.outfit) !== 'outfit' ? [values.outfit] : []), ...(values.wear ?? [])];
+  // After a colon, how a piece is worn (street/tee:halfTucked).
+  const worn = new Map<string, WearState[]>();
+  const wear = [...(values.outfit?.includes('/') && packSlot(values.outfit) !== 'outfit' ? [values.outfit] : []), ...(values.wear ?? []).map((w) => {
+    const [id, how] = w.split(':');
+    if (how === undefined) return w;
+    const states = how.split(',').filter(Boolean), bad = states.find((x) => !(WEAR_STATES as readonly string[]).includes(x)), both = WEAR_EXCLUSIVE.find((g) => g.filter((x) => states.includes(x)).length > 1);
+    if (bad || !states.length) throw new UserError(`--wear ${w}: after the colon, how it is worn: ${WEAR_STATES.join(', ')}.`);
+    if (both) throw new UserError(`--wear ${w}: use one of ${both.join(', ')}.`);
+    worn.set(id, states as WearState[]);
+    return id;
+  })];
   if (wear.includes(overrides.outfit ?? '')) delete overrides.outfit;
   for (const id of wear) {
     const missing = missingPackMessage(id);
@@ -311,7 +322,11 @@ async function exportCommand(args: string[]) {
     try { jobs.push({ ...parseCharacterInput(readFileSync(file, 'utf8'), lib.catalog), ...overrides }); }
     catch (error) { throw new UserError(`${file}: ${(error as Error).message}`); }
   }
-  for (const job of jobs) for (const id of wear) Object.assign(job, wearPackGarment(job, id));
+  for (const job of jobs) for (const id of wear) {
+    Object.assign(job, wearPackGarment(job, id));
+    const states = worn.get(id);
+    if (states) job.garmentStyles = { ...job.garmentStyles, [id]: { ...job.garmentStyles[id], wear: states } };
+  }
   // New faces: each Ara character once per face seed, named after it.
   if (values['new-face']) {
     if (!jobs.length) throw new UserError('--new-face changes Ara characters: use it with --preset, --all-presets, --random or --params.');

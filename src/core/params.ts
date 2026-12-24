@@ -8,7 +8,7 @@ import { EARRINGS, FACIAL_HAIR, HAIR_SIDES, HAIRLINES, TATTOOS, type EarringId, 
 import { EXPRESSIONS, type ExpressionId } from './face';
 import { EYE_MAKEUP, LIPSTICKS, type EyeMakeup, type Lipstick } from './looks/makeup';
 import { BROW_SHAVES, type BrowShave } from './looks/brows';
-import { WEAR_STATES, type WearState } from './garments/sewn';
+import { wearStates, type WearState } from './garments/sewn';
 
 /** A MakeHuman outfit's fabric (see HumanParams.outfitPattern). */
 export const OUTFIT_PATTERNS = ['as-made', 'solid'] as const;
@@ -971,7 +971,7 @@ export function sanitizeParams(raw: unknown, base: HumanParams = DEFAULT_PARAMS)
         ...(typeof o.color2 === 'string' && /^#[0-9a-fA-F]{6}$/.test(o.color2) ? { color2: o.color2 } : {}),
         ...(Number.isInteger(o.number) && (o.number as number) >= 0 && (o.number as number) <= 99 ? { number: o.number as number } : {}),
       };
-      const wear = Array.isArray(o.wear) ? WEAR_STATES.filter((w) => (o.wear as unknown[]).includes(w)) : [];
+      const wear = Array.isArray(o.wear) ? wearStates((o.wear as unknown[]).filter((w): w is string => typeof w === 'string')) : [];
       if (wear.length) styles[k].wear = wear;
     }
   out.garmentStyles = styles;

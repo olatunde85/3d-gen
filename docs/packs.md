@@ -227,9 +227,11 @@ npx ara3d export --preset "The Adventurer" --pack street.ara-pack.json --outfit 
 npx ara3d export --preset "The Female Executive" --pack street.ara-pack.json --wear street/midi_skirt --wear street/tote
 ```
 
+After a colon, `--wear` says how a piece is worn: `--wear street/tee:halfTucked` tucks only the wearer's left front tail of the tee into the bottom, `:tucked` all of it.
+
 In exported files, an animation named like another (a pack's "Walk" beside Ara's) carries the pack's name too, such as `Walk (Salsa)`.
 
-The MCP tools `create_character`, `list_animations` and `create_film` take a `packs` list of files or addresses, and films can list their packs as above. A character wears a pack's garment through the param its slot names: `outfit`, `top` (a top or a dress), `jacket` (an outer layer), `bottom`, `shoes`, `hat`, or `accessories` (glasses, a belt or a bag).
+The MCP tools `create_character`, `list_animations` and `create_film` take a `packs` list of files or addresses, and films can list their packs as above. A character wears a pack's garment through the param its slot names: `outfit`, `top` (a top or a dress), `jacket` (an outer layer), `bottom`, `shoes`, `hat`, or `accessories` (glasses, a belt or a bag). How a top is worn goes in `garmentStyles`: `{ "street/tee": { "wear": ["halfTucked"] } }`.
 
 ## The pack file
 

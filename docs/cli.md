@@ -49,7 +49,7 @@ The first run downloads the character data (about 50 MB) and caches it, so later
 | `--no-animations` | Rigged, without the animation clips |
 | `--pack <file\|address>` | A [content pack](packs.md) whose animations and garments to add; repeat it for several. Its clips are `<pack>/<clip>`, and the pack's ID in `--animations` takes all of them |
 | `--outfit <id>` | Dresses every character in an outfit or outfit set, or a pack's garment, `<pack>/<garment>` |
-| `--wear <pack/garment>` | Puts a pack's garment on every character in place of what is worn in its slot; repeat it for several. A top, bottom, outer layer or dress is worn with the character's other clothes; shoes, a hat, glasses, a belt or a bag go with them |
+| `--wear <pack/garment>` | Puts a pack's garment on every character in place of what is worn in its slot; repeat it for several. A top, bottom, outer layer or dress is worn with the character's other clothes; shoes, a hat, glasses, a belt or a bag go with them. After a colon, how it is worn: `--wear street/tee:halfTucked` (`tucked`, `halfTucked`, `open`, `rolled` or `cuffed`, comma-separated; tucked or half tucked, not both) |
 | `--root-motion` | Walks, runs and strafes move the character forward instead of playing in place |
 | `--separate-clips` | The model plus one file per clip, in a zip; clip files hold only the skeleton and animation (Unity's `model@clip` convention) |
 | `--weapon <id>` | A weapon in the hand: `rifle`, `pistol`, `sword`, `knife` or `grenade` |

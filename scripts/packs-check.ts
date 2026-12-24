@@ -28,6 +28,7 @@ import { nodeLibrary } from './node-assets';
 import { fitGarment, heldGarment, referenceBodyObj } from '../src/core/packs/fit-garment';
 import { REGION } from '../src/core/garments/body';
 import { PLAIN_BOTTOM, PLAIN_TOP, wearSeparates } from '../src/core/garments/sets';
+import { WEAR_STATES } from '../src/core/garments/sewn';
 import { packOutfits, packSlot, wearPackGarment } from '../src/core/packs/garments';
 import { readGarmentFile, readObj } from '../src/three/packs/garment-file';
 import { decodePack, encodePack } from '../src/core/pack';
@@ -649,6 +650,9 @@ await check('the docs list every garment slot', () => {
   assert.ok(listed(cli.split('\n').find((l) => l.includes('ara3d pack check')) ?? ''), 'docs/cli.md: pack check lists every slot');
   assert.ok(listed(packs.split('\n').find((l) => l.startsWith('| `slot` |')) ?? ''), 'docs/packs.md: the slot field lists every slot');
   assert.ok(cli.includes('| `--wear <pack/garment>` |'), 'docs/cli.md: --wear');
+  // --wear takes every wear state, in the docs and the CLI's own help.
+  const help = readFileSync(join(import.meta.dirname, '../packages/cli/src/cli.ts'), 'utf8'), wearLine = cli.split('\n').find((l) => l.startsWith('| `--wear')) ?? '';
+  for (const w of WEAR_STATES) assert.ok(wearLine.includes(`\`${w}\``) && help.includes(w), `--wear: ${w} not listed in docs/cli.md and the help`);
 });
 
 console.log(`Pack checks passed: ${passed} in ${((performance.now() - started) / 1000).toFixed(1)} s`);

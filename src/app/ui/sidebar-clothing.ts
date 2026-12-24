@@ -1,5 +1,5 @@
 /** Sidebar: separate clothing pieces, garment styles, underwear and accessories. */
-import { GARMENTS, garmentById, type GarmentDef, OUTFIT_SETS, PATTERNS, sewnStates, setById, sharedPieces, type WearState, wearSeparates } from '../../core/garments';
+import { GARMENTS, garmentById, type GarmentDef, OUTFIT_SETS, PATTERNS, sewnStates, setById, sharedPieces, WEAR_EXCLUSIVE, WEAR_LABELS, type WearState, wearSeparates } from '../../core/garments';
 import { ageToYears, type HumanParams } from '../../core/params';
 import { CARRY_STYLES } from '../../core/props/carry';
 import type { Ctx } from './context';
@@ -115,10 +115,9 @@ export function piecesPanel(ctx: Ctx) {
   return panel;
 }
 
-const WEAR_LABELS: Record<WearState, string> = { tucked: 'Tucked in', open: 'Open', rolled: 'Rolled sleeves', cuffed: 'Cuffed' };
 
 /**
- * How the sewn piece in a slot is worn: a box for each state it can be worn in (a top tucked in, worn over a bottom; a
+ * How the sewn piece in a slot is worn: a box for each state it can be worn in (a top tucked in or half tucked, worn over a bottom; a
  * shirt open, its sleeves rolled; trousers cuffed), shown only for those. The states are kept per piece.
  */
 function wearToggles(ctx: Ctx, key: 'top' | 'jacket' | 'bottom') {
@@ -127,7 +126,7 @@ function wearToggles(ctx: Ctx, key: 'top' | 'jacket' | 'bottom') {
   let shown = '';
   const render = () => {
     const p = store.params, id = p.outfit === 'none' ? p[key] : '';
-    const states = id ? sewnStates(id).filter((w) => w !== 'tucked' || (p.bottom !== 'none' && p.bottom !== 'briefs')) : [];
+    const states = id ? sewnStates(id).filter((w) => (w !== 'tucked' && w !== 'halfTucked') || (p.bottom !== 'none' && p.bottom !== 'briefs')) : [];
     const key2 = `${id}:${states.join(',')}`;
     if (key2 !== shown) {
       shown = key2;
@@ -135,8 +134,11 @@ function wearToggles(ctx: Ctx, key: 'top' | 'jacket' | 'bottom') {
         const input = el('input', { type: 'checkbox' });
         input.dataset.wear = w;
         input.addEventListener('change', () => {
-          const st = store.params.garmentStyles[id] ?? {}, wear = (st.wear ?? []).filter((x) => x !== w);
+          // Ticking one of a pair worn one at a time (tucked, half tucked) unticks the other.
+          const st = store.params.garmentStyles[id] ?? {}, apart = WEAR_EXCLUSIVE.find((g) => g.includes(w)) ?? [w];
+          const wear = (st.wear ?? []).filter((x) => x !== w && !(input.checked && apart.includes(x)));
           store.set({ garmentStyles: { ...store.params.garmentStyles, [id]: { ...st, wear: input.checked ? [...wear, w] : wear } } });
+          render();
         });
         return el('label', { className: 'acc' }, input, WEAR_LABELS[w]);
       }));
