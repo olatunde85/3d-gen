@@ -2,6 +2,7 @@ import { stagePropFor, stageScenery, placeStageProp } from '../three/props/stage
 import { withRenderer } from '../core/usage';
 import { Blood } from '../three/props/blood';
 import * as THREE from 'three';
+import { shadeInside } from '../three/cloth-inside';
 import {Vehicle} from '../three/props/vehicle';
 import {DEFAULT_VEHICLE_STYLE,vehicleFor,vehicleLift,type VehicleChoice,type VehicleStyle} from '../core/props/vehicles';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -184,6 +185,7 @@ export class Viewer {
       });
       // Double-sided cloth would otherwise shadow itself (acne).
       if (mt.doubleSided) mat.shadowSide = THREE.FrontSide;
+      if (mt.doubleSided && mt.inside !== undefined) shadeInside(mat, mt.inside);
       if (mt.alpha === 'mask') {
         mat.alphaTest = 0.5;
         mat.alphaToCoverage = true;

@@ -14,6 +14,9 @@ export interface Material {
   roughnessMap?: string;
   alpha: 'opaque' | 'mask' | 'blend';
   doubleSided: boolean;
+  /** Double-sided cloth with an inside (sewn garments): back faces drawn at this share of their colour, as the
+   * inside of the cloth lies in its own shade. */
+  inside?: number;
   /** sRGB hex glow colour (neon, visors). */
   emissive?: string;
   /** 0..1, for alpha 'blend' materials without a texture. */

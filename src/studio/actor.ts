@@ -5,6 +5,7 @@ import {Blood,type BloodHit} from '../three/props/blood';
 import {manoeuvre} from '../core/props/vehicle-motion';
 /** Studio's render adapter. Uses the generator's unmodified mesh, materials and Animator. */
 import * as THREE from 'three';
+import { shadeInside } from '../three/cloth-inside';
 import type { Character } from '../core/human';
 import { Animator, type Frame } from '../core/anim/evaluate';
 import { clipById, type Clip } from '../core/anim/clips';
@@ -103,6 +104,7 @@ export class StudioActor {
         emissive: mt.emissive ?? '#000000', emissiveIntensity: mt.emissive ? 1.6 : 0,
       });
       if (mt.doubleSided) material.shadowSide = THREE.FrontSide;
+      if (mt.doubleSided && mt.inside !== undefined) shadeInside(material, mt.inside);
       if (mt.alpha === 'mask') { material.alphaTest = 0.5; material.alphaToCoverage = true; }
       if (mt.alpha === 'blend') { material.transparent = true; material.opacity = mt.opacity ?? 1; material.depthWrite = false; if (mt.map) material.alphaTest = 0.01; }
       return material;
