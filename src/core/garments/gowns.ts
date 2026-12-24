@@ -257,6 +257,16 @@ export function skirtMix(b: Body, P: Float32Array, hem: number, reach = 1, acros
 }
 
 /**
+ * How much each point of a skirt hangs free of the legs (see MeshData.hang): the share of its skin that is not its
+ * own in a skirt mix (none round the hips, all from a few centimetres below the hip joints). Without a mix (a skirt
+ * above the knees keeps its own skin), the same change down from the hips.
+ */
+export function skirtHang(b: Body, P: Float32Array, mix?: GPart['skinMix']): Float32Array {
+  if (mix?.[0].amount.length === P.length / 3) return Float32Array.from(mix[0].amount, (a) => 1 - a);
+  return Float32Array.from({ length: P.length / 3 }, (_, i) => 1 - smooth((P[i * 3 + 1] - b.L.hipY + cm(6)) / cm(10)));
+}
+
+/**
  * The skirt mix for a ready-made outfit with a skirt past the knees (a midi dress, a gown), or undefined for any other
  * (trousers, a short skirt). Cloth in front of the gap between the thighs marks a skirt. Its weights
  * from the body under each point would pull the cloth between the legs apart as they part; the mix shares it between

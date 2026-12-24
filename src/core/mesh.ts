@@ -47,6 +47,9 @@ export interface MeshData {
   weights?: Float32Array;
   /** Facial blend shapes: names, per-vertex offsets (vertex count * 3 each) and resting weights. */
   morphs?: { names: string[]; deltas: Float32Array[]; defaults: number[] };
+  /** Cloth hanging free of the legs (skirts, dresses), per vertex from 0 (on the body, or not a skirt) to 1: how much
+   * it is kept off the legs as they move (see three/skirt-legs.ts). */
+  hang?: Float32Array;
 }
 
 /** Morph offsets moved by more than this (metres) count as changed (for sparse exports): 0.05 mm,
@@ -76,6 +79,8 @@ export class MeshAssembler {
   private uv: number[] = [];
   private jnt: number[] = [];
   private wgt: number[] = [];
+  private hang: number[] = [];
+  private hangs = false;
   private skinned = true;
   private groups: MeshGroup[] = [];
   private morph: number[][];
@@ -89,6 +94,7 @@ export class MeshAssembler {
   add(part: PolyMesh, material: Material): void {
     const N = vertexNormals(part);
     if (!part.skin) this.skinned = false;
+    if (part.hang) this.hangs = true;
     const base = this.pos.length / 3;
     const key = new Map<number, number>(); // (vertex, uv) -> output index
     const nUV = part.uvs.length / 2;
@@ -107,6 +113,7 @@ export class MeshAssembler {
           this.pos.push(part.positions[v * 3], part.positions[v * 3 + 1], part.positions[v * 3 + 2]);
           this.nrm.push(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]);
           this.uv.push(part.uvs[t * 2], part.uvs[t * 2 + 1]);
+          this.hang.push(part.hang ? part.hang[v] : 0);
           this.morph.forEach((arr, s) => {
             const d = part.morphs?.[s];
             if (d) arr.push(d[v * 3], d[v * 3 + 1], d[v * 3 + 2]);
@@ -141,6 +148,7 @@ export class MeshAssembler {
       materials: this.materials,
       ...(this.skinned && this.jnt.length ? { joints: Uint16Array.from(this.jnt), weights: Float32Array.from(this.wgt) } : {}),
       ...(this.morphs ? { morphs: { names: this.morphs.names, defaults: this.morphs.defaults, deltas: this.morph.map((a) => Float32Array.from(a)) } } : {}),
+      ...(this.hangs ? { hang: Float32Array.from(this.hang) } : {}),
     };
   }
 }
@@ -170,5 +178,6 @@ export function pickGroups(m: MeshData, keep: (group: number) => boolean): MeshD
     })),
     ...(m.joints && m.weights ? { joints: take(m.joints, 4), weights: take(m.weights, 4) } : {}),
     ...(m.morphs ? { morphs: { ...m.morphs, deltas: m.morphs.deltas.map((d) => take(d, 3)) } } : {}),
+    ...(m.hang ? { hang: take(m.hang, 1) } : {}),
   };
 }

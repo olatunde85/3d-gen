@@ -6,7 +6,8 @@ import type { AssetLibrary, AssetMaterial, CatalogItem, ProxyMeta, Slider } from
 import { blendInfluences, compact, subdivide, vertexNormals, type PolyMesh } from './geometry';
 import { packHandBag, packOutfit, packSlot } from './packs/garments';
 import { browSlitFaces, greyBrows } from './looks/brows';
-import { archFeet, buildGarments, dressing, outfitSkirt, outfitsUsed, sewnSlot } from './garments';
+import { archFeet, buildGarments, dressing, outfitHang, outfitSkirt, outfitsUsed, sewnSlot } from './garments';
+import { legRadii, type LegRadii } from './legs';
 import { REGION } from './garments/body';
 import type { Vec3 } from './math';
 import { applyTPose, baseSkin, placeBones, skeletonDefs, skinFromRefs, skinPart, VertexGrid, type Rig } from './rig/rig';
@@ -36,6 +37,8 @@ export interface Character {
   face?: { names: string[]; defaults: number[] };
   /** A character imported from a model file (see three/characters/model.ts), not built from params: its ID. */
   imported?: string;
+  /** The legs' radii (see legRadii), when it wears cloth that hangs free of them (see MeshData.hang). */
+  legs?: { L: LegRadii; R: LegRadii };
 }
 
 /** MakeHuman units are decimetres. */
@@ -489,7 +492,8 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   if (pBrows && brows && p.browShave !== 'shaved' && !greyBrows(p)) { const m = proxyMesh(pBrows, coords, bskin, faceD), keep = browSlitFaces(m, p.browShave ?? 'none');parts.push([p.browShave === 'slit' || p.browShave === 'double-slit' ? compact(m, keep) : m, { ...toMaterial(brows.material!), name: 'Eyebrows', alpha: 'blend', opacity: 0.9 }]); }
   if (pLashes && lashes) parts.push([proxyMesh(pLashes, coords, bskin, faceD), { ...toMaterial(lashes.material!), name: 'Eyelashes', alpha: 'blend' }]);
   // Mouth interior: hidden behind the lips until the mouth opens.
-  const jawJoint = (name: string): Vec3 => {
+  /** A joint of the body (decimetres). */
+  const bodyJoint = (name: string): Vec3 => {
     const idx = lib.base.meta.joints[name];
     const s: Vec3 = [0, 0, 0];
     for (const v of idx) for (let k = 0; k < 3; k++) s[k] += coords[v * 3 + k] / idx.length;
@@ -503,7 +507,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       for (const v of chinIdx) for (let k = 0; k < 3; k++) cd[k] += d[v * 3 + k] / chinIdx.length;
       return cd;
     });
-    jawInfo = { pivot: jawJoint('jaw____head'), chin: jawJoint('jaw____tail'), chinDeltas };
+    jawInfo = { pivot: bodyJoint('jaw____head'), chin: bodyJoint('jaw____tail'), chinDeltas };
   }
   const headBone = defs.findIndex((d) => d.name === 'Head' || d.name === 'head');
   const jawBone = defs.findIndex((d) => d.name === 'Jaw' || d.name === 'jaw');
@@ -537,7 +541,8 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   };
   /** A generated part with its skin, as it is added to the character below. */
   const gpartMesh = (g: (typeof gparts)[number]): PolyMesh =>
-    g.skinMix ? mixedSkin(g.mesh, g.skinMix) : g.skinAt ? { ...skinOf({ ...g.mesh, positions: g.skinAt }, 8), positions: g.mesh.positions } : skinOf(g.mesh, g.smooth ? 4 : 8);
+    g.skinMix ? { ...mixedSkin(g.mesh, g.skinMix), ...(g.skinMix[0].at === g.mesh.positions ? { hang: Float32Array.from(g.skinMix[0].amount, (a) => 1 - a) } : {}) }
+      : g.skinAt ? { ...skinOf({ ...g.mesh, positions: g.skinAt }, 8), positions: g.mesh.positions } : skinOf(g.mesh, g.smooth ? 4 : 8);
   // The body as sewn layers measure it (made when first needed).
   let frameMade: BodyFrame | undefined;
   const frame = () => (frameMade ??= { coords, normals: bodyNormals, regions, grid: new VertexGrid(coords, (v) => regions[v] !== 255) });
@@ -627,7 +632,15 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     if (shoeMesh?.skin && m.skin && !free) followShoes(m, shoeMesh);
     // A dress or gown: its skirt shared between the pelvis and both thighs, so it doesn't split as the legs part.
     const skirt = m.skin && slot !== 'top' && !pOutfit.meta.legs && outfitSkirt(lib, coords, bodyNormals, m.positions);
-    if (skirt) m = mixedSkin(m, skirtWhere(skirt, pOutfit.arrays.skirt as Uint8Array | undefined), m.skin);
+    const skirtArray = pOutfit.arrays.skirt as Uint8Array | undefined, mix = skirt ? skirtWhere(skirt, skirtArray) : undefined;
+    if (mix) m = mixedSkin(m, mix, m.skin);
+    // Its skirt is kept off the legs as they move: a skirt mixed so, or one marked as a skirt (a short one keeps its own
+    // skin).
+    if (mix || skirtArray || (slot === 'bottom' && outfit.skirt)) {
+      const hang = outfitHang(lib, coords, bodyNormals, m.positions, mix);
+      if (skirtArray && !mix && skirtArray.length === hang.length) hang.forEach((x, i) => (hang[i] = x * (skirtArray[i] / 255)));
+      m = { ...m, hang };
+    }
     if (tuck) {
       // Tucked in: round the waistband it moves with the bottom, and what lies well inside it is cut away, so nothing
       // comes through as the hips move.
@@ -834,7 +847,9 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   const faceInfo = faceD ? { names: shapeNames, defaults: exprWeights } : undefined;
   const asm = new MeshAssembler(faceInfo);
   for (const [m, mat] of out) asm.add(m, mat);
-  return { params: p, mesh: asm.build(), rig, weapon, height: (maxBodyY - minY) * DM, face: faceInfo };
+  const mesh = asm.build();
+  const legs = rig && mesh.hang ? legRadii(coords, regions, bodyJoint) : undefined;
+  return { params: p, mesh, rig, weapon, height: (maxBodyY - minY) * DM, face: faceInfo, ...(legs ? { legs } : {}) };
 }
 
 /** Material names of sewn pieces, by slot. */
