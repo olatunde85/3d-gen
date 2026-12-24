@@ -487,6 +487,16 @@ h1,h2,p {
   padding: 20px;
 }
 
+.load-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.load-overlay.failed .loader {
+  display: none;
+}
+
 .load-overlay strong {
   font-size: 12px;
   font-weight: 500;

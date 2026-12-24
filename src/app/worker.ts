@@ -13,9 +13,9 @@ import type { Equipment } from '../core/props/equip';
 export type ToWorker =
   | { type: 'init'; assets: string }
   | { type: 'packs'; packs: { text: string; url?: string }[] }
-  | { type: 'use'; id: number; ch: Character; textures: [string, Uint8Array][]; equipment?: Equipment }
-  | { type: 'build'; id: number; params: HumanParams }
-  | { type: 'export'; id: number; settings: ExportSettings; previewPng?: Uint8Array };
+  | { type: 'use'; id: number; assets: string; ch: Character; textures: [string, Uint8Array][]; equipment?: Equipment }
+  | { type: 'build'; id: number; assets: string; params: HumanParams }
+  | { type: 'export'; id: number; assets: string; settings: ExportSettings; previewPng?: Uint8Array };
 
 export type FromWorker =
   | { type: 'progress'; id: number; label: string; frac?: number }
@@ -42,6 +42,17 @@ function unsent(L: AssetLibrary): [string, Uint8Array][] {
   return textures;
 }
 
+/** The asset library, loaded on first use. Body shapes load as each character needs them (see AssetLibrary.initWeb). */
+function start(assets: string): Promise<AssetLibrary> {
+  if (!lib) {
+    const load = new AssetLibrary(fetchSource(assets)).initWeb();
+    // A load that fails (the connection dropped) is tried again by the next request.
+    load.catch(() => { if (lib === load) lib = undefined; });
+    lib = load;
+  }
+  return lib;
+}
+
 async function handle(m: ToWorker) {
   // Content packs and exporting load their code when first needed, so the first character isn't kept waiting for it
   // (with no packs, and none added before, there's nothing to sync).
@@ -51,13 +62,10 @@ async function handle(m: ToWorker) {
     packsSynced = packsSynced.then(() => import('../core/packs/registry')).then((r) => r.syncPacks(m.packs)).catch(() => undefined);
     return packsSynced;
   }
-  if (m.type === 'init') {
-    // Body shapes load as each character needs them (see AssetLibrary.initWeb), not all up front.
-    lib = new AssetLibrary(fetchSource(m.assets)).initWeb();
-    return;
-  }
+  if (m.type === 'init') return void start(m.assets);
   try {
-    const L = await lib!;
+    // Every request says where the data is, so a request that arrives before 'init' still finds it.
+    const L = await start(m.assets);
     if (m.type === 'use') {
       // An imported character: it isn't built here, it's exported as it is, with any props it's given.
       for (const [name, bytes] of m.textures) if (!L.hasTexture(name)) L.registerTexture(name, bytes);
@@ -84,6 +92,12 @@ async function handle(m: ToWorker) {
 }
 
 let chain = Promise.resolve();
-self.onmessage = (e: MessageEvent<ToWorker>) => {
-  chain = chain.then(() => handle(e.data));
-};
+// Chunks this worker loads later (packs, exports, props) share code with this file. If a browser runs this file a
+// second time for them, the first copy keeps handling messages, with the character it has built.
+const scope = self as unknown as { araGeneration?: true };
+if (!scope.araGeneration) {
+  scope.araGeneration = true;
+  self.onmessage = (e: MessageEvent<ToWorker>) => {
+    chain = chain.then(() => handle(e.data)).catch(() => undefined);
+  };
+}

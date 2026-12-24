@@ -9,7 +9,7 @@ import { loadedPacks, onPacksChange } from '../core/packs/registry';
 
 type Progress = (label: string, frac?: number) => void;
 /** A request without its id (distributes over the message union). */
-type WorkerRequest = ToWorker extends infer T ? (T extends { id: number } ? Omit<T, 'id'> : never) : never;
+type WorkerRequest = ToWorker extends infer T ? (T extends { id: number } ? Omit<T, 'id' | 'assets'> : never) : never;
 interface Pending {
   resolve: (v: never) => void;
   reject: (e: Error) => void;
@@ -17,24 +17,31 @@ interface Pending {
 }
 
 export class Engine {
-  private worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+  private worker!: Worker;
   private pending = new Map<number, Pending>();
   private next = 1;
 
   /** `lib` receives the textures the worker generates, so the viewer can show them. */
-  constructor(private lib: AssetLibrary, assets: string) {
-    this.send({ type: 'init', assets });
+  constructor(private lib: AssetLibrary, private assets: string) {
+    this.start();
     // The worker exports animations too, so it gets every content pack this page has, now and as they change.
-    const packs = () => this.send({ type: 'packs', packs: loadedPacks().map((p) => ({ text: p.text, url: p.url })) });
-    packs();
-    onPacksChange(packs);
+    onPacksChange(() => this.sendPacks());
+  }
+
+  private start() {
+    const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
+    this.worker = worker;
+    this.send({ type: 'init', assets: this.assets });
+    this.sendPacks();
     // A worker that fails to load or crashes fails every pending call (instead of hanging).
-    this.worker.onerror = (e) => {
-      const err = new Error(e.message || 'generation worker failed to start');
+    worker.onerror = (e) => {
+      if (worker !== this.worker) return;
+      const err = Object.assign(new Error(e.message || 'generation worker failed to start'), { workerFailed: true });
       for (const p of this.pending.values()) p.reject(err);
       this.pending.clear();
     };
-    this.worker.onmessage = (e: MessageEvent<FromWorker>) => {
+    worker.onmessage = (e: MessageEvent<FromWorker>) => {
+      if (worker !== this.worker) return;
       const m = e.data;
       const p = this.pending.get(m.id);
       if (!p) return;
@@ -49,6 +56,22 @@ export class Engine {
     };
   }
 
+  /**
+   * Starts a fresh worker in place of this one (calls still waiting on the old one fail), for a page that wants to try
+   * again after something went wrong.
+   */
+  restart() {
+    this.worker.terminate();
+    const err = new Error('The character builder was restarted.');
+    for (const p of this.pending.values()) p.reject(err);
+    this.pending.clear();
+    this.start();
+  }
+
+  private sendPacks() {
+    this.send({ type: 'packs', packs: loadedPacks().map((p) => ({ text: p.text, url: p.url })) });
+  }
+
   private send(m: ToWorker, transfer: Transferable[] = []) {
     this.worker.postMessage(m, transfer);
   }
@@ -57,7 +80,7 @@ export class Engine {
     const id = this.next++;
     return new Promise<T>((resolve, reject) => {
       this.pending.set(id, { resolve: resolve as (v: never) => void, reject, progress });
-      this.send({ ...m, id } as ToWorker);
+      this.send({ ...m, id, assets: this.assets } as ToWorker);
     });
   }
 
@@ -69,8 +92,15 @@ export class Engine {
     return this.call({ type: 'use', ch, textures, ...(equipment ? { equipment } : {}) });
   }
 
-  build(params: HumanParams, progress?: Progress): Promise<Character> {
-    return this.call({ type: 'build', params }, progress);
+  /** Builds a character. If the worker itself failed (it didn't load, or crashed), a fresh one tries once more. */
+  async build(params: HumanParams, progress?: Progress): Promise<Character> {
+    try {
+      return await this.call<Character>({ type: 'build', params }, progress);
+    } catch (e) {
+      if (!(e as { workerFailed?: boolean }).workerFailed) throw e;
+      this.restart();
+      return this.call<Character>({ type: 'build', params }, progress);
+    }
   }
 
   /** Exports the most recently built character. */
