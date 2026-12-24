@@ -490,7 +490,7 @@ export class Viewer {
     if (!this.mesh) return;
     const to = new THREE.Vector3();
     if (this.walkway && this.clip?.travel?.[2]) {
-      const [a, b] = this.walkway, speed = this.clip.travel[2] / this.clip.duration, t = performance.now() / 1000 - this.clipStart;
+      const [a, b] = this.walkway, speed = this.clip.travel[2] / this.clip.duration, t = (performance.now() / 1000 - this.clipStart) * this.speed;
       const yaw = (this.facing * Math.PI) / 180;
       to.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(a + ((t * speed) % (b - a)));
     }
