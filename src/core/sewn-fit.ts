@@ -257,7 +257,9 @@ export function outerCover(outer: PolyMesh, b: BodyFrame) {
 
 /**
  * The cloth under an outer layer without the faces the outer hides. A face goes when it comes through the outer (any
- * corner with outer cloth up to 4 cm further in along the body's normal: the outer lies just under it), or when each
+ * corner with outer cloth up to 4 cm further in along the body's normal: the outer lies just under it; in an open
+ * front's opening and up to 4 cm in past its edge, only outer cloth on the corner's own line counts, as the front's
+ * free edge beside it isn't behind it), or when each
  * of its corners lies over covered skin and under the outer cloth. Under means either of: no more than 1.5 cm outside
  * the outer's innermost layer over the same skin (cloth the outer is meant to cover, where the fit leaves it a little
  * out), or with outer cloth up to 10 cm further out along the body's normal, within 2 cm of the line, over skin within
@@ -278,7 +280,7 @@ export function hideUnder(m: PolyMesh, cover: ReturnType<typeof outerCover>, b: 
   // within 15 cm.
   // Out from the skin (hi > 0), the cloth must lie on both sides of the line, across the body: a cord (a drawstring)
   // hanging in front of the point doesn't cover it.
-  const along = (i: number, v: number, lo: number, hi: number, straight = false) => {
+  const along = (i: number, v: number, lo: number, hi: number, straight = false, own = false) => {
     const nx = N[v * 3], ny = N[v * 3 + 1], nz = N[v * 3 + 2];
     // Across the body: the normal crossed with up.
     let tx = -nz, tz = nx;
@@ -289,8 +291,9 @@ export function hideUnder(m: PolyMesh, cover: ReturnType<typeof outerCover>, b: 
     // from the point itself).
     if (hi > 0) return (straight ? [-0.15, 0, 0.15] : [-0.15, 0.15]).every((k) => cover.ray(P[i * 3] + k * tx, P[i * 3 + 1], P[i * 3 + 2] + k * tz, nx, ny, nz, lo, hi, over));
     // In from the point, its faces as well as its points: between the rows of a coarse band (a hoodie's rib hem), the
-    // points can lie further off the line than the cloth they span.
+    // points can lie further off the line than the cloth they span. `own`: the faces on the point's own line only.
     if (cover.ray(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], nx, ny, nz, lo, hi, over)) return true;
+    if (own) return false;
     let hit = false;
     cover.around(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], (j) => {
       if (hit || on[j] < 0) return;
@@ -323,17 +326,18 @@ export function hideUnder(m: PolyMesh, cover: ReturnType<typeof outerCover>, b: 
       const past = e?.cuff ? (P[i * 3] - e.at[0]) * e.inward[0] + (P[i * 3 + 1] - e.at[1]) * e.inward[1] + (P[i * 3 + 2] - e.at[2]) * e.inward[2] : NaN;
       if (e?.wrist && past > -0.6 && (past <= 0.02 || b.regions[v] === REGION.hand)) { hidden[i] = 1; wrist[i] = 1; continue; }
     }
-    // Through the outer anywhere (a top's hem hanging over the thighs, out past a hoodie's band), otherwise only over
-    // the skin the outer covers.
-    if (along(i, v, -0.4, 0)) { hidden[i] = through[i] = 1; continue; }
-    if (!COVERABLE.includes(b.regions[v])) continue;
     const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
-    const under = offset(P, i, v, b) < cover.off[v] + 0.15 || along(i, v, 0, 1);
-    const e = cover.edge(x, y, z);
     // How far in past an open front's edge within 8 cm (Infinity with none): nearer than 4 cm, the cut would show
     // through the opening, where the front stands off the body.
     const f = cover.wide(x, y, z), front = !!f && !f.cuff && f.upright >= 0.6;
     const pastFront = front ? (x - f.at[0]) * f.inward[0] + (y - f.at[1]) * f.inward[1] + (z - f.at[2]) * f.inward[2] : Infinity;
+    // Through the outer anywhere (a top's hem hanging over the thighs, out past a hoodie's band), otherwise only over
+    // the skin the outer covers. In an open front's opening, only with the outer on the point's own line: the front's
+    // free edge beside it (on the inner slope of the bust) isn't behind it.
+    if (along(i, v, -0.4, 0, false, pastFront < 0.4)) { hidden[i] = through[i] = 1; continue; }
+    if (!COVERABLE.includes(b.regions[v])) continue;
+    const under = offset(P, i, v, b) < cover.off[v] + 0.15 || along(i, v, 0, 1);
+    const e = cover.edge(x, y, z);
     if (e) {
       // How far past the edge into the outer. A cuff leads up the sleeve. A ring's edge round the trunk (a hem, a
       // neckline) leads up or down the body: cloth above a hem is inside it. An open front's edge leads across.
