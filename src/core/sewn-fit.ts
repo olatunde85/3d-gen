@@ -264,9 +264,10 @@ export function outerCover(outer: PolyMesh, b: BodyFrame) {
  * 15 cm (round an armhole, where the outer's sleeve lies over the inner top's body; under a roomy hem).
  *
  * Within 4 cm of the outer's open edges, cloth under it still goes once it lies past the edge into the outer: inside a
- * hem, a cuff or a neckline (where it would show as a sliver as the layers move), and over 4 cm in under an open
- * front's edge (nearer that, the cut would show through the opening); up to 8 cm in from an open front's edge, cloth goes
- * only with outer cloth out along its normal, as the front stands off the body over the opening. Round the back and sides of the base of the
+ * hem, a cuff or a neckline (where it would show as a sliver as the layers move), and over 4 cm in past an open
+ * front's edge (nearer that, the cut would show through the opening, also where the front stands well off the body and
+ * at a hem's corner beside it); up to 8 cm from an open front's edge, cloth goes only with outer cloth out along its
+ * normal, as the front stands off the body over the opening. Round the back and sides of the base of the
  * neck, cloth with outer cloth in a cone out along the normal goes too (a collar inside a hood); where it goes, the skin under
  * it is marked in `shown`, to show again. A sleeve's end that would show round a cuff goes as well. `collar`: the part
  * is a top's collar, which goes whole or not at all.
@@ -329,6 +330,10 @@ export function hideUnder(m: PolyMesh, cover: ReturnType<typeof outerCover>, b: 
     const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
     const under = offset(P, i, v, b) < cover.off[v] + 0.15 || along(i, v, 0, 1);
     const e = cover.edge(x, y, z);
+    // How far in past an open front's edge within 8 cm (Infinity with none): nearer than 4 cm, the cut would show
+    // through the opening, where the front stands off the body.
+    const f = cover.wide(x, y, z), front = !!f && !f.cuff && f.upright >= 0.6;
+    const pastFront = front ? (x - f.at[0]) * f.inward[0] + (y - f.at[1]) * f.inward[1] + (z - f.at[2]) * f.inward[2] : Infinity;
     if (e) {
       // How far past the edge into the outer. A cuff leads up the sleeve. A ring's edge round the trunk (a hem, a
       // neckline) leads up or down the body: cloth above a hem is inside it. An open front's edge leads across.
@@ -338,14 +343,15 @@ export function hideUnder(m: PolyMesh, cover: ReturnType<typeof outerCover>, b: 
       // 1.5 cm), within its width, is a sliver that would show under it. High on the chest (a V neck's tip, where a
       // collar's facing ends inside it), cloth goes only with the outer's cloth out over it and to either side: the cloth
       // in the V shows.
+      // Above a hem, cloth beside an open front's edge (a hem's corner) shows in the opening as it does higher up.
       const within = ring && offset(P, i, v, b) < e.off + 0.02, high = !e.cuff && e.at[1] > cover.neck - 3;
-      if (past > (ring ? 0.02 : 0.4) && (under || within) && (!high || along(i, v, 0, 1, true))) hidden[i] = 1;
+      if (past > (ring ? 0.02 : 0.4) && (under || within) && (!high || along(i, v, 0, 1, true)) && (!ring || e.cuff || high || pastFront > 0.4)) hidden[i] = 1;
       else if (within && !e.cuff && e.inward[1] > 0 && past > -0.15 && !high) hidden[i] = 1;
     } else {
-      // Further in from an open front's edge (up to 8 cm), only with outer cloth out along the normal: an open front
-      // stands off the body, so cloth in the opening lies over skin the outer covers just inside its edge.
-      const f = cover.wide(x, y, z), front = f && !f.cuff && f.upright >= 0.6;
-      if (front ? along(i, v, 0, 1) : under) hidden[i] = 1;
+      // Further from an open front's edge (up to 8 cm away, the front standing well off the body), 4 cm or more in
+      // past it and only with outer cloth out along the normal: cloth in the opening lies over skin the outer covers
+      // just inside its edge.
+      if (front ? pastFront > 0.4 && along(i, v, 0, 1) : under) hidden[i] = 1;
     }
     if (!hidden[i] && y > cover.neck && N[v * 3 + 2] < 0.2 && (b.regions[v] === REGION.neck || b.regions[v] === REGION.torso) && inCone(i, v)) hidden[i] = 1;
   }
