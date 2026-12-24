@@ -24,26 +24,21 @@
       </nav>
     </header>
 
-    <aside class="look" id="look" aria-label="This look"></aside>
-
     <main class="stage" id="stage">
       <canvas id="viewport"></canvas>
       <div id="labels" class="labels" aria-hidden="true"></div>
       <div class="stage-top">
         <div class="seg" id="views" role="group" aria-label="View"></div>
-        <div class="seg" id="motion" role="group" aria-label="Pose"></div>
-      </div>
-      <div class="stage-bottom">
-        <div class="seg sets" id="sets" role="group" aria-label="Set"></div>
         <div class="undo"><button id="undo" title="Undo (Ctrl+Z)">↶ Undo</button><button id="redo" title="Redo (Shift+Ctrl+Z)">↷</button></div>
       </div>
+      <div class="phone-bar" id="phone-bar"></div>
       <div id="loading"><span class="spin"></span><span id="loading-text">Loading the wardrobe…</span></div>
       <div id="busy-bar"></div>
       <div id="status" aria-live="polite"><span class="spin"></span><span id="status-text"></span></div>
       <div id="stats" hidden></div>
     </main>
 
-    <aside class="detail" id="detail" aria-label="The piece"></aside>
+    <aside class="panel" id="panel" aria-label="The look"></aside>
 
     <section class="lineup" aria-label="The lineup">
       <div class="lineup-head"><span class="kicker">The lineup</span><span class="muted" id="lineup-count"></span><div class="filters" id="filters" role="group" aria-label="Show"></div></div>

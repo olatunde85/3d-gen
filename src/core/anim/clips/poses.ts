@@ -72,33 +72,6 @@ export const poseHandOnHip: Clip = {
   },
 };
 
-/** Hands in the front pockets, the elbows out and easy. */
-export const posePockets: Clip = {
-  id: 'pose_pockets', name: 'Hands in pockets', category: 'Poses', duration: LOOP, loop: true,
-  sample: (t) => {
-    const a = (t / LOOP) * TAU, out: Record<string, Ch> = {}, s = stance(out, a, 0.6);
-    fingers(out, 20);
-    // The wrists at the front of the thighs and the hands down into the pockets; the elbows out and a little forward,
-    // so the forearms come round the hips outside the clothes (hips space).
-    const pocket = (sd: 1 | -1): HandTarget => ({ space: 'hips', pos: v(sd * 0.12, -0.055, 0.13), pole: v(sd, -0.2, 0.1), dir: v(-sd * 0.15, -0.9, -0.35), palm: v(-sd * 0.4, -0.2, -0.9) });
-    return { bones: out, root: s.root, plant: planted, thumbs: { Left: 0, Right: 0 }, ik: { Left: pocket(1), Right: pocket(-1) } };
-  },
-};
-
-/** Arms loosely crossed under the chest, each hand resting on the other upper arm, the weight easy on one leg. */
-export const poseArmsCrossed: Clip = {
-  id: 'pose_arms_crossed', name: 'Arms crossed', category: 'Poses', duration: LOOP, loop: true,
-  sample: (t) => {
-    const a = (t / LOOP) * TAU, out: Record<string, Ch> = {}, s = stance(out, a, 0.6);
-    fingers(out, 20);
-    return { bones: out, root: s.root, plant: planted, thumbs: { Left: 0.3, Right: 0.3 },
-      ik: {
-        Left: { pos: v(-0.15, -0.25 + 0.004 * s.breath, 0.28), pole: v(1, -1, 0.5), dir: v(-0.66, 0, -0.75), palm: v(0.75, 0, -0.66) },
-        Right: { pos: v(0.14, -0.33 + 0.004 * s.breath, 0.21), pole: v(-1, -1, 0.5), dir: v(0.66, 0, -0.75), palm: v(-0.75, 0, -0.66) },
-      } };
-  },
-};
-
 /**
  * A look over the shoulder: the body turned three-quarters away (to its left), the head and shoulders turning back
  * over the right shoulder to the front.
@@ -118,4 +91,4 @@ export const poseOverShoulder: Clip = {
   },
 };
 
-export const POSES: Clip[] = [poseContrapposto, poseHandOnHip, posePockets, poseArmsCrossed, poseOverShoulder];
+export const POSES: Clip[] = [poseContrapposto, poseHandOnHip, poseOverShoulder];

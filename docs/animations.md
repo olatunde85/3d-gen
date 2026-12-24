@@ -5,7 +5,7 @@ There are 266 clips. The character loads playing **Idle**. The animation bar at 
 | Category | Clips |
 | --- | --- |
 | Idle & stance | Idle, Crouch idle (loops) |
-| Poses | Contrapposto, Hand on hip, Hands in pockets, Arms crossed, Look over the shoulder: held stances for a lookbook, with a breath, a slow shift of weight and the face's own blinks and glances; the feet stay planted (loops) |
+| Poses | Contrapposto, Hand on hip, Look over the shoulder: held stances for a lookbook, with a breath, a slow shift of weight and the face's own blinks and glances; the feet stay planted (loops) |
 | Locomotion | Walk, Slouch walk, Model walk (catwalk), Run, Run leaning left/right, Walk backwards, Strafe left/right (loops; in place, or with root motion) |
 | Turns | Left/right 45° and 90°, full 360° |
 | Actions | Jump, Fall, Hit reaction; Jump start, Jump (in air) (loop), Jump land and Running jump for engine character controllers; Forward roll, Side dodge left/right; Running slide, Stumble and recover |
