@@ -1,13 +1,13 @@
 # Animations
 
-There are 266 clips. The character loads playing **Idle**. The animation bar at the top of the viewport has quick buttons (Bind pose, Idle, Walk, Run), previous / next, and **All animations**, a drawer with search and categories that keeps the character in view.
+There are 273 clips. The character loads playing **Idle**. The animation bar at the top of the viewport has quick buttons (Bind pose, Idle, Walk, Run), previous / next, and **All animations**, a drawer with search and categories that keeps the character in view.
 
 | Category | Clips |
 | --- | --- |
 | Idle & stance | Idle, Crouch idle (loops) |
 | Poses | Contrapposto, Hand on hip, Hands in pockets, Arms crossed, Look over the shoulder: held stances for a lookbook, with a breath, a slow shift of weight and the face's own blinks and glances; the feet stay planted (loops) |
-| Locomotion | Walk, Slouch walk, Model walk (catwalk), Run, Run leaning left/right, Walk backwards, Strafe left/right (loops; in place, or with root motion) |
-| Turns | Left/right 45° and 90°, full 360° |
+| Locomotion | Walk, Slouch walk, Model walk (catwalk), Proud walk, Cool walk, Hip-sway walk, Sultry walk, Strut, Run, Run leaning left/right, Walk backwards, Strafe left/right (loops; in place, or with root motion) |
+| Turns | Left/right 45°, 90° and 180°, full 360° |
 | Actions | Jump, Fall, Hit reaction; Jump start, Jump (in air) (loop), Jump land and Running jump for engine character controllers; Forward roll, Side dodge left/right; Running slide, Stumble and recover |
 | Combat | Fighting stance (loop), Punch, Low punch, Punch combo (jab, cross, hook), Front kick, Roundhouse kick, Block (unarmed); Sword idle (guard) (loop), Sword slash, Sword block, Sword combo (three cuts), Sword thrust; Shot in the head, Shot in the chest, Shot in the back, Shot in the stomach, Shot in the leg, Shot in the arm |
 | Reactions | Hit from front / back / left / right, Knockdown, Death (fall forward / backward), Get up (from back / front) |
@@ -34,7 +34,8 @@ Animations from Mixamo, Blender, other tools and motion capture join these clips
 These clips are recorded performances from the [CMU motion capture database](http://mocap.cs.cmu.edu), retargeted onto each character:
 
 - Walk, Walk backwards (the same performance reversed), Slouch walk, Run and Strafe left/right. Strafes keep their recorded feet and pelvis with a more upright upper body. Carry walk, Head-load walk and armed locomotion use these recordings with arm IK layers; Model walk uses the recorded Walk with the legs closed.
-- All five turns use CMU 69_17's turn-in-place steps, played at twice the captured speed: 0.95 seconds for 45°/90° turns and 3.6 seconds for a full turn. Right turns mirror the performance; 45° turns adapt the quarter-turn heading. The named angles are exact and finish standing in the new direction.
+- Proud walk (105_11), Cool walk (105_23), Hip-sway walk (105_30), Sultry walk (137_38) and Strut (142_18): styled walks, each a whole number of strides from a straight stretch of its take, travelling forward at the speed it was recorded.
+- All seven turns use CMU 69_17's turn-in-place steps, played at twice the captured speed: 0.95 seconds for 45°/90° turns, 1.8 seconds for 180° and 3.6 seconds for a full turn. Right turns mirror the performance; 45° turns adapt the quarter-turn heading. The named angles are exact and finish standing in the new direction.
 - Jump and Low punch, including their recovery. Jump, Running jump and Low punch finish in the upright Idle pose.
 - Cry.
 - Sit down and Sit idle (Stand up is Sit down in reverse).

@@ -54,7 +54,7 @@ The first run downloads the character data (about 50 MB) and caches it; `ara3d s
 ## Both
 
 - **78 presets**, random characters from a seed, or your own character files, checked against a [published JSON schema](https://ara3dgen.com/schemas/character.v1.json) that editors autocomplete and AI assistants can follow.
-- **266 animations:** pick only the ones you need, with optional root motion.
+- **273 animations:** pick only the ones you need, with optional root motion.
 - **Props:** weapons, carried items and 13 vehicles fitted to the rider.
 - **In the browser:** random characters from a seed, characters designed in the [Ara builder](https://ara3dgen.com/app/) from their share link, new colours for clothes, bags and vehicles, and faces that change expression, blink and lip-sync (Oculus viseme names).
 - **Usage counts:** the command line and MCP server count which commands and tools ran and whether they worked, never files, names or prompts. `ARA3D_TELEMETRY=0` turns that off; see [usage counts](https://ara3dgen.com/docs/usage-counts/).

@@ -41,6 +41,14 @@ export const MOCAP_TAKES: MocapTake[] = [
   // performance for right turns. Smaller turns adapt the quarter-turn heading, not the foot gait.
   ...([45,90]as const).flatMap(angle=>[false,true].map((mirror):MocapTake=>({id:`turn_${mirror?'right':'left'}_${angle}`,take:'69_17',loop:false,mirror,cut:{start:.6,end:2.5,ref:.6,origin:.6,neutral:[.3,.7],turn:mirror?-angle:angle}}))),
   {id:'turn_360',take:'69_17',loop:false,cut:{start:.6,end:7.8,ref:.6,origin:.6,neutral:[.3,.7],turn:360}},
+  // The half turn: the take's first two quarter turns, one after the other.
+  ...[false,true].map((mirror):MocapTake=>({id:`turn_${mirror?'right':'left'}_180`,take:'69_17',loop:false,mirror,cut:{start:.6,end:4.2,ref:.6,origin:.6,neutral:[.3,.7],turn:mirror?-180:180}})),
+  // Styled walks, each a whole number of strides from the straight stretch of the take.
+  { id: 'walk_proud', take: '105_11', loop: true, cut: { start: 3.008, loopSearch: [1.4, 1.55] } },
+  { id: 'walk_cool', take: '105_23', loop: true, cut: { start: 4.65, loopSearch: [1.3, 1.45] } },
+  { id: 'walk_hip_sway', take: '105_30', loop: true, cut: { start: 6.858, loopSearch: [1.9, 2.05] } },
+  { id: 'walk_sultry', take: '137_38', loop: true, cut: { start: 3.067, loopSearch: [1.62, 1.78] } },
+  { id: 'walk_strut', take: '142_18', loop: true, cut: { start: 2.2, loopSearch: [1.74, 1.9] } },
 ];
 
 /** Where setup-assets downloads each take: cgspeed's BVH conversion, mirrored on GitHub (zip per take). */
@@ -56,4 +64,9 @@ export const MOCAP_FILES: Record<string, string> = {
   '79_70': 'Sequence-076-080/79/Data/79_70.zip',
   '113_15': 'Sequence-113-128/113/Data/113_15.zip',
   '69_17':'Sequence-060-075/69/Data/69_17.zip',
+  '105_11': 'Sequence-102-111/105/Data/105_11.zip',
+  '105_23': 'Sequence-102-111/105/Data/105_23.zip',
+  '105_30': 'Sequence-102-111/105/Data/105_30.zip',
+  '137_38': 'Sequence-136-140/137/Data/137_38.zip',
+  '142_18': 'Sequence-141-144/142/Data/142_18.zip',
 };
