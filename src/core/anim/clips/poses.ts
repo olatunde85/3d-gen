@@ -67,7 +67,7 @@ export const poseHandOnHip: Clip = {
     // The thumb spread back and away from the waist, along the side of it.
     out.LeftHandThumb1 = [-25, 0, -40]; out.LeftHandThumb2 = [-10, 0, 0];
     // On the pelvis (hips space), so the hand stays on the hip as it tilts and sways under the chest.
-    const hip: HandTarget = { space: 'hips', pos: v(0.2, 0.15, -0.04), pole: v(1, 0.1, -0.5), dir: v(-0.05, -0.28, 0.96), palm: v(-1, 0, 0.05) };
+    const hip: HandTarget = { space: 'hips', touch: true, pos: v(0.2, 0.15, -0.04), pole: v(1, 0.1, -0.5), dir: v(-0.05, -0.28, 0.96), palm: v(-1, 0, 0.05) };
     return { bones: out, root: s.root, plant: planted, thumbs: { Left: 0 }, ik: { Left: hip } };
   },
 };

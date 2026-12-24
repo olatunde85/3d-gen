@@ -20,6 +20,8 @@ export class Viewer {
   private camera = new THREE.PerspectiveCamera(30, 1, 0.01, 100);
   private controls: OrbitControls;
   private mesh: THREE.Mesh | null = null;
+  /** Closing the gap under a resting hand (HandTarget.touch): when to measure next, how many times so far, and the body's vertices (not the arms'). */
+  private touchFit: { at: number; n: number; verts: number[] | null } = { at: 0, n: 0, verts: null };
   private helper: THREE.SkeletonHelper | null = null;
   private bones: THREE.Bone[] = [];
   private animator: Animator | null = null;
@@ -255,6 +257,7 @@ export class Viewer {
     this.scene.add(this.mesh);
     this.drawSkeleton();
     this.animator = ch.rig && this.bones.length ? new Animator(ch.rig, ch.face) : null;
+    this.touchFit = { at: performance.now() / 1000 + 0.6, n: 0, verts: null };
     this.dropVehicle();
     this.vehicle = ch.params.vehicle ?? 'none';this.vehicleStyle=ch.params.vehicleStyle??DEFAULT_VEHICLE_STYLE;this.riderScale=ch.rig?Math.max(...ch.rig.bones.flatMap(b=>[b.head[1],b.tail[1]]))/1.8:ch.height/1.8;
 
@@ -352,6 +355,7 @@ export class Viewer {
     }
     frame.rot.forEach((q, i) => {this.bones[i].quaternion.set(q[0], q[1], q[2], q[3]);this.bones[i].scale.set(...(frame.scale?.get(i)??[1,1,1]));});
     for (const [i, p] of frame.rootPos) this.bones[i].position.set(p[0], p[1], p[2]);
+    this.fitTouch(now);
     const inf = this.mesh?.morphTargetInfluences;
     if (inf) {
       // Face: the clip's weights, or the resting expression in the bind pose; crossfaded like the bones.
@@ -397,6 +401,42 @@ export class Viewer {
   }
   private dropVehicle(){if(this.ride){this.scene.remove(this.ride.group);this.ride.dispose();this.ride=null;this.rideKey='';}}
 
+  /**
+   * A resting hand (a hand on the hip) meets this body: a few times after the clip starts, the gap from the palm to
+   * the nearest point of the body or its clothes is measured, and the animator moves the hand by what's left over
+   * (the palm's own thickness kept). No clip can know how wide a body and its clothes are.
+   */
+  private fitTouch(now: number) {
+    const f = this.touchFit, a = this.animator, mesh = this.mesh as THREE.SkinnedMesh | null;
+    if (!a || !this.clip || !mesh?.isSkinnedMesh || f.n >= 3 || now < f.at) return;
+    const ik = this.clip.sample(0).ik, sides = (['Left', 'Right'] as const).filter((sd) => ik?.[sd]?.touch);
+    if (!sides.length) { f.n = 3; return; }
+    f.at = now + 0.25; f.n++;
+    mesh.updateMatrixWorld(true);
+    const geo = mesh.geometry, si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
+    if (!f.verts) {
+      const arm = new Set(this.bones.flatMap((b, i) => (/hand|arm|wrist|finger|thumb|metacarpal|clavicle|shoulder/i.test(b.name) ? [i] : [])));
+      f.verts = [];
+      for (let i = 0; i < geo.attributes.position.count; i++) {
+        let top = 0, w = -1;
+        for (let k = 0; k < 4; k++) { const x = sw.getComponent(i, k); if (x > w) { w = x; top = si.getComponent(i, k); } }
+        if (!arm.has(top)) f.verts.push(i);
+      }
+    }
+    const v = new THREE.Vector3(), near = new THREE.Vector3();
+    for (const sd of sides) {
+      const l = sd[0], knuckles = [`${sd}HandIndex1`, `${sd}HandMiddle1`, `${sd}HandRing1`, `finger2-1.${l}`, `finger3-1.${l}`, `finger4-1.${l}`].map((n) => this.bones.find((b) => b.name === n)).filter((b): b is THREE.Bone => !!b);
+      if (!knuckles.length) continue;
+      const palm = knuckles.reduce((p, b) => p.add(mesh.worldToLocal(b.getWorldPosition(v.clone()))), new THREE.Vector3()).multiplyScalar(1 / knuckles.length);
+      let best = Infinity;
+      for (const i of f.verts) { mesh.getVertexPosition(i, v); const d = v.distanceToSquared(palm); if (d < best) { best = d; near.copy(v); } }
+      const gap = Math.sqrt(best), move = gap - 0.013 * this.riderScale;
+      if (!isFinite(gap) || Math.abs(move) < 0.001) continue;
+      const dir = near.sub(palm).normalize().multiplyScalar(move), was = a.touch[sd] ?? [0, 0, 0];
+      a.touch[sd] = [was[0] + dir.x, was[1] + dir.y, was[2] + dir.z];
+    }
+  }
+
   /** Play a clip (null = bind pose). One-shot clips hold their last frame. */
   play(clip: Clip | null) {
     if (this.lastFrame) {
@@ -405,6 +445,8 @@ export class Viewer {
     }
     this.clip = clip;
     this.clipStart = performance.now() / 1000;
+    this.touchFit = { ...this.touchFit, at: this.clipStart + 0.6, n: 0 };
+    if (this.animator) this.animator.touch = {};
     const climbing = !!clip?.travel?.[1];
     if (climbing !== this.climbing) { this.climbing = climbing;if (!this.faceMode) this.frame(); }
     this.tick();

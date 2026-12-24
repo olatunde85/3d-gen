@@ -61,6 +61,8 @@ export interface HandTarget {
    * resting on the hip or the thigh stays on it as the pelvis tilts and shifts under the chest.
    */
   space?: 'floor' | 'hips';
+  /** The palm rests on the body (a hand on the hip): a viewer that knows the body's surface closes any gap (Animator.touch). */
+  touch?: boolean;
 }
 
 /** Ankle target in floor space; `rise` (0..1) is how much of a Root.reach lift it follows (feet braced on a wall rise with the body, feet on a ledge stay). */

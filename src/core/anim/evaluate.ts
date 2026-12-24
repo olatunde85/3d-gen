@@ -141,6 +141,11 @@ export class Animator {
   private chanFrame: (Q | null)[];
   /** A root bone that starts behind the hips (the full rig's): the hips joint, in its rest frame, which it turns about. */
   private hipPivot: Vec3 | null = null;
+  /**
+   * Per side, how far a resting hand (HandTarget.touch) moves, in rig space, to meet this body: set by a viewer that
+   * measures the gap between the palm and the body (and its clothes), which no clip can know.
+   */
+  touch: Partial<Record<'Left' | 'Right', Vec3>> = {};
   /** Per side: palm normal in the hand's animation-rest frame. */
   private palmLocal = new Map<string, Vec3>();
   private idx = new Map<string, number>();
@@ -1094,6 +1099,8 @@ export class Animator {
       const S = pos[i];
       const tp = toWorld(t.pos.map((x) => x * this.scale) as Vec3);
       const T: Vec3 = [origin[0] + tp[0], origin[1] + tp[1], origin[2] + tp[2]];
+      const nudge = t.touch ? this.touch[side] : undefined;
+      if (nudge) for (let k = 0; k < 3; k++) T[k] += nudge[k];
       if (t.tip && t.dir) {
         // Back from the index fingertip to the wrist. The relaxed index curls slightly and sits off the hand's axis,
         // so the tip lies along the hand, a little towards the palm and the thumb side (measured proportions of
