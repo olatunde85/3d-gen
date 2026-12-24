@@ -29,10 +29,12 @@ The plan is computed by `planExport()` (`src/export/plan.ts`) and executed by `r
 
 | Format | Units | Notes |
 | --- | --- | --- |
-| `.glb` | metres | glTF 2.0, PBR materials, textures embedded, alpha mask for hair and lashes |
+| `.glb` | metres | glTF 2.0, PBR materials, textures embedded, alpha mask for hair and lashes; sewn cloth's inside (seen through a hem, a cuff or a hood) is its faces again facing in, in a darker `… inside` material |
 | `.fbx` | centimetres | Binary FBX 7.4, quad topology, textures embedded (Unity, Unreal, Blender) |
 | OBJ (`_obj.zip`) | metres | `.obj` + `.mtl` + `textures/`, quad topology |
 | `.zip` | — | All of the above plus `params.json` (to regenerate), `preview.png`, README and LICENSE |
+
+FBX and OBJ carry sewn cloth two-sided in one material, so its inside is drawn in the same shade as the outside, and an engine that draws only front faces leaves it out.
 
 All formats use +Y up, with the character facing +Z and the feet at y = 0. `scripts/blender_check.py` imports exports into Blender and renders previews.
 

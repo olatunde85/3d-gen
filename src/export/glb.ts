@@ -1,5 +1,8 @@
-/** Binary glTF 2.0 (.glb) writer with embedded textures. One primitive per material. */
-import { MORPH_EPSILON, type MeshData } from '../core/mesh';
+/**
+ * Binary glTF 2.0 (.glb) writer with embedded textures. One primitive per material; cloth with an inside carries it as
+ * its faces again facing in, in a darker material (glTF draws a two-sided material's back faces as its front).
+ */
+import { MORPH_EPSILON, withInsides, type MeshData } from '../core/mesh';
 import { localTransform, quatOf, transpose, mulMV, type Rig } from '../core/rig/rig';
 import type { BakedClip } from '../core/anim/evaluate';
 import { hexToRgb, srgbToLinear } from '../core/math';
@@ -17,6 +20,7 @@ export function exportGLB(
   mesh: MeshData, name: string, textures: Map<string, Uint8Array>, rig?: Rig, clips: BakedClip[] = [], opts: { meshless?: boolean } = {},
 ): Uint8Array {
   const meshless = !!opts.meshless && !!rig;
+  if (!meshless) mesh = withInsides(mesh);
   const chunks: Uint8Array[] = [];
   const bufferViews: object[] = [];
   const accessors: object[] = [];
