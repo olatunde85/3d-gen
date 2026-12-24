@@ -29,10 +29,10 @@ export type Worn = readonly (readonly [{ positions: Float32Array }, { name: stri
 export const handBag = (carry: HumanParams['carry']) => carry !== 'none' && !PLACED_PROPS.includes(carry) && !WORN_BAGS.includes(carry);
 
 /**
- * A content pack's bag carried in the hand (one of `accessories`), held when the left hand is free: as made, its handle
- * at the origin, as Ara's own bags are built.
+ * A content pack's bag carried in the hand (one of `accessories`): as made, its handle at the origin, as Ara's own bags
+ * are built. Chosen by name, it takes the left hand in place of a carried bag the character came with.
  */
-export const packBagHeld = (p: Pick<PropChoice, 'carry' | 'accessories'>): string | undefined => (handBag(p.carry) ? undefined : p.accessories?.find((a) => a.includes('/') && packHandBag(a)));
+export const packBagHeld = (p: Pick<PropChoice, 'accessories'>): string | undefined => p.accessories?.find((a) => a.includes('/') && packHandBag(a));
 
 function packBag(lib: AssetLibrary, id: string): CarryPart[] {
   const g = packGarment(id), item = packOutfit(lib, id, 'bag');

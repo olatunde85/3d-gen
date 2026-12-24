@@ -618,7 +618,8 @@ await check('a pack belt goes round the bottom, and bags are held or worn', asyn
   assert.deepEqual(held.rig!.holds, ['Left'], 'the left hand closes round the handle');
   assert.ok(partBones(held, 'Bag').bones.has('BagL'), 'the tote rides on the left hand');
   const both = await buildHuman(lib, { ...adventurer, accessories: ['test-slots/tote'], carry: 'briefcase' });
-  assert.equal(both.mesh.materials.filter((m) => m.name === 'Bag').length, 0, 'with a briefcase in the hand the tote stays off');
+  assert.equal(both.mesh.materials.filter((m) => m.name === 'Bag').length, 1, 'the chosen tote takes the hand from the briefcase');
+  assert.deepEqual(both.mesh.materials.map((m) => m.name), held.mesh.materials.map((m) => m.name), 'and the briefcase is put away');
 });
 await check('pack garments go on in place of what is worn in their slot', () => {
   const set: HumanParams = { ...DEFAULT_PARAMS, ...PRESETS['The Female Executive'] };
