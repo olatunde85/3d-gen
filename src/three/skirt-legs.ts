@@ -42,7 +42,9 @@ function legFrame(ch: Character): LegFrame | undefined {
  * margin (or than the point lay at rest, if that was closer), the point is pushed out along that direction, easing in
  * smoothly, so a knee stepping forward carries the cloth in front of it rather than coming through. The capsules push
  * in turn (each thigh, then its shin, from where the one before left the point), so a seated leg's thigh lifts the
- * cloth over it and its calf still keeps it behind. At rest nothing moves.
+ * cloth over it and its calf still keeps it behind. As a knee bends, its push reaches further up over the end of the
+ * thigh, where the bent knee's skin stands out (behind it when sitting, in front of it as a running leg kicks back).
+ * At rest nothing moves.
  *
  * The cloth's normals follow its moved surface: skinned as the points are, a skirt shared between the hips and the
  * legs would keep facing as it did at rest where it is drawn out over a stepping leg, and catch the light as a pale
@@ -167,10 +169,16 @@ vec3 offLegs(vec3 rest, vec3 posed) {
     float span = smoothstep(-0.3, 0.0, t0) * (1.0 - smoothstep(1.0, 1.3, t0));
     vec3 off0 = rest - (A0 + ab0 * clamp(t0, 0.0, 1.0));
     float d0 = length(off0);
-    if (span <= 0.0 || d0 < 1e-4) continue;
+    if (t0 <= (k % 2 == 1 ? -0.5 : -0.3) || t0 >= 1.3 || d0 < 1e-4) continue;
     mat4 M = bindMatrixInverse * getBoneMatrix(legBone[k]) * bindMatrix;
     vec3 A = (M * vec4(A0, 1.0)).xyz, ab = mat3(M) * ab0;
     vec3 n = normalize(mat3(M) * off0);
+    // Above a bent knee, the knee keeps the cloth over the end of the thigh off it too.
+    if (k % 2 == 1 && t0 < 0.0) {
+      vec3 thigh = mat3(bindMatrixInverse * getBoneMatrix(legBone[k - 1]) * bindMatrix) * (A0 - legJoint[ja - 1]);
+      span = max(span, smoothstep(0.05, 0.6, 1.0 - dot(normalize(ab), normalize(thigh))) * smoothstep(-0.5, -0.15, t0));
+    }
+    if (span <= 0.0) continue;
     float t = clamp(dot(posed - A, ab) / dot(ab, ab), 0.0, 1.0);
     float along = t * 3.0;
     int r0 = side * 7 + (k % 2) * 3 + min(int(along), 2);
