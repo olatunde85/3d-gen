@@ -282,14 +282,12 @@ export function hideUnder(m: PolyMesh, cover: ReturnType<typeof outerCover>, b: 
     let tx = -nz, tz = nx;
     const tl = Math.hypot(tx, tz) || 1;
     tx /= tl; tz /= tl;
-    if (hi > 0) {
-      // Rays 1.5 cm to either side of the point, across the body, must both meet outer cloth.
-      const at = (k: number) => cover.ray(P[i * 3] + k * tx, P[i * 3 + 1], P[i * 3 + 2] + k * tz, nx, ny, nz, lo, hi, (j) => {
-        const u = on[j];
-        return u >= 0 && Math.hypot(C[u * 3] - C[v * 3], C[u * 3 + 1] - C[v * 3 + 1], C[u * 3 + 2] - C[v * 3 + 2]) < 1.5;
-      });
-      return at(-0.15) && at(0.15);
-    }
+    const over = (j: number) => { const u = on[j]; return u >= 0 && Math.hypot(C[u * 3] - C[v * 3], C[u * 3 + 1] - C[v * 3 + 1], C[u * 3 + 2] - C[v * 3 + 2]) < 1.5; };
+    // Rays 1.5 cm to either side of the point, across the body, must both meet outer cloth.
+    if (hi > 0) return [-0.15, 0.15].every((k) => cover.ray(P[i * 3] + k * tx, P[i * 3 + 1], P[i * 3 + 2] + k * tz, nx, ny, nz, lo, hi, over));
+    // In from the point, its faces as well as its points: between the rows of a coarse band (a hoodie's rib hem), the
+    // points can lie further off the line than the cloth they span.
+    if (cover.ray(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], nx, ny, nz, lo, hi, over)) return true;
     let hit = false;
     cover.around(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], (j) => {
       if (hit || on[j] < 0) return;
@@ -322,8 +320,10 @@ export function hideUnder(m: PolyMesh, cover: ReturnType<typeof outerCover>, b: 
       const past = e?.cuff ? (P[i * 3] - e.at[0]) * e.inward[0] + (P[i * 3 + 1] - e.at[1]) * e.inward[1] + (P[i * 3 + 2] - e.at[2]) * e.inward[2] : NaN;
       if (e?.wrist && past > -0.6 && (past <= 0.02 || b.regions[v] === REGION.hand)) { hidden[i] = 1; wrist[i] = 1; continue; }
     }
-    if (!COVERABLE.includes(b.regions[v])) continue;
+    // Through the outer anywhere (a top's hem hanging over the thighs, out past a hoodie's band), otherwise only over
+    // the skin the outer covers.
     if (along(i, v, -0.4, 0)) { hidden[i] = through[i] = 1; continue; }
+    if (!COVERABLE.includes(b.regions[v])) continue;
     const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
     const under = offset(P, i, v, b) < cover.off[v] + 0.15 || along(i, v, 0, 1);
     const e = cover.edge(x, y, z);
