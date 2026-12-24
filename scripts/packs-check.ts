@@ -364,11 +364,11 @@ unregisterPack('test-pack');
 console.log('Garments');
 // A vest: the reference body's middle, 1 cm out from the skin, as a garment maker would export it (metres, feet at 0).
 const bodyObj = referenceBodyObj(lib), body = readObj(bodyObj, 'body');
-/** The reference body's skin between two heights and within `half` of the middle, `off` metres out from it. */
-const shellObj = (lo: number, hi: number, half: number, off: number) => {
-  const P = body.positions, N = new Float32Array(P.length), keep: number[][] = [];
-  for (let f = 0, c = 0; f < body.faceSizes.length; c += body.faceSizes[f], f++) {
-    const v = [...body.faceVerts.subarray(c, c + body.faceSizes[f])], a = v[0] * 3, b = v[1] * 3, d = v[2] * 3;
+/** The reference body's (or `on`'s) skin between two heights and within `half` of the middle, `off` metres out from it. */
+const shellObj = (lo: number, hi: number, half: number, off: number, on = body) => {
+  const P = on.positions, N = new Float32Array(P.length), keep: number[][] = [];
+  for (let f = 0, c = 0; f < on.faceSizes.length; c += on.faceSizes[f], f++) {
+    const v = [...on.faceVerts.subarray(c, c + on.faceSizes[f])], a = v[0] * 3, b = v[1] * 3, d = v[2] * 3;
     const u = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], w = [P[d] - P[a], P[d + 1] - P[a + 1], P[d + 2] - P[a + 2]];
     const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
     for (const k of v) for (let q = 0; q < 3; q++) N[k * 3 + q] += n[q];
@@ -559,6 +559,50 @@ await check('pack garments keep their slot through the pack file, and are listed
   throws(() => parsePack(JSON.stringify({ ...slotPack, garments: [{ ...g, skirt: true }] })), /only a bottom can be a skirt/, 'skirt on a top');
   throws(() => parsePack(JSON.stringify({ ...slotPack, garments: [{ ...g, hold: 'body' }] })), /only a bag has a hold/, 'hold on a top');
   throws(() => parsePack(JSON.stringify({ ...slotPack, garments: [{ ...g, slot: 'bag' }] })), /a bag carried in the hand is made on its own/, 'fitted mesh for a hand bag');
+});
+/** How far the heels of a mesh's feet stand above their toes: the lowest point at the back of each foot less the lowest at the front. */
+const heelRise = (P: ArrayLike<number>, points: Iterable<number>) => {
+  const feet = [1, -1].map(() => ({ zb: Infinity, zf: -Infinity, back: Infinity, front: Infinity })), at: number[] = [];
+  for (const v of points) if (P[v * 3 + 1] < 0.2 && Math.abs(P[v * 3]) > 0.03) { const f = feet[P[v * 3] > 0 ? 0 : 1]; f.zb = Math.min(f.zb, P[v * 3 + 2]); f.zf = Math.max(f.zf, P[v * 3 + 2]); at.push(v); }
+  for (const v of at) {
+    const f = feet[P[v * 3] > 0 ? 0 : 1], z = P[v * 3 + 2], y = P[v * 3 + 1];
+    if (z < f.zb + 0.04) f.back = Math.min(f.back, y);
+    if (z > f.zf - 0.08) f.front = Math.min(f.front, y);
+  }
+  return feet.map((f) => f.back - f.front);
+};
+await check('a pack shoe with a heel stands the wearer on it: the feet arch, the toes on the floor', async () => {
+  const heeled = readObj(referenceBodyObj(lib, 'male', 0.06), 'heeled body'), all = [...Array(heeled.positions.length / 3).keys()];
+  for (const rise of heelRise(heeled.positions, all)) assert.ok(Math.abs(rise - 0.06) < 0.01, `the heeled reference body's heels ${rise.toFixed(3)} m above its toes`);
+  for (const rise of heelRise(body.positions, all)) assert.ok(rise < 0.03, `the flat reference body's heels ${rise.toFixed(3)} m up`);
+  // Toe caps for a heel (made on the heeled body, covering only the toes and the ball of the foot), so the heel shows.
+  const shoeFiles: Record<string, Uint8Array> = { 'caps.obj': new TextEncoder().encode(shellObj(-0.01, 0.03, 0.5, 0.008, heeled)), 'caps.png': PNG };
+  const pack = await buildPack({ id: 'test-heels', name: 'Test heels', garments: [{ file: 'caps.obj', texture: 'caps.png', slot: 'feet', heel: 0.06 }] }, async (f) => shoeFiles[f], undefined, lib);
+  registerPack(JSON.stringify(pack), { url: 'https://example.com/test-heels.ara-pack.json' });
+  assert.equal(parsePack(JSON.stringify(pack)).garments![0].heel, 0.06, 'the heel kept through the pack file');
+  // Standing on the heel: the bare heels (behind the ankles) about its height above the floor, the toes (10 cm and more
+  // in front of the ankles) down on it, and the toe caps, the lowest point, on it.
+  const ch = await buildHuman(lib, { ...adventurer, shoes: 'test-heels/caps' }), P = ch.mesh.positions;
+  const ankle = ['Left', 'Right'].map((s) => ch.rig!.bones.find((x) => x.name === `${s}Foot`)!.head), heel = [Infinity, Infinity], toes = [Infinity, Infinity];
+  for (const v of partBones(ch, 'Skin').points) {
+    const k = P[v * 3] > 0 ? 0 : 1, y = P[v * 3 + 1], dz = P[v * 3 + 2] - ankle[k][2];
+    if (Math.abs(P[v * 3] - ankle[k][0]) > 0.06) continue;
+    if (dz < 0) heel[k] = Math.min(heel[k], y);
+    if (dz > 0.1) toes[k] = Math.min(toes[k], y);
+  }
+  let lo = Infinity;
+  for (let i = 1; i < P.length; i += 3) lo = Math.min(lo, P[i]);
+  assert.ok(partBones(ch, 'Shoes').points.size > 0, 'wears the heeled shoes');
+  for (let k = 0; k < 2; k++) {
+    assert.ok(heel[k] > 0.05 && heel[k] < 0.085, `the bare heel ${heel[k].toFixed(3)} m above the floor`);
+    assert.ok(toes[k] < 0.02, `the toes ${toes[k].toFixed(3)} m above the floor`);
+  }
+  assert.ok(Math.abs(lo) < 0.002, `the lowest point ${lo.toFixed(4)} m: on the floor`);
+  const g = pack.garments![0];
+  throws(() => parsePack(JSON.stringify({ ...pack, garments: [{ ...g, heel: 0.5 }] })), /heel is a height in metres/, 'heel too high');
+  throws(() => parsePack(JSON.stringify({ ...pack, garments: [{ ...g, slot: 'hat' }] })), /only shoes have a heel/, 'heel on a hat');
+  throws(() => parsePackSource({ id: 'xx', name: 'X', garments: [{ file: 'tee.obj', texture: 'tee.png', slot: 'top', heel: 0.05 }] }), /"heel" is a height in metres/, 'heel on a top');
+  unregisterPack('test-heels');
 });
 await check('pack.json slots are checked, and pack new guesses them from file names', async () => {
   throws(() => parsePackSource({ id: 'xx', name: 'X', garments: [{ file: 'tee.obj', texture: 'tee.png', slot: 'top', skirt: true }] }), /"skirt" is true for a garment with "slot": "bottom"/, 'skirt on a top');

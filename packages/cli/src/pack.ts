@@ -9,7 +9,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { Texture, TextureLoader } from 'three';
 import { ANIMATION_FILE_TYPES, animationNames, buildPack, cleanName, guessCategory, guessSlot, idFrom, importAnimations, parsePackSource, readAnimationFile, type AnimationSource, type ImportFile } from '../../../src/three/packs/build';
-import { GARMENT_SLOTS, PACK_CATEGORIES, PACK_EXTENSION, PACK_ID, parsePack, type Pack, type PackGarment } from '../../../src/core/packs/format';
+import { GARMENT_SLOTS, HEEL_RANGE, PACK_CATEGORIES, PACK_EXTENSION, PACK_ID, parsePack, type Pack, type PackGarment } from '../../../src/core/packs/format';
 import { loadPack, registerPack, type LoadedPack } from '../../../src/core/packs';
 import { loadLibrary } from './data';
 import { referenceBodyObj } from '../../../src/core/packs/fit-garment';
@@ -32,8 +32,9 @@ To set names and groups yourself, or for skeletons Ara doesn't recognise:
   ara3d pack build <folder>        Build the pack from pack.json
 
 Garments:
-  ara3d pack body [--female] [--out <file>]
-                                   Write the body to make garments on (OBJ, metres). Garments worn by it
+  ara3d pack body [--female] [--heel <m>] [--out <file>]
+                                   Write the body to make garments on (OBJ, metres); --heel arches its
+                                   feet to stand on a heel that high, for shoes. Garments worn by it
                                    (OBJ, GLB, glTF, with a PNG or JPEG texture) are listed in pack.json
                                    and fitted to every body Ara builds. Each has a slot: outfit (the
                                    default), top, bottom, outer, dress, feet, hat, glasses, bag or belt;
@@ -185,17 +186,20 @@ async function check(args: string[]) {
 }
 
 /** Where a pack garment is worn, as `check` lists it: "top", "bottom (skirt)", "bag (held)". */
-const garmentKind = (g: PackGarment) => `${g.slot ?? 'outfit'}${g.skirt ? ' (skirt)' : g.slot === 'bag' ? (g.hold === 'body' ? ' (worn)' : ' (held)') : ''}`;
+const garmentKind = (g: PackGarment) => `${g.slot ?? 'outfit'}${g.skirt ? ' (skirt)' : g.heel ? ` (${Math.round(g.heel * 100)} cm heel)` : g.slot === 'bag' ? (g.hold === 'body' ? ' (worn)' : ' (held)') : ''}`;
 
 /** ara3d pack body: the body garments are made on, as OBJ in metres (feet on the floor, facing +z). */
 async function body(args: string[]) {
-  const { values } = parseArgs({ args, options: { female: { type: 'boolean' }, out: { type: 'string' } } });
+  const { values } = parseArgs({ args, options: { female: { type: 'boolean' }, heel: { type: 'string' }, out: { type: 'string' } } });
+  const heel = values.heel === undefined ? undefined : Number(values.heel);
+  if (heel !== undefined && !(heel >= HEEL_RANGE[0] && heel <= HEEL_RANGE[1])) throw new UserError(`--heel is a height in metres, ${HEEL_RANGE[0]} to ${HEEL_RANGE[1]} (0.06 is a 6 cm heel).`);
   const lib = await loadLibrary();
-  const out = values.out ?? `ara-body-${values.female ? 'female' : 'male'}.obj`;
-  writeSafely(out, new TextEncoder().encode(referenceBodyObj(lib, values.female ? 'female' : 'male')));
+  const out = values.out ?? `ara-body-${values.female ? 'female' : 'male'}${heel ? `-heel${Math.round(heel * 100)}` : ''}.obj`;
+  writeSafely(out, new TextEncoder().encode(referenceBodyObj(lib, values.female ? 'female' : 'male', heel)));
   finish();
-  result(`Wrote ${out}: Ara's ${values.female ? 'female' : 'male'} body in metres, feet on the floor, facing +z.`);
-  console.log(`Make or simulate a garment on it, export the garment as OBJ or GLB in the same place, then list it under "garments" in pack.json${values.female ? ' with "body": "female"' : ''}.`);
+  result(`Wrote ${out}: Ara's ${values.female ? 'female' : 'male'} body in metres, feet on the floor, facing +z${heel ? `, standing on ${Math.round(heel * 100)} cm heels (toes on the floor)` : ''}.`);
+  const fields = [values.female ? '"body": "female"' : '', heel ? `"slot": "feet", "heel": ${heel}` : ''].filter(Boolean).join(' and ');
+  console.log(`Make or simulate a garment on it, export the garment as OBJ or GLB in the same place, then list it under "garments" in pack.json${fields ? ` with ${fields}` : ''}.`);
 }
 
 /** Every animation file in these folders and files (folders read through), with its path. */

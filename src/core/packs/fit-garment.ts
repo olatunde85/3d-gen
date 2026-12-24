@@ -8,6 +8,7 @@
  */
 import type { AssetLibrary, ProxyMeta } from '../assets';
 import { REGION } from '../garments/body';
+import { archFeet } from '../garments/heels';
 import { applyTargets, targetWeights } from '../morph';
 import { encodePack, type TypedArray } from '../pack';
 import { DEFAULT_PARAMS } from '../params';
@@ -36,6 +37,8 @@ export interface FitOptions {
    * fitted (see heldGarment).
    */
   slot?: GarmentSlot;
+  /** Shoes with a heel (metres): made on the body with its feet arched to stand on it (see referenceBodyObj). */
+  heel?: number;
 }
 
 /** Slots whose garments are cloth, settled on the body as sewn pieces are. */
@@ -104,19 +107,23 @@ function pieces(n: number, faceSizes: Uint8Array, faceVerts: Uint32Array): Uint3
 /** MakeHuman's scale references (as its own clothes use them): hip width, torso height and depth. */
 const SCALE_REFS: [number, number, 0 | 1 | 2][] = [[5399, 11998, 0], [791, 881, 1], [962, 5320, 2]];
 
-/** The reference body in decimetres (Ara's unit) and the height of its feet. */
-function referenceBody(lib: AssetLibrary, body: 'male' | 'female' = 'male') {
+/** The reference body in decimetres (Ara's unit) and the height of its feet; `heel`, its feet arched to stand on one. */
+function referenceBody(lib: AssetLibrary, body: 'male' | 'female' = 'male', heel?: number) {
   const sliders = new Map(lib.catalog.sliders.flatMap((g) => g.sliders.map((s) => [s.id, s] as const)));
   const V = applyTargets(lib, targetWeights({ ...DEFAULT_PARAMS, gender: body === 'female' ? 0 : 1 }, sliders));
+  if (heel) archFeet(V, lib.base.arrays.regions as Uint8Array, lib.base.meta.joints, heel);
   const faces = lib.base.arrays.faceVerts as Uint32Array;
   let floor = Infinity;
   for (let i = 0; i < faces.length; i++) floor = Math.min(floor, V[faces[i] * 3 + 1]);
   return { V, floor };
 }
 
-/** The body garments are made on, as OBJ text: metres, feet on the floor at y = 0, facing +z, with its UVs. */
-export function referenceBodyObj(lib: AssetLibrary, body: 'male' | 'female' = 'male'): string {
-  const { V, floor } = referenceBody(lib, body), faces = lib.base.arrays.faceVerts as Uint32Array, fuv = lib.base.arrays.faceUVs as Uint32Array, uvs = lib.base.arrays.uvs as Float32Array;
+/**
+ * The body garments are made on, as OBJ text: metres, feet on the floor at y = 0, facing +z, with its UVs. `heel`
+ * (metres): its feet arched to stand on a heel that high, its toes on the floor, for shoes with that heel.
+ */
+export function referenceBodyObj(lib: AssetLibrary, body: 'male' | 'female' = 'male', heel?: number): string {
+  const { V, floor } = referenceBody(lib, body, heel), faces = lib.base.arrays.faceVerts as Uint32Array, fuv = lib.base.arrays.faceUVs as Uint32Array, uvs = lib.base.arrays.uvs as Float32Array;
   const used = new Map<number, number>(), lines = [`# Ara's ${body} body: make garments on it for ara3d pack build (metres, feet at y = 0, facing +z)`, 'o body'];
   for (let i = 0; i < faces.length; i++) if (!used.has(faces[i])) { used.set(faces[i], used.size + 1);const v = faces[i];lines.push(`v ${(V[v * 3] / 10).toFixed(5)} ${((V[v * 3 + 1] - floor) / 10).toFixed(5)} ${(V[v * 3 + 2] / 10).toFixed(5)}`); }
   for (let i = 0; i < uvs.length; i += 2) lines.push(`vt ${uvs[i].toFixed(5)} ${uvs[i + 1].toFixed(5)}`);
@@ -129,7 +136,7 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   const tq = lib.base.arrays.tights as Uint16Array | undefined;
   if (!tq?.length) throw Error('These assets are too old to fit garments (base.pack has no tights helper). Update Ara.');
   const regions = lib.base.arrays.regions as Uint8Array, bodyFaces = lib.base.arrays.faceVerts as Uint32Array;
-  const { V, floor } = referenceBody(lib, options.body);
+  const { V, floor } = referenceBody(lib, options.body, options.slot === 'feet' ? options.heel : undefined);
   const vtx = (i: number): Vec => [V[i * 3], V[i * 3 + 1], V[i * 3 + 2]];
 
   const n = mesh.positions.length / 3;

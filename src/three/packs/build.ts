@@ -9,7 +9,7 @@ import type { AnimationClip, Object3D } from 'three';
 import { bakeMocap, mocapClip, parseBvh, mirrorBvh, bvhTake, uprightTake, MOCAP_BONES, type MocapOptions, type Take } from '../../core/anim/mocap';
 import { boneMapFor, jointNames, jointParents, keyRate, takeFromClip } from '../anim/take-three';
 import { qmul, qconj, type Q } from '../../core/anim/quat';
-import { BAG_HOLDS, GARMENT_SLOTS, GARMENT_TAGS, ITEM_ID, PACK_CATEGORIES, PACK_ID, PACK_KIND, PACK_VERSION, parsePack, toBase64, type Pack, type PackAnimation, type PackGarment } from '../../core/packs/format';
+import { BAG_HOLDS, GARMENT_SLOTS, HEEL_RANGE, GARMENT_TAGS, ITEM_ID, PACK_CATEGORIES, PACK_ID, PACK_KIND, PACK_VERSION, parsePack, toBase64, type Pack, type PackAnimation, type PackGarment } from '../../core/packs/format';
 import { encodeGarment, fitGarment, heldGarment } from '../../core/packs/fit-garment';
 import type { AssetLibrary } from '../../core/assets';
 import { readGarmentFile } from './garment-file';
@@ -67,6 +67,8 @@ export interface GarmentSource {
   skirt?: boolean;
   /** A bag's carry: `hand` (default; made on its own, its handle at the origin) or `body` (made on the body). */
   hold?: PackGarment['hold'];
+  /** Shoes with a heel: its height in metres, made on `ara3d pack body --heel` with the same height. */
+  heel?: number;
 }
 
 /** A pack's pack.json: the pack's details, its animations and its garments. */
@@ -310,6 +312,7 @@ export function parsePackSource(raw: unknown): PackSource {
     if (g.skirt !== undefined && (typeof g.skirt !== 'boolean' || (g.skirt && g.slot !== 'bottom'))) throw Error(`Garment ${i + 1} (${g.file}): "skirt" is true for a garment with "slot": "bottom".`);
     if (g.skirt && g.legs) throw Error(`Garment ${i + 1} (${g.file}): a skirt has no "legs".`);
     if (g.hold !== undefined && (!(BAG_HOLDS as readonly string[]).includes(g.hold) || g.slot !== 'bag')) throw Error(`Garment ${i + 1} (${g.file}): "hold" is ${BAG_HOLDS.map((h) => `"${h}"`).join(' or ')}, for a garment with "slot": "bag".`);
+    if (g.heel !== undefined && (typeof g.heel !== 'number' || !(g.heel >= HEEL_RANGE[0] && g.heel <= HEEL_RANGE[1]) || g.slot !== 'feet')) throw Error(`Garment ${i + 1} (${g.file}): "heel" is a height in metres, ${HEEL_RANGE[0]} to ${HEEL_RANGE[1]}, for a garment with "slot": "feet".`);
     if (g.tags !== undefined && (!Array.isArray(g.tags) || g.tags.some((t) => !(GARMENT_TAGS as readonly string[]).includes(t)))) throw Error(`Garment ${i + 1} (${g.file}): "tags" are from ${GARMENT_TAGS.join(', ')}.`);
   }
   return s as PackSource;
@@ -337,15 +340,16 @@ export async function buildPack(source: PackSource, read: (file: string) => Prom
     if (!ITEM_ID.test(id)) throw Error(`${g.file}: the id "${id}" must be lower-case letters, digits and underscores.`);
     taken.add(id);
     const mesh = await readGarmentFile(await read(g.file), g.file), held = g.slot === 'bag' && g.hold !== 'body';
-    const fitted = held ? heldGarment(mesh) : fitGarment(lib, mesh, { body: g.body, legs: g.legs, slot: g.slot });
+    const fitted = held ? heldGarment(mesh) : fitGarment(lib, mesh, { body: g.body, legs: g.legs, slot: g.slot, heel: g.heel });
     const out: PackGarment = { id, name: label.slice(0, 60), mesh: toBase64(encodeGarment(id, fitted)), texture: toBase64(await read(g.texture)) };
     if (g.tags?.length) out.tags = g.tags;
     if (g.slot && g.slot !== 'outfit') out.slot = g.slot;
     if (g.skirt) out.skirt = true;
     if (g.hold === 'body') out.hold = 'body';
+    if (g.heel) out.heel = g.heel;
     if (g.normal) out.normal = toBase64(await read(g.normal));
     progress?.(held ? `${id}: bag, ${fitted.meta.vertexCount} points, ${fitted.reach.toFixed(1)} cm from its handle at most`
-      : `${id}: ${out.slot ?? 'outfit'}${out.skirt ? ' (skirt)' : ''}, ${fitted.meta.vertexCount} points, hides ${fitted.hidden} of the body's, reaches ${fitted.reach.toFixed(1)} cm from it`);
+      : `${id}: ${out.slot ?? 'outfit'}${out.skirt ? ' (skirt)' : out.heel ? ` (${Math.round(out.heel * 100)} cm heel)` : ''}, ${fitted.meta.vertexCount} points, hides ${fitted.hidden} of the body's, reaches ${fitted.reach.toFixed(1)} cm from it`);
     garments.push(out);
   }
   const pack: Pack = { kind: PACK_KIND, version: PACK_VERSION, id: source.id, name: source.name.trim() };

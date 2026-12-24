@@ -98,9 +98,10 @@ A garment is a mesh with UVs and a texture, worn by Ara's reference body. Write 
 ```sh
 npx ara3d pack body            # ara-body-male.obj
 npx ara3d pack body --female   # ara-body-female.obj
+npx ara3d pack body --female --heel 0.06   # ara-body-female-heel6.obj, for shoes with a 6 cm heel
 ```
 
-The body is in metres, standing with its feet on the floor at height 0 and facing +z, with its UVs. Export the garment in the same place, as OBJ, GLB or glTF, with a PNG or JPEG texture (and a normal map, if it has one). Put them in a folder and list them:
+The body is in metres, standing with its feet on the floor at height 0 and facing +z, with its UVs. With `--heel`, its feet are arched to stand on a heel that high (in metres, 0.01 to 0.15): the toes flat on the floor and the underside of the heel that far above it. Make heeled shoes on that body, the heel itself reaching down to the floor, and give them the same `heel` in `pack.json`. Export the garment in the same place, as OBJ, GLB or glTF, with a PNG or JPEG texture (and a normal map, if it has one). Put them in a folder and list them:
 
 ```sh
 npx ara3d pack new street      # lists street/*.obj with the texture of the same name
@@ -123,6 +124,7 @@ Each garment in `pack.json`:
 | `legs` | `true` for trousers and shorts: the crotch follows the groin as the legs part, and the legs are never held together like a skirt |
 | `skirt` | `true` for a bottom that is a skirt |
 | `hold` | For a bag: `"hand"` (the default) or `"body"` |
+| `heel` | For shoes with a heel: its height in metres (0.01 to 0.15), as made on `ara3d pack body --heel` |
 | `body` | `"female"` for a garment made on the female body (the default is `"male"`) |
 
 Several pieces can be one garment, such as a tee over jeans: each separate piece of cloth is fitted on its own. A piece that lies mostly on the legs follows the legs and hips; any other piece follows the torso, neck and arms, so a tee's hem stays on the hips as the legs stride under it. List the outer piece's cloth clear of the inner one's where they overlap, as it would be worn.
@@ -137,7 +139,7 @@ An outfit dresses the whole character, as Ara's full outfits do. The other slots
 | `bottom` | as the bottom, with any top | follows the legs and hips; trouser hems lie over the shoes |
 | `outer` | as the jacket, over the top and the bottom (a hoodie, a coat, an open shirt) | set outside everything under it; the top under it is cut away where it would show through |
 | `dress` | as the top, in place of both the top and the bottom | as a top above the waist; a skirt past the knees as below |
-| `feet` | as the shoes | follows the feet and shins, and hides the feet; trouser hems lie over it |
+| `feet` | as the shoes | follows the feet and shins, and hides the feet; trouser hems lie over it. With a `heel`, the wearer's feet arch to stand on it, as on Ara's own high heels: the character is lifted onto the heels, toes flat, and keeps that foot through every animation |
 | `hat` | as the hat | rigid on the head; hair under its brim is trimmed |
 | `glasses` | with the accessories | rigid on the head, at the eyes |
 | `belt` | with the accessories | round the bottom's waistband, moving with it |
@@ -235,4 +237,4 @@ The MCP tools `create_character`, `list_animations` and `create_film` take a `pa
 
 ## The pack file
 
-`ara3d pack build` writes the file; [pack.v1.json](https://ara3dgen.com/schemas/pack.v1.json) describes it. `kind` is `"ara-pack"` and `version` is `1`. Each animation holds its `id`, `name`, `category` and its `motion`: the length, whether it loops, its root-motion travel, the frame count, the bones it moves, the rotations and hips positions as base64, and each limb's rest direction. Each garment holds its `id`, `name`, `tags`, its `slot` (left out for an outfit), `skirt` and `hold` where they apply, its fitted `mesh` (each point's body triangle, weights and offset, its faces and UVs, the skin it hides and, optionally, its points as made on the body it was made on (`rest`, which its fit on each body is measured from), in Ara's proxy format, base64; a bag held in the hand keeps its points as made, around its handle) and its `texture` and `normal` images as base64. The apps check every field, including that the data matches the frame and bone counts and that every garment point follows points of the body, before a pack's animations and outfits join the lists.
+`ara3d pack build` writes the file; [pack.v1.json](https://ara3dgen.com/schemas/pack.v1.json) describes it. `kind` is `"ara-pack"` and `version` is `1`. Each animation holds its `id`, `name`, `category` and its `motion`: the length, whether it loops, its root-motion travel, the frame count, the bones it moves, the rotations and hips positions as base64, and each limb's rest direction. Each garment holds its `id`, `name`, `tags`, its `slot` (left out for an outfit), `skirt`, `hold` and `heel` where they apply, its fitted `mesh` (each point's body triangle, weights and offset, its faces and UVs, the skin it hides and, optionally, its points as made on the body it was made on (`rest`, which its fit on each body is measured from), in Ara's proxy format, base64; a bag held in the hand keeps its points as made, around its handle) and its `texture` and `normal` images as base64. The apps check every field, including that the data matches the frame and bone counts and that every garment point follows points of the body, before a pack's animations and outfits join the lists.
