@@ -252,7 +252,7 @@ export function outerCover(outer: PolyMesh, b: BodyFrame) {
   let neck = Infinity;
   for (let v = 0; v < b.regions.length; v++) if (b.regions[v] === REGION.neck) neck = Math.min(neck, b.coords[v * 3 + 1]);
   const P = outer.positions;
-  return { off, P, near: bodyUnder(P, b), around: cloud(P, 0.5), far: cloud(P, 1.5), ray: faceRay(outer), edge: edgesInward(outer, 0.4, b), neck: neck - 0.4 };
+  return { off, P, near: bodyUnder(P, b), around: cloud(P, 0.5), far: cloud(P, 1.5), ray: faceRay(outer), edge: edgesInward(outer, 0.4, b), wide: edgesInward(outer, 0.8, b), neck: neck - 0.4 };
 }
 
 /**
@@ -265,7 +265,8 @@ export function outerCover(outer: PolyMesh, b: BodyFrame) {
  *
  * Within 4 cm of the outer's open edges, cloth under it still goes once it lies past the edge into the outer: inside a
  * hem, a cuff or a neckline (where it would show as a sliver as the layers move), and over 4 cm in under an open
- * front's edge (nearer that, the cut would show through the opening). Round the back and sides of the base of the
+ * front's edge (nearer that, the cut would show through the opening); up to 8 cm in from an open front's edge, cloth goes
+ * only with outer cloth out along its normal, as the front stands off the body over the opening. Round the back and sides of the base of the
  * neck, cloth with outer cloth in a cone out along the normal goes too (a collar inside a hood); where it goes, the skin under
  * it is marked in `shown`, to show again. A sleeve's end that would show round a cuff goes as well. `collar`: the part
  * is a top's collar, which goes whole or not at all.
@@ -337,7 +338,12 @@ export function hideUnder(m: PolyMesh, cover: ReturnType<typeof outerCover>, b: 
       const within = ring && offset(P, i, v, b) < e.off + 0.02;
       if (past > (ring ? 0.02 : 0.4) && (under || within)) hidden[i] = 1;
       else if (within && !e.cuff && e.inward[1] > 0 && past > -0.15) hidden[i] = 1;
-    } else if (under) hidden[i] = 1;
+    } else {
+      // Further in from an open front's edge (up to 8 cm), only with outer cloth out along the normal: an open front
+      // stands off the body, so cloth in the opening lies over skin the outer covers just inside its edge.
+      const f = cover.wide(x, y, z), front = f && !f.cuff && f.upright >= 0.6;
+      if (front ? along(i, v, 0, 1) : under) hidden[i] = 1;
+    }
     if (!hidden[i] && y > cover.neck && N[v * 3 + 2] < 0.2 && (b.regions[v] === REGION.neck || b.regions[v] === REGION.torso) && inCone(i, v)) hidden[i] = 1;
   }
   if (!hidden.some(Boolean)) return m;
