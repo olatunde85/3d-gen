@@ -17,7 +17,7 @@ export function setPackGarments(pack: string, garments: LoadedGarment[]) {
   if (garments.length) byPack.set(pack, garments);
   else byPack.delete(pack);
   // Tops, bottoms, outer layers and dresses are worn as sewn pieces are.
-  setPackPieces(packGarments().flatMap((g) => (isPiece(g.garment.slot) ? [{ id: g.id, slot: g.garment.slot, ...(g.garment.skirt ? { skirt: true } : {}) }] : [])));
+  setPackPieces(packGarments().flatMap((g) => (isPiece(g.garment.slot) ? [{ id: g.id, slot: g.garment.slot }] : [])));
 }
 const isPiece = (slot?: GarmentSlot): slot is 'top' | 'bottom' | 'outer' | 'dress' => slot === 'top' || slot === 'bottom' || slot === 'outer' || slot === 'dress';
 /** The garments of every loaded pack, in the order the packs were added. */

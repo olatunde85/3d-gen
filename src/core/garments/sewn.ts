@@ -30,26 +30,24 @@ export type WearState = (typeof WEAR_STATES)[number];
 export type SewnStates = Partial<Record<WearState, string>>;
 
 const SLOTS: readonly string[] = ['top', 'bottom', 'outer', 'dress'];
-const pieces = new Map<string, { slot: SewnSlot; states?: SewnStates; skirt?: boolean }>();
+const pieces = new Map<string, { slot: SewnSlot; states?: SewnStates }>();
 
 /** Lists the catalog's sewn pieces (outfits with a slot). */
-export function setSewnPieces(outfits: readonly { id: string; slot?: SewnSlot; states?: SewnStates; skirt?: boolean }[]) {
+export function setSewnPieces(outfits: readonly { id: string; slot?: SewnSlot; states?: SewnStates }[]) {
   pieces.clear();
-  for (const o of outfits) if (o.slot && SLOTS.includes(o.slot)) pieces.set(o.id, { slot: o.slot, states: o.states, ...(o.skirt && o.slot === 'bottom' ? { skirt: true } : {}) });
+  for (const o of outfits) if (o.slot && SLOTS.includes(o.slot)) pieces.set(o.id, { slot: o.slot, states: o.states });
 }
 
 /** Lists the loaded content packs' tops, bottoms, outer layers and dresses (called as packs are added and removed). */
-export function setPackPieces(list: readonly { id: string; slot: SewnSlot; skirt?: boolean }[]) {
+export function setPackPieces(list: readonly { id: string; slot: SewnSlot }[]) {
   packPieces.clear();
-  for (const o of list) packPieces.set(o.id, { slot: o.slot, ...(o.skirt && o.slot === 'bottom' ? { skirt: true } : {}) });
+  for (const o of list) packPieces.set(o.id, { slot: o.slot });
 }
-const packPieces = new Map<string, { slot: SewnSlot; skirt?: boolean }>();
+const packPieces = new Map<string, { slot: SewnSlot }>();
 const piece = (id: string) => pieces.get(id) ?? packPieces.get(id);
 
 /** The slot a sewn piece (or a pack's) fills, or undefined for anything else (a full outfit, a generated garment, 'none'). */
 export const sewnSlot = (id: string): SewnSlot | undefined => piece(id)?.slot;
-/** Whether a sewn bottom is a skirt. */
-export const sewnSkirt = (id: string): boolean => !!piece(id)?.skirt;
 
 /**
  * The piece worn for `id` with the given states on: for each state in the order of WEAR_STATES, a variant the piece
