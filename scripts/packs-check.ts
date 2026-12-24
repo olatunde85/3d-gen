@@ -659,6 +659,13 @@ await check('pack shoes, a hat and glasses are worn, the hat and glasses rigid o
 await check('a pack belt goes round the bottom, and bags are held or worn', async () => {
   const ch = await buildHuman(lib, { ...adventurer, outfit: 'none', top: 'test-slots/tee', bottom: 'test-slots/trousers', accessories: ['test-slots/belt', 'test-slots/backpack'], carry: 'none' });
   assert.ok(partBones(ch, 'Belt').share(/Hips|UpLeg|Spine$/) > 0.5, `the belt follows the bottom: ${[...partBones(ch, 'Belt').bones.keys()].join(', ')}`);
+  // It sits in the waistband, wherever the belt was made: its top edge just under the bottom's, angle by angle.
+  const P = ch.mesh.positions, belt = [...partBones(ch, 'Belt').points], waist = [...partBones(ch, 'Bottom').points];
+  const c = belt.reduce((a, v) => [a[0] + P[v * 3] / belt.length, a[1] + P[v * 3 + 2] / belt.length], [0, 0]);
+  const bin = (v: number) => (Math.round((Math.atan2(P[v * 3] - c[0], P[v * 3 + 2] - c[1]) / (2 * Math.PI)) * 8) + 8) % 8;
+  const tops = (pts: number[]) => { const t = new Array(8).fill(-Infinity); for (const v of pts) t[bin(v)] = Math.max(t[bin(v)], P[v * 3 + 1]); return t; };
+  const [bt, wt] = [tops(belt), tops(waist)];
+  for (let a = 0; a < 8; a++) if (bt[a] > -Infinity) assert.ok(bt[a] < wt[a] + 0.002 && bt[a] > wt[a] - 0.015, `at ${a * 45}°: the belt's top ${bt[a].toFixed(3)} m, the waistband's ${wt[a].toFixed(3)} m`);
   assert.ok(partBones(ch, 'Bag').share(/Spine|Neck|Shoulder/) > 0.8, `the backpack follows the trunk: ${JSON.stringify([...partBones(ch, 'Bag').bones])}`);
   const held = await buildHuman(lib, { ...adventurer, accessories: ['test-slots/tote'], carry: 'none' });
   assert.deepEqual(held.rig!.holds, ['Left'], 'the left hand closes round the handle');

@@ -142,7 +142,7 @@ An outfit dresses the whole character, as Ara's full outfits do. The other slots
 | `feet` | as the shoes | follows the feet and shins, and hides the feet; trouser hems lie over it. With a `heel`, the wearer's feet arch to stand on it, as on Ara's own high heels: the character is lifted onto the heels, toes flat, and keeps that foot through every animation |
 | `hat` | as the hat | rigid on the head; hair under its brim is trimmed |
 | `glasses` | with the accessories | rigid on the head, at the eyes |
-| `belt` | with the accessories | round the bottom's waistband, moving with it |
+| `belt` | with the accessories | in the bottom's waistband, moving with it: raised or lowered round the waist so its top edge lies just under the waistband's, and laid round the bottom's outline there, over a tucked-in top and under one worn out. Without a bottom (an outfit, a dress), it goes round the cloth where it was made |
 | `bag` | with the accessories | `"hold": "hand"`: held in the left hand as Ara's own bags are, in place of a carried bag the character came with; `"hold": "body"` (a backpack, a shoulder bag): rigid on the trunk, over everything |
 
 Make every garment on the reference body where it is worn, except a bag held in the hand: make that on its own, in metres, with the grip of its handle at the origin, hanging down (−y) and its front toward +z.

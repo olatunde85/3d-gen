@@ -460,6 +460,87 @@ export function tuckInto(P: Float32Array, near: Int32Array, bottom: Float32Array
 }
 
 /**
+ * Sets a belt (`P`, decimetres) in a bottom's waistband (`bottom`, its points): round the waist, angle by angle, the
+ * belt is raised or lowered so its top edge lies `inset` below the waistband's top, and it is laid round the bottom's
+ * outline at its new height `gap` out (its own relief, a buckle or a keeper, kept on top). Where a top hangs over the
+ * bottom there (worn out, or the right side of a half tuck; `over`, its points), the belt stays under it; a tucked top
+ * lies inside the bottom and the belt goes over both.
+ */
+export function intoWaistband(P: Float32Array, bottom: Float32Array, over: Float32Array[] = [], inset = 0.05, gap = 0.03) {
+  const A = 48, n = P.length / 3;
+  let top = -Infinity;
+  for (let i = 1; i < bottom.length; i += 3) top = Math.max(top, bottom[i]);
+  // The waist's centre, from the bottom's top 1.5 dm.
+  let cx = 0, cz = 0, c = 0;
+  for (let i = 0; i < bottom.length; i += 3) if (bottom[i + 1] > top - 1.5) { cx += bottom[i]; cz += bottom[i + 2]; c++; }
+  if (!c || !n) return;
+  cx /= c; cz /= c;
+  const angle = (x: number, z: number) => (((Math.atan2(x - cx, z - cz) / (2 * Math.PI)) * A) % A + A) % A;
+  const bin = (x: number, z: number) => Math.round(angle(x, z)) % A;
+  /** Per angle, filled where empty from the nearest filled angles and smoothed round. */
+  const round = (v: Float64Array, passes: number) => {
+    const ok = [...v].map(Number.isFinite);
+    if (!ok.some(Boolean)) return false;
+    for (let a = 0; a < A; a++) if (!ok[a]) {
+      let l = 1; while (!ok[(a - l + A) % A]) l++;
+      let r = 1; while (!ok[(a + r) % A]) r++;
+      v[a] = (v[(a - l + A) % A] * r + v[(a + r) % A] * l) / (l + r);
+    }
+    for (let k = 0; k < passes; k++) { const w = Float64Array.from(v); for (let a = 0; a < A; a++) v[a] = (w[(a + A - 1) % A] + 2 * w[a] + w[(a + 1) % A]) / 4; }
+    return true;
+  };
+  const at = (v: Float64Array, x: number, z: number) => { const t = angle(x, z), a = Math.floor(t) % A, f = t - Math.floor(t); return v[a] * (1 - f) + v[(a + 1) % A] * f; };
+  // Height: the waistband's top and the belt's, angle by angle.
+  const band = new Float64Array(A).fill(-Infinity), belt = new Float64Array(A).fill(-Infinity);
+  for (let i = 0; i < bottom.length; i += 3) { const a = bin(bottom[i], bottom[i + 2]); band[a] = Math.max(band[a], bottom[i + 1]); }
+  for (let i = 0; i < n; i++) { const a = bin(P[i * 3], P[i * 3 + 2]); belt[a] = Math.max(belt[a], P[i * 3 + 1]); }
+  for (const v of [band, belt]) for (let a = 0; a < A; a++) if (v[a] === -Infinity) v[a] = NaN;
+  if (!round(band, 3) || !round(belt, 2)) return;
+  const lift = new Float64Array(A);
+  for (let a = 0; a < A; a++) lift[a] = Math.max(-2, Math.min(2, band[a] - inset - belt[a]));
+  for (let i = 0; i < n; i++) P[i * 3 + 1] += at(lift, P[i * 3], P[i * 3 + 2]);
+  // Round: the belt moves out or in as made, `gap` outside the bottom's outline, or under a top worn out over it.
+  const lo = new Float64Array(A).fill(Infinity), hi = new Float64Array(A).fill(-Infinity);
+  for (let i = 0; i < n; i++) { const a = bin(P[i * 3], P[i * 3 + 2]), y = P[i * 3 + 1]; lo[a] = Math.min(lo[a], y); hi[a] = Math.max(hi[a], y); }
+  for (let a = 0; a < A; a++) { if (lo[a] === Infinity) lo[a] = NaN; if (hi[a] === -Infinity) hi[a] = NaN; }
+  if (!round(lo, 0) || !round(hi, 0)) return;
+  // At three heights across the belt (its bottom edge, middle and top), per angle: the bottom's outline there and the
+  // belt's own innermost point, so the belt follows the waistband's taper and keeps its relief.
+  const T = [0, 0.5, 1], H = 0.1, out = T.map(() => new Float64Array(A).fill(NaN)), own = T.map(() => new Float64Array(A).fill(Infinity));
+  const level = (y: number, a: number) => (hi[a] > lo[a] ? Math.min(1, Math.max(0, (y - lo[a]) / (hi[a] - lo[a]))) : 0.5);
+  for (let i = 0; i < bottom.length; i += 3) {
+    const a = bin(bottom[i], bottom[i + 2]), d = Math.hypot(bottom[i] - cx, bottom[i + 2] - cz);
+    T.forEach((t, k) => { if (Math.abs(bottom[i + 1] - (lo[a] + t * (hi[a] - lo[a]))) < H && !(out[k][a] >= d)) out[k][a] = d; });
+  }
+  for (let i = 0; i < n; i++) {
+    const a = bin(P[i * 3], P[i * 3 + 2]), t = level(P[i * 3 + 1], a), d = Math.hypot(P[i * 3] - cx, P[i * 3 + 2] - cz);
+    T.forEach((tk, k) => { if (Math.abs(t - tk) <= 0.3) own[k][a] = Math.min(own[k][a], d); });
+  }
+  for (const v of own) for (let a = 0; a < A; a++) if (v[a] === Infinity) v[a] = NaN;
+  if (!out.every((v) => round(v, 2)) || !own.every((v) => round(v, 1))) return;
+  // A belt is stiff: its edges flare at most 4 mm from its middle where the cloth widens below or above it.
+  for (const k of [0, 2]) for (let a = 0; a < A; a++) out[k][a] = Math.min(out[k][a], out[1][a] + 0.04);
+  const shift = T.map((_, k) => { const v = new Float64Array(A); for (let a = 0; a < A; a++) v[a] = out[k][a] + gap - own[k][a]; round(v, 1); return v; });
+  // A top hanging over the bottom across the belt's height: the belt stays under it.
+  const hang = new Float64Array(A).fill(Infinity);
+  for (const Q of over) for (let i = 0; i < Q.length; i += 3) {
+    const a = bin(Q[i], Q[i + 2]);
+    if (!(Q[i + 1] > lo[a] - 0.05 && Q[i + 1] < hi[a] + 0.05)) continue;
+    const d = Math.hypot(Q[i] - cx, Q[i + 2] - cz);
+    if (d > Math.max(out[0][a], out[1][a], out[2][a]) + 0.02) hang[a] = Math.min(hang[a], d);
+  }
+  for (let i = 0; i < n; i++) {
+    const x = P[i * 3], z = P[i * 3 + 2], d = Math.hypot(x - cx, z - cz);
+    if (d < 1e-6) continue;
+    const a = bin(x, z), t = level(P[i * 3 + 1], a), k = t < 0.5 ? 0 : 1, f0 = (t - T[k]) / 0.5;
+    let want = d + at(shift[k], x, z) * (1 - f0) + at(shift[k + 1], x, z) * f0;
+    if (Number.isFinite(hang[a])) want = Math.min(want, hang[a] - 0.03);
+    P[i * 3] = cx + ((x - cx) * want) / d;
+    P[i * 3 + 2] = cz + ((z - cz) * want) / d;
+  }
+}
+
+/**
  * Cloth moving with the layer it lies on: each point's skin is mixed with the nearest point's of `other` (another
  * garment, its points and skin), fully where they touch and fading out by `R` (decimetres), times the point's `amount`
  * (1 throughout without one). The inner layer so stays under the outer as the body moves.

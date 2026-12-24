@@ -22,7 +22,7 @@ import { ageToYears, type HumanParams } from './params';
 import { buildLooks, showsScalp } from './looks';
 import { skinRoughness } from './skin-rough';
 import { calibrateBlinks, EXPRESSION_WEIGHTS, faceDeltas, faceShapeDelta, faceShapeNames, sealLips, weightsArray } from './face';
-import { followLayer, hideUnder, outerCover, overInner, tuckInto, type BodyFrame } from './sewn-fit';
+import { followLayer, hideUnder, intoWaistband, outerCover, overInner, tuckInto, type BodyFrame } from './sewn-fit';
 
 export interface Character {
   params: HumanParams;
@@ -721,8 +721,10 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       const P = m.positions, near = new Int32Array(P.length / 3), grid = frame().grid;
       for (let i = 0; i < near.length; i++) near[i] = grid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v ?? -1;
       const cloth = [...dressed, ...gparts.filter((g) => g.top || g.bottom).map((g) => g.mesh.positions), ...(slot === 'bag' && cover ? [cover.outer.positions] : [])];
-      if (cloth.length) overInner(P, near, cloth, frame());
       const bottom = underMesh ?? gparts.filter((g) => g.bottom).map(gpartMesh)[0];
+      // A belt over a bottom sits in its waistband, under a top worn out over it; otherwise it goes over the cloth.
+      if (slot === 'belt' && bottom) intoWaistband(P, bottom.positions, cloth.filter((c) => c !== bottom.positions && c !== under));
+      else if (cloth.length) overInner(P, near, cloth, frame());
       if (slot === 'belt' && m.skin && bottom?.skin) m = { ...m, skin: followLayer(m, m.skin, { positions: bottom.positions, skin: bottom.skin }) };
       else if (slot === 'bag') m = rigidOn(m, (v) => regions[v] === REGION.torso);
       if (slot === 'belt') m = underOuter(m);
