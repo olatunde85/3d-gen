@@ -636,7 +636,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     if (pOutfit.meta.sewn && m.skin) m = { ...m, skin: layerSkin(m, m.skin) };
     if (shoeMesh?.skin && m.skin && !free) followShoes(m, shoeMesh);
     // A dress or gown: its skirt shared between the pelvis and both thighs, so it doesn't split as the legs part.
-    const skirt = m.skin && slot !== 'top' && !pOutfit.meta.legs && outfitSkirt(lib, coords, bodyNormals, m.positions, pOutfit.meta.sewn ? openEdgePoints(m) : undefined);
+    const skirt = m.skin && slot !== 'top' && !pOutfit.meta.legs && outfitSkirt(lib, coords, bodyNormals, m.positions, pOutfit.meta.sewn ? { edges: openEdgePoints(m) } : undefined);
     const skirtArray = pOutfit.arrays.skirt as Uint8Array | undefined, mix = skirt ? skirtWhere(skirt, skirtArray) : undefined;
     if (mix) m = mixedSkin(m, mix, m.skin);
     // Its skirt is kept off the legs as they move (a short one keeps its own skin, and is kept off them too).
