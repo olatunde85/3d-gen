@@ -45,6 +45,10 @@ button:disabled { opacity: .35; cursor: default; }
 .plate .wear button { color: var(--faint); padding: 1px 0; }
 .plate .wear button:hover { color: var(--text); }
 .plate .wear button.on { color: var(--text); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+.plate .shoe-row { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 8px; }
+.shoe { aspect-ratio: 1; border-radius: 6px; background: #e9e6e1 center / contain no-repeat; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
+.shoe:hover { box-shadow: 0 0 0 1px var(--border-2); }
+.shoe.on { outline: 2px solid var(--text); outline-offset: 2px; }
 .plate .steps { grid-area: steps; display: flex; gap: 6px; }
 .plate .steps button { width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--border-2); color: var(--muted); font-size: 14px; line-height: 1; }
 .plate .steps button:hover { color: var(--text); border-color: var(--muted); }

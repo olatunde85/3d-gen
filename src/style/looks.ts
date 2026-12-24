@@ -30,8 +30,8 @@ export interface Look {
   shoes: string;
   /** Wear states by piece id. */
   wear?: Record<string, WearState[]>;
-  /** Who wears it in the lineup picture (see scripts/style-pictures.ts). */
-  model?: Partial<HumanParams>;
+  /** The muse who wears it in the lineup picture, and who puts it on when the muse worn is dressed for the other wearer. */
+  muse?: string;
 }
 
 /** What the wardrobe knows about a piece beyond its catalog entry: its family (pieces that differ only in colour). */

@@ -480,26 +480,29 @@ export class Viewer {
   }
 
   /**
-   * A walkway (Ara Style's runway): while a clip that travels plays, the character walks along z from the first value
-   * to the second, then starts again from the first, the camera and the key light keeping with it. Null = in place.
+   * A walkway (Ara Style): while a clip that travels plays, the character walks the way it faces, from the first
+   * distance to the second, then starts again from the first, the camera and the key light keeping with it. Null = in
+   * place.
    */
   walkway: [number, number] | null = null;
-  private walked = 0;
+  private walked = new THREE.Vector3();
   private walk() {
     if (!this.mesh) return;
-    let z = 0;
+    const to = new THREE.Vector3();
     if (this.walkway && this.clip?.travel?.[2]) {
       const [a, b] = this.walkway, speed = this.clip.travel[2] / this.clip.duration, t = performance.now() / 1000 - this.clipStart;
-      z = a + ((t * speed) % (b - a));
+      const yaw = (this.facing * Math.PI) / 180;
+      to.set(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(a + ((t * speed) % (b - a)));
     }
-    const dz = z - this.walked;
-    if (!dz) return;
-    this.walked = z;
-    this.mesh.position.z = z;
-    this.camera.position.z += dz;
-    this.controls.target.z += dz;
-    this.lights.key.position.z += dz;
-    this.lights.key.target.position.z += dz;
+    const d = to.clone().sub(this.walked);
+    if (!d.lengthSq()) return;
+    this.walked.copy(to);
+    this.mesh.position.x = to.x;
+    this.mesh.position.z = to.z;
+    this.camera.position.add(d);
+    this.controls.target.add(d);
+    this.lights.key.position.add(d);
+    this.lights.key.target.position.add(d);
     this.lights.key.target.updateMatrixWorld();
   }
 

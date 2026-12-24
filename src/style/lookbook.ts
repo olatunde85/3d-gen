@@ -29,7 +29,7 @@ const SLOTS: Slot[] = ['top', 'jacket', 'bottom', 'shoes'];
 const TOGGLES: [WearState, string, string, string][] = [['open', 'Front', 'Closed', 'Open'], ['rolled', 'Sleeves', 'Down', 'Rolled'], ['long', 'Sleeves', 'Short', 'Long'], ['cuffed', 'Hems', 'Plain', 'Cuffed']];
 const WEAR_WORDS: Record<WearState, string> = { tucked: 'tucked', halfTucked: 'half tuck', open: 'open', long: 'long sleeves', rolled: 'rolled', cuffed: 'cuffed' };
 const VIEWS: [string, number][] = [['Front', 0], ['¾', -28], ['Side', -90], ['Back', 180]];
-const MOTIONS: [string, string][] = [['Stand', 'idle'], ['Walk', 'model_walk'], ['Turn', 'turn']];
+const MOTIONS: [string, string][] = [['Stand', 'idle'], ['Walk', 'walk'], ['Turn', 'turn']];
 /** Where each slot's label points on the character (a bone), on a phone. */
 const LABEL_BONES: Record<Slot, string> = { top: 'spine03', jacket: 'upperarm01.L', bottom: 'upperleg01.R', shoes: 'foot.L' };
 
@@ -154,6 +154,13 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
       return b;
     }));
     row.append(code, name, words, steps);
+    // Every pair of shoes in view at once, a click away.
+    if (slot === 'shoes') row.append(el('div', { className: 'shoe-row' }, ...choices('shoes').map((x) => {
+      const b = el('button', { className: `shoe${x.id === id ? ' on' : ''}`, title: `${x.name}${x.colour ? `, ${x.colour}` : ''}`, ariaLabel: x.name });
+      if (x.picture) b.style.backgroundImage = `url(${x.picture})`;
+      b.addEventListener('click', (e) => { e.stopPropagation(); put('shoes', x.id); });
+      return b;
+    })));
     return row;
   };
 
@@ -276,7 +283,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     st.look = l.id; save();
     const patch = lookParams(p(), l), now = museNow();
     if (!now || wearerOf(now) !== l.wearer) {
-      const m = w.muses.find((x) => x.id === st.muses[l.wearer]) ?? w.muses.find((x) => wearerOf(x) === l.wearer);
+      const m = w.muses.find((x) => x.id === st.muses[l.wearer]) ?? w.muses.find((x) => x.id === l.muse) ?? w.muses.find((x) => wearerOf(x) === l.wearer);
       if (m) { st.muses[l.wearer] = m.id; Object.assign(patch, bodyOf(m)); }
     }
     save();
@@ -296,11 +303,13 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   const play = (id: string) => {
     st.motion = id; save();
     viewer.turnSpeed = id === 'turn' ? 36 : 0;
-    // On the runway the walk goes down the catwalk towards the audience's end, facing the camera.
-    viewer.walkway = id === 'model_walk' && st.stage === 'runway' ? [-9, 4] : null;
-    if (viewer.walkway) viewer.facing = 0;
+    // A walk goes somewhere: down the catwalk towards the audience on the runway, out from the wall on the wall, elsewhere
+    // a few strides the way the character faces (then it starts again), the camera keeping with it.
+    viewer.walkway = id === 'walk' ? (st.stage === 'runway' ? [-9, 4] : st.stage === 'wall' ? (Math.cos((viewer.facing * Math.PI) / 180) < -0.2 ? [-4.5, 0] : [0, 4.5]) : [-1.5, 3.5]) : null;
+    if (id === 'walk' && st.stage === 'runway') viewer.facing = 0;
     const clip = clipById.get(id === 'turn' ? 'idle' : id) ?? null;
-    if (id === 'model_walk') void loadMocap().then(() => { if (st.motion === id) viewer.play(clip); });
+    if (id === 'model_walk') { play('walk'); return; }
+    if (id === 'walk') void loadMocap().then(() => { if (st.motion === id) viewer.play(clip); });
     else viewer.play(clip);
   };
   const renderViews = seg($('#views'), VIEWS.map(([label, deg]) => [label, () => { st.view = deg; save(); viewer.facing = deg; play(st.motion === 'turn' ? 'idle' : st.motion); }, () => st.motion !== 'turn' && st.view === deg]));
