@@ -329,6 +329,14 @@ if (primary) {
   console.log(`${all.length} share links round-tripped`);
 }
 
+// docs/characters.md lists every jacket by its label ("Racing jacket (long sleeves)" as "racing jacket with long sleeves").
+if (primary) {
+  const doc = (await import('node:fs')).readFileSync(new URL('../docs/characters.md', import.meta.url), 'utf8');
+  const line = doc.split('\n').find((l) => l.startsWith('- **Jackets**')) ?? '';
+  for (const g of GARMENTS.filter((x) => x.slot === 'jacket'))
+    if (!line.toLowerCase().includes(g.label.toLowerCase().replace(/ \((.+)\)$/, ' with $1'))) fail(`docs/characters.md: the Jackets list is missing ${g.label}`);
+}
+
 // Modesty rules: under-18 female characters always get a top; nobody is fully undressed. Tattoos are adult-only.
 if (primary) {
   const inkedMinor = await buildHuman(lib, { ...DEFAULT_PARAMS, age: 0.3, hair: 'short02', tattoos: [...TATTOOS] });
