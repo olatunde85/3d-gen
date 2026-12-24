@@ -1,5 +1,6 @@
 import type { PolyMesh } from './geometry';
 import { vertexNormals } from './geometry';
+import { hexToRgb, rgbToHex, srgbToLinear, type Vec3 } from './math';
 
 export interface Material {
   name: string;
@@ -14,6 +15,9 @@ export interface Material {
   roughnessMap?: string;
   alpha: 'opaque' | 'mask' | 'blend';
   doubleSided: boolean;
+  /** Double-sided cloth with an inside (sewn garments): back faces drawn at this share of their colour, as the
+   * inside of the cloth lies in its own shade. */
+  inside?: number;
   /** sRGB hex glow colour (neon, visors). */
   emissive?: string;
   /** 0..1, for alpha 'blend' materials without a texture. */
@@ -44,6 +48,9 @@ export interface MeshData {
   weights?: Float32Array;
   /** Facial blend shapes: names, per-vertex offsets (vertex count * 3 each) and resting weights. */
   morphs?: { names: string[]; deltas: Float32Array[]; defaults: number[] };
+  /** Cloth hanging free of the legs (skirts, dresses), per vertex from 0 (on the body, or not a skirt) to 1: how much
+   * it is kept off the legs as they move (see three/skirt-legs.ts). */
+  hang?: Float32Array;
 }
 
 /** Morph offsets moved by more than this (metres) count as changed (for sparse exports): 0.05 mm,
@@ -73,6 +80,8 @@ export class MeshAssembler {
   private uv: number[] = [];
   private jnt: number[] = [];
   private wgt: number[] = [];
+  private hang: number[] = [];
+  private hangs = false;
   private skinned = true;
   private groups: MeshGroup[] = [];
   private morph: number[][];
@@ -86,6 +95,7 @@ export class MeshAssembler {
   add(part: PolyMesh, material: Material): void {
     const N = vertexNormals(part);
     if (!part.skin) this.skinned = false;
+    if (part.hang) this.hangs = true;
     const base = this.pos.length / 3;
     const key = new Map<number, number>(); // (vertex, uv) -> output index
     const nUV = part.uvs.length / 2;
@@ -104,6 +114,7 @@ export class MeshAssembler {
           this.pos.push(part.positions[v * 3], part.positions[v * 3 + 1], part.positions[v * 3 + 2]);
           this.nrm.push(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]);
           this.uv.push(part.uvs[t * 2], part.uvs[t * 2 + 1]);
+          this.hang.push(part.hang ? part.hang[v] : 0);
           this.morph.forEach((arr, s) => {
             const d = part.morphs?.[s];
             if (d) arr.push(d[v * 3], d[v * 3 + 1], d[v * 3 + 2]);
@@ -138,6 +149,7 @@ export class MeshAssembler {
       materials: this.materials,
       ...(this.skinned && this.jnt.length ? { joints: Uint16Array.from(this.jnt), weights: Float32Array.from(this.wgt) } : {}),
       ...(this.morphs ? { morphs: { names: this.morphs.names, defaults: this.morphs.defaults, deltas: this.morph.map((a) => Float32Array.from(a)) } } : {}),
+      ...(this.hangs ? { hang: Float32Array.from(this.hang) } : {}),
     };
   }
 }
@@ -167,5 +179,47 @@ export function pickGroups(m: MeshData, keep: (group: number) => boolean): MeshD
     })),
     ...(m.joints && m.weights ? { joints: take(m.joints, 4), weights: take(m.weights, 4) } : {}),
     ...(m.morphs ? { morphs: { ...m.morphs, deltas: m.morphs.deltas.map((d) => take(d, 3)) } } : {}),
+    ...(m.hang ? { hang: take(m.hang, 1) } : {}),
+  };
+}
+
+/**
+ * A copy of `m` for formats whose two-sided materials draw a back face as the front (glTF): each material with an
+ * inside becomes one-sided, and its faces are added again facing in (their vertices copied, normals reversed) with a
+ * one-sided copy of the material at its inside's share of the colour. Without such materials, `m` itself.
+ */
+export function withInsides(m: MeshData): MeshData {
+  const inner = m.groups.filter((g) => m.materials[g.material].inside !== undefined && m.materials[g.material].doubleSided);
+  if (!inner.length) return m;
+  const n = m.positions.length / 3, copy = new Int32Array(n).fill(-1), from: number[] = [];
+  for (const g of inner) for (const v of [...g.indices, ...g.polyIndices]) if (copy[v] < 0) { copy[v] = n + from.length; from.push(v); }
+  const grow = <T extends Float32Array | Uint16Array>(src: T, k: number, sign = 1): T => {
+    const out = new (src.constructor as new (n: number) => T)((n + from.length) * k);
+    out.set(src);
+    from.forEach((v, i) => { for (let c = 0; c < k; c++) out[(n + i) * k + c] = sign * src[v * k + c]; });
+    return out;
+  };
+  // The colour that comes to `k` of it in linear light, as the apps darken the inside.
+  const shade = (hex: string, k: number) => rgbToHex(hexToRgb(hex).map((c) => { const l = srgbToLinear(c) * k; return l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055; }) as Vec3);
+  const materials = m.materials.map((x) => (x.inside !== undefined && x.doubleSided ? { ...x, doubleSided: false } : x));
+  const groups = [...m.groups];
+  for (const g of inner) {
+    const mat = m.materials[g.material];
+    materials.push({ ...mat, name: `${mat.name} inside`, doubleSided: false, color: shade(mat.color, mat.inside!) });
+    const indices = new Uint32Array(g.indices.length), polyIndices = new Uint32Array(g.polyIndices.length);
+    for (let i = 0; i < indices.length; i += 3) indices.set([copy[g.indices[i]], copy[g.indices[i + 2]], copy[g.indices[i + 1]]], i);
+    for (let f = 0, c = 0; f < g.polySizes.length; c += g.polySizes[f], f++) for (let k = 0; k < g.polySizes[f]; k++) polyIndices[c + k] = copy[g.polyIndices[c + g.polySizes[f] - 1 - k]];
+    groups.push({ material: materials.length - 1, indices, polySizes: g.polySizes, polyIndices });
+  }
+  return {
+    ...m,
+    positions: grow(m.positions, 3),
+    normals: grow(m.normals, 3, -1),
+    uvs: grow(m.uvs, 2),
+    materials,
+    groups,
+    ...(m.joints && m.weights ? { joints: grow(m.joints, 4), weights: grow(m.weights, 4) } : {}),
+    ...(m.morphs ? { morphs: { ...m.morphs, deltas: m.morphs.deltas.map((d) => grow(d, 3)) } } : {}),
+    ...(m.hang ? { hang: grow(m.hang, 1) } : {}),
   };
 }

@@ -24,6 +24,8 @@ export interface PolyMesh {
   between?: Float32Array;
   /** Blend-shape offsets: one array (vertex count * 3) per face shape, in the same order everywhere. */
   morphs?: Float32Array[];
+  /** Cloth hanging free of the legs (a skirt's): how much each vertex is kept off them as they move, 0 to 1. */
+  hang?: Float32Array;
 }
 
 /** Blend weighted source influences into the top 4, normalised. */
@@ -94,6 +96,7 @@ export function compact(m: PolyMesh, keep?: (f: number, corners: Uint32Array) =>
       order.forEach((v, i) => out.set(d.subarray(v * 3, v * 3 + 3), i * 3));
       return out;
     }),
+    ...(m.hang ? { hang: Float32Array.from(order, (v) => m.hang![v]) } : {}),
   };
 }
 
@@ -242,10 +245,18 @@ export function subdivide(m: PolyMesh): PolyMesh {
     }
     skin = mixSkin(m.skin, sources);
   }
+  // A per-vertex value goes through the same averaging (as the x of a point).
+  const hang = m.hang && (() => {
+    const at = new Float32Array(nv * 3);
+    m.hang!.forEach((x, v) => (at[v * 3] = x));
+    const P = points(at);
+    return Float32Array.from({ length: P.length / 3 }, (_, i) => P[i * 3]);
+  })();
   return {
     skin,
     positions,
     morphs: m.morphs?.map(points),
+    ...(hang ? { hang } : {}),
     faceSizes: new Uint8Array(outVerts.length / 4).fill(4),
     faceVerts: Uint32Array.from(outVerts),
     faceUVs: Uint32Array.from(outUVs),

@@ -4,9 +4,11 @@
  */
 import type { AssetLibrary, AssetMaterial, CatalogItem, ProxyMeta, Slider } from './assets';
 import { blendInfluences, compact, subdivide, vertexNormals, type PolyMesh } from './geometry';
-import { packOutfit } from './packs/garments';
+import { packGarment, packHandBag, packOutfit, packSlot } from './packs/garments';
 import { browSlitFaces, greyBrows } from './looks/brows';
-import { archFeet, buildGarments, dressing, outfitSkirt, outfitsUsed } from './garments';
+import { archFeet, buildGarments, dressing, outfitHang, outfitSkirt, outfitsUsed, sewnSlot, skirtBridge } from './garments';
+import { legRadii, type LegRadii } from './legs';
+import { REGION } from './garments/body';
 import type { Vec3 } from './math';
 import { applyTPose, baseSkin, placeBones, skeletonDefs, skinFromRefs, skinPart, VertexGrid, type Rig } from './rig/rig';
 import { socketBone, type HandJoints } from './rig/socket';
@@ -20,6 +22,7 @@ import { ageToYears, type HumanParams } from './params';
 import { buildLooks, showsScalp } from './looks';
 import { skinRoughness } from './skin-rough';
 import { calibrateBlinks, EXPRESSION_WEIGHTS, faceDeltas, faceShapeDelta, faceShapeNames, sealLips, weightsArray } from './face';
+import { followLayer, hideUnder, intoWaistband, openEdgePoints, outerCover, overInner, tuckInto, type BodyFrame } from './sewn-fit';
 
 export interface Character {
   params: HumanParams;
@@ -34,6 +37,10 @@ export interface Character {
   face?: { names: string[]; defaults: number[] };
   /** A character imported from a model file (see three/characters/model.ts), not built from params: its ID. */
   imported?: string;
+  /** The legs' radii (see legRadii), when it wears cloth that hangs free of them (see MeshData.hang). */
+  legs?: { L: LegRadii; R: LegRadii };
+  /** The hanging cloth is a sewn piece's, which drapes as the legs move (see three/skirt-legs.ts). */
+  drape?: boolean;
 }
 
 /** MakeHuman units are decimetres. */
@@ -244,6 +251,9 @@ function mouthInside(m: PolyMesh): boolean[] {
   return out;
 }
 
+/** How dark the inside of sewn cloth is drawn (see Material.inside). */
+const INSIDE_SHADE = 0.5;
+
 function toMaterial(m: AssetMaterial, overrides: Partial<Material> = {}): Material {
   return {
     name: m.name, color: m.color, roughness: m.roughness, metalness: m.metalness,
@@ -268,8 +278,10 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   const cat = lib.catalog;
   const find = (items: CatalogItem[], id: string) => (id === 'none' ? undefined : items.find((i) => i.id === id));
   // An outfit ID with a slash names a content pack's garment ("street/tee").
-  const outfit = find(cat.outfits, p.outfit) ?? (p.outfit.includes('/') ? packOutfit(lib, p.outfit) : undefined);
-  const hat = find(cat.hats, p.hat);
+  const outfit = find(cat.outfits, p.outfit) ?? (p.outfit.includes('/') ? packOutfit(lib, p.outfit, 'outfit') : undefined);
+  // Pack shoes, hats and sewn pieces stand where Ara's own would.
+  const packed = (id: string, slot: Parameters<typeof packOutfit>[2]) => (id.includes('/') ? packOutfit(lib, id, slot) : undefined);
+  const hat = find(cat.hats, p.hat) ?? packed(p.hat, 'hat');
   const hair = find(cat.hair, p.hair);
   const brows = find(cat.eyebrows, p.eyebrows);
   const lashes = find(cat.eyelashes, p.eyelashes);
@@ -280,26 +292,28 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   const bodyLod = low ? cat.bodies.find((b) => b.id === (p.gender >= 0.5 ? 'male1591' : 'female1605')) : undefined;
   // Procedural footwear: combat boots reuse the boots asset plus generated shafts; cowboy boots use
   // their procedural upper together with the same source boot sole/foot base.
-  const shoesItem = p.shoes === 'combat_boots' ? find(cat.shoes, 'shoes03') : find(cat.shoes, p.shoes);
+  const shoesItem = p.shoes === 'combat_boots' ? find(cat.shoes, 'shoes03') : find(cat.shoes, p.shoes) ?? packed(p.shoes, 'feet');
   const pieces = dressing(p);
 
   stage('Loading assets');
   const load = (item?: CatalogItem) => (item?.file ? lib.proxy(item.file) : Promise.resolve(undefined));
   const teethItem = find(cat.teeth ?? [], p.teeth ?? 'teeth_base');
   const tongueItem = p.tongue !== false && teethItem ? cat.tongue : undefined;
-  // Sewn pieces worn as a separate top and bottom (each a catalog outfit with a slot).
-  const sewnBottomItem = pieces.sewnBottom ? find(cat.outfits, pieces.sewnBottom) : undefined;
-  const sewnTopItem = pieces.sewnTop ? find(cat.outfits, pieces.sewnTop) : undefined;
-  const [pOutfit, pShoes, pHat, pHair, pBrows, pLashes, pEyes, pBody, pTeeth, pTongue, pSewnBottom, pSewnTop] = await Promise.all([
+  // Sewn pieces worn as a separate top (or a dress), bottom and outer layer (each a catalog outfit with a slot).
+  const piece = (id?: string) => (id ? find(cat.outfits, id) ?? packed(id, sewnSlot(id)) : undefined);
+  const sewnBottomItem = piece(pieces.sewnBottom), sewnTopItem = piece(pieces.sewnTop), sewnOuterItem = piece(pieces.sewnOuter);
+  const [pOutfit, pShoes, pHat, pHair, pBrows, pLashes, pEyes, pBody, pTeeth, pTongue, pSewnBottom, pSewnTop, pSewnOuter] = await Promise.all([
     load(outfit), load(shoesItem), load(hat), load(hair), load(brows), load(lashes),
     lib.proxy(low ? cat.eyeMesh.replace('high-poly', 'low-poly') : cat.eyeMesh), load(bodyLod), load(teethItem), load(tongueItem),
-    load(sewnBottomItem), load(sewnTopItem),
+    load(sewnBottomItem), load(sewnTopItem), load(sewnOuterItem),
   ]);
-  // What is worn as fitted cloth, inner first: a full outfit, or a sewn bottom with a sewn top over it.
-  const worn: { px: Pack<ProxyMeta>; item: CatalogItem; slot?: 'top' | 'bottom' }[] = [];
+  // What is worn as fitted cloth, inner first: a full outfit, or a sewn bottom with a sewn top (or a dress) over it,
+  // and a sewn outer layer over all of them.
+  const worn: { px: Pack<ProxyMeta>; item: CatalogItem; slot?: 'top' | 'bottom' | 'outer' | 'dress' }[] = [];
   if (pOutfit && outfit) worn.push({ px: pOutfit, item: outfit });
   if (pSewnBottom && sewnBottomItem) worn.push({ px: pSewnBottom, item: sewnBottomItem, slot: 'bottom' });
-  if (pSewnTop && sewnTopItem) worn.push({ px: pSewnTop, item: sewnTopItem, slot: 'top' });
+  if (pSewnTop && sewnTopItem) worn.push({ px: pSewnTop, item: sewnTopItem, slot: pieces.dress ? 'dress' : 'top' });
+  if (pSewnOuter && sewnOuterItem) worn.push({ px: pSewnOuter, item: sewnOuterItem, slot: 'outer' });
 
   stage('Shaping body');
   const coords = applyTargets(lib, targetWeights(p, slidersOf(lib)));
@@ -325,8 +339,10 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     });
     faceD = undefined;
   }
-  // High heels arch the feet in the mesh itself, so the skeleton and every clip keep the pose.
-  if (p.shoes === 'heels') archFeet(coords, lib.base.arrays.regions as Uint8Array, lib.base.meta.joints);
+  // High heels arch the feet in the mesh itself, so the skeleton and every clip keep the pose; pack shoes with a heel
+  // arch them to stand on its height.
+  const packHeel = packGarment(p.shoes)?.garment.heel;
+  if (p.shoes === 'heels' || packHeel) archFeet(coords, lib.base.arrays.regions as Uint8Array, lib.base.meta.joints, packHeel);
   const fv = lib.base.arrays.faceVerts as Uint32Array;
   // Rigging: target skeleton and per-base-vertex weights; every part derives its weights from these.
   const rigged = p.rig !== 'none';
@@ -366,39 +382,50 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     const ref = Uint32Array.from({ length: P.length / 3 }, (_, i) => skinGrid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v ?? 0);
     fitted[id] = { mesh, ref, deleteVerts: px.arrays.deleteVerts as Uint32Array, normalMap: item.material?.normal };
   }
-  // A sewn top, fitted before the generated pieces: necklaces and other accessories lie on it.
-  const sewnTopMesh = pSewnTop ? proxyMesh(pSewnTop, coords, bskin, faceD) : undefined;
-  if (sewnTopMesh && pSewnTop!.meta.sewn) smoothFit(sewnTopMesh, fit(pSewnTop!, lib.base.arrays.positions as Float32Array));
-  const gparts = buildGarments(lib, coords, bodyNormals, fv, pieces, fitted, sewnTopMesh?.positions);
+  // A sewn top and outer layer, fitted before the generated pieces: necklaces and other accessories lie on them.
+  const sewnFit = (px?: Pack<ProxyMeta>) => {
+    if (!px) return undefined;
+    const m = proxyMesh(px, coords, bskin, faceD);
+    if (px.meta.sewn) smoothFit(m, sewnRest(px, lib));
+    return m;
+  };
+  const sewnTopMesh = sewnFit(pSewnTop), sewnOuterMesh = sewnFit(pSewnOuter);
+  const gparts = buildGarments(lib, coords, bodyNormals, fv, pieces, fitted, sewnTopMesh?.positions, sewnOuterMesh?.positions);
 
   // --- Body (hide skin that clothes cover, to avoid poke-through) ---
   // Asset proxies hide any face touching one of their deleted vertices (MakeHuman behaviour); an outfit's deleted
   // vertices only count where all their neighbours are deleted too, since outfits often delete a ring beyond their
   // edge (a neckline, a hem), which would leave a hole in the skin there. Fitted garments hide faces they fully cover.
   const assetDel = new Uint8Array(lib.base.meta.vertexCount);
+  // Under an outer layer, the skin the tops under it hide is kept apart: where the outer hides those tops (a collar
+  // inside a hood), it shows again.
+  const outerOn = worn.some((w) => w.slot === 'outer'), topDel = new Uint8Array(outerOn ? assetDel.length : 0);
   for (const px of [pShoes, pHat]) if (px) for (const v of px.arrays.deleteVerts as Uint32Array) assetDel[v] = 1;
-  for (const { px } of worn) {
-    const del = new Uint8Array(assetDel.length), edge = new Uint8Array(assetDel.length);
+  for (const { px, slot } of worn) {
+    const del = new Uint8Array(assetDel.length), edge = new Uint8Array(assetDel.length), into = outerOn && (slot === 'top' || slot === 'dress') ? topDel : assetDel;
     for (const v of px.arrays.deleteVerts as Uint32Array) del[v] = 1;
     for (let f = 0; f < fv.length / 4; f++) {
       const c = [fv[f * 4], fv[f * 4 + 1], fv[f * 4 + 2], fv[f * 4 + 3]];
       if (c.some((v) => !del[v])) for (const v of c) edge[v] = 1;
     }
-    for (let v = 0; v < del.length; v++) if (del[v] && !edge[v]) assetDel[v] = 1;
+    for (let v = 0; v < del.length; v++) if (del[v] && !edge[v]) into[v] = 1;
   }
-  const coveredFaces = new Uint8Array(fv.length / 4);
-  for (const g of gparts) if (g.hides) for (let f = 0; f < coveredFaces.length; f++) coveredFaces[f] |= g.hides[f];
-  const hiddenFace = (f: number) => (coveredFaces[f] | assetDel[fv[f * 4]] | assetDel[fv[f * 4 + 1]] | assetDel[fv[f * 4 + 2]] | assetDel[fv[f * 4 + 3]]) !== 0;
-  let body: PolyMesh = pBody
-    ? lowBody(proxyMesh(pBody, coords, bskin, faceD), pBody, fv, hiddenFace)
-    : compact(fullBody, (f, c) => !(assetDel[c[0]] | assetDel[c[1]] | assetDel[c[2]] | assetDel[c[3]]) && !coveredFaces[f]);
+  const coveredFaces = new Uint8Array(fv.length / 4), topFaces = new Uint8Array(outerOn ? coveredFaces.length : 0);
+  for (const g of gparts) if (g.hides) { const into = outerOn && g.top ? topFaces : coveredFaces; for (let f = 0; f < coveredFaces.length; f++) into[f] |= g.hides[f]; }
+  const byTop = (f: number, shown?: Uint8Array) => outerOn && (topFaces[f] | topDel[fv[f * 4]] | topDel[fv[f * 4 + 1]] | topDel[fv[f * 4 + 2]] | topDel[fv[f * 4 + 3]]) !== 0
+    && !(shown && (shown[fv[f * 4]] | shown[fv[f * 4 + 1]] | shown[fv[f * 4 + 2]] | shown[fv[f * 4 + 3]]));
+  const hiddenFace = (f: number, shown?: Uint8Array) => (coveredFaces[f] | assetDel[fv[f * 4]] | assetDel[fv[f * 4 + 1]] | assetDel[fv[f * 4 + 2]] | assetDel[fv[f * 4 + 3]]) !== 0 || byTop(f, shown);
+  /** The body without the skin clothes hide (`shown`: base vertices whose skin shows again under an outer layer). */
+  const bodyMesh = (shown?: Uint8Array): PolyMesh => pBody
+    ? lowBody(proxyMesh(pBody, coords, bskin, faceD), pBody, fv, (f) => hiddenFace(f, shown))
+    : compact(fullBody, (f) => !hiddenFace(f, shown));
+  let body = bodyMesh();
   const hd = p.detail === 'high';
   if (hd) body = subdivide(body);
 
   // --- Tattoos, procedural hair, beards, earrings ---
   const hiddenFaces = new Uint8Array(coveredFaces.length);
-  for (let f = 0; f < hiddenFaces.length; f++)
-    hiddenFaces[f] = coveredFaces[f] | assetDel[fv[f * 4]] | assetDel[fv[f * 4 + 1]] | assetDel[fv[f * 4 + 2]] | assetDel[fv[f * 4 + 3]];
+  for (let f = 0; f < hiddenFaces.length; f++) hiddenFaces[f] = hiddenFace(f) ? 1 : 0;
   const neckIdx = lib.base.meta.joints['neck01____head'];
   const neckY = neckIdx.reduce((s, v) => s + coords[v * 3 + 1], 0) / neckIdx.length;
   // A head tie covers the hair, procedural styles included.
@@ -413,6 +440,16 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   // Hair and earrings follow the skull only; beards also the jaw and neck.
   const skinTo = (m: PolyMesh, mask: (v: number) => boolean): PolyMesh =>
     bskin ? { ...m, skin: skinPart(m, bskin, new VertexGrid(coords, mask), 4) } : m;
+  // Rigid on the body: every point moves as the middle of the part's points does.
+  const rigidOn = (m: PolyMesh, mask: (v: number) => boolean): PolyMesh => {
+    const P = m.positions, n = P.length / 3, c = new Float32Array(3);
+    if (!bskin || !n) return m;
+    for (let i = 0; i < n; i++) for (let d = 0; d < 3; d++) c[d] += P[i * 3 + d] / n;
+    const one = skinTo({ positions: c, faceSizes: new Uint8Array(0), faceVerts: new Uint32Array(0), faceUVs: new Uint32Array(0), uvs: new Float32Array(0) }, mask).skin!;
+    const j = new Uint16Array(n * 4), w = new Float32Array(n * 4);
+    for (let i = 0; i < n; i++) { j.set(one.j.subarray(0, 4), i * 4); w.set(one.w.subarray(0, 4), i * 4); }
+    return { ...m, skin: { j, w } };
+  };
   const skull = (v: number) => regions[v] === 0 && coords[v * 3 + 1] > neckY + 1.0;
   const face = (v: number) => regions[v] === 0 || regions[v] === 1;
 
@@ -427,11 +464,14 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   // Inside the mouth: the texture paints it an even red, lit like the face, which shows as red walls in the corners
   // of an open mouth. Real mouths are in shadow past the lips, so the inner part of that patch gets a darker copy of
   // the skin material; its outer ring (the inside of the lips) stays as painted.
-  const deep = mouthInside(body);
-  if (deep.some(Boolean)) {
-    parts.push([compact(body, (f) => !deep[f]), skinMaterial]);
-    parts.push([compact(body, (f) => deep[f]), { ...skinMaterial, name: 'Mouth', color: tint(skinMaterial.color, '#5c4646'), roughness: 0.5 }]);
-  } else parts.push([body, skinMaterial]);
+  const skinParts = (m: PolyMesh): [PolyMesh, Material][] => {
+    const deep = mouthInside(m);
+    return deep.some(Boolean)
+      ? [[compact(m, (f) => !deep[f]), skinMaterial], [compact(m, (f) => deep[f]), { ...skinMaterial, name: 'Mouth', color: tint(skinMaterial.color, '#5c4646'), roughness: 0.5 }]]
+      : [[m, skinMaterial]];
+  };
+  const bodyAt = parts.length;
+  parts.push(...skinParts(body));
   if (looks.overlay) parts.push([hd ? subdivide(looks.overlay[0]) : looks.overlay[0], looks.overlay[1]]);
   // Eyes: the textures' sclera is near pure white; real sclera is off-white and in the lids' shade,
   // so the eye is toned down (the iris stays readable) and a little less glossy.
@@ -456,7 +496,8 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   if (pBrows && brows && p.browShave !== 'shaved' && !greyBrows(p)) { const m = proxyMesh(pBrows, coords, bskin, faceD), keep = browSlitFaces(m, p.browShave ?? 'none');parts.push([p.browShave === 'slit' || p.browShave === 'double-slit' ? compact(m, keep) : m, { ...toMaterial(brows.material!), name: 'Eyebrows', alpha: 'blend', opacity: 0.9 }]); }
   if (pLashes && lashes) parts.push([proxyMesh(pLashes, coords, bskin, faceD), { ...toMaterial(lashes.material!), name: 'Eyelashes', alpha: 'blend' }]);
   // Mouth interior: hidden behind the lips until the mouth opens.
-  const jawJoint = (name: string): Vec3 => {
+  /** A joint of the body (decimetres). */
+  const bodyJoint = (name: string): Vec3 => {
     const idx = lib.base.meta.joints[name];
     const s: Vec3 = [0, 0, 0];
     for (const v of idx) for (let k = 0; k < 3; k++) s[k] += coords[v * 3 + k] / idx.length;
@@ -470,7 +511,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       for (const v of chinIdx) for (let k = 0; k < 3; k++) cd[k] += d[v * 3 + k] / chinIdx.length;
       return cd;
     });
-    jawInfo = { pivot: jawJoint('jaw____head'), chin: jawJoint('jaw____tail'), chinDeltas };
+    jawInfo = { pivot: bodyJoint('jaw____head'), chin: bodyJoint('jaw____tail'), chinDeltas };
   }
   const headBone = defs.findIndex((d) => d.name === 'Head' || d.name === 'head');
   const jawBone = defs.findIndex((d) => d.name === 'Jaw' || d.name === 'jaw');
@@ -502,12 +543,24 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     }
     return { ...m, skin: { j, w } };
   };
+  /** A generated part with its skin, as it is added to the character below. */
+  const gpartMesh = (g: (typeof gparts)[number]): PolyMesh =>
+    g.skinMix ? { ...mixedSkin(g.mesh, g.skinMix), ...(g.skinMix[0].at === g.mesh.positions ? { hang: Float32Array.from(g.skinMix[0].amount, (a) => 1 - a) } : {}) }
+      : g.skinAt ? { ...skinOf({ ...g.mesh, positions: g.skinAt }, 8), positions: g.mesh.positions } : skinOf(g.mesh, g.smooth ? 4 : 8);
+  // The body as sewn layers measure it (made when first needed).
+  let frameMade: BodyFrame | undefined;
+  const frame = () => (frameMade ??= { coords, normals: bodyNormals, regions, grid: new VertexGrid(coords, (v) => regions[v] !== 255) });
   const outfitMeshes: PolyMesh[] = [];
-  // A separate bottom's outermost cloth off the skin, by body vertex (-1: it doesn't reach there).
   let under: Float32Array | undefined;  // a sewn bottom's points (decimetres), once dressed
+  let underMesh: PolyMesh | undefined;  // and the bottom itself, skinned
+  // Cloth dressed so far (points in decimetres), which an outer layer goes over; and which of `parts` are tops.
+  const dressed: Float32Array[] = [], dressedParts: number[] = [];
+  let cover: { outer: PolyMesh; at: ReturnType<typeof outerCover> } | undefined;
+  let drape = false;
   for (const { px: pOutfit, item: outfit, slot } of worn) {
-    let m = slot === 'top' && sewnTopMesh ? sewnTopMesh : proxyMesh(pOutfit, coords, bskin, faceD);
-    if (pOutfit.meta.sewn && m !== sewnTopMesh) smoothFit(m, fit(pOutfit, lib.base.arrays.positions as Float32Array));
+    const pre = slot === 'top' || slot === 'dress' ? sewnTopMesh : slot === 'outer' ? sewnOuterMesh : undefined;
+    let m = pre ?? proxyMesh(pOutfit, coords, bskin, faceD);
+    if (pOutfit.meta.sewn && !pre) smoothFit(m, sewnRest(pOutfit, lib));
     // Cloth fitted closer to the skin than a few millimetres (or inside it, over a full bust or broad shoulders) lets
     // the skin show through, worse as the body moves: it is lifted off the skin's surface.
     const P = m.positions, grid = new VertexGrid(coords, (v) => regions[v] !== 255), clear = 0.06;
@@ -522,12 +575,18 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       short[i / 3] = Math.max(0, clear - d);
     }
     liftLayers(P, short, near, bodyNormals);
+    // A sewn skirt hangs over the dips round the crotch rather than sinking into them.
+    if (pOutfit.meta.sewn && slot !== 'top' && !pOutfit.meta.legs && (outfit.skirt || pOutfit.arrays.skirt)) skirtBridge(lib, coords, bodyNormals, P);
     // A top worn over a separate bottom: where it overlaps the bottom (its hem over the waist), it is set outside it,
-    // the hem moving out as one ring.
-    if (slot === 'top' && under) overBottom(P, under);
-    // A generated bottom under a sewn top (shorts, their drawstring): where the top covers it, it is kept 3 mm inside
-    // the top's cloth.
-    if (slot === 'top' && gparts.some((g) => g.bottom)) {
+    // the hem moving out as one ring. Tucked in, it goes inside the bottom instead; half tucked, it is set outside
+    // first, and its left front tail then goes inside.
+    if (slot === 'top' && under && (!pieces.tucked || pieces.halfTucked)) overBottom(P, under);
+    const tuck = slot === 'top' && pieces.tucked ? tuckInto(P, near, under ?? concat(gparts.filter((g) => g.bottom).map((g) => g.mesh.positions)), frame(), !!pieces.halfTucked) : undefined;
+    // An outer layer: outside everything worn under it.
+    if (slot === 'outer') overInner(P, near, [...dressed, ...gparts.filter((g) => g.top || g.bottom).map((g) => g.mesh.positions)], frame());
+    // A generated bottom under a sewn top or dress (shorts, their drawstring; briefs): where the top covers it, it is
+    // kept 3 mm inside the top's cloth.
+    if ((slot === 'top' || slot === 'dress') && !tuck && gparts.some((g) => g.bottom)) {
       const inner = new Float32Array(coords.length / 3).fill(Infinity);
       for (let i = 0; i < near.length; i++) {
         const v = near[i];
@@ -570,18 +629,54 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       const to = shoes.some((g) => g.encloses!([x, y, z])) ? -0.08 : shoes.some((g) => g.encloses!([x, y - 0.1, z])) ? 0.035 : off;
       if (to < off) for (let k = 0; k < 3; k++) P[i * 3 + k] = coords[v * 3 + k] + to * bodyNormals[v * 3 + k];
     }
-    // Looser cloth over a shoe (a trouser hem): where the shoe's upper reaches past it, it is laid over the upper.
-    const footwear = slot === 'top' ? [] : [...(shoeMesh ? [shoeMesh] : []), ...gparts.filter((g) => g.encloses || g.ground || /shoe|sneaker|boot/i.test(g.material.name)).map((g) => g.mesh)];
+    // Looser cloth over a shoe (a trouser hem): where the shoe's upper reaches past it, it is laid over the upper. A dress
+    // an outer layer or a skirt hangs free of the shoes.
+    const free = slot === 'dress' || slot === 'outer' || (slot === 'bottom' && (!!outfit.skirt || !!pOutfit.arrays.skirt));
+    const footwear = slot === 'top' || free ? [] : [...(shoeMesh ? [shoeMesh] : []), ...gparts.filter((g) => g.encloses || g.ground || /shoe|sneaker|boot/i.test(g.material.name)).map((g) => g.mesh)];
     if (footwear.length && pOutfit.meta.sewn) rideShoes(P, footwear);
     if (footwear.length) overShoes(P, footwear, !!pOutfit.meta.sewn);
     if (m.skin) m = { ...m, skin: smoothSkin(m, m.skin, pOutfit.meta.sewn ? 6 : 3) };
     if (pOutfit.meta.sewn && m.skin) m = { ...m, skin: layerSkin(m, m.skin) };
-    if (shoeMesh?.skin && m.skin) followShoes(m, shoeMesh);
+    if (shoeMesh?.skin && m.skin && !free) followShoes(m, shoeMesh);
     // A dress or gown: its skirt shared between the pelvis and both thighs, so it doesn't split as the legs part.
-    const skirt = m.skin && slot !== 'top' && !pOutfit.meta.legs && outfitSkirt(lib, coords, bodyNormals, m.positions);
-    if (skirt) m = mixedSkin(m, skirt, m.skin);
+    const skirt = m.skin && slot !== 'top' && !pOutfit.meta.legs && outfitSkirt(lib, coords, bodyNormals, m.positions, pOutfit.meta.sewn ? { edges: openEdgePoints(m) } : undefined);
+    const skirtArray = pOutfit.arrays.skirt as Uint8Array | undefined, mix = skirt ? skirtWhere(skirt, skirtArray) : undefined;
+    if (mix) m = mixedSkin(m, mix, m.skin);
+    // Its skirt is kept off the legs as they move (a short one keeps its own skin, and is kept off them too).
+    const hang = m.skin && slot !== 'top' && !pOutfit.meta.legs ? outfitHang(lib, coords, bodyNormals, m.positions, mix, !!skirtArray || (slot === 'bottom' && !!outfit.skirt)) : undefined;
+    if (hang) {
+      if (skirtArray && !mix && skirtArray.length === hang.length) hang.forEach((x, i) => (hang[i] = x * (skirtArray[i] / 255)));
+      if (pOutfit.meta.sewn) {
+        // A sewn piece drapes with the pose (three/skirt-legs.ts) all the way round below the hips, its edges that keep
+        // their own skin too (a slit's), so the drape doesn't tear it from them.
+        const hipY = bodyJoint('upperleg01.L____head')[1];
+        for (let i = 0; i < hang.length; i++) if (m.positions[i * 3 + 1] < hipY) hang[i] = Math.max(hang[i], 0.002);
+        drape = true;
+      }
+      m = { ...m, hang };
+    }
+    if (tuck) {
+      // Tucked in: round the waistband it moves with the bottom, and what lies well inside it is cut away, so nothing
+      // comes through as the hips move.
+      const inner = underMesh ?? concatMesh(gparts.filter((g) => g.bottom).map(gpartMesh));
+      if (m.skin && inner?.skin) m = { ...m, skin: followLayer(m, m.skin, { positions: inner.positions, skin: inner.skin }, 0.3, tuck.pull) };
+      m = compact(m, (_f, c) => !c.every((v) => tuck.depth[v] > 0.25));
+    }
     const mat = toMaterial(outfit.material!);
-    if (slot === 'bottom') under = Float32Array.from(m.positions);
+    if (slot === 'bottom') {
+      under = Float32Array.from(m.positions);
+      underMesh = m;
+      // A generated top over a sewn bottom is set outside it as a sewn top is (its parts as one, so they keep together).
+      const tops = gparts.filter((g) => g.top);
+      if (tops.length) {
+        const all = concat(tops.map((g) => g.mesh.positions));
+        overBottom(all, under);
+        let at = 0;
+        for (const g of tops) { g.mesh.positions.set(all.subarray(at, at + g.mesh.positions.length)); at += g.mesh.positions.length; }
+      }
+    }
+    if (slot === 'outer') cover = { outer: m, at: outerCover(m, frame()) };
+    else dressed.push(m.positions);
     const outfitMesh = hd ? subdivide(m) : m;
     outfitMeshes.push(outfitMesh);
     // A chosen colour dyes the outfit's grey copy (keeping its folds and weave); white keeps the outfit as made. Solid
@@ -590,17 +685,67 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     const look = p.outfitPattern === 'solid' && am.solid ? { map: am.solid, color: chosen ? p.outfitTint : am.average ?? '#d6d6d6' }
       : chosen && am.dye ? { map: am.dye, color: p.outfitTint } : { color: tint(mat.color, p.outfitTint) };
     // Separate pieces are worn as made, named for their slot.
-    parts.push([outfitMesh, slot ? { ...mat, name: slot === 'top' ? 'Top' : 'Bottom' } : { ...mat, name: 'Outfit', ...look }]);
+    if (slot !== 'outer' && slot !== 'bottom') dressedParts.push(parts.length);
+    // Sewn cloth's inside (seen through a hem, a cuff or a hood) is in its own shade.
+    const inside = pOutfit.meta.sewn && mat.doubleSided ? { inside: INSIDE_SHADE } : {};
+    parts.push([outfitMesh, slot ? { ...mat, name: SLOT_NAMES[slot], ...inside } : { ...mat, name: 'Outfit', ...look, ...inside }]);
+  }
+  // Under an outer layer: the top it covers is hidden, and what is left (round its open edges) moves with it. A bottom
+  // is left whole: it shows in an open front, and round the hips the outer hangs clear of it.
+  const shown = cover ? new Uint8Array(coords.length / 3) : undefined;
+  const underOuter = (m: PolyMesh, collar = false): PolyMesh => {
+    if (!cover) return m;
+    const kept = hideUnder(m, cover.at, frame(), shown, collar);
+    return kept.skin && cover.outer.skin ? { ...kept, skin: followLayer(kept, kept.skin, { positions: cover.outer.positions, skin: cover.outer.skin }) } : kept;
+  };
+  if (cover) for (const k of dressedParts) {
+    const at = outfitMeshes.indexOf(parts[k][0]);
+    parts[k] = [underOuter(parts[k][0]), parts[k][1]];
+    if (at >= 0) outfitMeshes[at] = parts[k][0];
   }
   // Parts of a prop on its own joint (the camera): their skin is rebound to that joint once the rig is built.
   const propParts: { index: number; prop: NonNullable<(typeof gparts)[number]['prop']> }[] = [];
   for (const g of gparts) {
     if (g.prop) propParts.push({ index: parts.length, prop: g.prop });
-    const m = g.skinMix ? mixedSkin(g.mesh, g.skinMix) : g.skinAt ? { ...skinOf({ ...g.mesh, positions: g.skinAt }, 8), positions: g.mesh.positions } : skinOf(g.mesh, g.smooth ? 4 : 8);
+    const m = cover && g.top ? underOuter(gpartMesh(g), !!g.collar) : gpartMesh(g);
     parts.push([hd && g.smooth ? subdivide(m) : m, g.material]);
     if (g.ground) groundParts.push(g.mesh);
   }
-  const hatMesh = pHat ? proxyMesh(pHat, coords, bskin, faceD) : undefined;
+  // Skin the tops under an outer layer hid, where the outer hides those tops in turn, shows again.
+  if (shown?.some(Boolean)) {
+    body = bodyMesh(shown);
+    if (hd) body = subdivide(body);
+    const again = skinParts(body);
+    if (again.length === (parts[bodyAt + 1]?.[1].name === 'Mouth' ? 2 : 1)) again.forEach((e, k) => (parts[bodyAt + k] = e));
+  }
+  // A pack's glasses, belt or bag worn on the body (one carried in the hand is held once the rig is built).
+  for (const id of p.accessories) {
+    const slot = id.includes('/') ? packSlot(id) : undefined;
+    if (slot !== 'glasses' && slot !== 'belt' && slot !== 'bag') continue;
+    const item = packOutfit(lib, id, slot);
+    const px = item?.file ? await lib.proxy(item.file) : undefined;
+    if (!item || !px || px.meta.kind === 'carry') continue;
+    let m = proxyMesh(px, coords, bskin, faceD);
+    if (slot === 'glasses') m = rigidOn(m, skull);
+    else {
+      // A belt goes round the bottom's waistband and moves with it; a bag worn on the body goes over everything and
+      // moves with the trunk.
+      const P = m.positions, near = new Int32Array(P.length / 3), grid = frame().grid;
+      for (let i = 0; i < near.length; i++) near[i] = grid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v ?? -1;
+      const cloth = [...dressed, ...gparts.filter((g) => g.top || g.bottom).map((g) => g.mesh.positions), ...(slot === 'bag' && cover ? [cover.outer.positions] : [])];
+      const bottom = underMesh ?? gparts.filter((g) => g.bottom).map(gpartMesh)[0];
+      // A belt over a bottom sits in its waistband, under a top worn out over it; otherwise it goes over the cloth.
+      if (slot === 'belt' && bottom) intoWaistband(P, bottom.positions, cloth.filter((c) => c !== bottom.positions && c !== under));
+      else if (cloth.length) overInner(P, near, cloth, frame());
+      if (slot === 'belt' && m.skin && bottom?.skin) m = { ...m, skin: followLayer(m, m.skin, { positions: bottom.positions, skin: bottom.skin }) };
+      else if (slot === 'bag') m = rigidOn(m, (v) => regions[v] === REGION.torso);
+      if (slot === 'belt') m = underOuter(m);
+    }
+    parts.push([hd ? subdivide(m) : m, { ...toMaterial(item.material!), name: slot === 'glasses' ? 'Glasses' : slot === 'belt' ? 'Belt' : 'Bag' }]);
+  }
+  let hatMesh = pHat ? proxyMesh(pHat, coords, bskin, faceD) : undefined;
+  // A pack's hat is rigid on the head.
+  if (hatMesh && hat?.file?.startsWith('packs/')) hatMesh = rigidOn(hatMesh, skull);
   // Lowest point of anything covering the crown: hair above it is trimmed.
   let brim = Infinity;
   for (const m of [hatMesh, ...gparts.filter((g) => g.headwear).map((g) => g.mesh)])
@@ -705,7 +850,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     rig = { type: p.rig, restPose: p.restPose, bones };
     // Carried items and the held weapon (see props/equip). Its code (with the animations a weapon is fitted to) loads
     // only for characters that carry something.
-    if ((p.weapon && p.weapon !== 'none') || (p.carry && p.carry !== 'none')) {
+    if ((p.weapon && p.weapon !== 'none') || (p.carry && p.carry !== 'none') || p.accessories.some((a) => a.includes('/') && packHandBag(a))) {
       const { attachProps } = await import('./props/equip');
       const props = attachProps(rig, p, lib, out, sizeK);
       out.push(...props.parts);
@@ -718,7 +863,39 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   const faceInfo = faceD ? { names: shapeNames, defaults: exprWeights } : undefined;
   const asm = new MeshAssembler(faceInfo);
   for (const [m, mat] of out) asm.add(m, mat);
-  return { params: p, mesh: asm.build(), rig, weapon, height: (maxBodyY - minY) * DM, face: faceInfo };
+  const mesh = asm.build();
+  const legs = rig && mesh.hang ? legRadii(coords, regions, bodyJoint) : undefined;
+  return { params: p, mesh, rig, weapon, height: (maxBodyY - minY) * DM, face: faceInfo, ...(legs ? { legs, ...(drape ? { drape } : {}) } : {}) };
+}
+
+/** Material names of sewn pieces, by slot. */
+const SLOT_NAMES = { top: 'Top', bottom: 'Bottom', outer: 'Outer', dress: 'Dress' } as const;
+
+/** Points of several meshes (decimetres) end to end. */
+function concat(list: Float32Array[]): Float32Array {
+  const out = new Float32Array(list.reduce((n, a) => n + a.length, 0));
+  let at = 0;
+  for (const a of list) { out.set(a, at); at += a.length; }
+  return out;
+}
+
+/** Skinned meshes as one, for looking up the skin near a point (faces left out), or undefined for none. */
+function concatMesh(list: PolyMesh[]): PolyMesh | undefined {
+  if (!list.length || list.some((m) => !m.skin)) return undefined;
+  const none = new Uint8Array(0), idx = new Uint32Array(0);
+  return {
+    positions: concat(list.map((m) => m.positions)), faceSizes: none, faceVerts: idx, faceUVs: idx, uvs: new Float32Array(0),
+    skin: { j: Uint16Array.from(list.flatMap((m) => [...m.skin!.j])), w: concat(list.map((m) => m.skin!.w)) },
+  };
+}
+
+/**
+ * A skirt mix (see outfitSkirtMix) limited to the points a sewn piece marks as skirt (its `skirt` array, 0 to 255 per
+ * point): the rest keeps its own skin.
+ */
+function skirtWhere(mix: NonNullable<ReturnType<typeof outfitSkirt>>, skirt?: Uint8Array): NonNullable<ReturnType<typeof outfitSkirt>> {
+  if (!skirt || skirt.length !== mix[0].amount.length) return mix;
+  return mix.map((e, k) => ({ at: e.at, amount: e.amount.map((a, i) => (k ? a * (skirt[i] / 255) : 1 - (1 - a) * (skirt[i] / 255))) }));
 }
 
 /** Texture files referenced by a mesh. */
@@ -927,21 +1104,39 @@ function overBottom(P: Float32Array, B: Float32Array) {
     const row = Math.floor((B[i + 1] - lo) / H);
     cx[row] += B[i]; cz[row] += B[i + 2]; n[row]++;
   }
+  // A row the bottom doesn't go all the way round (a waistband higher at the back than the front, the gap between the
+  // legs) has its centre off to one side: it takes the centre of the nearest row that does, above the legs.
+  for (let row = 0; row < top; row++) if (n[row]) { cx[row] /= n[row]; cz[row] /= n[row]; }
+  const round = new Uint8Array(top);
+  {
+    const seen = new Uint8Array(top * A);
+    for (let i = 0; i < B.length; i += 3) {
+      if (B[i + 1] < lo || B[i + 1] > hi) continue;
+      const row = Math.floor((B[i + 1] - lo) / H);
+      seen[row * A + ((((Math.round((Math.atan2(B[i + 2] - cz[row], B[i] - cx[row]) / (2 * Math.PI)) * A)) % A) + A) % A)] = 1;
+    }
+    for (let row = 0; row < top; row++) { let c = 0; for (let b = 0; b < A; b++) c += seen[row * A + b]; round[row] = c >= A * 0.75 ? 1 : 0; }
+    if (!round.some((c) => c)) for (let row = 0; row < top; row++) round[row] = n[row] ? 1 : 0;
+  }
   let last = -1;
   for (let row = 0; row < top; row++) {
-    if (n[row]) { cx[row] /= n[row]; cz[row] /= n[row]; last = row; }
+    if (n[row] && round[row]) last = row;
     else if (last >= 0) { cx[row] = cx[last]; cz[row] = cz[last]; }
   }
-  const first = n.findIndex((c) => c > 0);
+  const first = round.findIndex((c) => c > 0);
   if (first < 0) return;
   for (let row = 0; row < first; row++) { cx[row] = cx[first]; cz[row] = cz[first]; }
   const rowOf = (y: number) => Math.min(top - 1, Math.max(0, Math.floor((y - lo) / H)));
   const bin = (x: number, z: number, row: number) => ((Math.round((Math.atan2(z - cz[row], x - cx[row]) / (2 * Math.PI)) * A) % A) + A) % A;
   const R = new Float32Array(rows * A), O = new Float32Array(rows * A);
+  // Each bottom point counts in the rows next to its own as well: the bottom's points are further apart than a row.
   for (let i = 0; i < B.length; i += 3) {
     if (B[i + 1] < lo || B[i + 1] > hi) continue;
-    const row = rowOf(B[i + 1]), k = row * A + bin(B[i], B[i + 2], row);
-    R[k] = Math.max(R[k], Math.hypot(B[i] - cx[row], B[i + 2] - cz[row]));
+    const own = rowOf(B[i + 1]);
+    for (let row = Math.max(0, own - 1); row <= Math.min(rows - 1, own + 1); row++) {
+      const k = row * A + bin(B[i], B[i + 2], row);
+      R[k] = Math.max(R[k], Math.hypot(B[i] - cx[row], B[i + 2] - cz[row]));
+    }
   }
   // The row's widest bottom: top points well outside it are the sleeves, not the body of the top.
   const wide = new Float32Array(rows);
@@ -950,10 +1145,14 @@ function overBottom(P: Float32Array, B: Float32Array) {
     const row = rowOf(y);
     return row < rows && wide[row] > 0 && Math.hypot(x - cx[row], z - cz[row]) < wide[row] + 0.5;
   };
+  // The top's outermost cloth, its points counted in the rows next to theirs too (as the bottom's).
   for (let i = 0; i < P.length; i += 3) {
     if (P[i + 1] > hi || !inBody(P[i], P[i + 1], P[i + 2])) continue;
-    const row = rowOf(P[i + 1]), k = row * A + bin(P[i], P[i + 2], row);
-    O[k] = Math.max(O[k], Math.hypot(P[i] - cx[row], P[i + 2] - cz[row]));
+    const own = rowOf(P[i + 1]);
+    for (let row = Math.max(0, own - 1); row <= Math.min(rows - 1, own + 1); row++) {
+      const k = row * A + bin(P[i], P[i + 2], row);
+      O[k] = Math.max(O[k], Math.hypot(P[i] - cx[row], P[i + 2] - cz[row]));
+    }
   }
   const D = new Float32Array(top * A);
   for (let row = 0; row < rows; row++) for (let b = 0; b < A; b++) {
@@ -977,6 +1176,8 @@ function overBottom(P: Float32Array, B: Float32Array) {
       D[row * A + b] = s / w;
     }
   }
+  // Rows the top has no points in (a coarse top's faces span several) carry the push from below, up to the bottom's top.
+  for (let row = 1; row < rows; row++) for (let b = 0; b < A; b++) if (!O[row * A + b]) D[row * A + b] = Math.max(D[row * A + b], D[(row - 1) * A + b]);
   // Down to the hem: at least as far as above. Up past the waist: easing back in.
   for (let row = top - 2; row >= 0; row--) for (let b = 0; b < A; b++) D[row * A + b] = Math.max(D[row * A + b], D[(row + 1) * A + b]);
   const step = new Float32Array(A);
@@ -1013,6 +1214,15 @@ function neighbours(m: PolyMesh): { deg: Uint32Array; nb: Uint32Array } {
   const nb = new Uint32Array(deg[n]), fill = deg.slice(0, n);
   edge((a, b) => { nb[fill[a]++] = b; nb[fill[b]++] = a; });
   return { deg, nb };
+}
+
+/**
+ * A sewn garment's points at rest, which smoothFit measures its fit on this body from: the garment as sewn (its `rest`
+ * array, measured on the body it was sewn on), or else as fitted to the base mesh.
+ */
+function sewnRest(px: Pack<ProxyMeta>, lib: AssetLibrary): Float32Array {
+  const rest = px.arrays.rest as Float32Array | undefined;
+  return rest && rest.length === px.meta.vertexCount * 3 ? rest : fit(px, lib.base.arrays.positions as Float32Array);
 }
 
 /**

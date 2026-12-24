@@ -17,20 +17,15 @@ function rotX(p: Vec3, o: Vec3, a: number): Vec3 {
   return [p[0], o[1] + y * Math.cos(a) - z * Math.sin(a), o[2] + y * Math.sin(a) + z * Math.cos(a)];
 }
 
-/**
- * Arch both feet in place (MakeHuman decimetres): the foot pitches down about the ankle, the
- * toes bend back about the ball of the foot so they rest flat, and the bottom of the shin follows
- * a little for a smooth ankle.
- */
-export function archFeet(coords: Float32Array, regions: Uint8Array, joints: Record<string, number[]>): void {
-  const b = makeBody(coords, new Float32Array(coords.length), regions, joints);
+/** The foot's points as arched by `a` (radians): pitched down about the ankle, the toes bent back flat at the ball. */
+function archedFeet(b: Body, coords: Float32Array, a: number, only?: number): Float32Array {
   const out = new Float32Array(coords);
-  for (const s of [1, -1]) {
+  for (const s of only ? [only] : [1, -1]) {
     const ankle = b.joint(`foot${s > 0 ? '.L' : '.R'}____head`);
-    const ball = rotX(b.joint(`toe3-1${s > 0 ? '.L' : '.R'}____head`), ankle, ARCH);
+    const ball = rotX(b.joint(`toe3-1${s > 0 ? '.L' : '.R'}____head`), ankle, a);
     const blend = (v: number, w: number, w2: number) => {
-      let p = rotX(b.p(v), ankle, ARCH * w);
-      if (w2) p = rotX(p, ball, -ARCH * w2);
+      let p = rotX(b.p(v), ankle, a * w);
+      if (w2) p = rotX(p, ball, -a * w2);
       out.set(p, v * 3);
     };
     for (const v of b.verts(REGION.foot, s)) {
@@ -42,7 +37,32 @@ export function archFeet(coords: Float32Array, regions: Uint8Array, joints: Reco
       if (t > 0.86) blend(v, Math.min(1, (t - 0.86) / 0.14) ** 2 * 0.7, 0);
     }
   }
-  coords.set(out);
+  return out;
+}
+
+/**
+ * Arch both feet in place (MakeHuman decimetres): the foot pitches down about the ankle, the
+ * toes bend back about the ball of the foot so they rest flat, and the bottom of the shin follows
+ * a little for a smooth ankle. `heel` (metres): arched to stand on a heel that high (the underside of the heel that
+ * far above the underside of the toes); without it, as Ara's own high heels (about 7 cm).
+ */
+export function archFeet(coords: Float32Array, regions: Uint8Array, joints: Record<string, number[]>, heel?: number): void {
+  const b = makeBody(coords, new Float32Array(coords.length), regions, joints);
+  coords.set(archedFeet(b, coords, heel === undefined ? ARCH : heelArch(b, coords, heel)));
+}
+
+/** The arch (radians) that lifts the underside of the heel `heel` metres above the toes' (the left foot, by halving). */
+function heelArch(b: Body, coords: Float32Array, heel: number): number {
+  const foot = b.verts(REGION.foot, 1), rise = (a: number) => {
+    const P = archedFeet(b, coords, a, 1);
+    let toe = Infinity, back = Infinity;
+    for (const v of foot) { const t = b.info[v].t, y = P[v * 3 + 1]; if (t > 0.85) toe = Math.min(toe, y); if (t < 0.2) back = Math.min(back, y); }
+    return (back - toe) / 10;
+  };
+  let lo = 0, hi = (45 * Math.PI) / 180;
+  const want = rise(0) + heel;
+  for (let k = 0; k < 24; k++) { const m = (lo + hi) / 2; if (rise(m) < want) lo = m; else hi = m; }
+  return (lo + hi) / 2;
 }
 
 /**

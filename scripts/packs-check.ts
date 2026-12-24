@@ -17,7 +17,7 @@ import { qaxis, qmul, qconj, qrot } from '../src/core/anim/quat';
 import { boneMapFor, jointNames, takeFromClip } from '../src/three/anim/take-three';
 import { buildHuman } from '../src/core/human';
 import { DEFAULT_PARAMS, PRESETS, type HumanParams } from '../src/core/params';
-import { animationNames, buildPack, cleanName, guessCategory, idFrom, importAnimations, packAnimation, readAnimationFile, restLead, type AnimationFile } from '../src/three/packs/build';
+import { animationNames, buildPack, cleanName, guessCategory, guessSlot, idFrom, parsePackSource, importAnimations, packAnimation, readAnimationFile, restLead, type AnimationFile } from '../src/three/packs/build';
 import { parsePack, PACK_CATEGORIES, type Pack } from '../src/core/packs/format';
 import { ensurePacks, loadedPacks, missingPackMessage, packRefsFor, readPackRefs, registerPack, syncPacks, unregisterPack } from '../src/core/packs';
 import { DEFAULT_EXPORT, exportClipName, planExport, runExport } from '../src/export';
@@ -25,12 +25,14 @@ import { filmJson, parseFilm } from '../src/studio/film';
 import { presetCode } from '../src/studio/project';
 import { clipIds } from '../packages/cli/src/library/generate';
 import { nodeLibrary } from './node-assets';
-import { fitGarment, referenceBodyObj } from '../src/core/packs/fit-garment';
+import { fitGarment, heldGarment, referenceBodyObj } from '../src/core/packs/fit-garment';
 import { REGION } from '../src/core/garments/body';
-import { packOutfits } from '../src/core/packs/garments';
+import { PLAIN_BOTTOM, PLAIN_BOTTOM_STYLE, PLAIN_TOP, wearSeparates } from '../src/core/garments/sets';
+import { WEAR_STATES } from '../src/core/garments/sewn';
+import { packOutfits, packSlot, wearPackGarment } from '../src/core/packs/garments';
 import { readGarmentFile, readObj } from '../src/three/packs/garment-file';
-import { decodePack } from '../src/core/pack';
-import { fromBase64 } from '../src/core/packs/format';
+import { decodePack, encodePack } from '../src/core/pack';
+import { fromBase64, GARMENT_SLOTS, toBase64 } from '../src/core/packs/format';
 import { applyTargets, targetWeights } from '../src/core/morph';
 import { encodeCharacter } from '../src/app/share';
 
@@ -362,11 +364,11 @@ unregisterPack('test-pack');
 console.log('Garments');
 // A vest: the reference body's middle, 1 cm out from the skin, as a garment maker would export it (metres, feet at 0).
 const bodyObj = referenceBodyObj(lib), body = readObj(bodyObj, 'body');
-/** The reference body's skin between two heights and within `half` of the middle, `off` metres out from it. */
-const shellObj = (lo: number, hi: number, half: number, off: number) => {
-  const P = body.positions, N = new Float32Array(P.length), keep: number[][] = [];
-  for (let f = 0, c = 0; f < body.faceSizes.length; c += body.faceSizes[f], f++) {
-    const v = [...body.faceVerts.subarray(c, c + body.faceSizes[f])], a = v[0] * 3, b = v[1] * 3, d = v[2] * 3;
+/** The reference body's (or `on`'s) skin between two heights and within `half` of the middle, `off` metres out from it. */
+const shellObj = (lo: number, hi: number, half: number, off: number, on = body) => {
+  const P = on.positions, N = new Float32Array(P.length), keep: number[][] = [];
+  for (let f = 0, c = 0; f < on.faceSizes.length; c += on.faceSizes[f], f++) {
+    const v = [...on.faceVerts.subarray(c, c + on.faceSizes[f])], a = v[0] * 3, b = v[1] * 3, d = v[2] * 3;
     const u = [P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]], w = [P[d] - P[a], P[d + 1] - P[a + 1], P[d + 2] - P[a + 2]];
     const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
     for (const k of v) for (let q = 0; q < 3; q++) N[k * 3 + q] += n[q];
@@ -479,8 +481,231 @@ await check('broken garments are refused with a reason', async () => {
   throws(() => parsePack(JSON.stringify({ ...garmentPack, garments: [{ ...g, mesh: btoa('nonsense') }] })), /mesh/, 'bad mesh');
   throws(() => parsePack(JSON.stringify({ ...garmentPack, garments: [g, g] })), /Two garments/, 'same id twice');
   throws(() => parsePack(JSON.stringify({ ...good, garments: [{ ...g, id: good.animations![0].id }] })), /both have the id/, 'animation and garment ids clash');
+  // A garment may carry its points as made (its rest), which must match its points and lie on a body.
+  const px = decodePack(fromBase64(g.mesh)), n = (px.meta as { vertexCount: number }).vertexCount;
+  const withRest = (rest: Float32Array) => ({ ...garmentPack, garments: [{ ...g, mesh: toBase64(encodePack(px.meta, { ...px.arrays, rest })) }] });
+  parsePack(JSON.stringify(withRest(new Float32Array(n * 3).fill(1))));
+  throws(() => parsePack(JSON.stringify(withRest(new Float32Array(n * 3 - 3)))), /rest doesn't match/, 'short rest');
+  throws(() => parsePack(JSON.stringify(withRest(new Float32Array(n * 3).fill(99)))), /rest points must lie on a body/, 'rest far off');
   throws(() => readObj('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3', 'flat.obj'), /UV/, 'no UVs');
   await assert.rejects(buildPack({ id: 'x-garments', name: 'X', garments: [{ file: 'vest.obj', texture: 'vest.png' }] }, read), /character data/);
+});
+
+console.log('Garments by slot');
+/** A box (metres): centre, half sizes, as OBJ with UVs. */
+const boxObj = (c: number[], h: number[]) => {
+  const lines: string[] = [];
+  for (let k = 0; k < 8; k++) lines.push(`v ${[0, 1, 2].map((d) => c[d] + ((k >> d) & 1 ? h[d] : -h[d])).join(' ')}`);
+  lines.push('vt 0 0', 'vt 1 0', 'vt 1 1', 'vt 0 1');
+  for (const f of [[1, 3, 7, 5], [0, 4, 6, 2], [2, 6, 7, 3], [0, 1, 5, 4], [4, 5, 7, 6], [0, 2, 3, 1]]) lines.push(`f ${f.map((v, i) => `${v + 1}/${i + 1}`).join(' ')}`);
+  return lines.join('\n');
+};
+// The reference body's size: its crown, its hips' width and depth (the hands hang beside them), the front of its face at the eyes.
+let crown = -Infinity;
+for (let i = 1; i < body.positions.length; i += 3) crown = Math.max(crown, body.positions[i]);
+const hips = { x: 0, z0: Infinity, z1: -Infinity }, eyeY = crown - 0.115;
+let faceZ = -Infinity;
+for (let i = 0; i < body.positions.length; i += 3) {
+  const [x, y, z] = [body.positions[i], body.positions[i + 1], body.positions[i + 2]];
+  if (y > 0.88 && y < 1.0 && Math.abs(x) < 0.2) { hips.x = Math.max(hips.x, Math.abs(x)); hips.z0 = Math.min(hips.z0, z); hips.z1 = Math.max(hips.z1, z); }
+  if (Math.abs(y - eyeY) < 0.02 && Math.abs(x) < 0.05) faceZ = Math.max(faceZ, z);
+}
+/** A midi skirt: an open tube round both legs from the hips to below the knees, flaring a little. */
+const skirtObj = (() => {
+  const rings = 14, around = 48, top = 0.98, hem = 0.38, zc = (hips.z0 + hips.z1) / 2, lines: string[] = [];
+  for (let r = 0; r <= rings; r++) for (let a = 0; a < around; a++) {
+    const t = a / around * Math.PI * 2, y = top + (hem - top) * r / rings, flare = 1.06 + 0.12 * r / rings;
+    lines.push(`v ${Math.sin(t) * hips.x * flare} ${y} ${zc + Math.cos(t) * (hips.z1 - hips.z0) / 2 * flare}`);
+    lines.push(`vt ${a / around} ${r / rings}`);
+  }
+  for (let r = 0; r < rings; r++) for (let a = 0; a < around; a++) {
+    const q = [r * around + a, r * around + (a + 1) % around, (r + 1) * around + (a + 1) % around, (r + 1) * around + a].map((v) => v + 1);
+    lines.push(`f ${q.map((v) => `${v}/${v}`).join(' ')}`);
+  }
+  return lines.join('\n');
+})();
+const slotFiles: Record<string, string> = {
+  'tee.obj': shellObj(1.0, 1.45, 0.17, 0.01), 'hoodie.obj': shellObj(0.95, 1.45, 0.2, 0.035), 'trousers.obj': shellObj(0.12, 1.02, 0.3, 0.012),
+  'skirt.obj': skirtObj, 'gown.obj': shellObj(0.5, 1.45, 0.3, 0.015), 'shoes.obj': shellObj(-0.01, 0.1, 0.5, 0.008), 'hat.obj': shellObj(crown - 0.09, crown + 0.1, 0.2, 0.012),
+  'glasses.obj': boxObj([0, eyeY, faceZ + 0.015], [0.07, 0.02, 0.004]), 'belt.obj': shellObj(0.93, 0.99, 0.3, 0.02),
+  'tote.obj': boxObj([0, -0.2, 0], [0.04, 0.15, 0.12]), 'backpack.obj': boxObj([0, 1.25, hips.z0 - 0.08], [0.14, 0.18, 0.05]),
+};
+for (const [f, text] of Object.entries(slotFiles)) { files[f] = new TextEncoder().encode(text); files[f.replace('.obj', '.png')] = PNG; }
+const slotSource = { id: 'test-slots', name: 'Test slots', garments: [
+  { file: 'tee.obj', texture: 'tee.png', slot: 'top' }, { file: 'hoodie.obj', texture: 'hoodie.png', slot: 'outer' }, { file: 'trousers.obj', texture: 'trousers.png', slot: 'bottom', legs: true },
+  { file: 'skirt.obj', texture: 'skirt.png', slot: 'bottom', skirt: true }, { file: 'gown.obj', texture: 'gown.png', slot: 'dress' }, { file: 'shoes.obj', texture: 'shoes.png', slot: 'feet' },
+  { file: 'hat.obj', texture: 'hat.png', slot: 'hat' }, { file: 'glasses.obj', texture: 'glasses.png', slot: 'glasses' }, { file: 'belt.obj', texture: 'belt.png', slot: 'belt' },
+  { file: 'tote.obj', texture: 'tote.png', slot: 'bag' }, { file: 'backpack.obj', texture: 'backpack.png', slot: 'bag', hold: 'body' },
+] } as Parameters<typeof buildPack>[0];
+const slotPack = await buildPack(slotSource, read, undefined, lib);
+registerPack(JSON.stringify(slotPack), { url: 'https://example.com/test-slots.ara-pack.json' });
+const adventurer: HumanParams = { ...DEFAULT_PARAMS, ...PRESETS['The Adventurer'], detail: 'low' };
+/** A built character's parts by material name: the bones (by name) its points follow, weight summed over them. */
+const partBones = (ch: Awaited<ReturnType<typeof buildHuman>>, name: string) => {
+  const m = ch.mesh, at = m.materials.findIndex((x) => x.name === name), bones = new Map<string, number>(), points = new Set<number>();
+  for (const g of m.groups) if (g.material === at) for (const v of g.indices) points.add(v);
+  for (const v of points) for (let k = 0; k < 4; k++) if (m.weights![v * 4 + k] > 0) { const b = ch.rig!.bones[m.joints![v * 4 + k]].name; bones.set(b, (bones.get(b) ?? 0) + m.weights![v * 4 + k]); }
+  return { points, bones, share: (re: RegExp) => [...bones].filter(([b]) => re.test(b)).reduce((s, [, w]) => s + w, 0) / Math.max(1e-9, [...bones.values()].reduce((s, w) => s + w, 0)) };
+};
+await check('pack garments keep their slot through the pack file, and are listed with it', () => {
+  const back = parsePack(JSON.stringify(slotPack));
+  assert.deepEqual(back.garments!.map((g) => [g.id, g.slot, g.skirt, g.hold]), [['tee', 'top', undefined, undefined], ['hoodie', 'outer', undefined, undefined], ['trousers', 'bottom', undefined, undefined],
+    ['skirt', 'bottom', true, undefined], ['gown', 'dress', undefined, undefined], ['shoes', 'feet', undefined, undefined], ['hat', 'hat', undefined, undefined], ['glasses', 'glasses', undefined, undefined],
+    ['belt', 'belt', undefined, undefined], ['tote', 'bag', undefined, undefined], ['backpack', 'bag', undefined, 'body']]);
+  assert.deepEqual(packOutfits().filter((o) => o.pack.id === 'test-slots').map((o) => o.slot), ['top', 'outer', 'bottom', 'bottom', 'dress', 'feet', 'hat', 'glasses', 'belt', 'bag', 'bag']);
+  assert.equal(decodePack<{ kind: string }>(fromBase64(back.garments!.find((g) => g.id === 'tote')!.mesh)).meta.kind, 'carry', 'a hand bag is kept as made');
+  const g = back.garments![0];
+  throws(() => parsePack(JSON.stringify({ ...slotPack, garments: [{ ...g, slot: 'scarf' }] })), /slot must be one of/, 'unknown slot');
+  throws(() => parsePack(JSON.stringify({ ...slotPack, garments: [{ ...g, skirt: true }] })), /only a bottom can be a skirt/, 'skirt on a top');
+  throws(() => parsePack(JSON.stringify({ ...slotPack, garments: [{ ...g, hold: 'body' }] })), /only a bag has a hold/, 'hold on a top');
+  throws(() => parsePack(JSON.stringify({ ...slotPack, garments: [{ ...g, slot: 'bag' }] })), /a bag carried in the hand is made on its own/, 'fitted mesh for a hand bag');
+});
+/** How far the heels of a mesh's feet stand above their toes: the lowest point at the back of each foot less the lowest at the front. */
+const heelRise = (P: ArrayLike<number>, points: Iterable<number>) => {
+  const feet = [1, -1].map(() => ({ zb: Infinity, zf: -Infinity, back: Infinity, front: Infinity })), at: number[] = [];
+  for (const v of points) if (P[v * 3 + 1] < 0.2 && Math.abs(P[v * 3]) > 0.03) { const f = feet[P[v * 3] > 0 ? 0 : 1]; f.zb = Math.min(f.zb, P[v * 3 + 2]); f.zf = Math.max(f.zf, P[v * 3 + 2]); at.push(v); }
+  for (const v of at) {
+    const f = feet[P[v * 3] > 0 ? 0 : 1], z = P[v * 3 + 2], y = P[v * 3 + 1];
+    if (z < f.zb + 0.04) f.back = Math.min(f.back, y);
+    if (z > f.zf - 0.08) f.front = Math.min(f.front, y);
+  }
+  return feet.map((f) => f.back - f.front);
+};
+await check('a pack shoe with a heel stands the wearer on it: the feet arch, the toes on the floor', async () => {
+  const heeled = readObj(referenceBodyObj(lib, 'male', 0.06), 'heeled body'), all = [...Array(heeled.positions.length / 3).keys()];
+  for (const rise of heelRise(heeled.positions, all)) assert.ok(Math.abs(rise - 0.06) < 0.01, `the heeled reference body's heels ${rise.toFixed(3)} m above its toes`);
+  for (const rise of heelRise(body.positions, all)) assert.ok(rise < 0.03, `the flat reference body's heels ${rise.toFixed(3)} m up`);
+  // Toe caps for a heel (made on the heeled body, covering only the toes and the ball of the foot), so the heel shows.
+  const shoeFiles: Record<string, Uint8Array> = { 'caps.obj': new TextEncoder().encode(shellObj(-0.01, 0.03, 0.5, 0.008, heeled)), 'caps.png': PNG };
+  const pack = await buildPack({ id: 'test-heels', name: 'Test heels', garments: [{ file: 'caps.obj', texture: 'caps.png', slot: 'feet', heel: 0.06 }] }, async (f) => shoeFiles[f], undefined, lib);
+  registerPack(JSON.stringify(pack), { url: 'https://example.com/test-heels.ara-pack.json' });
+  assert.equal(parsePack(JSON.stringify(pack)).garments![0].heel, 0.06, 'the heel kept through the pack file');
+  // Standing on the heel: the bare heels (behind the ankles) about its height above the floor, the toes (10 cm and more
+  // in front of the ankles) down on it, and the toe caps, the lowest point, on it.
+  const ch = await buildHuman(lib, { ...adventurer, shoes: 'test-heels/caps' }), P = ch.mesh.positions;
+  const ankle = ['Left', 'Right'].map((s) => ch.rig!.bones.find((x) => x.name === `${s}Foot`)!.head), heel = [Infinity, Infinity], toes = [Infinity, Infinity];
+  for (const v of partBones(ch, 'Skin').points) {
+    const k = P[v * 3] > 0 ? 0 : 1, y = P[v * 3 + 1], dz = P[v * 3 + 2] - ankle[k][2];
+    if (Math.abs(P[v * 3] - ankle[k][0]) > 0.06) continue;
+    if (dz < 0) heel[k] = Math.min(heel[k], y);
+    if (dz > 0.1) toes[k] = Math.min(toes[k], y);
+  }
+  let lo = Infinity;
+  for (let i = 1; i < P.length; i += 3) lo = Math.min(lo, P[i]);
+  assert.ok(partBones(ch, 'Shoes').points.size > 0, 'wears the heeled shoes');
+  for (let k = 0; k < 2; k++) {
+    assert.ok(heel[k] > 0.05 && heel[k] < 0.085, `the bare heel ${heel[k].toFixed(3)} m above the floor`);
+    assert.ok(toes[k] < 0.02, `the toes ${toes[k].toFixed(3)} m above the floor`);
+  }
+  assert.ok(Math.abs(lo) < 0.002, `the lowest point ${lo.toFixed(4)} m: on the floor`);
+  const g = pack.garments![0];
+  throws(() => parsePack(JSON.stringify({ ...pack, garments: [{ ...g, heel: 0.5 }] })), /heel is a height in metres/, 'heel too high');
+  throws(() => parsePack(JSON.stringify({ ...pack, garments: [{ ...g, slot: 'hat' }] })), /only shoes have a heel/, 'heel on a hat');
+  throws(() => parsePackSource({ id: 'xx', name: 'X', garments: [{ file: 'tee.obj', texture: 'tee.png', slot: 'top', heel: 0.05 }] }), /"heel" is a height in metres/, 'heel on a top');
+  unregisterPack('test-heels');
+});
+await check('pack.json slots are checked, and pack new guesses them from file names', async () => {
+  throws(() => parsePackSource({ id: 'xx', name: 'X', garments: [{ file: 'tee.obj', texture: 'tee.png', slot: 'top', skirt: true }] }), /"skirt" is true for a garment with "slot": "bottom"/, 'skirt on a top');
+  throws(() => parsePackSource({ id: 'xx', name: 'X', garments: [{ file: 'tee.obj', texture: 'tee.png', slot: 'hat', hold: 'hand' }] }), /"hold"/, 'hold on a hat');
+  throws(() => parsePackSource({ id: 'xx', name: 'X', garments: [{ file: 'tee.obj', texture: 'tee.png', slot: 'scarf' }] }), /"slot" is one of/, 'unknown slot');
+  assert.throws(() => heldGarment(readObj(boxObj([0, 1, 0], [0.1, 0.1, 0.1]))), /handle at the origin/);
+  assert.deepEqual(['Denim jeans', 'Pleated skirt', 'Linen shirt', 'Rain jacket', 'Silk gown', 'Running shoes', 'Wool beanie', 'Sunglasses', 'Leather belt', 'Tote bag', 'Hiking backpack', 'Space suit'].map((n) => guessSlot(n)),
+    [{ slot: 'bottom', legs: true }, { slot: 'bottom', skirt: true }, { slot: 'top' }, { slot: 'outer' }, { slot: 'dress' }, { slot: 'feet' }, { slot: 'hat' }, { slot: 'glasses' }, { slot: 'belt' }, { slot: 'bag' }, { slot: 'bag', hold: 'body' }, { slot: 'outfit' }]);
+});
+await check('a pack top, bottom and outer layer are worn as separate pieces', async () => {
+  const ch = await buildHuman(lib, { ...adventurer, outfit: 'none', top: 'test-slots/tee', bottom: 'test-slots/trousers', jacket: 'test-slots/hoodie' });
+  const names = ch.mesh.materials.map((m) => m.name);
+  for (const n of ['Top', 'Bottom', 'Outer']) assert.ok(names.includes(n), `wears a ${n}: ${names.join(', ')}`);
+  assert.ok(ch.mesh.materials.find((m) => m.name === 'Outer')!.inside! < 1, 'its inside drawn in shade');
+  // Under the hoodie the tee is cut away where it is covered.
+  const alone = await buildHuman(lib, { ...adventurer, outfit: 'none', top: 'test-slots/tee', bottom: 'test-slots/trousers' });
+  assert.ok(partBones(ch, 'Top').points.size < partBones(alone, 'Top').points.size, 'the tee under the hoodie is hidden');
+  const dress = await buildHuman(lib, { ...adventurer, outfit: 'none', top: 'test-slots/gown', bottom: 'test-slots/trousers' });
+  assert.ok(dress.mesh.materials.some((m) => m.name === 'Dress') && !dress.mesh.materials.some((m) => m.name === 'Bottom'), 'a dress stands for the bottom');
+});
+await check('a pack skirt moves as one round both legs, and hangs free of the shoes', async () => {
+  const ch = await buildHuman(lib, { ...adventurer, outfit: 'none', top: 'test-slots/tee', bottom: 'test-slots/skirt' });
+  const m = ch.mesh, at = m.materials.findIndex((x) => x.name === 'Bottom');
+  assert.ok(at >= 0, 'wears the skirt');
+  // Points of the skirt in front of the gap between the knees follow both thighs (or the hips), not one.
+  let both = 0, one = 0;
+  const pts = new Set<number>();
+  for (const g of m.groups) if (g.material === at) for (const v of g.indices) pts.add(v);
+  for (const v of pts) {
+    const [x, y, z] = [m.positions[v * 3], m.positions[v * 3 + 1], m.positions[v * 3 + 2]];
+    if (Math.abs(x) > 0.02 || y > 0.6 || y < 0.42 || z < 0) continue;
+    let l = 0, r = 0;
+    for (let k = 0; k < 4; k++) { const b = ch.rig!.bones[m.joints![v * 4 + k]].name, w = m.weights![v * 4 + k]; if (/^Left(UpLeg|Leg)$/.test(b)) l += w; if (/^Right(UpLeg|Leg)$/.test(b)) r += w; }
+    if (Math.min(l, r) > 0.15 * Math.max(l, r, 1e-6) || l + r < 0.3) both++; else one++;
+  }
+  assert.ok(both > 0 && one === 0, `between the knees: ${both} shared, ${one} on one leg`);
+  // Free of the shoes: no skirt point is drawn down to them.
+  let lowest = Infinity;
+  for (const v of pts) lowest = Math.min(lowest, m.positions[v * 3 + 1]);
+  assert.ok(lowest > 0.3, `the hem hangs at ${lowest.toFixed(2)} m`);
+  const trousers = await buildHuman(lib, { ...adventurer, outfit: 'none', top: 'test-slots/tee', bottom: 'test-slots/trousers' });
+  assert.ok(partBones(trousers, 'Bottom').share(/^Left(UpLeg|Leg)$/) > 0.15, 'trousers follow each leg');
+});
+await check('pack shoes, a hat and glasses are worn, the hat and glasses rigid on the head', async () => {
+  const ch = await buildHuman(lib, { ...adventurer, shoes: 'test-slots/shoes', hat: 'test-slots/hat', accessories: ['test-slots/glasses'] });
+  const names = ch.mesh.materials.map((m) => m.name);
+  for (const n of ['Shoes', 'Hat', 'Glasses']) assert.ok(names.includes(n), `wears ${n}: ${names.join(', ')}`);
+  for (const n of ['Hat', 'Glasses']) assert.ok(partBones(ch, n).share(/^Head$/) > 0.95, `${n} follows the head: ${[...partBones(ch, n).bones.keys()].join(', ')}`);
+  assert.ok(partBones(ch, 'Shoes').share(/Foot|Toe/) > 0.6, 'the shoes follow the feet');
+  const bare = await buildHuman(lib, { ...adventurer, shoes: 'none', hat: 'none' });
+  const hairTop = (c: typeof ch) => { const p = partBones(c, 'Hair').points; let hi = -Infinity; for (const v of p) hi = Math.max(hi, c.mesh.positions[v * 3 + 1]); return hi; };
+  if (bare.mesh.materials.some((m) => m.name === 'Hair')) assert.ok(hairTop(ch) < hairTop(bare), 'hair under the hat is trimmed');
+});
+await check('a pack belt goes round the bottom, and bags are held or worn', async () => {
+  const ch = await buildHuman(lib, { ...adventurer, outfit: 'none', top: 'test-slots/tee', bottom: 'test-slots/trousers', accessories: ['test-slots/belt', 'test-slots/backpack'], carry: 'none' });
+  assert.ok(partBones(ch, 'Belt').share(/Hips|UpLeg|Spine$/) > 0.5, `the belt follows the bottom: ${[...partBones(ch, 'Belt').bones.keys()].join(', ')}`);
+  // It sits in the waistband, wherever the belt was made: its top edge just under the bottom's, angle by angle.
+  const P = ch.mesh.positions, belt = [...partBones(ch, 'Belt').points], waist = [...partBones(ch, 'Bottom').points];
+  const c = belt.reduce((a, v) => [a[0] + P[v * 3] / belt.length, a[1] + P[v * 3 + 2] / belt.length], [0, 0]);
+  const bin = (v: number) => (Math.round((Math.atan2(P[v * 3] - c[0], P[v * 3 + 2] - c[1]) / (2 * Math.PI)) * 8) + 8) % 8;
+  const tops = (pts: number[]) => { const t = new Array(8).fill(-Infinity); for (const v of pts) t[bin(v)] = Math.max(t[bin(v)], P[v * 3 + 1]); return t; };
+  const [bt, wt] = [tops(belt), tops(waist)];
+  for (let a = 0; a < 8; a++) if (bt[a] > -Infinity) assert.ok(bt[a] < wt[a] + 0.002 && bt[a] > wt[a] - 0.015, `at ${a * 45}°: the belt's top ${bt[a].toFixed(3)} m, the waistband's ${wt[a].toFixed(3)} m`);
+  assert.ok(partBones(ch, 'Bag').share(/Spine|Neck|Shoulder/) > 0.8, `the backpack follows the trunk: ${JSON.stringify([...partBones(ch, 'Bag').bones])}`);
+  const held = await buildHuman(lib, { ...adventurer, accessories: ['test-slots/tote'], carry: 'none' });
+  assert.deepEqual(held.rig!.holds, ['Left'], 'the left hand closes round the handle');
+  assert.ok(partBones(held, 'Bag').bones.has('BagL'), 'the tote rides on the left hand');
+  const both = await buildHuman(lib, { ...adventurer, accessories: ['test-slots/tote'], carry: 'briefcase' });
+  assert.equal(both.mesh.materials.filter((m) => m.name === 'Bag').length, 1, 'the chosen tote takes the hand from the briefcase');
+  assert.deepEqual(both.mesh.materials.map((m) => m.name), held.mesh.materials.map((m) => m.name), 'and the briefcase is put away');
+});
+await check('pack garments go on in place of what is worn in their slot', () => {
+  const set: HumanParams = { ...DEFAULT_PARAMS, ...PRESETS['The Female Executive'] };
+  assert.deepEqual(wearPackGarment(adventurer, 'test-slots/shoes'), { shoes: 'test-slots/shoes' });
+  assert.deepEqual(wearPackGarment({ ...adventurer, accessories: ['test-slots/glasses', 'watch_gold'] }, 'test-slots/glasses'), { accessories: ['watch_gold', 'test-slots/glasses'] });
+  assert.equal(wearPackGarment(set, 'test-slots/skirt').bottom, 'test-slots/skirt');
+  assert.equal(wearPackGarment(set, 'test-slots/skirt').outfit, 'none');
+  // A ready-made outfit comes off for a separate piece; a plain tee or trousers take the other half, none under a dress.
+  const suit: HumanParams = { ...DEFAULT_PARAMS, ...PRESETS['Businesswoman'] };
+  const plainBottom = { bottom: PLAIN_BOTTOM, garmentStyles: { ...suit.garmentStyles, [PLAIN_BOTTOM]: PLAIN_BOTTOM_STYLE } };
+  assert.deepEqual(wearPackGarment(suit, 'test-slots/tee'), { outfit: 'none', top: 'test-slots/tee', ...plainBottom }, 'plain charcoal trousers');
+  assert.equal(wearPackGarment({ ...suit, garmentStyles: { [PLAIN_BOTTOM]: { color: '#ffffff' } } }, 'test-slots/tee').garmentStyles, undefined, 'the trousers keep a style of their own');
+  assert.deepEqual(wearPackGarment(suit, 'test-slots/skirt'), { outfit: 'none', top: PLAIN_TOP, bottom: 'test-slots/skirt' });
+  assert.deepEqual(wearPackGarment(suit, 'test-slots/gown'), { outfit: 'none', top: 'test-slots/gown' });
+  assert.deepEqual(wearPackGarment({ ...suit, bottom: 'baggy_jeans' }, 'test-slots/tee'), { outfit: 'none', top: 'test-slots/tee' }, 'a bottom chosen before is kept');
+  assert.deepEqual(wearSeparates(suit, { top: 'none' }), { outfit: 'none', top: 'none', ...plainBottom }, 'shirtless stays shirtless');
+  assert.equal(wearSeparates({ ...suit, outfit: 'set_cocktail_dress' }, { top: 'test-slots/tee' }).bottom, PLAIN_BOTTOM, 'a dress set gives way to trousers under a top');
+  assert.equal(packSlot('test-slots/nope'), undefined);
+  unregisterPack('test-slots');
+  assert.equal(packSlot('test-slots/tee'), undefined);
+});
+
+await check('the docs list every garment slot', () => {
+  const doc = (f: string) => readFileSync(join(import.meta.dirname, '../docs', f), 'utf8');
+  const packs = doc('packs.md'), cli = doc('cli.md');
+  for (const slot of GARMENT_SLOTS) if (slot !== 'outfit') assert.ok(packs.includes(`| \`${slot}\` |`), `docs/packs.md: no row for the ${slot} slot`);
+  const listed = (text: string) => GARMENT_SLOTS.every((s) => text.includes(s));
+  assert.ok(listed(cli.split('\n').find((l) => l.includes('ara3d pack check')) ?? ''), 'docs/cli.md: pack check lists every slot');
+  assert.ok(listed(packs.split('\n').find((l) => l.startsWith('| `slot` |')) ?? ''), 'docs/packs.md: the slot field lists every slot');
+  assert.ok(cli.includes('| `--wear <pack/garment>` |'), 'docs/cli.md: --wear');
+  // --wear takes every wear state, in the docs and the CLI's own help.
+  const help = readFileSync(join(import.meta.dirname, '../packages/cli/src/cli.ts'), 'utf8'), wearLine = cli.split('\n').find((l) => l.startsWith('| `--wear')) ?? '';
+  for (const w of WEAR_STATES) assert.ok(wearLine.includes(`\`${w}\``) && help.includes(w), `--wear: ${w} not listed in docs/cli.md and the help`);
 });
 
 console.log(`Pack checks passed: ${passed} in ${((performance.now() - started) / 1000).toFixed(1)} s`);

@@ -2,10 +2,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { Catalog } from '../src/core/assets';
-import { PRESETS, DEFAULT_PARAMS, ageToYears } from '../src/core/params';
+import { PRESETS, DEFAULT_PARAMS, ageToYears, sanitizeParams } from '../src/core/params';
 import { characterExample, characterRules, characterSchema, generateCharacterGuide, parseCharacterInput } from '../src/app/character-assist';
 import {VEHICLE_CHOICES} from '../src/core/props/vehicles';
 import {characterSettings,readCharacterSettings} from '../src/app/character-file';
+import { sewnStates, sewnVariant, setSewnPieces, WEAR_LABELS, WEAR_STATES } from '../src/core/garments/sewn';
 const cat=JSON.parse(readFileSync(new URL('../public/assets/catalog.json',import.meta.url),'utf8'))as Catalog;
 const example=characterExample(),p=parseCharacterInput(JSON.stringify(example),cat);
 assert.equal(p.name,'Desert explorer');assert.equal(p.hair,'cornrows');assert.equal(p.carry,'backpack');assert.equal(p.gender,0);assert.equal(p.garmentStyles.tank_top.color,'#436b67');assert.ok(Math.abs(ageToYears(p.age)-34)<1e-8);
@@ -21,6 +22,30 @@ assert.equal(schema.properties.kind.const,'ara-character');assert.ok(guide.inclu
 for(const item of cat.hair)assert.ok(guide.includes('"'+item.id+'"'));for(const group of cat.sliders)for(const slider of group.sliders)assert.ok(guide.includes('"'+slider.id+'"'));
 for(const patch of [{height:5},{ageYears:4},{age:.5,ageYears:32},{seed:1.5},{hair:'invented'},{skin:'https://example.com/texture.png'},{outfit:'made-up'},{top:'made-up'},{accessories:['imaginary']},{accessories:['gloves','gloves']},{tattoos:['imaginary']},{modifiers:{'invented/slider':1}},{garmentStyles:{tank_top:{pattern:'invented'}}},{garmentStyles:{tank_top:{color:'red'}}},{garmentStyles:{unknown:{color:'#ffffff'}}},{faceBones:'yes'},{camera:'orbit'}])assert.throws(()=>parseCharacterInput(JSON.stringify({kind:'ara-character',version:1,params:patch}),cat),JSON.stringify(patch));
 for(const input of ['{bad','null',JSON.stringify({kind:'ara-studio',version:2}),JSON.stringify({kind:'ara-character',version:1,preset:'toString'}),JSON.stringify({kind:'ara-character',version:1,actors:[]}),JSON.stringify({kind:'ara-character',version:1,params:{__unsupported:true}}),' '.repeat(100001)])assert.throws(()=>parseCharacterInput(input,cat));
+// Sewn pieces by slot (served on the dev server only): a dress is a top, an outer layer a jacket, and each takes how it is worn.
+{
+ const piece=(id:string,slot:string,states?:Record<string,string>)=>({...cat.outfits[0],id,name:id,slot,...(states?{states}:{})});
+ const sewnCat={...cat,outfits:[...cat.outfits,piece('t_tee','top'),piece('t_coat','outer',{open:'t_coat_open'}),piece('t_coat_open','outer'),piece('t_dress','dress')]}as Catalog;
+ const read=(params:unknown)=>parseCharacterInput(JSON.stringify({kind:'ara-character',version:1,params}),sewnCat);
+ // A piece with a longer-sleeved version: worn long, the variant goes on (rolled and tucked still apply to it).
+ setSewnPieces([{id:'t_shirt',slot:'top',states:{long:'t_shirt_long'}},{id:'t_shirt_long',slot:'top',states:{rolled:'t_shirt_long_rolled'}},{id:'t_shirt_long_rolled',slot:'top'}]);
+ assert.deepEqual(sewnStates('t_shirt'),['tucked','halfTucked','long','rolled']);
+ assert.equal(sewnVariant('t_shirt',['long']),'t_shirt_long');assert.equal(sewnVariant('t_shirt',['long','rolled','tucked']),'t_shirt_long_rolled');assert.equal(sewnVariant('t_shirt',['rolled']),'t_shirt');
+ setSewnPieces(sewnCat.outfits as never);
+ const worn=read({outfit:'none',top:'t_tee',jacket:'t_coat',bottom:'suit_trousers',garmentStyles:{t_tee:{wear:['tucked']},t_coat:{wear:['open']}}});
+ assert.equal(worn.jacket,'t_coat');assert.deepEqual(worn.garmentStyles.t_tee.wear,['tucked']);assert.deepEqual(worn.garmentStyles.t_coat.wear,['open']);
+ assert.equal(read({outfit:'none',top:'t_dress'}).top,'t_dress');
+ for(const params of [{jacket:'t_dress'},{top:'t_coat'},{garmentStyles:{t_tee:{wear:['inside-out']}}},{garmentStyles:{t_tee:{wear:'tucked'}}},{garmentStyles:{t_tee:{wear:['tucked','tucked']}}},{garmentStyles:{t_tee:{wear:['tucked','halfTucked']}}}])assert.throws(()=>read(params),JSON.stringify(params));
+ const styles=(characterSchema(sewnCat).properties.params.properties as Record<string,any>).garmentStyles;
+ assert.ok(styles.propertyNames.enum.includes('t_coat'));assert.deepEqual(styles.additionalProperties.properties.wear.items.enum,['tucked','halfTucked','open','long','rolled','cuffed']);
+ assert.equal(sanitizeParams({...DEFAULT_PARAMS,garmentStyles:{t_tee:{wear:['tucked','bogus']}}}as never).garmentStyles.t_tee.wear?.join(),'tucked');
+ assert.deepEqual(read({outfit:'none',top:'t_tee',bottom:'suit_trousers',garmentStyles:{t_tee:{wear:['halfTucked']}}}).garmentStyles.t_tee.wear,['halfTucked']);
+ // Tucked and half tucked are worn one at a time: saved settings with both keep the full tuck.
+ assert.equal(sanitizeParams({...DEFAULT_PARAMS,garmentStyles:{t_tee:{wear:['halfTucked','tucked']}}}as never).garmentStyles.t_tee.wear?.join(),'tucked');
+ // The wear states are listed alike everywhere: in the guide the assistant reads, and in the docs by their names in the app.
+ const characters=readFileSync(new URL('../docs/characters.md',import.meta.url),'utf8');
+ for(const w of WEAR_STATES){assert.ok(guide.includes(`"${w}"`),`the guide names the wear state ${w}`);assert.ok(characters.includes(`**${WEAR_LABELS[w]}**`),`docs/characters.md names ${WEAR_LABELS[w]}`);}
+}
 console.log(`Character Assist: ${Object.keys(PRESETS).length} preset/params round trips, live catalogues, body ranges, styles, schema and invalid JSON passed (${guide.length} guide characters).`);
 
 for(const vehicle of VEHICLE_CHOICES){const p=parseCharacterInput(JSON.stringify({vehicle,vehicleStyle:{color:'#176a80',accentColor:'#e5ddd0',seatColor:'#393129',finish:'gloss',variant:'sport'}}),cat);assert.equal(p.vehicle,vehicle);assert.equal(p.vehicleStyle.color,'#176a80');assert.deepEqual(parseCharacterInput(JSON.stringify(p),cat),p);}

@@ -5,6 +5,8 @@ import {Blood,type BloodHit} from '../three/props/blood';
 import {manoeuvre} from '../core/props/vehicle-motion';
 /** Studio's render adapter. Uses the generator's unmodified mesh, materials and Animator. */
 import * as THREE from 'three';
+import { shadeInside } from '../three/cloth-inside';
+import { SkirtLegs } from '../three/skirt-legs';
 import type { Character } from '../core/human';
 import { Animator, type Frame } from '../core/anim/evaluate';
 import { clipById, type Clip } from '../core/anim/clips';
@@ -66,6 +68,8 @@ export class StudioActor {
   }};}
   private stage(project:StudioProject,time:number,track=project.actors[0]){return this.vehiclePlan?.project===project&&this.vehiclePlan.time===time?this.vehiclePlan:new VehicleStage(project,time,this.vehiclePlan?.bodies??new Map([[track.id,this.vehicleBody]]));}
   private textures: THREE.Texture[] = [];
+  /** Keeps a skirt off the legs. */
+  private skirtLegs?: SkirtLegs;
   constructor(readonly character: Character, texture: (file: string) => string) {
     const { mesh: m, rig } = character;
     if (!rig || !m.joints || !m.weights) throw new Error('Studio needs a rigged character.');
@@ -103,11 +107,16 @@ export class StudioActor {
         emissive: mt.emissive ?? '#000000', emissiveIntensity: mt.emissive ? 1.6 : 0,
       });
       if (mt.doubleSided) material.shadowSide = THREE.FrontSide;
+      if (mt.doubleSided && mt.inside !== undefined) shadeInside(material, mt.inside);
       if (mt.alpha === 'mask') { material.alphaTest = 0.5; material.alphaToCoverage = true; }
       if (mt.alpha === 'blend') { material.transparent = true; material.opacity = mt.opacity ?? 1; material.depthWrite = false; if (mt.map) material.alphaTest = 0.01; }
       return material;
     });
+    // A skirt is kept off the legs as they move.
+    this.skirtLegs = SkirtLegs.for(character);
+    this.skirtLegs?.dress(geo, m.hang!, materials);
     this.mesh = new THREE.SkinnedMesh(geo, materials);
+    this.skirtLegs?.shadows(this.mesh);
     this.bones = rig.bones.map((b, i) => { const bone = new THREE.Bone(), { t, R } = localTransform(rig.bones, i);
       bone.name = b.name; bone.position.set(...t); bone.quaternion.set(...quatOf(R)); return bone; });
     rig.bones.forEach((b, i) => (b.parent < 0 ? this.mesh : this.bones[b.parent]).add(this.bones[i]));
@@ -446,5 +455,5 @@ export class StudioActor {
   }
   detach() { this.group.removeFromParent(); }
   dispose() { this.bleed?.dispose();this.marker?.geometry.dispose();(this.marker?.material as THREE.Material | undefined)?.dispose();this.rides.forEach(r=>r.dispose());this.mesh.geometry.dispose(); (this.mesh.material as THREE.Material[]).forEach((m) => m.dispose());
-    this.mesh.skeleton.dispose(); this.textures.forEach((t) => t.dispose()); this.group.removeFromParent(); }
+    this.mesh.skeleton.dispose(); this.textures.forEach((t) => t.dispose()); this.skirtLegs?.dispose(); this.group.removeFromParent(); }
 }

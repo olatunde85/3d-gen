@@ -5,6 +5,7 @@
 import type { HumanParams } from '../params';
 import type { GarmentDef } from './kit';
 import type { CarryId } from '../props/carry';
+import { sewnSlot } from './sewn';
 
 /** Outfits that pair a top and a bottom (and suggested extras), listed with the full outfits. */
 export interface OutfitSet {
@@ -103,3 +104,33 @@ export const OUTFIT_SETS: OutfitSet[] = [
   },
 ];
 export const setById = new Map(OUTFIT_SETS.map((x) => [x.id, x]));
+
+/** Tops worn alone in their set (a gown, a thobe), and sewn and pack dresses: they cover the legs too. */
+const wholeTops = new Set(OUTFIT_SETS.filter((x) => x.bottom === 'none').map((x) => x.top));
+const coversLegs = (top: string) => wholeTops.has(top) || sewnSlot(top) === 'dress';
+/**
+ * The plain pieces that take a full outfit's place where nothing else is chosen: a tee and straight trousers, the
+ * trousers in plain charcoal unless they have a style already.
+ */
+export const PLAIN_TOP = 'oversized_tee', PLAIN_BOTTOM = 'suit_trousers';
+export const PLAIN_BOTTOM_STYLE = { pattern: 'solid', color: '#33363c' };
+
+/**
+ * The params for wearing a top, jacket or bottom (Ara's own, sewn or a pack's): picked over a full outfit, it takes
+ * the outfit off. An outfit set's pieces and colours carry over; a ready-made outfit leaves a plain tee and trousers
+ * wherever nothing else is chosen or left from before (no trousers under a dress), so the character isn't left in
+ * underwear. Choosing none for a piece keeps it off.
+ */
+export function wearSeparates(p: HumanParams, patch: Partial<Pick<HumanParams, 'top' | 'jacket' | 'bottom'>>): Partial<HumanParams> {
+  if (p.outfit === 'none') return patch;
+  const set = setById.get(p.outfit);
+  const pieces = set ? { top: set.top, jacket: set.jacket ?? 'none', bottom: set.bottom, garmentStyles: setStyles(set, p.garmentStyles) } : {};
+  const top = patch.top ?? pieces.top ?? p.top, bottom = patch.bottom ?? pieces.bottom ?? p.bottom;
+  const plain = {
+    ...(patch.top === undefined && top === 'none' ? { top: PLAIN_TOP } : {}),
+    ...(patch.bottom === undefined && (bottom === 'none' || bottom === 'briefs') && !coversLegs(patch.top === undefined && top === 'none' ? PLAIN_TOP : top) ? { bottom: PLAIN_BOTTOM } : {}),
+  };
+  const styles = pieces.garmentStyles ?? p.garmentStyles;
+  const dyed = plain.bottom && !styles[PLAIN_BOTTOM] ? { garmentStyles: { ...styles, [PLAIN_BOTTOM]: { ...PLAIN_BOTTOM_STYLE } } } : {};
+  return { outfit: 'none', ...pieces, ...plain, ...dyed, ...patch };
+}

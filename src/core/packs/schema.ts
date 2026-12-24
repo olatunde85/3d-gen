@@ -3,7 +3,7 @@
  * (/schemas/pack-source.v1.json), so editors check them as they're written.
  */
 import { MOCAP_BONES } from '../anim/mocap';
-import { GARMENT_TAGS, ITEM_ID, MAX_ANIMATION_SECONDS, MAX_PACK_ANIMATIONS, MAX_PACK_GARMENTS, PACK_CATEGORIES, PACK_ID, PACK_KIND, PACK_VERSION } from './format';
+import { BAG_HOLDS, GARMENT_SLOTS, HEEL_RANGE, GARMENT_TAGS, ITEM_ID, MAX_ANIMATION_SECONDS, MAX_PACK_ANIMATIONS, MAX_PACK_GARMENTS, PACK_CATEGORIES, PACK_ID, PACK_KIND, PACK_VERSION } from './format';
 
 const details = {
   id: { type: 'string', pattern: PACK_ID.source, description: 'The pack\'s ID: its animations and garments are named "<id>/<item>".' },
@@ -15,6 +15,10 @@ const details = {
 };
 const category = { enum: [...PACK_CATEGORIES], description: 'The group the animation joins in Ara.' };
 const tags = { type: 'array', items: { enum: [...GARMENT_TAGS] }, uniqueItems: true, description: 'Who wears it and for what, as Ara lists outfits.' };
+const slot = { enum: [...GARMENT_SLOTS], description: 'Where it is worn (default outfit): outfit, top, bottom, outer (over the top and bottom), dress (in place of both), feet (shoes), hat, glasses, bag or belt.' };
+const skirt = { type: 'boolean', description: 'A bottom that is a skirt: it hangs free of the shoes and, past the knees, moves as one round both legs.' };
+const hold = { enum: [...BAG_HOLDS], description: 'A bag\'s carry: hand (default; held in the left hand, made on its own with its handle at the origin) or body (worn on the body as made).' };
+const heel = { type: 'number', minimum: HEEL_RANGE[0], maximum: HEEL_RANGE[1], description: 'Shoes with a heel: how high the underside of the heel stands above the toes\' (metres). The wearer\'s feet are arched to stand on it; make the shoe on ara3d pack body --heel with the same height.' };
 const image = { type: 'string', contentEncoding: 'base64', description: 'A PNG or JPEG image, base64.' };
 
 export function packSchema() {
@@ -26,10 +30,10 @@ export function packSchema() {
     type: 'object', additionalProperties: false, required: ['kind', 'version', 'id', 'name'], anyOf: [{ required: ['animations'] }, { required: ['garments'] }],
     properties: {
       $schema: { type: 'string' }, kind: { const: PACK_KIND }, version: { const: PACK_VERSION }, ...details,
-      garments: { type: 'array', minItems: 1, maxItems: MAX_PACK_GARMENTS, description: 'Outfits, fitted to Ara\'s bodies by ara3d pack build.', items: {
+      garments: { type: 'array', minItems: 1, maxItems: MAX_PACK_GARMENTS, description: 'Garments (outfits, separate pieces, shoes and accessories), fitted to Ara\'s bodies by ara3d pack build.', items: {
         type: 'object', additionalProperties: false, required: ['id', 'name', 'mesh', 'texture'],
         properties: {
-          id: { type: 'string', pattern: ITEM_ID.source }, name: { type: 'string', minLength: 1, maxLength: 60 }, tags,
+          id: { type: 'string', pattern: ITEM_ID.source }, name: { type: 'string', minLength: 1, maxLength: 60 }, tags, slot, skirt, hold, heel,
           mesh: { type: 'string', contentEncoding: 'base64', description: 'The fitted garment: each point follows the body by three weights and an offset, as MakeHuman\'s clothes do (Ara\'s proxy format), base64.' },
           texture: image, normal: { ...image, description: 'Its normal map: a PNG or JPEG image, base64.' },
         } } },
@@ -69,6 +73,7 @@ export function packSourceSchema() {
           name: { type: 'string', minLength: 1, maxLength: 60 }, tags,
           legs: { type: 'boolean', description: 'Trousers or shorts: two leg tubes, and a crotch that follows the groin.' },
           body: { enum: ['male', 'female'], description: 'The body it was made on (default male).' },
+          slot, skirt, hold, heel,
         } } },
       animations: { type: 'array', maxItems: MAX_PACK_ANIMATIONS, items: {
         type: 'object', additionalProperties: false, required: ['file'],

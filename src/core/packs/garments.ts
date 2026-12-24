@@ -4,7 +4,10 @@
  * garments here; this module stays apart from it, so building a character never loads the animation lists.
  */
 import type { AssetLibrary, AssetMaterial, CatalogItem } from '../assets';
-import { fromBase64, readGarmentMesh, type PackGarment } from './format';
+import { setPackPieces } from '../garments/sewn';
+import { wearSeparates } from '../garments/sets';
+import type { HumanParams } from '../params';
+import { fromBase64, readGarmentMesh, type GarmentSlot, type PackGarment } from './format';
 
 export interface LoadedGarment { id: string; garment: PackGarment; pack: { id: string; name: string; serial: number } }
 const byPack = new Map<string, LoadedGarment[]>();
@@ -13,7 +16,10 @@ const byPack = new Map<string, LoadedGarment[]>();
 export function setPackGarments(pack: string, garments: LoadedGarment[]) {
   if (garments.length) byPack.set(pack, garments);
   else byPack.delete(pack);
+  // Tops, bottoms, outer layers and dresses are worn as sewn pieces are.
+  setPackPieces(packGarments().flatMap((g) => (isPiece(g.garment.slot) ? [{ id: g.id, slot: g.garment.slot }] : [])));
 }
+const isPiece = (slot?: GarmentSlot): slot is 'top' | 'bottom' | 'outer' | 'dress' => slot === 'top' || slot === 'bottom' || slot === 'outer' || slot === 'dress';
 /** The garments of every loaded pack, in the order the packs were added. */
 export const packGarments = (): LoadedGarment[] => [...byPack.values()].flat();
 /** A loaded pack's garment by its full ID ("street/tee"). */
@@ -32,16 +38,40 @@ function entry(lib: AssetLibrary, g: LoadedGarment): CatalogItem {
     material.normal = `${stem}_normal.${imageType(g.garment.normal)}`;
     if (!lib.hasTexture(material.normal)) lib.registerTexture(material.normal, fromBase64(g.garment.normal));
   }
-  return { id: g.id, name: g.garment.name, tags: [...(g.garment.tags ?? [])], file, material };
+  const slot = g.garment.slot;
+  return { id: g.id, name: g.garment.name, tags: [...(g.garment.tags ?? [])], file, material, ...(isPiece(slot) ? { slot } : {}), ...(g.garment.skirt ? { skirt: true } : {}) };
 }
 
-/** The outfit with a pack garment's ID ("street/tee"), or undefined when no loaded pack has it. */
-export function packOutfit(lib: AssetLibrary, id: string): CatalogItem | undefined {
+/**
+ * The catalog entry for a pack garment's ID ("street/tee"), or undefined when no loaded pack has it (or, given
+ * `slot`, when it is worn elsewhere).
+ */
+export function packOutfit(lib: AssetLibrary, id: string, slot?: GarmentSlot): CatalogItem | undefined {
   const g = packGarment(id);
-  return g && entry(lib, g);
+  return g && (!slot || packSlot(id) === slot) ? entry(lib, g) : undefined;
 }
 
-/** Every loaded pack's garments, as outfits, with the pack each comes from. */
-export function packOutfits(): { id: string; name: string; tags: string[]; pack: { id: string; name: string } }[] {
-  return packGarments().map((g) => ({ id: g.id, name: g.garment.name, tags: [...(g.garment.tags ?? [])], pack: { id: g.pack.id, name: g.pack.name } }));
+/** Where a loaded pack garment is worn (outfit when its pack doesn't say), or undefined when no loaded pack has it. */
+export const packSlot = (id: string): GarmentSlot | undefined => { const g = packGarment(id); return g && (g.garment.slot ?? 'outfit'); };
+/** Whether a pack garment is a bag carried in the hand. */
+export const packHandBag = (id: string): boolean => packSlot(id) === 'bag' && packGarment(id)!.garment.hold !== 'body';
+
+/** Every loaded pack's garments, with where each is worn and the pack each comes from. */
+export function packOutfits(): { id: string; name: string; tags: string[]; slot: GarmentSlot; skirt?: boolean; pack: { id: string; name: string } }[] {
+  return packGarments().map((g) => ({ id: g.id, name: g.garment.name, tags: [...(g.garment.tags ?? [])], slot: g.garment.slot ?? 'outfit', ...(g.garment.skirt ? { skirt: true } : {}), pack: { id: g.pack.id, name: g.pack.name } }));
+}
+
+/**
+ * The params that put a loaded pack garment on a character: an outfit replaces its clothes; a top, bottom, outer layer
+ * or dress is worn with its other pieces, a full outfit coming off for them (see wearSeparates);
+ * shoes and a hat take their place; glasses, a belt or a bag join its accessories, replacing one of the same slot.
+ */
+export function wearPackGarment(p: HumanParams, id: string): Partial<HumanParams> {
+  const slot = packSlot(id);
+  if (!slot) return {};
+  if (slot === 'outfit') return { outfit: id };
+  if (slot === 'feet') return { shoes: id };
+  if (slot === 'hat') return { hat: id };
+  if (slot === 'glasses' || slot === 'belt' || slot === 'bag') return { accessories: [...p.accessories.filter((a) => packSlot(a) !== slot), id] };
+  return wearSeparates(p, slot === 'outer' ? { jacket: id } : slot === 'bottom' ? { bottom: id } : { top: id });
 }

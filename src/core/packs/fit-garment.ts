@@ -8,9 +8,11 @@
  */
 import type { AssetLibrary, ProxyMeta } from '../assets';
 import { REGION } from '../garments/body';
+import { archFeet } from '../garments/heels';
 import { applyTargets, targetWeights } from '../morph';
 import { encodePack, type TypedArray } from '../pack';
 import { DEFAULT_PARAMS } from '../params';
+import type { GarmentSlot } from './format';
 
 export interface GarmentMesh {
   /** xyz per point, in metres. */
@@ -28,7 +30,19 @@ export interface FitOptions {
   body?: 'male' | 'female';
   /** Trousers or shorts: two leg tubes, never treated as a skirt, and the crotch follows the groin. */
   legs?: boolean;
+  /**
+   * Where it is worn (default `outfit`): cloth (an outfit, a top, a bottom, an outer layer, a dress) follows the tights
+   * as above; shoes (`feet`) the feet and shins; a hat or glasses the skin of the head; a belt the waist and hips; a
+   * bag worn on the body the trunk. Only cloth and shoes hide the skin under them. A bag carried in the hand isn't
+   * fitted (see heldGarment).
+   */
+  slot?: GarmentSlot;
+  /** Shoes with a heel (metres): made on the body with its feet arched to stand on it (see referenceBodyObj). */
+  heel?: number;
 }
+
+/** Slots whose garments are cloth, settled on the body as sewn pieces are. */
+const CLOTH: readonly GarmentSlot[] = ['outfit', 'top', 'bottom', 'outer', 'dress'];
 
 export interface FittedGarment {
   meta: Omit<ProxyMeta, 'id' | 'material'>;
@@ -93,19 +107,23 @@ function pieces(n: number, faceSizes: Uint8Array, faceVerts: Uint32Array): Uint3
 /** MakeHuman's scale references (as its own clothes use them): hip width, torso height and depth. */
 const SCALE_REFS: [number, number, 0 | 1 | 2][] = [[5399, 11998, 0], [791, 881, 1], [962, 5320, 2]];
 
-/** The reference body in decimetres (Ara's unit) and the height of its feet. */
-function referenceBody(lib: AssetLibrary, body: 'male' | 'female' = 'male') {
+/** The reference body in decimetres (Ara's unit) and the height of its feet; `heel`, its feet arched to stand on one. */
+function referenceBody(lib: AssetLibrary, body: 'male' | 'female' = 'male', heel?: number) {
   const sliders = new Map(lib.catalog.sliders.flatMap((g) => g.sliders.map((s) => [s.id, s] as const)));
   const V = applyTargets(lib, targetWeights({ ...DEFAULT_PARAMS, gender: body === 'female' ? 0 : 1 }, sliders));
+  if (heel) archFeet(V, lib.base.arrays.regions as Uint8Array, lib.base.meta.joints, heel);
   const faces = lib.base.arrays.faceVerts as Uint32Array;
   let floor = Infinity;
   for (let i = 0; i < faces.length; i++) floor = Math.min(floor, V[faces[i] * 3 + 1]);
   return { V, floor };
 }
 
-/** The body garments are made on, as OBJ text: metres, feet on the floor at y = 0, facing +z, with its UVs. */
-export function referenceBodyObj(lib: AssetLibrary, body: 'male' | 'female' = 'male'): string {
-  const { V, floor } = referenceBody(lib, body), faces = lib.base.arrays.faceVerts as Uint32Array, fuv = lib.base.arrays.faceUVs as Uint32Array, uvs = lib.base.arrays.uvs as Float32Array;
+/**
+ * The body garments are made on, as OBJ text: metres, feet on the floor at y = 0, facing +z, with its UVs. `heel`
+ * (metres): its feet arched to stand on a heel that high, its toes on the floor, for shoes with that heel.
+ */
+export function referenceBodyObj(lib: AssetLibrary, body: 'male' | 'female' = 'male', heel?: number): string {
+  const { V, floor } = referenceBody(lib, body, heel), faces = lib.base.arrays.faceVerts as Uint32Array, fuv = lib.base.arrays.faceUVs as Uint32Array, uvs = lib.base.arrays.uvs as Float32Array;
   const used = new Map<number, number>(), lines = [`# Ara's ${body} body: make garments on it for ara3d pack build (metres, feet at y = 0, facing +z)`, 'o body'];
   for (let i = 0; i < faces.length; i++) if (!used.has(faces[i])) { used.set(faces[i], used.size + 1);const v = faces[i];lines.push(`v ${(V[v * 3] / 10).toFixed(5)} ${((V[v * 3 + 1] - floor) / 10).toFixed(5)} ${(V[v * 3 + 2] / 10).toFixed(5)}`); }
   for (let i = 0; i < uvs.length; i += 2) lines.push(`vt ${uvs[i].toFixed(5)} ${uvs[i + 1].toFixed(5)}`);
@@ -118,7 +136,7 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   const tq = lib.base.arrays.tights as Uint16Array | undefined;
   if (!tq?.length) throw Error('These assets are too old to fit garments (base.pack has no tights helper). Update Ara.');
   const regions = lib.base.arrays.regions as Uint8Array, bodyFaces = lib.base.arrays.faceVerts as Uint32Array;
-  const { V, floor } = referenceBody(lib, options.body);
+  const { V, floor } = referenceBody(lib, options.body, options.slot === 'feet' ? options.heel : undefined);
   const vtx = (i: number): Vec => [V[i * 3], V[i * 3 + 1], V[i * 3 + 2]];
 
   const n = mesh.positions.length / 3;
@@ -138,9 +156,14 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
     return best < 0 ? HEAD : coarse(regions[best]);
   };
 
-  // The tights' triangles, each with its body part.
+  // The tights' triangles, each with its body part. A hat or glasses follow the head's own skin (the tights stop at
+  // the neck).
+  const slot = options.slot ?? 'outfit', onHead = slot === 'hat' || slot === 'glasses';
+  const headQuads: number[] = [];
+  if (onHead) for (let f = 0; f < bodyFaces.length; f += 4) if ([0, 1, 2, 3].every((k) => regions[bodyFaces[f + k]] === REGION.head)) for (let k = 0; k < 4; k++) headQuads.push(bodyFaces[f + k]);
+  const quads: ArrayLike<number> = onHead ? headQuads : tq;
   const tris: [number, number, number][] = [];
-  for (let q = 0; q < tq.length; q += 4) tris.push([tq[q], tq[q + 1], tq[q + 2]], [tq[q], tq[q + 2], tq[q + 3]]);
+  for (let q = 0; q < quads.length; q += 4) tris.push([quads[q], quads[q + 1], quads[q + 2]], [quads[q], quads[q + 2], quads[q + 3]]);
   const triPart = tris.map((t) => { const c = t.map(vtx); return partNear([(c[0][0] + c[1][0] + c[2][0]) / 3, (c[0][1] + c[1][1] + c[2][1]) / 3, (c[0][2] + c[1][2] + c[2][2]) / 3]); });
   const triGrid = new Map<string, number[]>(), CELL = 0.5;
   tris.forEach((t, i) => {
@@ -184,14 +207,19 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   const legwear = (i: number) => (onLegs.get(piece[i]) ?? 0) > 0.3 * size.get(piece[i])!;
   const ANKLE = floor + 0.93, low = tris.map((t) => t.every((v) => V[v * 3 + 1] < ANKLE));
   const allow: ((t: number) => boolean)[] = [];
+  const only = slot === 'feet' ? (t: number) => triPart[t] === FOOT || triPart[t] === LEG
+    : onHead ? () => true
+    : slot === 'belt' ? (t: number) => triPart[t] === TORSO
+    : slot === 'bag' ? (t: number) => triPart[t] === TORSO || triPart[t] === NECK || triPart[t] === ARM
+    : undefined;
   for (let i = 0; i < n; i++) {
-    allow.push(legwear(i) ? (t) => ((triPart[t] === LEG || triPart[t] === FOOT) && !low[t]) || triPart[t] === TORSO
+    allow.push(only ?? (legwear(i) ? (t) => ((triPart[t] === LEG || triPart[t] === FOOT) && !low[t]) || triPart[t] === TORSO
       : part[i] === ARM ? (t) => triPart[t] === ARM || triPart[t] === TORSO
-      : (t) => triPart[t] === TORSO || triPart[t] === NECK || triPart[t] === ARM);
+      : (t) => triPart[t] === TORSO || triPart[t] === NECK || triPart[t] === ARM));
   }
   // Cloth spanning between the thighs follows the groin, which moves with the pelvis as the body's own crotch does:
   // bound to either thigh, it would stretch into a fin as the legs part.
-  if (options.legs) {
+  if (options.legs && CLOTH.includes(slot)) {
     let cy = Infinity, cz = 0;
     for (let i = 0; i < n; i++) if (Math.abs(P[i * 3]) < 0.1 && P[i * 3 + 1] < cy && P[i * 3 + 1] > floor + 4) { cy = P[i * 3 + 1]; cz = P[i * 3 + 2]; }
     if (Number.isFinite(cy)) {
@@ -257,10 +285,11 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   const coarseCloth = new Cells(0.3);
   for (let i = 0; i < n; i++) coarseCloth.add(i, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
   const hidden: number[] = [];
+  const hides = slot === 'feet' ? [LEG, FOOT] : CLOTH.includes(slot) ? [TORSO, ARM, LEG, NECK] : [];
   for (let v = 0; v < onBody.length; v++) {
     if (!onBody[v] || regions[v] === 255) continue;
     const part = coarse(regions[v]);
-    if (part !== TORSO && part !== ARM && part !== LEG && part !== NECK) continue;
+    if (!hides.includes(part)) continue;
     const p = vtx(v);
     let best = -1, bd = Infinity, edge = Infinity;
     coarseCloth.near(p[0], p[1], p[2], 3, (i) => {
@@ -285,7 +314,7 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
 
   const scale = SCALE_REFS.map(([a, b, d]) => [a, b, Math.abs(V[a * 3 + d] - V[b * 3 + d])] as [number, number, number]);
   return {
-    meta: { kind: 'outfit', zDepth: 50, scale, vertexCount: n, ...(options.legs ? { legs: true } : {}), sewn: true },
+    meta: { kind: slot === 'feet' ? 'shoes' : slot === 'hat' ? 'hat' : 'outfit', zDepth: 50, scale, vertexCount: n, ...(options.legs && CLOTH.includes(slot) ? { legs: true } : {}), ...(CLOTH.includes(slot) ? { sewn: true } : {}) },
     arrays: {
       refs, weights, offsets,
       faceSizes: mesh.faceSizes, faceVerts: mesh.faceVerts, faceUVs: mesh.faceUVs, uvs: mesh.uvs,
@@ -293,6 +322,24 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
     },
     hidden: hidden.length,
     reach: reach * 10,
+  };
+}
+
+/**
+ * A bag carried in the hand, as made: metres, its handle's grip at the origin, hanging down (-y), its front toward +z.
+ * Ara holds it in the left hand as it holds its own bags.
+ */
+export function heldGarment(mesh: GarmentMesh): FittedGarment {
+  const n = mesh.positions.length / 3;
+  if (!n || n > 120_000) throw Error(`A garment has 1 to 120,000 points (this one has ${n}).`);
+  let reach = 0;
+  for (let i = 0; i < n; i++) reach = Math.max(reach, Math.hypot(mesh.positions[i * 3], mesh.positions[i * 3 + 1], mesh.positions[i * 3 + 2]));
+  if (reach > 1) throw Error(`A bag carried in the hand is made with its handle at the origin; this one reaches ${reach.toFixed(2)} m from it.`);
+  return {
+    meta: { kind: 'carry', zDepth: 50, scale: [null, null, null], vertexCount: n },
+    arrays: { rest: Float32Array.from(mesh.positions), faceSizes: mesh.faceSizes, faceVerts: mesh.faceVerts, faceUVs: mesh.faceUVs, uvs: mesh.uvs },
+    hidden: 0,
+    reach: reach * 100,
   };
 }
 

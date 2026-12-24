@@ -7,7 +7,8 @@
  */
 import { unzipSync, unzlibSync } from 'fflate';
 import { buildHuman } from '../src/core/human';
-import type { MeshData } from '../src/core/mesh';
+import { withInsides, type MeshData } from '../src/core/mesh';
+import { exportGLB } from '../src/export/glb';
 import { DEFAULT_PARAMS, DETAILS, PRESETS, randomParams, type HumanParams } from '../src/core/params';
 import { CARRIED } from '../src/core/props/carry';
 import { DEFAULT_EXPORT, exportCharacter, planExport, runExport, type ExportSettings } from '../src/export';
@@ -287,6 +288,20 @@ async function checkExportModes() {
   console.log('stage prop export checked');
 }
 if (primary) await checkExportModes();
+// Cloth with an inside goes to glTF one-sided, with its faces again facing in, darker.
+if (primary) {
+  const q = (n: number) => ({ material: n, indices: Uint32Array.of(0, 1, 2, 0, 2, 3), polySizes: Uint8Array.of(4), polyIndices: Uint32Array.of(0, 1, 2, 3) });
+  const mat = { name: 'Top', color: '#ffffff', roughness: 0.9, metalness: 0, alpha: 'opaque' as const, doubleSided: true, inside: 0.5 };
+  const quad: MeshData = { positions: Float32Array.of(0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0), normals: Float32Array.of(0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1), uvs: new Float32Array(8), groups: [q(0)], materials: [mat] };
+  const two = withInsides(quad), back = two.groups[1];
+  if (two.positions.length !== 24 || two.materials.map((m) => `${m.name}:${m.doubleSided}`).join() !== 'Top:false,Top inside:false') fail(`insides: ${two.materials.map((m) => m.name)}`);
+  if (back.indices.join() !== '4,6,5,4,7,6' || back.polyIndices.join() !== '7,6,5,4' || two.normals[14] !== -1) fail(`insides: faces ${back.indices} ${back.polyIndices} normal ${two.normals[14]}`);
+  if (two.materials[1].color !== '#bcbcbc') fail(`insides: colour ${two.materials[1].color}`);
+  const glb = exportGLB(quad, 'q', new Map()), json = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + new DataView(glb.buffer, glb.byteOffset).getUint32(12, true))));
+  if (json.meshes[0].primitives.length !== 2 || json.materials.some((m: { doubleSided?: boolean }) => m.doubleSided)) fail('insides: not in the GLB');
+  if (withInsides({ ...quad, materials: [{ ...mat, inside: undefined }] }).groups.length !== 1) fail('insides: added without an inside');
+  console.log('cloth insides checked');
+}
 
 const t0 = performance.now();
 const cases: [string, HumanParams][] = [];
@@ -297,7 +312,7 @@ cases.push(['extremes max', { ...DEFAULT_PARAMS, age: 1, muscle: 1, weight: 1, h
 const allSliders = Object.fromEntries(lib.catalog.sliders.flatMap((g) => g.sliders.map((s) => [s.id, s.bipolar ? -0.7 : 0.7])));
 cases.push(['every slider', { ...DEFAULT_PARAMS, modifiers: allSliders }]);
 for (const o of lib.catalog.outfits) {
-  if (o.slot) cases.push([`sewn ${o.slot} ${o.id}`, { ...DEFAULT_PARAMS, outfit: 'none', [o.slot]: o.id }]);
+  if (o.slot) cases.push([`sewn ${o.slot} ${o.id}`, { ...DEFAULT_PARAMS, outfit: 'none', [o.slot === 'outer' ? 'jacket' : o.slot === 'dress' ? 'top' : o.slot]: o.id }]);
   else cases.push([`outfit ${o.id}`, { ...DEFAULT_PARAMS, outfit: o.id, gender: o.tags.includes('Female') ? 0 : 1 }]);
 }
 for (const h of lib.catalog.hair) cases.push([`hair ${h.id}`, { ...DEFAULT_PARAMS, hair: h.id, hat: 'fedora01' }]);
@@ -327,6 +342,14 @@ if (primary) {
   }
   if (decodeCharacter('not-a-link', 'medium') !== null) fail('garbage share link accepted');
   console.log(`${all.length} share links round-tripped`);
+}
+
+// docs/characters.md lists every jacket by its label ("Racing jacket (long sleeves)" as "racing jacket with long sleeves").
+if (primary) {
+  const doc = (await import('node:fs')).readFileSync(new URL('../docs/characters.md', import.meta.url), 'utf8');
+  const line = doc.split('\n').find((l) => l.startsWith('- **Jackets**')) ?? '';
+  for (const g of GARMENTS.filter((x) => x.slot === 'jacket'))
+    if (!line.toLowerCase().includes(g.label.toLowerCase().replace(/ \((.+)\)$/, ' with $1'))) fail(`docs/characters.md: the Jackets list is missing ${g.label}`);
 }
 
 // Modesty rules: under-18 female characters always get a top; nobody is fully undressed. Tattoos are adult-only.

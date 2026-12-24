@@ -2,6 +2,8 @@ import { stagePropFor, stageScenery, placeStageProp } from '../three/props/stage
 import { withRenderer } from '../core/usage';
 import { Blood } from '../three/props/blood';
 import * as THREE from 'three';
+import { shadeInside } from '../three/cloth-inside';
+import { SkirtLegs } from '../three/skirt-legs';
 import {Vehicle} from '../three/props/vehicle';
 import {DEFAULT_VEHICLE_STYLE,vehicleFor,vehicleLift,type VehicleChoice,type VehicleStyle} from '../core/props/vehicles';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -136,6 +138,18 @@ export class Viewer {
     return t;
   }
 
+  /** Keeps the shown character's skirt off its legs. */
+  private skirtLegs?: SkirtLegs;
+
+  /**
+   * Where point `index` of the shown character's mesh is drawn, in the mesh's space: skinned, and pushed off the legs
+   * where the cloth hangs free of them (see SkirtLegs.getVertexPosition). Undefined before a character is shown.
+   */
+  vertexPosition(index: number, target = new THREE.Vector3()): THREE.Vector3 | undefined {
+    if (!(this.mesh instanceof THREE.SkinnedMesh)) return this.mesh ? target.fromBufferAttribute(this.mesh.geometry.getAttribute('position') as THREE.BufferAttribute, index) : undefined;
+    return this.skirtLegs ? this.skirtLegs.getVertexPosition(this.mesh, index, target) : this.mesh.getVertexPosition(index, target);
+  }
+
   show(ch: Character) {
     const { mesh: m } = ch;
     this.bleed?.dispose();
@@ -145,6 +159,8 @@ export class Viewer {
       this.mesh.geometry.dispose();
       (this.mesh.material as THREE.Material[]).forEach((x) => x.dispose());
     }
+    this.skirtLegs?.dispose();
+    this.skirtLegs = undefined;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(m.positions, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(m.normals, 3));
@@ -184,6 +200,7 @@ export class Viewer {
       });
       // Double-sided cloth would otherwise shadow itself (acne).
       if (mt.doubleSided) mat.shadowSide = THREE.FrontSide;
+      if (mt.doubleSided && mt.inside !== undefined) shadeInside(mat, mt.inside);
       if (mt.alpha === 'mask') {
         mat.alphaTest = 0.5;
         mat.alphaToCoverage = true;
@@ -199,7 +216,11 @@ export class Viewer {
     if (ch.rig && m.joints && m.weights) {
       geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(m.joints, 4));
       geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(m.weights, 4));
+      // A skirt is kept off the legs as they move.
+      this.skirtLegs = SkirtLegs.for(ch);
+      this.skirtLegs?.dress(geo, m.hang!, mats);
       const sk = new THREE.SkinnedMesh(geo, mats);
+      this.skirtLegs?.shadows(sk);
       this.bones = ch.rig.bones.map((b, i) => {
         const bone = new THREE.Bone();
         bone.name = b.name;

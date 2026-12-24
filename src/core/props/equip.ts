@@ -18,13 +18,29 @@ import { socketBone, SOCKET_NAME, type HandJoints } from '../rig/socket';
 import { buildCarry, carryStyle, GYM_WEIGHTS, gymJoints, headLoad, PARCEL_REST, PLACED_PROPS, PROP_REST, WORN_BAGS, type CarryPart } from './carry';
 import { PACKED_CANOPY, parachuteCanopy, parachuteHarness, parachuteLine, parachutePack, SUSPENSION_ANCHORS } from './parachute';
 import { buildWeapon } from './weapons';
+import { packGarment, packHandBag, packOutfit } from '../packs/garments';
+import { readGarmentMesh } from '../packs/format';
 
-export type PropChoice = Pick<HumanParams, 'rig' | 'carry' | 'weapon' | 'garmentStyles'>;
+export type PropChoice = Pick<HumanParams, 'rig' | 'carry' | 'weapon' | 'garmentStyles'> & { accessories?: readonly string[] };
 /** A part of the body the props fit over: its positions (metres) and material (its name says what it is). */
 export type Worn = readonly (readonly [{ positions: Float32Array }, { name: string }])[];
 
 /** Whether a carry choice is a bag held in the left hand. */
 export const handBag = (carry: HumanParams['carry']) => carry !== 'none' && !PLACED_PROPS.includes(carry) && !WORN_BAGS.includes(carry);
+
+/**
+ * A content pack's bag carried in the hand (one of `accessories`): as made, its handle at the origin, as Ara's own bags
+ * are built. Chosen by name, it takes the left hand in place of a carried bag the character came with.
+ */
+export const packBagHeld = (p: Pick<PropChoice, 'accessories'>): string | undefined => p.accessories?.find((a) => a.includes('/') && packHandBag(a));
+
+function packBag(lib: AssetLibrary, id: string): CarryPart[] {
+  const g = packGarment(id), item = packOutfit(lib, id, 'bag');
+  if (!g || !item?.material) return [];
+  const a = readGarmentMesh(g.garment.mesh, g.garment.name).arrays as Record<string, Float32Array & Uint32Array & Uint8Array>, m = item.material;
+  const mesh: PolyMesh = { positions: Float32Array.from(a.rest), faceSizes: a.faceSizes, faceVerts: a.faceVerts, faceUVs: a.faceUVs, uvs: a.uvs };
+  return [{ mesh, material: { name: 'Bag', color: m.color, roughness: m.roughness, metalness: m.metalness, alpha: m.alpha, doubleSided: m.doubleSided, map: m.diffuse, ...(m.normal ? { normalMap: m.normal } : {}) } }];
+}
 
 /** Rigid parts bound to one bone. */
 function bound(part: { mesh: PolyMesh; material: Material }, positions: Float32Array, bone: number): [PolyMesh, Material] {
@@ -42,12 +58,13 @@ export function attachProps(rig: Rig, p: PropChoice, lib: AssetLibrary, worn: Wo
   const { bones } = rig, out: [PolyMesh, Material][] = [], texture = (key: string, make: Parameters<typeof genTexture>[2]) => genTexture(lib, key, make);
   let weapon: Character['weapon'];
   // A bag carried in the hand: that hand's fingers close round its handle.
-  if (handBag(p.carry)) rig.holds = ['Left'];
+  const held = packBagHeld(p);
+  if (handBag(p.carry) || held) rig.holds = ['Left'];
   const hips = (() => { const h = bones.findIndex((b) => b.name === 'Hips');return h >= 0 ? h : bones.findIndex((b) => b.parent < 0); })();
 
   // Carried bag: hangs straight down from the left hand with the arms relaxed at the sides (the
   // animation rest pose), and is bound rigidly to the hand bone.
-  if (handBag(p.carry)) {
+  if (handBag(p.carry) || held) {
     const a = new Animator(rig);
     const hand = a.relaxedBone('LeftHand'), hi = bones.findIndex((b) => b.name === (p.rig === 'full' ? 'wrist.L' : 'LeftHand'));
     // The middle knuckle; a hand without finger bones has it a hand's length along the hand bone.
@@ -61,7 +78,7 @@ export function attachProps(rig: Rig, p: PropChoice, lib: AssetLibrary, worn: Wo
       // can put it away; everywhere else it moves exactly with the hand.
       const bag = bones.length;
       bones.push({ name: 'BagL', parent: hi, head: [...bones[hi].head], tail: [bones[hi].head[0], bones[hi].head[1] + 0.05 * sizeK, bones[hi].head[2]], rot: bones[hi].rot });
-      for (const cp of buildCarry(p.carry, texture, p.garmentStyles)) {
+      for (const cp of held ? packBag(lib, held) : buildCarry(p.carry, texture, p.garmentStyles)) {
         const P = cp.mesh.positions, positions = new Float32Array(P.length);
         for (let i = 0; i < P.length; i += 3) {
           const w = qrot(toBind, [P[i] + grip[0] - hand.pos[0], P[i + 1] + grip[1] - hand.pos[1], P[i + 2] + grip[2] - hand.pos[2]]);

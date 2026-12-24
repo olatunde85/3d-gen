@@ -7,28 +7,52 @@ import { layerUnderJacket } from './layering';
 import { PATTERNS, type Pattern, type TexOut } from './textures';
 import { flipFlops } from './beach';
 import { setById, setStyles } from './sets';
-import { outfitSkirtMix } from './gowns';
-import { sewnSlot } from './sewn';
+import { bridgeCrotch, hasSkirt, outfitSkirtMix, skirtHang } from './gowns';
+import { sewnSlot, sewnVariant, wearStates } from './sewn';
 
 export { GARMENTS, garmentById } from './catalog';
 export type { GarmentDef } from './kit';
 export { PATTERNS } from './textures';
-export { sewnSlot, setSewnPieces, type SewnSlot } from './sewn';
+export { sewnSlot, sewnStates, sewnVariant, setSewnPieces, WEAR_EXCLUSIVE, WEAR_LABELS, WEAR_STATES, wearStates, type SewnSlot, type WearState } from './sewn';
 export { archFeet } from './heels';
-export { OUTFIT_SETS, setById, setStyles, sharedPieces, type OutfitSet } from './sets';
+export { OUTFIT_SETS, PLAIN_BOTTOM, PLAIN_TOP, setById, setStyles, sharedPieces, wearSeparates, type OutfitSet } from './sets';
+
+/** A sewn skirt's cloth bridged over the dips round the crotch (see bridgeCrotch); points in decimetres. */
+export function skirtBridge(lib: AssetLibrary, coords: Float32Array, normals: Float32Array, P: Float32Array) {
+  bridgeCrotch(makeBody(coords, normals, lib.base.arrays.regions as Uint8Array, lib.base.meta.joints), P);
+}
 
 /** How a ready-made outfit's skirt moves (see outfitSkirtMix), or undefined when it has none. */
-export function outfitSkirt(lib: AssetLibrary, coords: Float32Array, normals: Float32Array, P: Float32Array): GPart['skinMix'] | undefined {
-  return outfitSkirtMix(makeBody(coords, normals, lib.base.arrays.regions as Uint8Array, lib.base.meta.joints), P);
+export function outfitSkirt(lib: AssetLibrary, coords: Float32Array, normals: Float32Array, P: Float32Array, sewn?: { edges: number[] }): GPart['skinMix'] | undefined {
+  return outfitSkirtMix(makeBody(coords, normals, lib.base.arrays.regions as Uint8Array, lib.base.meta.joints), P, sewn);
+}
+
+/**
+ * How much each point of an outfit's skirt hangs free of the legs (see skirtHang), from its skirt mix if it has one,
+ * or undefined for an outfit without a skirt (`skirt`: one known to be a skirt).
+ */
+export function outfitHang(lib: AssetLibrary, coords: Float32Array, normals: Float32Array, P: Float32Array, mix?: GPart['skinMix'], skirt = false): Float32Array | undefined {
+  const b = makeBody(coords, normals, lib.base.arrays.regions as Uint8Array, lib.base.meta.joints);
+  return mix || skirt || hasSkirt(b, P) ? skirtHang(b, P, mix) : undefined;
 }
 
 export interface Dressing {
   top?: string;
   jacket?: string;
   bottom?: string;
-  /** Sewn pieces (catalog outfits with a slot) worn as the top and the bottom, in place of generated ones. */
+  /**
+   * Sewn pieces (catalog outfits with a slot), by the piece worn (a variant for the wear states on): the top (or a
+   * dress) and the bottom in place of generated ones, and an outer layer over them in the jacket's place.
+   */
   sewnTop?: string;
   sewnBottom?: string;
+  sewnOuter?: string;
+  /** The sewn top is a dress: it stands for the bottom too. */
+  dress?: boolean;
+  /** The sewn top is tucked into the bottom. */
+  tucked?: boolean;
+  /** Only the sewn top's left front tail is tucked into the bottom (with `tucked`). */
+  halfTucked?: boolean;
   underwear: boolean;
   accessories: string[];
   /** Built-in footwear, or a generated shoe's garment id (heels, sneakers, loafers). */
@@ -48,22 +72,31 @@ export function dressing(p: HumanParams): Dressing {
   const minor = ageToYears(p.age) < 18;
   const underwear = p.underwear || minor;
   const topId = set ? set.top : p.top, bottomId = set ? set.bottom : p.bottom;
+  // A sewn dress is worn as the top and stands for the bottom as well.
+  const dress = pieces && sewnSlot(topId) === 'dress';
   let top = pieces && topId !== 'none' && garmentById.has(topId) ? topId : undefined;
-  let bottom = pieces && bottomId !== 'none' && garmentById.has(bottomId) ? bottomId : undefined;
+  let bottom = pieces && !dress && bottomId !== 'none' && garmentById.has(bottomId) ? bottomId : undefined;
   const jacketId = set ? (set.jacket ?? 'none') : p.jacket;
-  // A fitted full outfit can still carry an outer jacket (the street racer's sportsuit).
+  // A fitted full outfit can still carry an outer jacket (the street racer's sportsuit), or a sewn outer layer.
   const jacket = garmentById.get(jacketId)?.slot === 'jacket' ? jacketId : undefined;
   const styles = set ? setStyles(set, p.garmentStyles) : p.garmentStyles;
-  const sewnTop = pieces && sewnSlot(topId) === 'top' ? topId : undefined;
-  const sewnBottom = pieces && sewnSlot(bottomId) === 'bottom' ? bottomId : undefined;
+  const wear = (id: string) => styles[id]?.wear ?? [];
+  const sewnTop = pieces && (sewnSlot(topId) === 'top' || dress) ? sewnVariant(topId, wear(topId)) : undefined;
+  const sewnBottom = pieces && !dress && sewnSlot(bottomId) === 'bottom' ? sewnVariant(bottomId, wear(bottomId)) : undefined;
+  const sewnOuter = sewnSlot(jacketId) === 'outer' ? sewnVariant(jacketId, wear(jacketId)) : undefined;
   if (pieces && !bottom && !sewnBottom && underwear && !(top && garmentById.get(top)?.fullLength)) bottom = 'briefs';
   if (pieces && !top && !sewnTop && p.gender < 0.5 && minor) top = 'tank_top';
+  const tuckedAs = wearStates(wear(topId)).find((w) => w === 'tucked' || w === 'halfTucked');
+  const tucked = !!sewnTop && !dress && !!tuckedAs && (!!sewnBottom || (!!bottom && bottom !== 'briefs'));
   return {
     top,
     jacket,
     bottom,
     sewnTop,
     sewnBottom,
+    ...(sewnOuter ? { sewnOuter } : {}),
+    ...(dress ? { dress } : {}),
+    ...(tucked ? { tucked, ...(tuckedAs === 'halfTucked' ? { halfTucked: true } : {}) } : {}),
     underwear,
     accessories: [
       ...p.accessories.filter((a) => garmentById.get(a)?.slot === 'acc'),
@@ -109,8 +142,11 @@ export function genTexture(lib: AssetLibrary, key: string, make: () => TexOut): 
   return { map: color, normalMap: lib.hasTexture(normal) ? normal : undefined, alpha };
 }
 
-/** `under`: a sewn top already fitted (points in decimetres), which the accessories lie on. */
-export function buildGarments(lib: AssetLibrary, coords: Float32Array, normals: Float32Array, faceVerts: Uint32Array, d: Dressing, outfits: Record<string, FittedOutfit> = {}, under?: Float32Array): GPart[] {
+/**
+ * `under`: a sewn top already fitted (points in decimetres), which the accessories lie on; `outer`: a sewn outer layer
+ * over it, which they lie on as on a jacket.
+ */
+export function buildGarments(lib: AssetLibrary, coords: Float32Array, normals: Float32Array, faceVerts: Uint32Array, d: Dressing, outfits: Record<string, FittedOutfit> = {}, under?: Float32Array, outer?: Float32Array): GPart[] {
   if (!d.top && !d.jacket && !d.bottom && !d.accessories.length && !d.footwear) return [];
   const body = makeBody(coords, normals, lib.base.arrays.regions as Uint8Array, lib.base.meta.joints);
   const g: GCtx = {
@@ -122,6 +158,7 @@ export function buildGarments(lib: AssetLibrary, coords: Float32Array, normals: 
     outfits,
   };
   if (under) g.worn = Array.from({ length: under.length / 3 }, (_, i) => [under[i * 3], under[i * 3 + 1], under[i * 3 + 2]] as [number, number, number]);
+  if (outer) g.jacket = Array.from({ length: outer.length / 3 }, (_, i) => [outer[i * 3], outer[i * 3 + 1], outer[i * 3 + 2]] as [number, number, number]);
   const parts: GPart[] = [];
   // Which parts are the top's and the jacket's.
   const tops = { top: new Set<GPart>(), jacket: new Set<GPart>() };
@@ -130,6 +167,7 @@ export function buildGarments(lib: AssetLibrary, coords: Float32Array, normals: 
     const built = garmentById.get(id)!.build(g, styleOf(id, d.styles));
     parts.push(...built);
     if (id === d.bottom) built.forEach((p) => (p.bottom = true));
+    if (id === d.top || id === d.jacket) built.forEach((p) => (p.top = true));
     if (id === d.top) g.topParts = built;
     if (id === d.jacket) g.jacketParts = built;
     if (id === d.top && d.jacket) built.forEach((p) => tops.top.add(p));

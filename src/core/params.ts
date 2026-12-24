@@ -8,6 +8,7 @@ import { EARRINGS, FACIAL_HAIR, HAIR_SIDES, HAIRLINES, TATTOOS, type EarringId, 
 import { EXPRESSIONS, type ExpressionId } from './face';
 import { EYE_MAKEUP, LIPSTICKS, type EyeMakeup, type Lipstick } from './looks/makeup';
 import { BROW_SHAVES, type BrowShave } from './looks/brows';
+import { wearStates, type WearState } from './garments/sewn';
 
 /** A MakeHuman outfit's fabric (see HumanParams.outfitPattern). */
 export const OUTFIT_PATTERNS = ['as-made', 'solid'] as const;
@@ -79,8 +80,11 @@ export interface HumanParams {
   underwear: boolean;
   /** Procedural accessories (garment ids). */
   accessories: string[];
-  /** Per-garment pattern / colour overrides. */
-  garmentStyles: Record<string, { pattern?: string; color?: string; color2?: string; number?: number }>;
+  /**
+   * Per-garment pattern / colour overrides, and how a sewn piece is worn (`wear`: tucked in, or a variant the piece
+   * has, such as open or with rolled sleeves; see garments/sewn).
+   */
+  garmentStyles: Record<string, { pattern?: string; color?: string; color2?: string; number?: number; wear?: WearState[] }>;
   /** MakeHuman shoes id, 'sandals', 'combat_boots' or 'none' (barefoot). */
   shoes: string;
   hat: string;
@@ -967,6 +971,8 @@ export function sanitizeParams(raw: unknown, base: HumanParams = DEFAULT_PARAMS)
         ...(typeof o.color2 === 'string' && /^#[0-9a-fA-F]{6}$/.test(o.color2) ? { color2: o.color2 } : {}),
         ...(Number.isInteger(o.number) && (o.number as number) >= 0 && (o.number as number) <= 99 ? { number: o.number as number } : {}),
       };
+      const wear = Array.isArray(o.wear) ? wearStates((o.wear as unknown[]).filter((w): w is string => typeof w === 'string')) : [];
+      if (wear.length) styles[k].wear = wear;
     }
   out.garmentStyles = styles;
   return out;

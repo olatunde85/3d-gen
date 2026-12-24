@@ -57,6 +57,8 @@ export interface GPart {
   material: Material;
   /** A part of the bottom (trousers, shorts, a skirt and its trims): kept under a sewn top worn over it. */
   bottom?: boolean;
+  /** A part of the top or of a jacket over it: set over a sewn bottom worn under it, and under a sewn outer layer. */
+  top?: boolean;
   /** Body-face mask whose skin should be hidden under this part. */
   hides?: Uint8Array;
   /** Whether a point is inside this part (a closed shoe, up to its collar): close-fitting cloth there is tucked onto the skin. */

@@ -23,9 +23,9 @@ The first run downloads the character data (about 50 MB) and caches it, so later
 | `ara3d rig <model> [options]` | Gives a humanlike model without a skeleton (GLB, glTF or FBX, standing in a T- or A-pose) Ara's, and writes it as a rigged GLB, or in the `--formats` asked for. It's `ara3d export --model <model> --rig` without animations unless `--animations` is given, and takes the other export options; `--again` replaces a model's own skeleton. See [Rigging a model](#rigging-a-model) |
 | `ara3d speak "<words>" [options]` | Speaks up to 600 characters in one of Ara's own voices on your computer, as [Text to speech](https://ara3dgen.com/tools/text-to-speech/) does, and writes an MP3 or WAV. See [Speech](#speech) |
 | `ara3d pack <folder\|files...>` | Turns animation files (FBX such as Mixamo downloads, GLB, glTF, BVH) into a [content pack](packs.md), `<name>.ara-pack.json`, with names, groups and loops filled in |
-| `ara3d pack check <file\|address>` | Checks a pack and lists its animations and garments |
-| `ara3d pack new <folder>`, `ara3d pack build <folder>` | Write a `pack.json` to set names, groups and other options yourself, then build the pack from it. Garments (OBJ, GLB, glTF) listed in it are fitted to Ara's bodies |
-| `ara3d pack body [--female] [--out <file>]` | Writes the body to make garments on, as OBJ in metres (see [Make garments](packs.md#make-garments)) |
+| `ara3d pack check <file\|address>` | Checks a pack and lists its animations, and its garments with where each is worn (outfit, top, bottom, outer, dress, feet, hat, glasses, bag or belt) |
+| `ara3d pack new <folder>`, `ara3d pack build <folder>` | Write a `pack.json` to set names, groups and other options yourself, then build the pack from it. Garments (OBJ, GLB, glTF) listed in it are fitted to Ara's bodies by their slot, which `pack new` guesses from the file names (see [Garments by slot](packs.md#garments-by-slot)) |
+| `ara3d pack body [--female] [--heel <m>] [--out <file>]` | Writes the body to make garments on, as OBJ in metres; `--heel` arches its feet to stand on a heel that high, for shoes (see [Make garments](packs.md#make-garments)) |
 | `ara3d set check <file\|address> [--json]` | Checks an [Ara Studio set file](studio-sets.md) as Studio does when it's imported: its details, what it costs to play against Studio's limits, and its staging map. `--json` prints the details, cost and map |
 | `ara3d clip <file> [--save <file>]` | Checks a code animation (an `.ara-clip.json`, or a code file to type out) and prints a link that opens it in [Code animations](https://ara3dgen.com/tools/code-animations/), to play and download as an MP4, GIF or transparent video. See [Code animations](#code-animations) |
 | `ara3d --help`, `ara3d --version` | Help and the installed version |
@@ -49,6 +49,7 @@ The first run downloads the character data (about 50 MB) and caches it, so later
 | `--no-animations` | Rigged, without the animation clips |
 | `--pack <file\|address>` | A [content pack](packs.md) whose animations and garments to add; repeat it for several. Its clips are `<pack>/<clip>`, and the pack's ID in `--animations` takes all of them |
 | `--outfit <id>` | Dresses every character in an outfit or outfit set, or a pack's garment, `<pack>/<garment>` |
+| `--wear <pack/garment>` | Puts a pack's garment on every character in place of what is worn in its slot; repeat it for several. A top, bottom, outer layer or dress is worn with the character's other clothes; shoes, a hat, glasses, a belt or a bag go with them. After a colon, how it is worn: `--wear street/tee:halfTucked` (`tucked`, `halfTucked`, `open`, `long`, `rolled` or `cuffed`, comma-separated; tucked or half tucked, not both) |
 | `--root-motion` | Walks, runs and strafes move the character forward instead of playing in place |
 | `--separate-clips` | The model plus one file per clip, in a zip; clip files hold only the skeleton and animation (Unity's `model@clip` convention) |
 | `--weapon <id>` | A weapon in the hand: `rifle`, `pistol`, `sword`, `knife` or `grenade` |

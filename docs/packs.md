@@ -2,7 +2,7 @@
 
 A content pack adds animations made anywhere, such as Mixamo, Blender, another 3D tool or a motion capture session, to the builder, Ara Studio, Ara Play, the [library](library.md), the [embed](embed.md), the [command line](cli.md) and the [MCP server](mcp.md). Ara retargets each animation onto its own rig, so it plays on every character like the built-in clips: in the viewer, in films and in GLB and FBX exports.
 
-A pack can also add outfits: garments made or simulated in Blender or another tool on Ara's body. Ara fits each one to every body it builds, as it fits its own outfits, so they work in the builder, in films and in exports (see [Make garments](#make-garments)).
+A pack can also add garments made or simulated in Blender or another tool on Ara's body: whole outfits, separate tops, bottoms, outer layers and dresses, shoes, and accessories (hats, glasses, belts and bags). Ara fits each one to every body it builds, as it fits its own clothes, so they work in the builder, in films and in exports (see [Make garments](#make-garments)).
 
 To play Ara's animations on a character made elsewhere instead, see [Your own characters](import-characters.md).
 
@@ -98,16 +98,17 @@ A garment is a mesh with UVs and a texture, worn by Ara's reference body. Write 
 ```sh
 npx ara3d pack body            # ara-body-male.obj
 npx ara3d pack body --female   # ara-body-female.obj
+npx ara3d pack body --female --heel 0.06   # ara-body-female-heel6.obj, for shoes with a 6 cm heel
 ```
 
-The body is in metres, standing with its feet on the floor at height 0 and facing +z, with its UVs. Export the garment in the same place, as OBJ, GLB or glTF, with a PNG or JPEG texture (and a normal map, if it has one). Put them in a folder and list them:
+The body is in metres, standing with its feet on the floor at height 0 and facing +z, with its UVs. With `--heel`, its feet are arched to stand on a heel that high (in metres, 0.01 to 0.15): the toes flat on the floor and the underside of the heel that far above it. Make heeled shoes on that body, the heel itself reaching down to the floor, and give them the same `heel` in `pack.json`. Export the garment in the same place, as OBJ, GLB or glTF, with a PNG or JPEG texture (and a normal map, if it has one). Put them in a folder and list them:
 
 ```sh
 npx ara3d pack new street      # lists street/*.obj with the texture of the same name
 npx ara3d pack build street    # street.ara-pack.json
 ```
 
-`pack new` lists each OBJ file with the image of the same name (`tee.obj` with `tee.png`, `tee_diffuse.png` or `tee_color.png`, and `tee_normal.png`). GLB and glTF files are read as animations by `pack new`; list a garment in one under `garments` yourself.
+`pack new` lists each OBJ file with the image of the same name (`tee.obj` with `tee.png`, `tee_diffuse.png` or `tee_color.png`, and `tee_normal.png`), and guesses its slot from the file name (`denim_jeans.obj` is a bottom with legs, `pleated_skirt.obj` a skirt, `wool_beanie.obj` a hat). GLB and glTF files are read as animations by `pack new`; list a garment in one under `garments` yourself.
 
 Each garment in `pack.json`:
 
@@ -119,16 +120,53 @@ Each garment in `pack.json`:
 | `id` | Its ID in the pack: lower-case letters, digits and underscores (the default comes from the file name) |
 | `name` | The name shown in the builder |
 | `tags` | Any of `Male`, `Female`, `Casual`, `Elegant`, `Sport`, `Work`, `Uniform`, `Historical`, `Dress`, `Swimwear`, `Sleepwear` |
+| `slot` | Where it is worn: `outfit` (the default), `top`, `bottom`, `outer`, `dress`, `feet`, `hat`, `glasses`, `bag` or `belt` (see [Garments by slot](#garments-by-slot)) |
 | `legs` | `true` for trousers and shorts: the crotch follows the groin as the legs part, and the legs are never held together like a skirt |
+| `skirt` | `true` for a bottom that is a skirt |
+| `hold` | For a bag: `"hand"` (the default) or `"body"` |
+| `heel` | For shoes with a heel: its height in metres (0.01 to 0.15), as made on `ara3d pack body --heel` |
 | `body` | `"female"` for a garment made on the female body (the default is `"male"`) |
 
 Several pieces can be one garment, such as a tee over jeans: each separate piece of cloth is fitted on its own. A piece that lies mostly on the legs follows the legs and hips; any other piece follows the torso, neck and arms, so a tee's hem stays on the hips as the legs stride under it. List the outer piece's cloth clear of the inner one's where they overlap, as it would be worn.
 
+### Garments by slot
+
+An outfit dresses the whole character, as Ara's full outfits do. The other slots are worn with the character's other clothes. A top, bottom, outer layer or dress put on a character in a full outfit takes the outfit off: an outfit set's own pieces stay with it, and in place of a ready-made outfit a plain tee and plain charcoal straight trousers fill whichever half has nothing chosen (no trousers under a dress).
+
+| Slot | Worn | How it is fitted |
+|---|---|---|
+| `top` | as the top, with any bottom; tucked in when the character wears it so | follows the torso, neck and arms, and is set outside the bottom's waistband |
+| `bottom` | as the bottom, with any top | follows the legs and hips; trouser hems lie over the shoes |
+| `outer` | as the jacket, over the top and the bottom (a hoodie, a coat, an open shirt) | set outside everything under it; the top under it is cut away where it would show through |
+| `dress` | as the top, in place of both the top and the bottom | as a top above the waist; a skirt past the knees as below |
+| `feet` | as the shoes | follows the feet and shins, and hides the feet; trouser hems lie over it. With a `heel`, the wearer's feet arch to stand on it, as on Ara's own high heels: the character is lifted onto the heels, toes flat, and keeps that foot through every animation |
+| `hat` | as the hat | rigid on the head; hair under its brim is trimmed |
+| `glasses` | with the accessories | rigid on the head, at the eyes |
+| `belt` | with the accessories | in the bottom's waistband, moving with it: raised or lowered round the waist so its top edge lies just under the waistband's, and laid round the bottom's outline there, over a tucked-in top and under one worn out. Without a bottom (an outfit, a dress), it goes round the cloth where it was made |
+| `bag` | with the accessories | `"hold": "hand"`: held in the left hand as Ara's own bags are, in place of a carried bag the character came with; `"hold": "body"` (a backpack, a shoulder bag): rigid on the trunk, over everything |
+
+Make every garment on the reference body where it is worn, except a bag held in the hand: make that on its own, in metres, with the grip of its handle at the origin, hanging down (−y) and its front toward +z.
+
+A skirt (`"slot": "bottom", "skirt": true`) hangs free of the shoes, and past the knees it moves as one round both legs, shared between the hips and the thighs, so it never splits between the legs as they stride. In the apps its cloth is kept off the legs as they move: a knee stepping forward or a calf kicking back carries the cloth with it instead of coming through (exported files carry the skin weights, not this). A top tucked into it goes inside its waistband.
+
+```json
+{
+  "$schema": "https://ara3dgen.com/schemas/pack-source.v1.json",
+  "id": "street", "name": "Street", "author": "Me", "license": "CC-BY-4.0",
+  "garments": [
+    { "file": "linen_shirt.obj", "texture": "linen_shirt.png", "name": "Linen shirt", "tags": ["Male", "Female"], "slot": "top" },
+    { "file": "midi_skirt.obj", "texture": "midi_skirt.png", "name": "Midi skirt", "tags": ["Female"], "slot": "bottom", "skirt": true, "body": "female" },
+    { "file": "canvas_shoes.obj", "texture": "canvas_shoes.png", "name": "Canvas shoes", "slot": "feet" },
+    { "file": "tote.obj", "texture": "tote.png", "name": "Tote", "slot": "bag" }
+  ]
+}
+```
+
 ### How the fitting works
 
-Ara fits garments the way MakeHuman fits its clothes. Each point of the garment follows a triangle of MakeHuman's tights helper, a smooth suit over the skin, by three weights plus an offset, so it takes the shape of any body Ara builds, from children to heavy adults. Points that lie together, such as a turned hem and its facing, follow the same spot, so the layers keep their order. Trouser hems follow the ankle, not the foot. The skin under the garment, away from its open edges, is hidden. On a moving character, the garment's skinning is smoothed so collars and seams don't tear, and its hems ride over the shoes.
+Ara fits garments the way MakeHuman fits its clothes. Each point of the garment follows a triangle of MakeHuman's tights helper, a smooth suit over the skin, by three weights plus an offset, so it takes the shape of any body Ara builds, from children to heavy adults. Points that lie together, such as a turned hem and its facing, follow the same spot, so the layers keep their order. Trouser hems follow the ankle, not the foot. The skin under the garment, away from its open edges, is hidden. On a moving character, the garment's skinning is smoothed so collars and seams don't tear, and its hems ride over the shoes. A hat and glasses follow the skin of the head instead of the tights, and hide no skin; shoes follow the feet and shins. The inside of the cloth, seen through a hem, a cuff or a hood, is drawn in shade.
 
-`pack build` prints, for each garment, how many points it has, how much of the body it hides and how far it reaches from the skin. A garment that reaches far (more than about 10 cm) was probably not made on the reference body, or is in centimetres.
+`pack build` prints, for each garment, its slot, how many points it has, how much of the body it hides and how far it reaches from the skin (for a bag held in the hand, how far it reaches from its handle). A garment that reaches far (more than about 10 cm) was probably not made on the reference body, or is in centimetres.
 
 ## Host a pack
 
@@ -145,13 +183,13 @@ Read the source's terms before sharing a pack: some services let you use their a
 
 ### In the builder, Studio and Play
 
-**Add animations…** (at the top of the builder's animation browser, and under Studio's performance picker) opens the Packs window. Drop animation files or pack files into it, or open **Add a pack by its address** and paste one. Its animations then appear under the pack's name in the builder's animation browser and Export panel, and in Studio's performance picker and category menu. Its outfits appear in the builder's **Clothing** section, under "From" and the pack's name; **Outfit colour** tints them.
+**Add animations…** (at the top of the builder's animation browser, and under Studio's performance picker) opens the Packs window. Drop animation files or pack files into it, or open **Add a pack by its address** and paste one. Its animations then appear under the pack's name in the builder's animation browser and Export panel, and in Studio's performance picker and category menu. Its outfits appear in the builder's **Clothing** section, under "From" and the pack's name; **Outfit colour** tints them. Its tops, outer layers, bottoms and dresses join the **Top**, **Jacket** and **Bottom** lists, its shoes and hats follow Ara's own under **Footwear** and **Hat**, and its glasses, belts and bags are ticked on under **Accessories**, "From packs".
 
 Packs stay in the browser, shared by the builder, Studio and Play, and work offline. Importing asks the browser to keep them when space runs low; clearing the site's data removes them, so **Download** keeps a copy of an imported pack. The Packs window lists each pack's author, licence and source, and removes packs. A pack that your Studio film uses can't be removed until its animations and outfits are taken out of the film. Adding a pack again, or a new version of it, replaces the one there.
 
 ### In films and games
 
-A Studio film that uses a pack's animations, or has a character in a pack's outfit, lists the pack when it is saved, shared as a link or downloaded:
+A Studio film that uses a pack's animations, or has a character wearing a pack's garment, lists the pack when it is saved, shared as a link or downloaded:
 
 ```json
 "packs": [{ "id": "salsa", "name": "Salsa", "url": "https://cdn.jsdelivr.net/gh/me/moves@1.0/salsa.ara-pack.json" }]
@@ -184,16 +222,19 @@ npx ara3d export --preset "The Soldier" --pack salsa.ara-pack.json --animations 
 npx ara3d animations --pack salsa.ara-pack.json
 ```
 
-`--pack` takes a file or an address, and can be repeated. `--outfit <pack>/<garment>` dresses the characters in a pack's outfit:
+`--pack` takes a file or an address, and can be repeated. `--outfit <pack>/<garment>` dresses the characters in a pack's outfit, and `--wear <pack>/<garment>` (repeatable) puts on a garment of any other slot in place of what is worn there: a top, bottom, outer layer or dress with the character's other pieces (an outfit set's own, or the separate pieces in place of a full outfit), shoes, a hat, glasses, a belt or a bag:
 
 ```sh
 npx ara3d export --preset "The Adventurer" --pack street.ara-pack.json --outfit street/tee_and_jeans
+npx ara3d export --preset "The Female Executive" --pack street.ara-pack.json --wear street/midi_skirt --wear street/tote
 ```
+
+After a colon, `--wear` says how a piece is worn: `--wear street/tee:halfTucked` tucks only the wearer's left front tail of the tee into the bottom, `:tucked` all of it.
 
 In exported files, an animation named like another (a pack's "Walk" beside Ara's) carries the pack's name too, such as `Walk (Salsa)`.
 
-The MCP tools `create_character`, `list_animations` and `create_film` take a `packs` list of files or addresses, and films can list their packs as above.
+The MCP tools `create_character`, `list_animations` and `create_film` take a `packs` list of files or addresses, and films can list their packs as above. A character wears a pack's garment through the param its slot names: `outfit`, `top` (a top or a dress), `jacket` (an outer layer), `bottom`, `shoes`, `hat`, or `accessories` (glasses, a belt or a bag). How a top is worn goes in `garmentStyles`: `{ "street/tee": { "wear": ["halfTucked"] } }`.
 
 ## The pack file
 
-`ara3d pack build` writes the file; [pack.v1.json](https://ara3dgen.com/schemas/pack.v1.json) describes it. `kind` is `"ara-pack"` and `version` is `1`. Each animation holds its `id`, `name`, `category` and its `motion`: the length, whether it loops, its root-motion travel, the frame count, the bones it moves, the rotations and hips positions as base64, and each limb's rest direction. Each garment holds its `id`, `name`, `tags`, its fitted `mesh` (each point's body triangle, weights and offset, its faces and UVs, and the skin it hides, in Ara's proxy format, base64) and its `texture` and `normal` images as base64. The apps check every field, including that the data matches the frame and bone counts and that every garment point follows points of the body, before a pack's animations and outfits join the lists.
+`ara3d pack build` writes the file; [pack.v1.json](https://ara3dgen.com/schemas/pack.v1.json) describes it. `kind` is `"ara-pack"` and `version` is `1`. Each animation holds its `id`, `name`, `category` and its `motion`: the length, whether it loops, its root-motion travel, the frame count, the bones it moves, the rotations and hips positions as base64, and each limb's rest direction. Each garment holds its `id`, `name`, `tags`, its `slot` (left out for an outfit), `skirt`, `hold` and `heel` where they apply, its fitted `mesh` (each point's body triangle, weights and offset, its faces and UVs, the skin it hides and, optionally, its points as made on the body it was made on (`rest`, which its fit on each body is measured from), in Ara's proxy format, base64; a bag held in the hand keeps its points as made, around its handle) and its `texture` and `normal` images as base64. The apps check every field, including that the data matches the frame and bone counts and that every garment point follows points of the body, before a pack's animations and outfits join the lists.

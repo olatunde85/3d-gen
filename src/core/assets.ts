@@ -3,7 +3,7 @@
  * MakeHuman data) and a loader that works in both the browser and Node.
  */
 import { decodePack, type Pack } from './pack';
-import { setSewnPieces, type SewnSlot } from './garments/sewn';
+import { setSewnPieces, type SewnSlot, type SewnStates } from './garments/sewn';
 
 export interface AssetMaterial {
   name: string;
@@ -61,7 +61,8 @@ export function decodeTargets(p: Pack<TargetsMeta>): Pack<TargetsMeta> {
   return { meta: p.meta, arrays: { idx: p.arrays.idx, dx: out[0], dy: out[1], dz: out[2] } };
 }
 
-export type ProxyKind = 'body' | 'eyes' | 'eyebrows' | 'eyelashes' | 'hair' | 'outfit' | 'shoes' | 'hat' | 'teeth' | 'tongue';
+/** `carry`: a pack's bag held in the hand, not fitted to the body (its `rest` array holds it as made, in metres). */
+export type ProxyKind = 'body' | 'eyes' | 'eyebrows' | 'eyelashes' | 'hair' | 'outfit' | 'shoes' | 'hat' | 'teeth' | 'tongue' | 'carry';
 
 export interface ProxyMeta {
   id: string;
@@ -87,8 +88,12 @@ export interface CatalogItem {
   /** Proxy pack file (relative to assets/), for mesh assets. */
   file?: string;
   material?: AssetMaterial;
-  /** An outfit that is one sewn piece, worn as a separate top or bottom instead of a full outfit. */
+  /** An outfit that is one sewn piece, worn in a slot (a top, a bottom, over them, a dress) instead of a full outfit. */
   slot?: SewnSlot;
+  /** A sewn piece's variants by wear state (see garments/sewn). */
+  states?: SewnStates;
+  /** A sewn bottom that is a skirt (see garments/sewn). */
+  skirt?: boolean;
 }
 
 export interface Slider {
