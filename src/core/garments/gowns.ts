@@ -266,6 +266,74 @@ export function skirtHang(b: Body, P: Float32Array, mix?: GPart['skinMix']): Flo
   return Float32Array.from({ length: P.length / 3 }, (_, i) => 1 - smooth((P[i * 3 + 1] - b.L.hipY + cm(6)) / cm(10)));
 }
 
+/**
+ * A skirt's front and back bridge the dips between the legs as cloth hanging over them does: round the crotch (from the
+ * hips down to a little below it), each row of the cloth across the front is brought out to the line over its highest
+ * points, and the back's to the line over its lowest, then each column down the cloth likewise, so the cloth doesn't sink
+ * into the groin under a belly or the cleft of the seat in a V. Points move only outward, at most 2 cm, and the lift
+ * is smoothed across rows and columns.
+ */
+export function bridgeCrotch(b: Body, P: Float32Array) {
+  const crotch = crotchY(b), hip = b.L.hipY, Z = b.L.torsoZ, d = cm(1), X0 = -cm(25), nx = 51;
+  const y0 = crotch - cm(16), y1 = hip + cm(10), ny = Math.ceil((y1 - y0) / d) + 1;
+  const band = (y: number) => smooth((y - y0) / cm(5)) * smooth((y1 - y) / cm(5));
+  for (const side of [1, -1]) {
+    // The cloth's outermost point in each cell, as an outward height (z in front, -z behind).
+    const env = new Float32Array(ny * nx).fill(-Infinity);
+    for (let i = 0; i < P.length; i += 3) {
+      const r = Math.round((P[i + 1] - y0) / d), c = Math.round((P[i] - X0) / d), h = side * (P[i + 2] - Z);
+      if (r < 0 || r >= ny || c < 0 || c >= nx || h < cm(3)) continue;
+      env[r * nx + c] = Math.max(env[r * nx + c], h);
+    }
+    // Each row's and each column's heights brought up to their upper hull (across, then down).
+    const lift = new Float32Array(ny * nx);
+    const hullUp = (cells: number[]) => {
+      const hull: number[] = [], h = (k: number) => env[cells[k]] + lift[cells[k]];
+      for (let k = 0; k < cells.length; k++) {
+        if (!Number.isFinite(env[cells[k]])) continue;
+        while (hull.length >= 2) {
+          const a = hull[hull.length - 2], o = hull[hull.length - 1];
+          if ((o - a) * (h(k) - h(a)) - (k - a) * (h(o) - h(a)) >= 0) hull.pop();
+          else break;
+        }
+        hull.push(k);
+      }
+      const up: [number, number][] = [];
+      for (let q = 0; q + 1 < hull.length; q++) {
+        const a = hull[q], o = hull[q + 1];
+        for (let k = a + 1; k < o; k++) if (Number.isFinite(env[cells[k]])) up.push([cells[k], h(a) + ((h(o) - h(a)) * (k - a)) / (o - a) - h(k)]);
+      }
+      for (const [cell, by] of up) lift[cell] = Math.min(cm(2), lift[cell] + by);
+    };
+    for (let r = 0; r < ny; r++) hullUp(Array.from({ length: nx }, (_, c) => r * nx + c));
+    for (let c = 0; c < nx; c++) hullUp(Array.from({ length: ny }, (_, r) => r * nx + c));
+    // Smoothed, so the cloth bends out over the dip rather than in steps.
+    let L = lift;
+    for (let round = 0; round < 3; round++) {
+      const L2 = new Float32Array(L.length);
+      for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) {
+        let t = 0, n = 0;
+        for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+          const rr = r + dr, cc = c + dc;
+          if (rr < 0 || rr >= ny || cc < 0 || cc >= nx) continue;
+          t += L[rr * nx + cc]; n++;
+        }
+        L2[r * nx + c] = t / n;
+      }
+      L = L2;
+    }
+    const at = (x: number, y: number) => {
+      const fr = clamp((y - y0) / d, 0, ny - 1), fc = clamp((x - X0) / d, 0, nx - 1), r = Math.min(ny - 2, Math.floor(fr)), c = Math.min(nx - 2, Math.floor(fc));
+      const u = fr - r, v = fc - c;
+      return (L[r * nx + c] * (1 - v) + L[r * nx + c + 1] * v) * (1 - u) + (L[(r + 1) * nx + c] * (1 - v) + L[(r + 1) * nx + c + 1] * v) * u;
+    };
+    for (let i = 0; i < P.length; i += 3) {
+      const w = band(P[i + 1]) * smooth((side * (P[i + 2] - Z)) / cm(4));
+      if (w > 0) P[i + 2] += side * w * at(P[i], P[i + 1]);
+    }
+  }
+}
+
 /** Whether an outfit has a skirt: cloth in front of the gap between the thighs. */
 export function hasSkirt(b: Body, P: Float32Array): boolean {
   const crotch = crotchY(b);
@@ -280,7 +348,7 @@ export function hasSkirt(b: Body, P: Float32Array): boolean {
  * from the body under each point would pull the cloth between the legs apart as they part; the mix shares it between
  * the pelvis and both thighs across the whole front and back instead.
  */
-export function outfitSkirtMix(b: Body, P: Float32Array): GPart['skinMix'] | undefined {
+export function outfitSkirtMix(b: Body, P: Float32Array, edges?: number[]): GPart['skinMix'] | undefined {
   const crotch = crotchY(b);
   let hem = Infinity;
   for (let i = 1; i < P.length; i += 3) hem = Math.min(hem, P[i]);
@@ -330,7 +398,43 @@ export function outfitSkirtMix(b: Body, P: Float32Array): GPart['skinMix'] | und
     right.amount[i] *= 1 - t;
   }
   mix.push(...calves);
+  if (edges) splitAtSlits(b, P, edges, mix);
   return mix;
+}
+
+/**
+ * A skirt slit up the front or the back (its open edges near the middle reaching well above the hem, but not past the
+ * crotch): below the slit's top, the cloth on each side of it follows the leg on its own side (shared between both, an
+ * edge would hang in the air between the legs as they part, beside the leg behind). The change comes in over 10 cm
+ * below the slit's top, where the two sides still meet.
+ */
+function splitAtSlits(b: Body, P: Float32Array, edges: number[], mix: NonNullable<GPart['skinMix']>) {
+  const Z = b.L.torsoZ, crotch = crotchY(b);
+  let hem = Infinity;
+  for (let i = 1; i < P.length; i += 3) hem = Math.min(hem, P[i]);
+  for (const side of [1, -1]) {
+    let top = -Infinity, up = false;
+    for (const v of edges) {
+      if (Math.abs(P[v * 3]) >= cm(5) || side * (P[v * 3 + 2] - Z) <= cm(4)) continue;
+      if (P[v * 3 + 1] < crotch) top = Math.max(top, P[v * 3 + 1]);
+      else if (P[v * 3 + 1] < crotch + cm(10)) up = true;
+    }
+    // An opening that goes on up past the crotch is buttoned (a shirt dress), not a slit.
+    if (up || top - hem < cm(8)) continue;
+    const [, , left, right, ...calves] = mix;
+    for (let i = 0; i < P.length / 3; i++) {
+      const s = smooth((top - P[i * 3 + 1]) / cm(10)) * smooth((side * (P[i * 3 + 2] - Z)) / cm(5));
+      if (!s) continue;
+      const own = P[i * 3] > 0 ? 1 : 0;
+      for (const [l, r] of [[left, right], calves] as const) {
+        const all = l.amount[i] + r.amount[i];
+        if (!all) continue;
+        const wl = l.amount[i] / all, to = wl + (own - wl) * s;
+        l.amount[i] = all * to;
+        r.amount[i] = all * (1 - to);
+      }
+    }
+  }
 }
 
 /**

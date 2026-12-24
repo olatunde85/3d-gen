@@ -7,7 +7,7 @@ import { layerUnderJacket } from './layering';
 import { PATTERNS, type Pattern, type TexOut } from './textures';
 import { flipFlops } from './beach';
 import { setById, setStyles } from './sets';
-import { hasSkirt, outfitSkirtMix, skirtHang } from './gowns';
+import { bridgeCrotch, hasSkirt, outfitSkirtMix, skirtHang } from './gowns';
 import { sewnSlot, sewnVariant, wearStates } from './sewn';
 
 export { GARMENTS, garmentById } from './catalog';
@@ -17,9 +17,14 @@ export { sewnSlot, sewnStates, sewnVariant, setSewnPieces, WEAR_EXCLUSIVE, WEAR_
 export { archFeet } from './heels';
 export { OUTFIT_SETS, PLAIN_BOTTOM, PLAIN_TOP, setById, setStyles, sharedPieces, wearSeparates, type OutfitSet } from './sets';
 
+/** A sewn skirt's cloth bridged over the dips round the crotch (see bridgeCrotch); points in decimetres. */
+export function skirtBridge(lib: AssetLibrary, coords: Float32Array, normals: Float32Array, P: Float32Array) {
+  bridgeCrotch(makeBody(coords, normals, lib.base.arrays.regions as Uint8Array, lib.base.meta.joints), P);
+}
+
 /** How a ready-made outfit's skirt moves (see outfitSkirtMix), or undefined when it has none. */
-export function outfitSkirt(lib: AssetLibrary, coords: Float32Array, normals: Float32Array, P: Float32Array): GPart['skinMix'] | undefined {
-  return outfitSkirtMix(makeBody(coords, normals, lib.base.arrays.regions as Uint8Array, lib.base.meta.joints), P);
+export function outfitSkirt(lib: AssetLibrary, coords: Float32Array, normals: Float32Array, P: Float32Array, edges?: number[]): GPart['skinMix'] | undefined {
+  return outfitSkirtMix(makeBody(coords, normals, lib.base.arrays.regions as Uint8Array, lib.base.meta.joints), P, edges);
 }
 
 /**

@@ -6,7 +6,7 @@ import type { AssetLibrary, AssetMaterial, CatalogItem, ProxyMeta, Slider } from
 import { blendInfluences, compact, subdivide, vertexNormals, type PolyMesh } from './geometry';
 import { packGarment, packHandBag, packOutfit, packSlot } from './packs/garments';
 import { browSlitFaces, greyBrows } from './looks/brows';
-import { archFeet, buildGarments, dressing, outfitHang, outfitSkirt, outfitsUsed, sewnSlot } from './garments';
+import { archFeet, buildGarments, dressing, outfitHang, outfitSkirt, outfitsUsed, sewnSlot, skirtBridge } from './garments';
 import { legRadii, type LegRadii } from './legs';
 import { REGION } from './garments/body';
 import type { Vec3 } from './math';
@@ -22,7 +22,7 @@ import { ageToYears, type HumanParams } from './params';
 import { buildLooks, showsScalp } from './looks';
 import { skinRoughness } from './skin-rough';
 import { calibrateBlinks, EXPRESSION_WEIGHTS, faceDeltas, faceShapeDelta, faceShapeNames, sealLips, weightsArray } from './face';
-import { followLayer, hideUnder, intoWaistband, outerCover, overInner, tuckInto, type BodyFrame } from './sewn-fit';
+import { followLayer, hideUnder, intoWaistband, openEdgePoints, outerCover, overInner, tuckInto, type BodyFrame } from './sewn-fit';
 
 export interface Character {
   params: HumanParams;
@@ -572,6 +572,8 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       short[i / 3] = Math.max(0, clear - d);
     }
     liftLayers(P, short, near, bodyNormals);
+    // A sewn skirt hangs over the dips round the crotch rather than sinking into them.
+    if (pOutfit.meta.sewn && slot !== 'top' && !pOutfit.meta.legs && (outfit.skirt || pOutfit.arrays.skirt)) skirtBridge(lib, coords, bodyNormals, P);
     // A top worn over a separate bottom: where it overlaps the bottom (its hem over the waist), it is set outside it,
     // the hem moving out as one ring. Tucked in, it goes inside the bottom instead; half tucked, it is set outside
     // first, and its left front tail then goes inside.
@@ -634,7 +636,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     if (pOutfit.meta.sewn && m.skin) m = { ...m, skin: layerSkin(m, m.skin) };
     if (shoeMesh?.skin && m.skin && !free) followShoes(m, shoeMesh);
     // A dress or gown: its skirt shared between the pelvis and both thighs, so it doesn't split as the legs part.
-    const skirt = m.skin && slot !== 'top' && !pOutfit.meta.legs && outfitSkirt(lib, coords, bodyNormals, m.positions);
+    const skirt = m.skin && slot !== 'top' && !pOutfit.meta.legs && outfitSkirt(lib, coords, bodyNormals, m.positions, pOutfit.meta.sewn ? openEdgePoints(m) : undefined);
     const skirtArray = pOutfit.arrays.skirt as Uint8Array | undefined, mix = skirt ? skirtWhere(skirt, skirtArray) : undefined;
     if (mix) m = mixedSkin(m, mix, m.skin);
     // Its skirt is kept off the legs as they move (a short one keeps its own skin, and is kept off them too).

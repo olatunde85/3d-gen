@@ -98,7 +98,7 @@ export function overInner(P: Float32Array, near: Int32Array, inner: Float32Array
 }
 
 /** Points on the open edges of a mesh (its boundary: hems, cuffs, a neckline, an open front), by their faces' edges. */
-function openEdgePoints(m: PolyMesh): number[] {
+export function openEdgePoints(m: PolyMesh): number[] {
   const count = new Map<number, number>(), n = m.positions.length / 3;
   for (let f = 0, c = 0; f < m.faceSizes.length; c += m.faceSizes[f], f++)
     for (let k = 0; k < m.faceSizes[f]; k++) {
