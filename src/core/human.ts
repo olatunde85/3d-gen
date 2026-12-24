@@ -382,7 +382,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   const sewnFit = (px?: Pack<ProxyMeta>) => {
     if (!px) return undefined;
     const m = proxyMesh(px, coords, bskin, faceD);
-    if (px.meta.sewn) smoothFit(m, fit(px, lib.base.arrays.positions as Float32Array));
+    if (px.meta.sewn) smoothFit(m, sewnRest(px, lib));
     return m;
   };
   const sewnTopMesh = sewnFit(pSewnTop), sewnOuterMesh = sewnFit(pSewnOuter);
@@ -555,7 +555,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   for (const { px: pOutfit, item: outfit, slot } of worn) {
     const pre = slot === 'top' || slot === 'dress' ? sewnTopMesh : slot === 'outer' ? sewnOuterMesh : undefined;
     let m = pre ?? proxyMesh(pOutfit, coords, bskin, faceD);
-    if (pOutfit.meta.sewn && !pre) smoothFit(m, fit(pOutfit, lib.base.arrays.positions as Float32Array));
+    if (pOutfit.meta.sewn && !pre) smoothFit(m, sewnRest(pOutfit, lib));
     // Cloth fitted closer to the skin than a few millimetres (or inside it, over a full bust or broad shoulders) lets
     // the skin show through, worse as the body moves: it is lifted off the skin's surface.
     const P = m.positions, grid = new VertexGrid(coords, (v) => regions[v] !== 255), clear = 0.06;
@@ -1198,6 +1198,15 @@ function neighbours(m: PolyMesh): { deg: Uint32Array; nb: Uint32Array } {
   const nb = new Uint32Array(deg[n]), fill = deg.slice(0, n);
   edge((a, b) => { nb[fill[a]++] = b; nb[fill[b]++] = a; });
   return { deg, nb };
+}
+
+/**
+ * A sewn garment's points at rest, which smoothFit measures its fit on this body from: the garment as sewn (its `rest`
+ * array, measured on the body it was sewn on), or else as fitted to the base mesh.
+ */
+function sewnRest(px: Pack<ProxyMeta>, lib: AssetLibrary): Float32Array {
+  const rest = px.arrays.rest as Float32Array | undefined;
+  return rest && rest.length === px.meta.vertexCount * 3 ? rest : fit(px, lib.base.arrays.positions as Float32Array);
 }
 
 /**

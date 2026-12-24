@@ -234,6 +234,11 @@ export function readGarmentMesh(mesh: string, where = 'The garment'): AssetPack<
   for (let i = 0; i < uvs!.length; i++) if (!Number.isFinite(uvs![i])) fail(`${where}: mesh uvs must be numbers.`);
   for (const v of Array.from(a.deleteVerts ?? [])) if (v >= BASE_POINTS) fail(`${where}: mesh hides a point Ara's body doesn't have.`);
   if (held) return px;
+  // A cloth garment may carry its points as sewn (decimetres, on the body it was made on), which its fit is measured from.
+  if (a.rest !== undefined) {
+    if (a.rest.length !== n * 3) fail(`${where}: mesh rest doesn't match its ${n} points.`);
+    for (let i = 0; i < n * 3; i++) if (!Number.isFinite(a.rest[i]) || Math.abs(a.rest[i]) > 30) fail(`${where}: mesh rest points must lie on a body.`);
+  }
   if (!Array.isArray(m.scale) || m.scale.length !== 3) fail(`${where}: mesh has no scale references.`);
   for (const r of m.scale) if (r !== null && (!Array.isArray(r) || r.length !== 3 || r[0] >= BASE_POINTS || r[1] >= BASE_POINTS || !(r[2] > 0))) fail(`${where}: mesh scale references are wrong.`);
   return px;

@@ -29,8 +29,8 @@ import { fitGarment, heldGarment, referenceBodyObj } from '../src/core/packs/fit
 import { REGION } from '../src/core/garments/body';
 import { packOutfits, packSlot, wearPackGarment } from '../src/core/packs/garments';
 import { readGarmentFile, readObj } from '../src/three/packs/garment-file';
-import { decodePack } from '../src/core/pack';
-import { fromBase64, GARMENT_SLOTS } from '../src/core/packs/format';
+import { decodePack, encodePack } from '../src/core/pack';
+import { fromBase64, GARMENT_SLOTS, toBase64 } from '../src/core/packs/format';
 import { applyTargets, targetWeights } from '../src/core/morph';
 import { encodeCharacter } from '../src/app/share';
 
@@ -479,6 +479,12 @@ await check('broken garments are refused with a reason', async () => {
   throws(() => parsePack(JSON.stringify({ ...garmentPack, garments: [{ ...g, mesh: btoa('nonsense') }] })), /mesh/, 'bad mesh');
   throws(() => parsePack(JSON.stringify({ ...garmentPack, garments: [g, g] })), /Two garments/, 'same id twice');
   throws(() => parsePack(JSON.stringify({ ...good, garments: [{ ...g, id: good.animations![0].id }] })), /both have the id/, 'animation and garment ids clash');
+  // A garment may carry its points as made (its rest), which must match its points and lie on a body.
+  const px = decodePack(fromBase64(g.mesh)), n = (px.meta as { vertexCount: number }).vertexCount;
+  const withRest = (rest: Float32Array) => ({ ...garmentPack, garments: [{ ...g, mesh: toBase64(encodePack(px.meta, { ...px.arrays, rest })) }] });
+  parsePack(JSON.stringify(withRest(new Float32Array(n * 3).fill(1))));
+  throws(() => parsePack(JSON.stringify(withRest(new Float32Array(n * 3 - 3)))), /rest doesn't match/, 'short rest');
+  throws(() => parsePack(JSON.stringify(withRest(new Float32Array(n * 3).fill(99)))), /rest points must lie on a body/, 'rest far off');
   throws(() => readObj('v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3', 'flat.obj'), /UV/, 'no UVs');
   await assert.rejects(buildPack({ id: 'x-garments', name: 'X', garments: [{ file: 'vest.obj', texture: 'vest.png' }] }, read), /character data/);
 });

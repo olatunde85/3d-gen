@@ -17,6 +17,10 @@
  *   bodice, a waistband) to 255 (a skirt's free cloth), values between feathering the join. A skirt past the knees
  *   moves as a blend of the pelvis and both legs (see outfitSkirtMix) rather than splitting with them; the array says
  *   where that blend applies. Without it, all the cloth below the hips that spans the gap between the legs counts.
+ * - `rest` (Float32Array, three values per vertex, in the offsets' units): the piece as sewn, on the body it was sewn
+ *   and measured on. A fitted piece's points follow the body as their neighbours do, measured from this shape; without
+ *   it, from the piece fitted to the base mesh, which brings the base mesh's own small shapes (a crotch, the bust's
+ *   points) onto the cloth.
  */
 export type SewnSlot = 'top' | 'bottom' | 'outer' | 'dress';
 
