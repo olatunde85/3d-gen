@@ -64,8 +64,8 @@ export interface Piece {
 
 /** The colours a solid piece can be dyed, beside the colours it is made in. */
 export const DYES: [string, string][] = [
-  ['Black', '#1c1c1e'], ['Ivory', '#efeadf'], ['Stone', '#c6bca8'], ['Camel', '#b0814f'], ['Rust', '#a24b2a'], ['Burgundy', '#682231'],
-  ['Rose', '#d49ea2'], ['Butter', '#e6d08a'], ['Olive', '#5d6240'], ['Forest', '#2e4a36'], ['Sky', '#9bb7d4'], ['Cobalt', '#2b4ea0'], ['Navy', '#1f2942'], ['Charcoal', '#3a3a3e'],
+  ['Black', '#1c1c1e'], ['Ivory', '#efeadf'], ['Stone', '#c6bca8'], ['Camel', '#a3845f'], ['Rust', '#a24b2a'], ['Burgundy', '#682231'],
+  ['Rose', '#d49ea2'], ['Butter', '#e6d08a'], ['Olive', '#5d6240'], ['Forest', '#2e4a36'], ['Sky', '#9bb7d4'], ['Cobalt', '#33508c'], ['Navy', '#1f2942'], ['Charcoal', '#3a3a3e'],
 ];
 
 /** A model to dress: a body, face and hair (no clothes), from `style/muses.json`, with a portrait `style/muse_<id>.jpg`. */

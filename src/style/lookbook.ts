@@ -31,6 +31,8 @@ const SLOTS: Slot[] = ['top', 'jacket', 'bottom', 'shoes'];
 const TOGGLES: [WearState, string, string, string][] = [['open', 'Front', 'Closed', 'Open'], ['rolled', 'Sleeves', 'Down', 'Rolled'], ['long', 'Sleeves', 'Short', 'Long'], ['cuffed', 'Hems', 'Plain', 'Cuffed']];
 /** Short names for the ways of wearing, under a piece's name. */
 const WEAR_WORDS: Record<WearState, string> = { tucked: 'tucked', halfTucked: 'half tuck', open: 'open', long: 'long sleeves', rolled: 'rolled', cuffed: 'cuffed' };
+/** Short words for each choice on a way-to-wear card (off, on). */
+const CARD_WORDS: Partial<Record<WearState, [string, string]>> = { open: ['Closed', 'Open'], rolled: ['Unrolled', 'Rolled'], long: ['Short sleeve', 'Long sleeve'], cuffed: ['Plain hem', 'Cuffed'] };
 const VIEWS: [string, number][] = [['Front', 0], ['¾', -28], ['Side', -90], ['Back', 180]];
 const MOVES: [string, string][] = [['Stand', 'idle'], ['Walk', 'walk'], ['Turn', 'turn']];
 /** Where each slot's label points on the character (a bone), on a phone. */
@@ -44,7 +46,7 @@ const STYLE_JEWELLERY = JEWELLERY.filter((j) => ['watch_gold', 'watch_silver', '
 
 type Tab = 'outfit' | 'extras' | 'muse' | 'pose';
 interface State {
-  look: string; tab: Tab; outfitView: 'wear' | 'swap'; swap: Slot; filter: 'all' | 'women' | 'men' | 'dresses'; stage: string; view: number; motion: string;
+  look: string; tab: Tab; swap: Slot; filter: 'all' | 'women' | 'men' | 'dresses'; stage: string; view: number; motion: string;
   /** The muse last chosen for each wearer. */
   muses: Partial<Record<'women' | 'men', string>>;
 }
@@ -54,7 +56,7 @@ const saved = (): Partial<State> => { try { return JSON.parse(localStorage.getIt
 export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Previews) {
   const { store, viewer } = ctx;
   const firstVisit = !saved().look;
-  const st: State = { look: w.looks[0]?.id ?? '', tab: 'outfit', outfitView: 'wear', swap: 'top', filter: 'all', stage: 'wall', view: 0, motion: 'idle', muses: {}, ...saved() };
+  const st: State = { look: w.looks[0]?.id ?? '', tab: 'outfit', swap: 'top', filter: 'all', stage: 'wall', view: 0, motion: 'idle', muses: {}, ...saved() };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* storage unavailable */ } };
   const look = () => w.looks.find((l) => l.id === st.look);
   const p = () => store.params;
@@ -149,32 +151,51 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   const group = (title: string, ...items: HTMLElement[]) => el('div', { className: 'group' }, gtitle(title), ...items);
 
   // ── Strips: cards of a set size that wrap onto rows; only when there are more than the space holds do they scroll sideways ──
-  const GAP = 8;
-  /** Lays out the strip in `box` (with the room the box has left over), or in `h` pixels in a sheet. */
-  const fit = (s: HTMLElement, avail: number) => {
-    const n = s.children.length, W = s.clientWidth - 6, d = s.dataset;
-    const ratio = +d.ratio!, label = +d.label!, max = +d.max!, min = +d.min!;
-    const tall = (cw: number) => Math.round(cw / ratio + label);
-    let cw = max, cols = 0, rows = 0, wrap = false;
-    for (; cw >= min; cw -= 2) {
-      cols = Math.max(1, Math.floor((W + GAP) / (cw + GAP))); rows = Math.max(1, Math.floor((avail + GAP) / (tall(cw) + GAP)));
-      if (cols * rows >= n) { wrap = true; break; }
-    }
-    if (!wrap) { cw = min; rows = Math.max(1, Math.floor((avail + GAP) / (tall(cw) + GAP))); }
-    s.classList.toggle('scrolls', !wrap);
-    s.style.gridTemplateColumns = wrap ? `repeat(${Math.min(cols, n)}, ${cw}px)` : '';
-    s.style.gridTemplateRows = wrap ? '' : `repeat(${rows}, ${tall(cw)}px)`;
-    s.style.gridAutoColumns = wrap ? '' : `${cw}px`;
-    s.style.setProperty('--ph', `${Math.round(cw / ratio)}px`);
+  const GAP_X = 8, GAP_Y = 10;
+  const dims = (s: HTMLElement) => { const d = s.dataset; return { n: s.children.length, W: s.clientWidth - 10, ratio: +d.ratio!, label: +d.label!, max: +d.max!, min: +d.min! }; };
+  const tallOf = (s: HTMLElement, cw: number) => { const d = dims(s); return Math.round(cw / d.ratio + d.label); };
+  /** The height the strip's cards take at width `cw`, wrapped across its width. */
+  const wrapped = (s: HTMLElement, cw: number) => {
+    const d = dims(s), cols = Math.max(1, Math.floor((d.W + GAP_X) / (cw + GAP_X))), rows = Math.ceil(d.n / cols);
+    // + 10: the strip's padding, the room for a chosen card's ring.
+    return { cols: Math.min(cols, d.n), h: rows * tallOf(s, cw) + (rows - 1) * GAP_Y + 10 };
   };
-  /** Fits the strip in a box to the height the box's other contents leave it. */
+  const wrapAt = (s: HTMLElement, cw: number) => {
+    s.classList.remove('scrolls');
+    Object.assign(s.style, { gridTemplateColumns: `repeat(${wrapped(s, cw).cols}, ${cw}px)`, gridTemplateRows: '', gridAutoColumns: '' });
+    s.style.setProperty('--ph', `${Math.round(cw / dims(s).ratio)}px`);
+  };
+  const scrollAt = (s: HTMLElement, cw: number, h: number) => {
+    // Less the strip's padding and its scrollbar.
+    const rows = Math.max(1, Math.floor((h - 20 + GAP_Y) / (tallOf(s, cw) + GAP_Y)));
+    s.classList.add('scrolls');
+    Object.assign(s.style, { gridTemplateColumns: '', gridTemplateRows: `repeat(${rows}, ${tallOf(s, cw)}px)`, gridAutoColumns: `${cw}px` });
+    s.style.setProperty('--ph', `${Math.round(cw / dims(s).ratio)}px`);
+  };
+  /**
+   * Lays out the strips sharing `avail` pixels: the largest cards (up to each strip's max) at which every card of
+   * every strip fits, wrapped; if even the smallest don't, each scrolls sideways in its share of the room.
+   */
+  const fit = (strips: HTMLElement[], avail: number) => {
+    if (!strips.length) return;
+    for (let k = 1; k >= 0; k -= 0.03) {
+      const cws = strips.map((s) => { const d = dims(s); return Math.max(d.min, Math.round(d.min + (d.max - d.min) * k)); });
+      const need = strips.reduce((t, s, i) => t + wrapped(s, cws[i]).h, 0) + GAP_Y * 0;
+      if (need <= avail) { strips.forEach((s, i) => wrapAt(s, cws[i])); return; }
+    }
+    // Even the smallest don't all fit: the strips before the last keep their cards wrapped, the last scrolls in what's left.
+    let left = avail;
+    strips.slice(0, -1).forEach((s) => { wrapAt(s, dims(s).min); left -= wrapped(s, dims(s).min).h; });
+    const last = strips[strips.length - 1];
+    if (wrapped(last, dims(last).min).h <= left) wrapAt(last, dims(last).min); else scrollAt(last, dims(last).min, left);
+  };
+  /** Fits the strips in a box to the height its other contents leave them. */
   const fitBox = (box: HTMLElement) => {
-    const s = box.querySelector<HTMLElement>(':scope > .hstrip');
-    if (!s) return;
-    if (s.dataset.h) return fit(s, +s.dataset.h);
-    const others = [...box.children].filter((c) => c !== s).reduce((t, c) => t + (c as HTMLElement).offsetHeight, 0);
+    const strips = [...box.querySelectorAll<HTMLElement>('.hstrip')].filter((s) => !s.dataset.h);
     const cs = getComputedStyle(box), gap = parseFloat(cs.rowGap) || 0;
-    fit(s, box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - others - gap * (box.children.length - 1));
+    // Everything in the box but the strips themselves (a strip may sit inside a group, with its title).
+    const used = [...box.children].reduce((t, c) => t + (c as HTMLElement).offsetHeight, 0) - strips.reduce((t, s) => t + s.offsetHeight, 0);
+    fit(strips, box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - used - gap * (box.children.length - 1) - 2);
   };
   const fitted = new ResizeObserver((all) => { for (const e of all) fitBox(e.target as HTMLElement); });
   const watch = (box: HTMLElement) => { fitted.observe(box); requestAnimationFrame(() => fitBox(box)); };
@@ -194,7 +215,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     const can = states(id), dims: [WearState | null, string][][] = [];
     const tucks = slot === 'top' ? can.filter((x) => x === 'tucked' || x === 'halfTucked') : [];
     if (tucks.length) dims.push([[null, 'Untucked'], ...tucks.map((t): [WearState, string] => [t, t === 'tucked' ? 'Tucked' : 'Half tuck'])]);
-    for (const [s, title, off, onName] of TOGGLES) if (can.includes(s)) dims.push([[null, title === 'Sleeves' && off === 'Down' ? 'Sleeves down' : off], [s, title === 'Sleeves' && onName === 'Rolled' ? 'Sleeves rolled' : onName]]);
+    for (const [s, , off, onName] of TOGGLES) if (can.includes(s)) dims.push([[null, CARD_WORDS[s]?.[0] ?? off], [s, CARD_WORDS[s]?.[1] ?? onName]]);
     for (const d of dims) out = out.flatMap((o) => d.map(([s, word]) => ({ states: s ? [...o.states, s] : o.states, words: [...o.words, word] })));
     return out;
   };
@@ -208,7 +229,9 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
       out = out.flatMap((o) => ways.map((wy) => {
         const gs = { ...o.patch.garmentStyles!, [id]: { ...p().garmentStyles[id], wear: wy.states } };
         // In the whole outfit the layer's words say whose they are ("Layer open").
-        const words = list.length > 1 && s === 'jacket' ? [`Layer ${wy.words.join(', ').toLowerCase()}`] : wy.words;
+        // The layer's words say whose they are only when the top uses the same ones.
+        const clash = s === 'jacket' && list.some((x) => x !== 'jacket' && pieceWays(x).some((v) => v.words.some((t) => wy.words.includes(t))));
+        const words = clash ? wy.words.map((t) => `Layer ${t.toLowerCase()}`) : wy.words;
         // One line per choice.
         return { patch: { garmentStyles: gs }, label: [o.label, ...words].filter(Boolean).join('\n'), on: o.on && [...wy.states].sort().join() === now };
       }));
@@ -219,7 +242,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     const vs = variants(slots);
     if (vs.length < 2) return el('p', { className: 'tabnote', textContent: 'These pieces are worn one way. Swap them, or change their colours.' });
     const lines = Math.max(...vs.map((v) => v.label.split('\n').length));
-    return strip(`cards lines${lines}`, vs.map((v) => card(v.label, v.patch, v.on)), 0.75, 8 + 14 * lines, 100, 64, h);
+    return strip(`cards lines${lines}`, vs.map((v) => card(v.label, v.patch, v.on)), 0.75, 8 + 14 * lines, 84, 54, h);
   };
 
   /** The colours a slot's piece comes in, then the colours it can be dyed: one row of swatches, worn at once. */
@@ -265,19 +288,10 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   const panel = $('#panel');
   const TABS: [Tab, string][] = [['outfit', 'Outfit'], ['extras', 'Shoes & accessories'], ['muse', 'Muse'], ['pose', 'Pose & set']];
   const outfitTab = (box: HTMLElement) => {
-    box.append(seg([['wear', 'Ways to wear'], ['swap', 'Swap']], st.outfitView, (v) => { st.outfitView = v; save(); renderPanel(); }));
-    if (st.outfitView === 'wear') {
-      const list: Slot[] = ['top', 'jacket', 'bottom'];
-      const l = look();
-      box.append(waysStrip(list), el('div', { className: 'crows' }, gtitle('Colourway'), ...list.map((s) => colours(s)).filter((x): x is HTMLElement => !!x)));
-      if (l?.note && wearsLook(p(), l)) box.append(el('div', { className: 'note' }, gtitle('Style note'), el('p', { textContent: l.note })));
-      return;
-    }
-    const slot = st.swap;
-    box.append(seg<Slot>([['top', isDress() ? 'Dress' : 'Top'], ['bottom', 'Bottom'], ['jacket', 'Layer']], slot, (s) => { st.swap = s; save(); renderPanel(); }, 'seg2'),
-      strip(`tiles ${slot}`, swapTiles(slot), 0.75, 32, 92, 64));
-    const c = colours(slot, false);
-    if (c) box.append(c);
+    const list: Slot[] = ['top', 'jacket', 'bottom'], slot = st.swap;
+    const sw = el('div', { className: 'swaphead' }, gtitle('Swap'), seg<Slot>([['top', isDress() ? 'Dress' : 'Top'], ['bottom', 'Bottom'], ['jacket', 'Layer']], slot, (x) => { st.swap = x; save(); renderPanel(); }, 'seg2'));
+    box.append(group('Ways to wear', waysStrip(list)), el('div', { className: 'group' }, sw, strip(`tiles ${slot}`, swapTiles(slot), 0.75, 34, 72, 46)),
+      el('div', { className: 'crows' }, gtitle('Colourway'), ...list.map((x) => colours(x)).filter((x): x is HTMLElement => !!x)));
   };
   const extrasTab = (box: HTMLElement) => {
     const q = p();
@@ -421,7 +435,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     }
     const title = what === 'muse' ? 'Muse' : what === 'pose' ? 'Pose & set' : what === 'extras' ? 'Accessories' : slotName(what);
     sheet.replaceChildren(el('div', { className: 'grab' }), el('div', { className: 'sheet-head' }, el('b', { textContent: title }), close), body);
-    for (const st of body.querySelectorAll<HTMLElement>('.hstrip')) { st.dataset.h ??= '300'; requestAnimationFrame(() => fit(st, +st.dataset.h!)); }
+    for (const st of body.querySelectorAll<HTMLElement>('.hstrip')) { st.dataset.h ??= '300'; requestAnimationFrame(() => fit([st], +st.dataset.h!)); }
   }
   const museBtn = el('button', { className: 'muse-btn', ariaLabel: 'Muse' });
   museBtn.addEventListener('click', () => openSheet('muse'));
