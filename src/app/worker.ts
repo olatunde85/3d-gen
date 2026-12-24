@@ -6,6 +6,7 @@
 import { AssetLibrary, fetchSource } from '../core/assets';
 import { buildHuman, type Character } from '../core/human';
 import { neededTargets } from '../core/morph';
+import { packGarmentsWorn } from '../core/packs/format';
 import type { HumanParams } from '../core/params';
 import type { ExportFile, ExportSettings } from '../export';
 import type { Equipment } from '../core/props/equip';
@@ -73,7 +74,7 @@ async function handle(m: ToWorker) {
       post({ type: 'built', id: m.id, ch: current, textures: unsent(L) });
     } else if (m.type === 'build') {
       await L.loadTargets(neededTargets(L, m.params));
-      if (m.params.outfit.includes('/')) await packsSynced;
+      if (packGarmentsWorn(m.params).length) await packsSynced;
       current = await buildHuman(L, m.params, { onStage: (label) => post({ type: 'progress', id: m.id, label }) });
       post({ type: 'built', id: m.id, ch: current, textures: unsent(L) });
     } else {

@@ -60,3 +60,18 @@ export function sewnVariant(id: string, wear: readonly string[] = []): string {
   }
   return at;
 }
+
+/**
+ * The wear states a piece can be worn in, in the order of WEAR_STATES: `tucked` for a top; the others where the piece,
+ * or a variant it leads to, has a variant for them.
+ */
+export function sewnStates(id: string): WearState[] {
+  const has = new Set<WearState>(sewnSlot(id) === 'top' ? ['tucked'] : []), seen = new Set<string>();
+  const walk = (at: string) => {
+    if (seen.has(at)) return;
+    seen.add(at);
+    for (const [k, v] of Object.entries(pieces.get(at)?.states ?? {}) as [WearState, string][]) if (v && sewnSlot(v) === sewnSlot(id)) { has.add(k); walk(v); }
+  };
+  walk(id);
+  return WEAR_STATES.filter((w) => has.has(w));
+}

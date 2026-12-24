@@ -7,7 +7,7 @@ import { ageToYears, DETAILS, OUTFIT_PATTERN_LABELS, OUTFIT_PATTERNS, yearsToAge
 import type { Ctx } from './context';
 import { color, macro, none, picker, section, selectRow, slider, thumb } from './controls';
 import { $, el } from './dom';
-import { accessoriesPanel, HAT_ENTRIES, hatStyle, shoeStyle, outfitSetEntries, outfitSetStyle, packOutfitsPanel, piecesPanel } from './sidebar-clothing';
+import { accessoriesPanel, HAT_ENTRIES, hatStyle, shoeStyle, outfitSetEntries, outfitSetStyle, packAccessoriesPanel, packOutfitsPanel, packSlotPicker, piecesPanel } from './sidebar-clothing';
 import { carryPanel, earringPanel, hairPanel, tattooPanel, vehiclePanel, weaponPanel } from './sidebar-looks';
 
 export function sidebar(ctx: Ctx): void {
@@ -53,10 +53,10 @@ export function sidebar(ctx: Ctx): void {
       el('div', { className: 'sub', textContent: 'Footwear' }),
       picker(ctx, cat.shoes, 'shoes', ([['none', 'Barefoot'], ['sandals', 'Sandals'], ['combat_boots', 'Combat boots'], ['heels', 'High heels'], ['flipflops', 'Flip-flops'], ['sneakers', 'Sneakers'], ['loafers', 'Loafers'], ['oxfords', 'Oxfords'], ['slides', 'Slides']] as const)
         .map(([id, name]) => ({ id, name, src: thumb(`picker-thumbs/shoes-${id}.png`) }))),
-      shoeStyle(ctx),
-      el('div', { className: 'sub', textContent: 'Hat' }), picker(ctx, cat.hats, 'hat', [...none('picker-thumbs/hat-none.png'), ...HAT_ENTRIES]), hatStyle(ctx),
+      packSlotPicker(ctx, 'feet'), shoeStyle(ctx),
+      el('div', { className: 'sub', textContent: 'Hat' }), picker(ctx, cat.hats, 'hat', [...none('picker-thumbs/hat-none.png'), ...HAT_ENTRIES]), packSlotPicker(ctx, 'hat'), hatStyle(ctx),
     ),
-    section('Accessories', true, accessoriesPanel(ctx), earringPanel(ctx)),
+    section('Accessories', true, accessoriesPanel(ctx), packAccessoriesPanel(ctx), earringPanel(ctx)),
     section('Props', false, weaponPanel(ctx), carryPanel(ctx), vehiclePanel(ctx)),
   );
 

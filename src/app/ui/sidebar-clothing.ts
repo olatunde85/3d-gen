@@ -1,10 +1,11 @@
 /** Sidebar: separate clothing pieces, garment styles, underwear and accessories. */
-import { GARMENTS, garmentById, type GarmentDef, OUTFIT_SETS, PATTERNS, setById, setStyles, sharedPieces } from '../../core/garments';
+import { GARMENTS, garmentById, type GarmentDef, OUTFIT_SETS, PATTERNS, sewnStates, setById, setStyles, sharedPieces, type WearState } from '../../core/garments';
 import { ageToYears, type HumanParams } from '../../core/params';
 import { CARRY_STYLES } from '../../core/props/carry';
 import type { Ctx } from './context';
 import { picker, selectRow, thumb, type PickerExtra } from './controls';
-import { packOutfits } from '../../core/packs/garments';
+import { packOutfits, packSlot, wearPackGarment } from '../../core/packs/garments';
+import type { GarmentSlot } from '../../core/packs/format';
 import { onPacksChange } from '../../core/packs/registry';
 import { el } from './dom';
 
@@ -65,12 +66,20 @@ export function piecesPanel(ctx: Ctx) {
   // Sewn pieces from the asset catalog (a polo, chinos) come first, then the generated garments. A dress is picked as a
   // top and an outer layer as a jacket; a piece's variants (worn open, rolled) come from how it is worn, not the list.
   const sewn = ctx.lib.catalog.outfits, variants = new Set(sewn.flatMap((o) => Object.values(o.states ?? {})));
+  // A loaded pack's tops, bottoms, outer layers and dresses follow, under the pack's name.
   const slots = { top: ['top', 'dress'], jacket: ['outer'], bottom: ['bottom'] } as const;
   const opts = (slot: 'top' | 'jacket' | 'bottom', none: string): [string, string][] => [
     ['none', none],
     ...sewn.filter((o) => o.slot && (slots[slot] as readonly string[]).includes(o.slot) && !variants.has(o.id)).map((o) => [o.id, o.name] as [string, string]),
     ...GARMENTS.filter((g) => g.slot === slot && g.id !== 'briefs' && !g.setOnly).map((g) => [g.id, g.label] as [string, string]),
+    ...packOutfits().filter((o) => (slots[slot] as readonly string[]).includes(o.slot)).map((o) => [o.id, `${o.name} (${o.pack.name})`] as [string, string]),
   ];
+  const row = (label: string, key: 'top' | 'jacket' | 'bottom', none: string) => {
+    const r = selectRow(ctx, label, opts(key, none), () => store.params[key], (v) => pick({ [key]: v }));
+    const sel = r.querySelector('select')!;
+    onPacksChange(() => { sel.replaceChildren(...opts(key, none).map(([v, l]) => new Option(l, v))); sel.value = store.params[key]; });
+    return r;
+  };
   // Always available: picking a top or bottom while a full outfit is worn switches to separate pieces
   // (an outfit set's pieces and colours carry over).
   const pick = (patch: Partial<HumanParams>) => {
@@ -83,14 +92,17 @@ export function piecesPanel(ctx: Ctx) {
   const panel = el('div', { className: 'pieces' },
     note,
     el('div', { className: 'sub', textContent: 'Top' }),
-    selectRow(ctx, 'Top', opts('top', 'None (shirtless / topless)'), () => store.params.top, (v) => pick({ top: v })),
+    row('Top', 'top', 'None (shirtless / topless)'),
+    wearToggles(ctx, 'top'),
     styleControls(ctx, () => store.params.top),
     el('div', { className: 'hint', textContent: 'Topless is available for adult characters; under-18 female characters automatically get a top.' }),
     el('div', { className: 'sub', textContent: 'Jacket' }),
-    selectRow(ctx, 'Jacket', opts('jacket', 'None'), () => store.params.jacket, (v) => pick({ jacket: v })),
+    row('Jacket', 'jacket', 'None'),
+    wearToggles(ctx, 'jacket'),
     styleControls(ctx, () => store.params.jacket),
     el('div', { className: 'sub', textContent: 'Bottom' }),
-    selectRow(ctx, 'Bottom', opts('bottom', 'None'), () => store.params.bottom, (v) => pick({ bottom: v })),
+    row('Bottom', 'bottom', 'None'),
+    wearToggles(ctx, 'bottom'),
     styleControls(ctx, () => store.params.bottom),
     underwearToggle(ctx),
   );
@@ -103,6 +115,40 @@ export function piecesPanel(ctx: Ctx) {
   store.on('sync', show);
   show();
   return panel;
+}
+
+const WEAR_LABELS: Record<WearState, string> = { tucked: 'Tucked in', open: 'Open', rolled: 'Rolled sleeves', cuffed: 'Cuffed' };
+
+/**
+ * How the sewn piece in a slot is worn: a box for each state it can be worn in (a top tucked in, worn over a bottom; a
+ * shirt open, its sleeves rolled; trousers cuffed), shown only for those. The states are kept per piece.
+ */
+function wearToggles(ctx: Ctx, key: 'top' | 'jacket' | 'bottom') {
+  const { store } = ctx;
+  const box = el('div', { className: 'wear' });
+  let shown = '';
+  const render = () => {
+    const p = store.params, id = p.outfit === 'none' ? p[key] : '';
+    const states = id ? sewnStates(id).filter((w) => w !== 'tucked' || (p.bottom !== 'none' && p.bottom !== 'briefs')) : [];
+    const key2 = `${id}:${states.join(',')}`;
+    if (key2 !== shown) {
+      shown = key2;
+      box.replaceChildren(...states.map((w) => {
+        const input = el('input', { type: 'checkbox' });
+        input.dataset.wear = w;
+        input.addEventListener('change', () => {
+          const st = store.params.garmentStyles[id] ?? {}, wear = (st.wear ?? []).filter((x) => x !== w);
+          store.set({ garmentStyles: { ...store.params.garmentStyles, [id]: { ...st, wear: input.checked ? [...wear, w] : wear } } });
+        });
+        return el('label', { className: 'acc' }, input, WEAR_LABELS[w]);
+      }));
+    }
+    const on = store.params.garmentStyles[id]?.wear ?? [];
+    box.querySelectorAll<HTMLInputElement>('input').forEach((i) => (i.checked = on.includes(i.dataset.wear as WearState)));
+  };
+  store.on('sync', render);
+  render();
+  return box;
 }
 
 /** Underwear on/off. Off (bottomless) is only possible for adult characters. */
@@ -196,7 +242,7 @@ export function packOutfitsPanel(ctx: Ctx) {
   const box = el('div');
   const render = () => {
     const groups = new Map<string, { name: string; items: PickerExtra[] }>();
-    for (const o of packOutfits()) {
+    for (const o of packOutfits().filter((x) => x.slot === 'outfit')) {
       const g = groups.get(o.pack.id) ?? groups.set(o.pack.id, { name: o.pack.name, items: [] }).get(o.pack.id)!;
       g.items.push({ id: o.id, name: o.name });
     }
@@ -206,6 +252,57 @@ export function packOutfitsPanel(ctx: Ctx) {
   onPacksChange(() => {
     render();
     if (ctx.store.params.outfit.includes('/')) ctx.store.set({});
+  });
+  return box;
+}
+
+/**
+ * A loaded pack's shoes (`feet`, picked as `shoes`) or hats (`hat`), as entries like the built-in ones, under the
+ * pack each comes from.
+ */
+export function packSlotPicker(ctx: Ctx, slot: 'feet' | 'hat') {
+  const box = el('div'), key = slot === 'feet' ? 'shoes' : 'hat';
+  const render = () => {
+    const groups = new Map<string, { name: string; items: PickerExtra[] }>();
+    for (const o of packOutfits().filter((x) => x.slot === slot)) (groups.get(o.pack.id) ?? groups.set(o.pack.id, { name: o.pack.name, items: [] }).get(o.pack.id)!).items.push({ id: o.id, name: o.name });
+    box.replaceChildren(...[...groups.values()].flatMap((g) => [el('div', { className: 'hint', textContent: `From ${g.name}` }), picker(ctx, [], key, g.items)]));
+  };
+  render();
+  onPacksChange(() => {
+    render();
+    if (ctx.store.params[key].includes('/')) ctx.store.set({});
+  });
+  return box;
+}
+
+const ACCESSORY_SLOTS: readonly GarmentSlot[] = ['glasses', 'belt', 'bag'];
+/**
+ * A loaded pack's glasses, belts and bags, each on or off. One of each is worn: another of the same kind takes its
+ * place. A bag is held in the left hand when no other bag is (or worn on the body, as its pack says).
+ */
+export function packAccessoriesPanel(ctx: Ctx) {
+  const { store } = ctx;
+  const box = el('div');
+  const render = () => {
+    box.replaceChildren();
+    const list = packOutfits().filter((o) => ACCESSORY_SLOTS.includes(o.slot));
+    if (list.length) box.append(el('div', { className: 'sub', textContent: 'From packs' }));
+    for (const o of list) {
+      const input = el('input', { type: 'checkbox' });
+      input.addEventListener('change', () => {
+        const p = store.params;
+        store.set(p.accessories.includes(o.id) ? { accessories: p.accessories.filter((a) => a !== o.id) } : wearPackGarment(p, o.id));
+        store.emit('sync');
+      });
+      store.on('sync', () => (input.checked = store.params.accessories.includes(o.id)));
+      input.checked = store.params.accessories.includes(o.id);
+      box.append(el('label', { className: 'acc' }, input, `${o.name} (${o.slot}, ${o.pack.name})`));
+    }
+  };
+  render();
+  onPacksChange(() => {
+    render();
+    if (store.params.accessories.some((a) => a.includes('/') && !packSlot(a))) store.set({ accessories: store.params.accessories.filter((a) => !a.includes('/') || packSlot(a)) });
   });
   return box;
 }

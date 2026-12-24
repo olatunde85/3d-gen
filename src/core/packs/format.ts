@@ -103,6 +103,11 @@ export interface Pack {
   garments?: PackGarment[];
 }
 
+/** The pack garments a character wears (its outfit, pieces, shoes, hat and accessories that name one). */
+export function packGarmentsWorn(p: { outfit: string; top: string; jacket: string; bottom: string; shoes: string; hat: string; accessories: readonly string[] }): string[] {
+  return [p.outfit, p.top, p.jacket, p.bottom, p.shoes, p.hat, ...p.accessories].filter((id) => PACK_ITEM_ID.test(id));
+}
+
 /** The pack and item of a full item ID ("salsa/basic"), or undefined for Ara's own items. */
 export function splitItemId(id: string): { pack: string; item: string } | undefined {
   const m = PACK_ITEM_ID.exec(id);
