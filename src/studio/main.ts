@@ -1026,7 +1026,7 @@ async function start() {
   }catch(e){notify((e as Error).message);try{recover();}catch{ /* Keep the default project if saved data is invalid. */ }}
   renderUI();
   try{
-    const assets=new URL(`${BASE}assets/`,location.href).href;lib=await new AssetLibrary(fetchSource(assets)).initCatalog();engine=new Engine(lib,assets);if(hasSet(project.template))await loadSet(project.template).catch(e=>notify((e as Error).message));else announceMissingSet(project.template);await syncActors();seatCharacters(false);loading=false;renderUI();
+    await loadCast();
     // The added scene loads its set while the rest starts, so drop the link now: a reload must not add it again.
     if(sceneInSet){hash.delete('set');historyReplaceHash(hash.toString());const before=film().length;await addScene(false,sceneInSet);notify(film().length>before?`Added a scene in the ${sceneById.get(sceneInSet)!.name.toLowerCase()} after this one.`:'Your film has the most scenes it can hold: change a scene\'s set to use this one.');}
     // A link can carry a film (#film=…, or #src= for a hosted file): it opens like a file from disk.
@@ -1042,8 +1042,36 @@ async function start() {
       historyReplaceHash(hash.toString());if(returned)sessionStorage.removeItem(HANDOFF);
     }
     tour.ready();usageReady();
-  }catch(e){countOnce('error','studio:load');$('loading-label').textContent='The cast could not load.';$('loading').querySelector('span:last-child')!.textContent='Reload to try again.';notify((e as Error).message);}
+  }catch(e){castFailed(e);}
 }
+/** The set and the characters of the open scene, with Ara's data and the character builder ready first. */
+async function loadCast(){
+  const assets=new URL(`${BASE}assets/`,location.href).href;
+  if(!lib)lib=await new AssetLibrary(fetchSource(assets)).initCatalog();
+  if(!engine)engine=new Engine(lib,assets);
+  if(hasSet(project.template))await loadSet(project.template).catch(e=>notify((e as Error).message));else announceMissingSet(project.template);
+  await syncActors();seatCharacters(false);loading=false;renderUI();
+}
+// A cast that can't load offers a way on: try again with a fresh character builder, or start a new project (undo
+// brings the film back), so no one is left on a frame they can't leave.
+function castFailed(e:unknown){
+  countOnce('error','studio:load');
+  $('loading').classList.add('failed');$('loading-label').textContent='The cast could not load.';$('loading-detail').textContent='Try again, or start a new project: undo brings this film back.';notify((e as Error).message);
+  $('load-actions').hidden=false;button('retry-cast').disabled=button('fresh-cast').disabled=false;
+}
+async function retryCast(fresh:boolean){
+  button('retry-cast').disabled=button('fresh-cast').disabled=true;
+  $('loading').classList.remove('failed');$('load-actions').hidden=true;
+  $('loading-label').textContent='Preparing your set…';$('loading-detail').textContent='Building your Ara character';
+  if(fresh){remember();setFilm([blankProject()],0);selectedActor=project.actors[0].id;selected=0;characterSelected=false;cameraSelection=true;time=0;}
+  renderUI();
+  try{
+    engine?.restart();await loadCast();save();tour.ready();usageReady();
+    if(fresh)notify('New project ready. Undo brings back your previous film.');
+  }catch(e){castFailed(e);}
+}
+button('retry-cast').addEventListener('click',()=>void retryCast(false));
+button('fresh-cast').addEventListener('click',()=>void retryCast(true));
 function historyReplaceHash(hash:string){const url=new URL(location.href);url.hash=hash;window.history.replaceState(window.history.state,'',url);}
 
 void start();
