@@ -5,7 +5,7 @@ Ara's tools each do one job, free and with no account. They run in your browser,
 | Tool | What it does |
 | --- | --- |
 | [Rig your character](#rig-your-character) | Gives a humanlike model without a skeleton Ara's own, so it can move |
-| [Animate your character](#animate-your-character) | Puts Ara's 261 animations and props on your rigged character |
+| [Animate your character](#animate-your-character) | Puts Ara's 266 animations and props on your rigged character |
 | [Retarget animations](#retarget-animations) | Puts your own animation files on your character or one of Ara's |
 | [GLB ↔ FBX](#glb--fbx) | Writes your rigged character in the other format, with its animations |
 | [Text to speech](#text-to-speech) | Speaks a line in one of Ara's voices, as MP3 or WAV |
@@ -29,7 +29,7 @@ The four character tools read models the way the builder does: see [Your own cha
 [Animate your character](https://ara3dgen.com/tools/animate-your-character/) puts Ara's animations and props on your own rigged character.
 
 - **Takes:** a rigged humanlike character as GLB, glTF, VRM or FBX, with its textures if they're separate. Rigs from Mixamo, Ready Player Me, VRoid, Character Creator, Daz, Unreal and others work. Until you drop one, The Explorer stands in.
-- **You pick:** any of Ara's 261 [animations](animations.md) (click a name to preview it, tick the ones to download), a weapon for the right hand, something to carry, and the vehicles, ladders, walls, cover and football that go with the animations that use them. The props are fitted to your character's own hands and body (see [Props](import-characters.md#props)).
+- **You pick:** any of Ara's 266 [animations](animations.md) (click a name to preview it, tick the ones to download), a weapon for the right hand, something to carry, and the vehicles, ladders, walls, cover and football that go with the animations that use them. The props are fitted to your character's own hands and body (see [Props](import-characters.md#props)).
 - **How it works:** Ara's animations are retargeted from its own rig to your character's skeleton, so they fit its proportions with its feet on the floor. The character keeps its own look.
 - **You get:** GLB (web, Godot, Blender) or FBX (Unity, Unreal), as one file with every animation inside or one skeleton-only file per animation in a zip. Walks and runs can move forward (root motion). Vehicles and scenery are separate files, lined up with the character.
 - **Command line:** `npx ara3d export --model hero.fbx --animations idle,walk,run --weapon pistol --formats fbx` (see [Export options](cli.md#export-options)). AI assistants use `create_character` with a model path.

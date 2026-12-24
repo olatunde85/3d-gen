@@ -5,6 +5,7 @@ import {AERIAL} from './aerial';
  */
 import { type Clip } from './types';
 import { crouch, idle } from './basic';
+import { POSES } from './poses';
 import { pace, recordedWalk, recordedRun, recordedStrafeLeft, recordedStrafeRight, walkBack } from './recorded';
 import { fall, hit, jumpAir, jumpLand, jumpRunning, jumpStart, punch } from './actions';
 import { cheer, laugh, talk, wave, SOCIAL_EMOTES } from './emotes';
@@ -60,6 +61,7 @@ export const CLIPS: Clip[] = withFaces(
   [
     idle,
     crouch,
+    ...POSES,
     recordedWalk,
     mocap('walk_slouch', 'Slouch walk', 'Locomotion'),
     mocap('model_walk', 'Model walk (catwalk)', 'Locomotion'),
