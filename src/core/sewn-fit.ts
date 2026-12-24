@@ -277,15 +277,16 @@ export function hideUnder(m: PolyMesh, cover: ReturnType<typeof outerCover>, b: 
   // within 15 cm.
   // Out from the skin (hi > 0), the cloth must lie on both sides of the line, across the body: a cord (a drawstring)
   // hanging in front of the point doesn't cover it.
-  const along = (i: number, v: number, lo: number, hi: number) => {
+  const along = (i: number, v: number, lo: number, hi: number, straight = false) => {
     const nx = N[v * 3], ny = N[v * 3 + 1], nz = N[v * 3 + 2];
     // Across the body: the normal crossed with up.
     let tx = -nz, tz = nx;
     const tl = Math.hypot(tx, tz) || 1;
     tx /= tl; tz /= tl;
     const over = (j: number) => { const u = on[j]; return u >= 0 && Math.hypot(C[u * 3] - C[v * 3], C[u * 3 + 1] - C[v * 3 + 1], C[u * 3 + 2] - C[v * 3 + 2]) < 1.5; };
-    // Rays 1.5 cm to either side of the point, across the body, must both meet outer cloth.
-    if (hi > 0) return [-0.15, 0.15].every((k) => cover.ray(P[i * 3] + k * tx, P[i * 3 + 1], P[i * 3 + 2] + k * tz, nx, ny, nz, lo, hi, over));
+    // Rays 1.5 cm to either side of the point, across the body, must both meet outer cloth (and, `straight`, the ray
+    // from the point itself).
+    if (hi > 0) return (straight ? [-0.15, 0, 0.15] : [-0.15, 0.15]).every((k) => cover.ray(P[i * 3] + k * tx, P[i * 3 + 1], P[i * 3 + 2] + k * tz, nx, ny, nz, lo, hi, over));
     // In from the point, its faces as well as its points: between the rows of a coarse band (a hoodie's rib hem), the
     // points can lie further off the line than the cloth they span.
     if (cover.ray(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], nx, ny, nz, lo, hi, over)) return true;
@@ -334,10 +335,12 @@ export function hideUnder(m: PolyMesh, cover: ReturnType<typeof outerCover>, b: 
       const ring = e.cuff || e.upright < 0.6;
       const past = ring && !e.cuff ? y - e.at[1] : (x - e.at[0]) * e.inward[0] + (y - e.at[1]) * e.inward[1] + (z - e.at[2]) * e.inward[2];
       // Inside a hem or a cuff is under it too where it lies within the edge's width; and just below a hem (up to
-      // 1.5 cm), within its width, is a sliver that would show under it.
-      const within = ring && offset(P, i, v, b) < e.off + 0.02;
-      if (past > (ring ? 0.02 : 0.4) && (under || within)) hidden[i] = 1;
-      else if (within && !e.cuff && e.inward[1] > 0 && past > -0.15) hidden[i] = 1;
+      // 1.5 cm), within its width, is a sliver that would show under it. High on the chest (a V neck's tip, where a
+      // collar's facing ends inside it), cloth goes only with the outer's cloth out over it and to either side: the cloth
+      // in the V shows.
+      const within = ring && offset(P, i, v, b) < e.off + 0.02, high = !e.cuff && e.at[1] > cover.neck - 3;
+      if (past > (ring ? 0.02 : 0.4) && (under || within) && (!high || along(i, v, 0, 1, true))) hidden[i] = 1;
+      else if (within && !e.cuff && e.inward[1] > 0 && past > -0.15 && !high) hidden[i] = 1;
     } else {
       // Further in from an open front's edge (up to 8 cm), only with outer cloth out along the normal: an open front
       // stands off the body, so cloth in the opening lies over skin the outer covers just inside its edge.
