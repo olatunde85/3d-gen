@@ -144,7 +144,9 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     wanted.push({ params, done: (u) => { for (const x of cards.get(k) ?? []) { x.classList.remove('waiting'); x.style.backgroundImage = `url(${u})`; } } });
     return b;
   };
-  const group = (title: string, ...items: HTMLElement[]) => el('div', { className: 'group' }, el('div', { className: 'gtitle', textContent: title }), ...items);
+  /** A section's title: a word in small capitals, and after it what it is about. */
+  const gtitle = (title: string, about?: string) => el('div', { className: 'gtitle' }, el('b', { textContent: title }), ...(about ? [el('span', { textContent: about })] : []));
+  const group = (title: string, ...items: HTMLElement[]) => el('div', { className: 'group' }, gtitle(title), ...items);
 
   // ── Strips: cards of a set size that wrap onto rows; only when there are more than the space holds do they scroll sideways ──
   const GAP = 8;
@@ -171,7 +173,8 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     if (!s) return;
     if (s.dataset.h) return fit(s, +s.dataset.h);
     const others = [...box.children].filter((c) => c !== s).reduce((t, c) => t + (c as HTMLElement).offsetHeight, 0);
-    fit(s, box.clientHeight - parseFloat(getComputedStyle(box).paddingTop) - others - GAP * (box.children.length - 1));
+    const cs = getComputedStyle(box), gap = parseFloat(cs.rowGap) || 0;
+    fit(s, box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - others - gap * (box.children.length - 1));
   };
   const fitted = new ResizeObserver((all) => { for (const e of all) fitBox(e.target as HTMLElement); });
   const watch = (box: HTMLElement) => { fitted.observe(box); requestAnimationFrame(() => fitBox(box)); };
@@ -206,8 +209,8 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
         const gs = { ...o.patch.garmentStyles!, [id]: { ...p().garmentStyles[id], wear: wy.states } };
         // In the whole outfit the layer's words say whose they are ("Layer open").
         const words = list.length > 1 && s === 'jacket' ? [`Layer ${wy.words.join(', ').toLowerCase()}`] : wy.words;
-        // One line per piece.
-        return { patch: { garmentStyles: gs }, label: [o.label, words.join(' · ')].filter(Boolean).join('\n'), on: o.on && [...wy.states].sort().join() === now };
+        // One line per choice.
+        return { patch: { garmentStyles: gs }, label: [o.label, ...words].filter(Boolean).join('\n'), on: o.on && [...wy.states].sort().join() === now };
       }));
     }
     return out;
@@ -232,8 +235,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     const row = el('div', { className: 'swatches' },
       ...fam.map((x) => sw(`${x.colour ?? x.id} (as made)`, x.hex, x.id === id && !dyeOf(id), { ...putPatch(slot, x.id), ...(x.id === id ? dyePatch(id, undefined) : {}) })),
       ...(pc.dye ? [el('i', { className: 'sep' }), ...DYES.filter(([n]) => !made.has(n.toLowerCase())).map(([n, hex]) => sw(n, hex, dyeOf(id) === hex, dyePatch(id, hex)))] : []));
-    const title = titled ? `${slotName(slot)} · ${pc.name} · ${colourOf(id) ?? ''}` : `Colour · ${colourOf(id) ?? ''}`;
-    return el('div', { className: 'crow' }, el('div', { className: 'gtitle', textContent: title }), row);
+    return el('div', { className: 'crow' }, gtitle(titled ? pc.name : 'Colourway', colourOf(id) ?? ''), row);
   };
   /** The pieces a slot can be swapped for, one per family (a layer can also come off). */
   const swapTiles = (slot: Slot) => {
@@ -266,7 +268,9 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     box.append(seg([['wear', 'Ways to wear'], ['swap', 'Swap']], st.outfitView, (v) => { st.outfitView = v; save(); renderPanel(); }));
     if (st.outfitView === 'wear') {
       const list: Slot[] = ['top', 'jacket', 'bottom'];
-      box.append(waysStrip(list), el('div', { className: 'crows' }, ...list.map((s) => colours(s)).filter((x): x is HTMLElement => !!x)));
+      const l = look();
+      box.append(waysStrip(list), el('div', { className: 'crows' }, gtitle('Colourway'), ...list.map((s) => colours(s)).filter((x): x is HTMLElement => !!x)));
+      if (l?.note && wearsLook(p(), l)) box.append(el('div', { className: 'note' }, gtitle('Style note'), el('p', { textContent: l.note })));
       return;
     }
     const slot = st.swap;
@@ -279,13 +283,13 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     const q = p();
     box.append(group('Shoes'), strip('tiles shoes', swapTiles('shoes'), 4 / 3, 20, 96, 60),
       el('div', { className: 'crows' },
-        el('div', { className: 'crow' }, el('div', { className: 'gtitle', textContent: 'Earrings' }), el('div', { className: 'chips' },
+        el('div', { className: 'crow' }, gtitle('Earrings'), el('div', { className: 'chips' },
           chips(EARRING_OPTIONS, (id) => q.earrings === id, (id) => change({ earrings: id as HumanParams['earrings'] })),
           ...(q.earrings !== 'none' ? [el('i', { className: 'sep' }), chips(METAL_OPTIONS, (id) => q.earringMetal === id, (id) => change({ earringMetal: id as HumanParams['earringMetal'] }))] : []))),
-        el('div', { className: 'crow' }, el('div', { className: 'gtitle', textContent: 'Glasses' }), chips(GLASSES, (id) => glassesOf(q) === id, (id) => change(applyGlasses(p(), id)))),
-        el('div', { className: 'crow' }, el('div', { className: 'gtitle', textContent: 'Hat' }), chips(STYLE_HATS, (id) => hatOf(q) === id, (id) => change(applyHat(p(), id)))),
-        el('div', { className: 'crow' }, el('div', { className: 'gtitle', textContent: 'Bag' }), chips(STYLE_BAGS, (id) => q.carry === id, (id) => change({ carry: id as HumanParams['carry'] }))),
-        el('div', { className: 'crow' }, el('div', { className: 'gtitle', textContent: 'Jewellery · pick any' }), chips(STYLE_JEWELLERY, (id) => q.accessories.includes(id), (id) => change(toggleAccessory(p(), id))))));
+        el('div', { className: 'crow' }, gtitle('Glasses'), chips(GLASSES, (id) => glassesOf(q) === id, (id) => change(applyGlasses(p(), id)))),
+        el('div', { className: 'crow' }, gtitle('Hat'), chips(STYLE_HATS, (id) => hatOf(q) === id, (id) => change(applyHat(p(), id)))),
+        el('div', { className: 'crow' }, gtitle('Bag'), chips(STYLE_BAGS, (id) => q.carry === id, (id) => change({ carry: id as HumanParams['carry'] }))),
+        el('div', { className: 'crow' }, gtitle('Jewellery', 'pick any'), chips(STYLE_JEWELLERY, (id) => q.accessories.includes(id), (id) => change(toggleAccessory(p(), id))))));
   };
   const museTab = (box: HTMLElement) => {
     const now = museNow();
@@ -307,11 +311,18 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
       b.addEventListener('click', () => { go(); renderPanel(); });
       return b;
     };
+    if (box.classList.contains('sheet-body')) box.append(group('Move', el('div', { className: 'opts three' }, ...MOVES.map(([label, id]) => btn(label, st.motion === id, () => play(id))))));
     box.append(
-      group('Move', el('div', { className: 'opts three' }, ...MOVES.map(([label, id]) => btn(label, st.motion === id, () => play(id))))),
       group('Pose', el('div', { className: 'opts two' }, ...poses().map((c) => btn(c.name, st.motion === c.id, () => play(c.id))))),
       group('Set', el('div', { className: 'opts two' }, ...STAGES.map((s) => btn(s.name, st.stage === s.id, () => { st.stage = s.id; save(); void showStage(viewer, s.id); play(st.motion); })))),
     );
+  };
+  /** What is worn, in a line: "Puff-sleeve blouse under a varsity cardigan, with straight ankle jeans." */
+  const wornLine = () => {
+    const nm = (sl: Slot) => (worn(sl) !== 'none' ? piece(worn(sl))?.name ?? '' : '');
+    const top = nm('top'), layer = nm('jacket'), bottom = nm('bottom');
+    if (!top && !bottom) return 'Pick a look from the lineup, or change any piece.';
+    return `${top || 'No top'}${layer ? ` under a ${layer.toLowerCase()}` : ''}${bottom ? `, with ${bottom.toLowerCase()}` : ''}.`;
   };
   const renderPanel = () => {
     cards = new Map(); wanted = []; fitted.disconnect();
@@ -324,9 +335,9 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     else poseTab(body);
     panel.replaceChildren(
       el('div', { className: 'plook' },
-        el('div', { className: 'kicker accent', textContent: l ? `${mine ? 'Look' : 'From look'} ${l.id} · ${l.kind}` : 'Your look' }),
+        el('div', { className: 'kicker accent', textContent: l ? (mine ? `Look ${l.id} · ${l.kind}` : `Your look · from ${l.id}`) : 'Your look' }),
         el('h1', { textContent: l ? (mine ? l.name : `${l.name}, your way`) : 'Your look' }),
-        el('p', { className: 'lede', title: l?.lede ?? '', textContent: l?.lede ?? 'Pick a look from the lineup, or change any piece.' })),
+        el('p', { className: 'lede', textContent: mine ? l!.lede : wornLine() })),
       tabs, body);
     watch(body);
     if (sheetFor) openSheet(sheetFor);
@@ -358,7 +369,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   // ── The stage ──
   function play(id: string) {
     if (id === 'model_walk') id = 'walk';
-    st.motion = id; save();
+    st.motion = id; save(); renderMoves();
     viewer.turnSpeed = id === 'turn' ? 36 : 0;
     // A walk goes somewhere: down the catwalk towards the audience on the runway, out from the wall on the wall, elsewhere
     // a few strides the way the character faces (then it starts again), the camera keeping with it.
@@ -375,6 +386,12 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     return b;
   }));
 
+  const moves = $('#moves');
+  const renderMoves = () => moves.replaceChildren(...MOVES.map(([label, id]) => {
+    const b = el('button', { className: st.motion === id ? 'on' : '', textContent: label });
+    b.addEventListener('click', () => { play(id); renderViews(); if (st.tab === 'pose') renderPanel(); });
+    return b;
+  }));
   const undo = $<HTMLButtonElement>('#undo'), redo = $<HTMLButtonElement>('#redo');
   undo.addEventListener('click', () => hist.undo());
   redo.addEventListener('click', () => hist.redo());
@@ -439,7 +456,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   requestAnimationFrame(place);
 
   const renderAll = () => {
-    renderPanel(); renderLineup(); renderViews(); renderLabels(); syncUndo();
+    renderPanel(); renderLineup(); renderViews(); renderMoves(); renderLabels(); syncUndo();
     const l = look();
     $('#collection').textContent = l ? `Collection 01 · ${l.kind}` : 'Collection 01';
   };

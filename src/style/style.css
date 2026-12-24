@@ -31,6 +31,12 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
 .stage { grid-column: 1; grid-row: 2; position: relative; margin: 14px 0 14px 24px; border-radius: 12px; overflow: hidden; background: #ad8670; }
 #viewport { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .stage-top { position: absolute; left: 14px; right: 14px; top: 14px; display: flex; justify-content: space-between; gap: 10px; pointer-events: none; }
+.stage-top .moves { margin-left: auto; }
+@media (min-width: 761px) {
+  .stage-top { bottom: 14px; align-items: flex-start; }
+  .stage-top .undo { position: absolute; right: 0; bottom: 0; }
+}
+@media (max-width: 760px) { .stage-top .moves { display: none; } }
 .seg, .undo { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(9, 9, 11, .55); backdrop-filter: blur(8px); pointer-events: auto; }
 .seg button, .undo button { padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #d4d4d8; }
 .seg button:hover { color: #fff; }
@@ -46,81 +52,94 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
 @keyframes spin { to { transform: rotate(360deg); } }
 .labels, .phone-bar { display: none; }
 
-/* The panel: the look, four tabs, and the open tab, which fits the panel: strips scroll sideways, nothing scrolls down */
-.panel { grid-column: 2; grid-row: 2 / 4; border-left: 1px solid var(--border); margin-top: 14px; display: flex; flex-direction: column; min-height: 0; padding: 16px 24px 14px 22px; }
-.plook h1 { font-size: 28px; line-height: 1.05; font-weight: 800; letter-spacing: -.03em; margin: 6px 0 6px; }
-.lede { color: var(--muted); font-size: 12.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.tabs { display: flex; gap: 18px; margin: 12px 0 0; border-bottom: 1px solid var(--border); flex: none; }
-.tabs button { padding: 9px 0 10px; font-weight: 600; font-size: 13px; color: var(--faint); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+/* The panel, set like the Lookbook's printed pages: small capitals over each section, a big name, quiet controls.
+   It fits the window: card sets wrap onto rows, and scroll sideways only when there are more than the room holds. */
+.panel { grid-column: 2; grid-row: 2 / 4; border-left: 1px solid var(--border); margin-top: 14px; display: flex; flex-direction: column; min-height: 0; padding: 14px 26px 16px 26px; }
+.plook .kicker { letter-spacing: .18em; }
+.plook h1 { font-size: 38px; line-height: .98; font-weight: 800; letter-spacing: -.035em; margin: 10px 0 10px; }
+.lede { color: var(--muted); font-size: 13px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tabs { display: flex; gap: 20px; margin: 16px 0 0; border-bottom: 1px solid var(--border); flex: none; }
+.tabs button { padding: 0 0 10px; font-weight: 700; font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--faint); border-bottom: 1.5px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 .tabs button:hover { color: var(--text); }
 .tabs button.on { color: var(--text); border-bottom-color: var(--text); }
-.pbody { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding-top: 12px; overflow: hidden; }
+.pbody { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding-top: 16px; overflow: hidden; }
 .pbody > * { flex: none; }
 .tabnote { color: var(--faint); font-size: 12px; }
-.group { margin-top: 0; }
-.gtitle { font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pbody > .group > .gtitle { margin-bottom: -4px; }
+.gtitle { display: flex; align-items: baseline; gap: 8px; margin-bottom: 9px; white-space: nowrap; overflow: hidden; }
+.gtitle b { font-size: 10.5px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: var(--text); }
+.gtitle span { font-size: 10.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
+.gtitle span::before { content: "· "; }
+.pbody > .group > .gtitle { margin-bottom: -5px; }
 
-/* Ways to wear | Swap, and Top | Bottom | Layer */
-.subtabs, .seg2 { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--panel-2); align-self: flex-start; }
-.subtabs button, .seg2 button { padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--muted); }
-.subtabs button:hover, .seg2 button:hover { color: var(--text); }
-.subtabs button.on, .seg2 button.on { background: var(--text); color: var(--bg); }
-.seg2 { background: none; padding: 0; gap: 6px; }
-.seg2 button { border: 1px solid var(--border-2); padding: 5px 12px; }
-.seg2 button.on { border-color: var(--text); }
+/* Ways to wear | Swap: words, the open one underlined; Top | Bottom | Layer: one segmented control */
+.subtabs { display: flex; gap: 18px; }
+.subtabs button { padding: 0 0 5px; font-size: 13px; font-weight: 600; color: var(--faint); border-bottom: 1.5px solid transparent; }
+.subtabs button:hover { color: var(--text); }
+.subtabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.seg2 { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--border-2); border-radius: 999px; overflow: hidden; }
+.seg2 button { padding: 8px 0; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.seg2 button + button { border-left: 1px solid var(--border-2); }
+.seg2 button:hover { color: var(--text); }
+.seg2 button.on { background: var(--text); color: var(--bg); }
 
-/* A strip: rows of cards sized to its height (--cw, set from it), scrolling sideways when they don't all fit */
-.hstrip { display: grid; gap: 8px; align-content: start; overflow: hidden; padding: 3px; margin: -3px; }
-.hstrip.scrolls { grid-auto-flow: column; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--border-2) transparent; padding-bottom: 8px; }
+/* Card sets (sized and laid out from their room, see the code) */
+.hstrip { display: grid; gap: 10px 8px; align-content: start; overflow: hidden; padding: 5px; margin: -5px; }
+.hstrip.scrolls { grid-auto-flow: column; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--border-2) transparent; padding-bottom: 9px; }
 .hstrip > button { min-width: 0; display: flex; flex-direction: column; text-align: left; }
 .hstrip .pic, .hstrip .muse .face { flex: none; height: var(--ph, 120px); }
 
-/* Ways to wear: picture cards */
-.card .pic { display: block; border-radius: 6px; background: #ad8670 center / cover no-repeat; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+/* Ways to wear: pictures of the character worn each way */
+.card .pic { display: block; border-radius: 3px; background: #ad8670 center / cover no-repeat; }
 .card .pic.waiting { background-image: linear-gradient(100deg, #9c7560 30%, #b38f7a 50%, #9c7560 70%); background-size: 300% 100%; animation: shimmer 1.4s linear infinite; opacity: .55; }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
-.card.on .pic { outline: 2px solid var(--text); outline-offset: 2px; }
-.card .cn { flex: none; display: block; margin-top: 6px; font-size: 11px; line-height: 14px; color: var(--muted); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+.card.on .pic, .tile.on .pic, .muse.on .face { box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 3px var(--text); }
+.card .cn { flex: none; display: block; margin-top: 7px; font-size: 11px; line-height: 14px; color: var(--faint); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 .lines1 .card .cn { height: 14px; } .lines2 .card .cn { height: 28px; } .lines3 .card .cn { height: 42px; }
-.card.on .cn { color: var(--text); font-weight: 600; }
+.card.on .cn, .tile.on .tn, .muse.on b { color: var(--text); font-weight: 600; }
 
-/* Swap: the slot's other pieces */
-.tile .pic { display: block; border-radius: 6px; background-color: var(--panel-2); background-repeat: no-repeat; background-size: 230%; background-position: center 26%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .06); }
+/* Swap: the other pieces */
+.tile .pic { display: block; border-radius: 3px; background-color: var(--panel-2); background-repeat: no-repeat; background-size: 230%; background-position: center 26%; }
 .tile .pic.bottom { background-position: center 72%; background-size: 175%; }
 .tile .pic.shoes { background-size: contain; background-position: center; background-color: #e9e6e1; }
-.tile.on .pic { outline: 2px solid var(--text); outline-offset: 2px; }
-.tile .tn { flex: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; height: 26px; font-size: 11px; line-height: 1.2; color: var(--muted); margin-top: 6px; }
-.tile.on .tn { color: var(--text); font-weight: 600; }
+.tile .tn { flex: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; height: 26px; font-size: 11px; line-height: 1.2; color: var(--faint); margin-top: 7px; }
 .tiles.shoes .tn { -webkit-line-clamp: 1; height: 14px; }
 
-/* Colour rows and chip rows: one line each, sideways if long */
-.crows { display: flex; flex-direction: column; gap: 9px; }
+/* Colourways: small fabric swatches in rows; and chips for the extras */
+.crows { display: flex; flex-direction: column; gap: 12px; }
+.crows > .gtitle { margin-bottom: -6px; }
 .crow { min-width: 0; }
-.swatches, .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px; margin: -4px; }
-.sw { flex: none; width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
-@media (hover: hover) { .sw:hover { transform: scale(1.08); } }
-.sw.on { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
-.swatches .sep, .chips .sep { flex: none; width: 1px; height: 18px; background: var(--border-2); margin: 0 3px; }
+.crow .gtitle b { letter-spacing: 0; text-transform: none; font-size: 12px; font-weight: 600; }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, 22px); gap: 6px 5px; padding: 3px; margin: -3px; }
+.sw { width: 22px; height: 16px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
+.sw.on { box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 3px var(--text); }
+.swatches .sep { display: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 3px; margin: -3px; }
 .chips .chips { padding: 0; margin: 0; display: contents; }
-.chipb { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border-2); font-size: 11.5px; font-weight: 500; color: var(--muted); white-space: nowrap; }
-@media (hover: hover) { .chipb:hover { color: var(--text); border-color: var(--muted); } }
+.chips .sep { flex: none; width: 1px; height: 16px; background: var(--border-2); margin: 0 4px; }
+.chipb { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; border: 1px solid var(--border-2); font-size: 11.5px; font-weight: 500; color: var(--muted); white-space: nowrap; }
 .chipb.on { background: var(--text); border-color: var(--text); color: var(--bg); font-weight: 600; }
 .chip { flex: none; width: 10px; height: 10px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2); }
+@media (hover: hover) {
+  .chipb:hover { color: var(--text); border-color: var(--muted); }
+  .sw:hover { transform: translateY(-1px); }
+  .opt:hover { color: var(--text); border-color: var(--muted); }
+}
+
+/* The style note: the look's own words */
+.note { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border); }
+.note p { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font: italic 400 15px/1.45 "Bodoni 72", Didot, Georgia, serif; color: #d4d4d8; }
 
 /* The muse tab */
-.muse .face { display: grid; place-content: center; border-radius: 10px; background: var(--panel-2) center 20% / cover no-repeat; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); font-weight: 700; color: var(--muted); }
+.muse .face { display: grid; place-content: center; border-radius: 3px; background: var(--panel-2) center 20% / cover no-repeat; font-weight: 700; color: var(--muted); }
 .muse .face.yours { border: 1px dashed var(--border-2); }
-.muse.on .face { outline: 2px solid var(--text); outline-offset: 2px; }
-.muse b { flex: none; display: block; margin-top: 5px; font-size: 12px; line-height: 14px; }
+.muse b { flex: none; display: block; margin-top: 6px; font-size: 12px; line-height: 14px; }
 .muse small { flex: none; display: block; color: var(--faint); font-size: 10.5px; line-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* The pose & set tab */
-.opts { display: grid; gap: 6px; margin-top: 7px; }
+.opts { display: grid; gap: 6px; margin-top: 9px; }
 .opts.two { grid-template-columns: repeat(2, 1fr); }
 .opts.three { grid-template-columns: repeat(3, 1fr); }
-.opt { padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-2); font-weight: 600; font-size: 12.5px; color: var(--muted); text-align: left; }
-@media (hover: hover) { .opt:hover { color: var(--text); border-color: var(--muted); } }
+.opt { padding: 10px 12px; border-radius: 3px; border: 1px solid var(--border-2); font-weight: 600; font-size: 12.5px; color: var(--muted); text-align: left; }
 .opt.on { background: var(--text); border-color: var(--text); color: var(--bg); }
 .tab-pose .group > .gtitle { margin-bottom: 0; }
 
