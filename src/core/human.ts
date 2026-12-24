@@ -245,6 +245,9 @@ function mouthInside(m: PolyMesh): boolean[] {
   return out;
 }
 
+/** How dark the inside of sewn cloth is drawn (see Material.inside). */
+const INSIDE_SHADE = 0.5;
+
 function toMaterial(m: AssetMaterial, overrides: Partial<Material> = {}): Material {
   return {
     name: m.name, color: m.color, roughness: m.roughness, metalness: m.metalness,
@@ -385,29 +388,35 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   // vertices only count where all their neighbours are deleted too, since outfits often delete a ring beyond their
   // edge (a neckline, a hem), which would leave a hole in the skin there. Fitted garments hide faces they fully cover.
   const assetDel = new Uint8Array(lib.base.meta.vertexCount);
+  // Under an outer layer, the skin the tops under it hide is kept apart: where the outer hides those tops (a collar
+  // inside a hood), it shows again.
+  const outerOn = worn.some((w) => w.slot === 'outer'), topDel = new Uint8Array(outerOn ? assetDel.length : 0);
   for (const px of [pShoes, pHat]) if (px) for (const v of px.arrays.deleteVerts as Uint32Array) assetDel[v] = 1;
-  for (const { px } of worn) {
-    const del = new Uint8Array(assetDel.length), edge = new Uint8Array(assetDel.length);
+  for (const { px, slot } of worn) {
+    const del = new Uint8Array(assetDel.length), edge = new Uint8Array(assetDel.length), into = outerOn && (slot === 'top' || slot === 'dress') ? topDel : assetDel;
     for (const v of px.arrays.deleteVerts as Uint32Array) del[v] = 1;
     for (let f = 0; f < fv.length / 4; f++) {
       const c = [fv[f * 4], fv[f * 4 + 1], fv[f * 4 + 2], fv[f * 4 + 3]];
       if (c.some((v) => !del[v])) for (const v of c) edge[v] = 1;
     }
-    for (let v = 0; v < del.length; v++) if (del[v] && !edge[v]) assetDel[v] = 1;
+    for (let v = 0; v < del.length; v++) if (del[v] && !edge[v]) into[v] = 1;
   }
-  const coveredFaces = new Uint8Array(fv.length / 4);
-  for (const g of gparts) if (g.hides) for (let f = 0; f < coveredFaces.length; f++) coveredFaces[f] |= g.hides[f];
-  const hiddenFace = (f: number) => (coveredFaces[f] | assetDel[fv[f * 4]] | assetDel[fv[f * 4 + 1]] | assetDel[fv[f * 4 + 2]] | assetDel[fv[f * 4 + 3]]) !== 0;
-  let body: PolyMesh = pBody
-    ? lowBody(proxyMesh(pBody, coords, bskin, faceD), pBody, fv, hiddenFace)
-    : compact(fullBody, (f, c) => !(assetDel[c[0]] | assetDel[c[1]] | assetDel[c[2]] | assetDel[c[3]]) && !coveredFaces[f]);
+  const coveredFaces = new Uint8Array(fv.length / 4), topFaces = new Uint8Array(outerOn ? coveredFaces.length : 0);
+  for (const g of gparts) if (g.hides) { const into = outerOn && g.top ? topFaces : coveredFaces; for (let f = 0; f < coveredFaces.length; f++) into[f] |= g.hides[f]; }
+  const byTop = (f: number, shown?: Uint8Array) => outerOn && (topFaces[f] | topDel[fv[f * 4]] | topDel[fv[f * 4 + 1]] | topDel[fv[f * 4 + 2]] | topDel[fv[f * 4 + 3]]) !== 0
+    && !(shown && (shown[fv[f * 4]] | shown[fv[f * 4 + 1]] | shown[fv[f * 4 + 2]] | shown[fv[f * 4 + 3]]));
+  const hiddenFace = (f: number, shown?: Uint8Array) => (coveredFaces[f] | assetDel[fv[f * 4]] | assetDel[fv[f * 4 + 1]] | assetDel[fv[f * 4 + 2]] | assetDel[fv[f * 4 + 3]]) !== 0 || byTop(f, shown);
+  /** The body without the skin clothes hide (`shown`: base vertices whose skin shows again under an outer layer). */
+  const bodyMesh = (shown?: Uint8Array): PolyMesh => pBody
+    ? lowBody(proxyMesh(pBody, coords, bskin, faceD), pBody, fv, (f) => hiddenFace(f, shown))
+    : compact(fullBody, (f) => !hiddenFace(f, shown));
+  let body = bodyMesh();
   const hd = p.detail === 'high';
   if (hd) body = subdivide(body);
 
   // --- Tattoos, procedural hair, beards, earrings ---
   const hiddenFaces = new Uint8Array(coveredFaces.length);
-  for (let f = 0; f < hiddenFaces.length; f++)
-    hiddenFaces[f] = coveredFaces[f] | assetDel[fv[f * 4]] | assetDel[fv[f * 4 + 1]] | assetDel[fv[f * 4 + 2]] | assetDel[fv[f * 4 + 3]];
+  for (let f = 0; f < hiddenFaces.length; f++) hiddenFaces[f] = hiddenFace(f) ? 1 : 0;
   const neckIdx = lib.base.meta.joints['neck01____head'];
   const neckY = neckIdx.reduce((s, v) => s + coords[v * 3 + 1], 0) / neckIdx.length;
   // A head tie covers the hair, procedural styles included.
@@ -436,11 +445,14 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   // Inside the mouth: the texture paints it an even red, lit like the face, which shows as red walls in the corners
   // of an open mouth. Real mouths are in shadow past the lips, so the inner part of that patch gets a darker copy of
   // the skin material; its outer ring (the inside of the lips) stays as painted.
-  const deep = mouthInside(body);
-  if (deep.some(Boolean)) {
-    parts.push([compact(body, (f) => !deep[f]), skinMaterial]);
-    parts.push([compact(body, (f) => deep[f]), { ...skinMaterial, name: 'Mouth', color: tint(skinMaterial.color, '#5c4646'), roughness: 0.5 }]);
-  } else parts.push([body, skinMaterial]);
+  const skinParts = (m: PolyMesh): [PolyMesh, Material][] => {
+    const deep = mouthInside(m);
+    return deep.some(Boolean)
+      ? [[compact(m, (f) => !deep[f]), skinMaterial], [compact(m, (f) => deep[f]), { ...skinMaterial, name: 'Mouth', color: tint(skinMaterial.color, '#5c4646'), roughness: 0.5 }]]
+      : [[m, skinMaterial]];
+  };
+  const bodyAt = parts.length;
+  parts.push(...skinParts(body));
   if (looks.overlay) parts.push([hd ? subdivide(looks.overlay[0]) : looks.overlay[0], looks.overlay[1]]);
   // Eyes: the textures' sclera is near pure white; real sclera is off-white and in the lids' shade,
   // so the eye is toned down (the iris stays readable) and a little less glossy.
@@ -635,13 +647,16 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       : chosen && am.dye ? { map: am.dye, color: p.outfitTint } : { color: tint(mat.color, p.outfitTint) };
     // Separate pieces are worn as made, named for their slot.
     if (slot !== 'outer' && slot !== 'bottom') dressedParts.push(parts.length);
-    parts.push([outfitMesh, slot ? { ...mat, name: SLOT_NAMES[slot] } : { ...mat, name: 'Outfit', ...look }]);
+    // Sewn cloth's inside (seen through a hem, a cuff or a hood) is in its own shade.
+    const inside = pOutfit.meta.sewn && mat.doubleSided ? { inside: INSIDE_SHADE } : {};
+    parts.push([outfitMesh, slot ? { ...mat, name: SLOT_NAMES[slot], ...inside } : { ...mat, name: 'Outfit', ...look, ...inside }]);
   }
   // Under an outer layer: the top it covers is hidden, and what is left (round its open edges) moves with it. A bottom
   // is left whole: it shows in an open front, and round the hips the outer hangs clear of it.
-  const underOuter = (m: PolyMesh): PolyMesh => {
+  const shown = cover ? new Uint8Array(coords.length / 3) : undefined;
+  const underOuter = (m: PolyMesh, collar = false): PolyMesh => {
     if (!cover) return m;
-    const kept = hideUnder(m, cover.at, frame());
+    const kept = hideUnder(m, cover.at, frame(), shown, collar);
     return kept.skin && cover.outer.skin ? { ...kept, skin: followLayer(kept, kept.skin, { positions: cover.outer.positions, skin: cover.outer.skin }) } : kept;
   };
   if (cover) for (const k of dressedParts) {
@@ -653,9 +668,16 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   const propParts: { index: number; prop: NonNullable<(typeof gparts)[number]['prop']> }[] = [];
   for (const g of gparts) {
     if (g.prop) propParts.push({ index: parts.length, prop: g.prop });
-    const m = cover && g.top ? underOuter(gpartMesh(g)) : gpartMesh(g);
+    const m = cover && g.top ? underOuter(gpartMesh(g), !!g.collar) : gpartMesh(g);
     parts.push([hd && g.smooth ? subdivide(m) : m, g.material]);
     if (g.ground) groundParts.push(g.mesh);
+  }
+  // Skin the tops under an outer layer hid, where the outer hides those tops in turn, shows again.
+  if (shown?.some(Boolean)) {
+    body = bodyMesh(shown);
+    if (hd) body = subdivide(body);
+    const again = skinParts(body);
+    if (again.length === (parts[bodyAt + 1]?.[1].name === 'Mouth' ? 2 : 1)) again.forEach((e, k) => (parts[bodyAt + k] = e));
   }
   const hatMesh = pHat ? proxyMesh(pHat, coords, bskin, faceD) : undefined;
   // Lowest point of anything covering the crown: hair above it is trimmed.
@@ -1014,21 +1036,39 @@ function overBottom(P: Float32Array, B: Float32Array) {
     const row = Math.floor((B[i + 1] - lo) / H);
     cx[row] += B[i]; cz[row] += B[i + 2]; n[row]++;
   }
+  // A row the bottom doesn't go all the way round (a waistband higher at the back than the front, the gap between the
+  // legs) has its centre off to one side: it takes the centre of the nearest row that does, above the legs.
+  for (let row = 0; row < top; row++) if (n[row]) { cx[row] /= n[row]; cz[row] /= n[row]; }
+  const round = new Uint8Array(top);
+  {
+    const seen = new Uint8Array(top * A);
+    for (let i = 0; i < B.length; i += 3) {
+      if (B[i + 1] < lo || B[i + 1] > hi) continue;
+      const row = Math.floor((B[i + 1] - lo) / H);
+      seen[row * A + ((((Math.round((Math.atan2(B[i + 2] - cz[row], B[i] - cx[row]) / (2 * Math.PI)) * A)) % A) + A) % A)] = 1;
+    }
+    for (let row = 0; row < top; row++) { let c = 0; for (let b = 0; b < A; b++) c += seen[row * A + b]; round[row] = c >= A * 0.75 ? 1 : 0; }
+    if (!round.some((c) => c)) for (let row = 0; row < top; row++) round[row] = n[row] ? 1 : 0;
+  }
   let last = -1;
   for (let row = 0; row < top; row++) {
-    if (n[row]) { cx[row] /= n[row]; cz[row] /= n[row]; last = row; }
+    if (n[row] && round[row]) last = row;
     else if (last >= 0) { cx[row] = cx[last]; cz[row] = cz[last]; }
   }
-  const first = n.findIndex((c) => c > 0);
+  const first = round.findIndex((c) => c > 0);
   if (first < 0) return;
   for (let row = 0; row < first; row++) { cx[row] = cx[first]; cz[row] = cz[first]; }
   const rowOf = (y: number) => Math.min(top - 1, Math.max(0, Math.floor((y - lo) / H)));
   const bin = (x: number, z: number, row: number) => ((Math.round((Math.atan2(z - cz[row], x - cx[row]) / (2 * Math.PI)) * A) % A) + A) % A;
   const R = new Float32Array(rows * A), O = new Float32Array(rows * A);
+  // Each bottom point counts in the rows next to its own as well: the bottom's points are further apart than a row.
   for (let i = 0; i < B.length; i += 3) {
     if (B[i + 1] < lo || B[i + 1] > hi) continue;
-    const row = rowOf(B[i + 1]), k = row * A + bin(B[i], B[i + 2], row);
-    R[k] = Math.max(R[k], Math.hypot(B[i] - cx[row], B[i + 2] - cz[row]));
+    const own = rowOf(B[i + 1]);
+    for (let row = Math.max(0, own - 1); row <= Math.min(rows - 1, own + 1); row++) {
+      const k = row * A + bin(B[i], B[i + 2], row);
+      R[k] = Math.max(R[k], Math.hypot(B[i] - cx[row], B[i + 2] - cz[row]));
+    }
   }
   // The row's widest bottom: top points well outside it are the sleeves, not the body of the top.
   const wide = new Float32Array(rows);
@@ -1037,10 +1077,14 @@ function overBottom(P: Float32Array, B: Float32Array) {
     const row = rowOf(y);
     return row < rows && wide[row] > 0 && Math.hypot(x - cx[row], z - cz[row]) < wide[row] + 0.5;
   };
+  // The top's outermost cloth, its points counted in the rows next to theirs too (as the bottom's).
   for (let i = 0; i < P.length; i += 3) {
     if (P[i + 1] > hi || !inBody(P[i], P[i + 1], P[i + 2])) continue;
-    const row = rowOf(P[i + 1]), k = row * A + bin(P[i], P[i + 2], row);
-    O[k] = Math.max(O[k], Math.hypot(P[i] - cx[row], P[i + 2] - cz[row]));
+    const own = rowOf(P[i + 1]);
+    for (let row = Math.max(0, own - 1); row <= Math.min(rows - 1, own + 1); row++) {
+      const k = row * A + bin(P[i], P[i + 2], row);
+      O[k] = Math.max(O[k], Math.hypot(P[i] - cx[row], P[i + 2] - cz[row]));
+    }
   }
   const D = new Float32Array(top * A);
   for (let row = 0; row < rows; row++) for (let b = 0; b < A; b++) {
@@ -1064,6 +1108,8 @@ function overBottom(P: Float32Array, B: Float32Array) {
       D[row * A + b] = s / w;
     }
   }
+  // Rows the top has no points in (a coarse top's faces span several) carry the push from below, up to the bottom's top.
+  for (let row = 1; row < rows; row++) for (let b = 0; b < A; b++) if (!O[row * A + b]) D[row * A + b] = Math.max(D[row * A + b], D[(row - 1) * A + b]);
   // Down to the hem: at least as far as above. Up past the waist: easing back in.
   for (let row = top - 2; row >= 0; row--) for (let b = 0; b < A; b++) D[row * A + b] = Math.max(D[row * A + b], D[(row + 1) * A + b]);
   const step = new Float32Array(A);
