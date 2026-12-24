@@ -39,6 +39,8 @@ export interface Character {
   imported?: string;
   /** The legs' radii (see legRadii), when it wears cloth that hangs free of them (see MeshData.hang). */
   legs?: { L: LegRadii; R: LegRadii };
+  /** The hanging cloth is a sewn piece's, which drapes as the legs move (see three/skirt-legs.ts). */
+  drape?: boolean;
 }
 
 /** MakeHuman units are decimetres. */
@@ -554,6 +556,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   // Cloth dressed so far (points in decimetres), which an outer layer goes over; and which of `parts` are tops.
   const dressed: Float32Array[] = [], dressedParts: number[] = [];
   let cover: { outer: PolyMesh; at: ReturnType<typeof outerCover> } | undefined;
+  let drape = false;
   for (const { px: pOutfit, item: outfit, slot } of worn) {
     const pre = slot === 'top' || slot === 'dress' ? sewnTopMesh : slot === 'outer' ? sewnOuterMesh : undefined;
     let m = pre ?? proxyMesh(pOutfit, coords, bskin, faceD);
@@ -643,6 +646,13 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     const hang = m.skin && slot !== 'top' && !pOutfit.meta.legs ? outfitHang(lib, coords, bodyNormals, m.positions, mix, !!skirtArray || (slot === 'bottom' && !!outfit.skirt)) : undefined;
     if (hang) {
       if (skirtArray && !mix && skirtArray.length === hang.length) hang.forEach((x, i) => (hang[i] = x * (skirtArray[i] / 255)));
+      if (pOutfit.meta.sewn) {
+        // A sewn piece drapes with the pose (three/skirt-legs.ts) all the way round below the hips, its edges that keep
+        // their own skin too (a slit's), so the drape doesn't tear it from them.
+        const hipY = bodyJoint('upperleg01.L____head')[1];
+        for (let i = 0; i < hang.length; i++) if (m.positions[i * 3 + 1] < hipY) hang[i] = Math.max(hang[i], 0.002);
+        drape = true;
+      }
       m = { ...m, hang };
     }
     if (tuck) {
@@ -855,7 +865,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   for (const [m, mat] of out) asm.add(m, mat);
   const mesh = asm.build();
   const legs = rig && mesh.hang ? legRadii(coords, regions, bodyJoint) : undefined;
-  return { params: p, mesh, rig, weapon, height: (maxBodyY - minY) * DM, face: faceInfo, ...(legs ? { legs } : {}) };
+  return { params: p, mesh, rig, weapon, height: (maxBodyY - minY) * DM, face: faceInfo, ...(legs ? { legs, ...(drape ? { drape } : {}) } : {}) };
 }
 
 /** Material names of sewn pieces, by slot. */
