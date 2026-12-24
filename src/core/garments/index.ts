@@ -7,7 +7,7 @@ import { layerUnderJacket } from './layering';
 import { PATTERNS, type Pattern, type TexOut } from './textures';
 import { flipFlops } from './beach';
 import { setById, setStyles } from './sets';
-import { outfitSkirtMix, skirtHang } from './gowns';
+import { hasSkirt, outfitSkirtMix, skirtHang } from './gowns';
 import { sewnSlot, sewnVariant } from './sewn';
 
 export { GARMENTS, garmentById } from './catalog';
@@ -22,9 +22,13 @@ export function outfitSkirt(lib: AssetLibrary, coords: Float32Array, normals: Fl
   return outfitSkirtMix(makeBody(coords, normals, lib.base.arrays.regions as Uint8Array, lib.base.meta.joints), P);
 }
 
-/** How much each point of an outfit's skirt hangs free of the legs (see skirtHang), from its skirt mix if it has one. */
-export function outfitHang(lib: AssetLibrary, coords: Float32Array, normals: Float32Array, P: Float32Array, mix?: GPart['skinMix']): Float32Array {
-  return skirtHang(makeBody(coords, normals, lib.base.arrays.regions as Uint8Array, lib.base.meta.joints), P, mix);
+/**
+ * How much each point of an outfit's skirt hangs free of the legs (see skirtHang), from its skirt mix if it has one,
+ * or undefined for an outfit without a skirt (`skirt`: one known to be a skirt).
+ */
+export function outfitHang(lib: AssetLibrary, coords: Float32Array, normals: Float32Array, P: Float32Array, mix?: GPart['skinMix'], skirt = false): Float32Array | undefined {
+  const b = makeBody(coords, normals, lib.base.arrays.regions as Uint8Array, lib.base.meta.joints);
+  return mix || skirt || hasSkirt(b, P) ? skirtHang(b, P, mix) : undefined;
 }
 
 export interface Dressing {

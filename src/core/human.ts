@@ -634,10 +634,9 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     const skirt = m.skin && slot !== 'top' && !pOutfit.meta.legs && outfitSkirt(lib, coords, bodyNormals, m.positions);
     const skirtArray = pOutfit.arrays.skirt as Uint8Array | undefined, mix = skirt ? skirtWhere(skirt, skirtArray) : undefined;
     if (mix) m = mixedSkin(m, mix, m.skin);
-    // Its skirt is kept off the legs as they move: a skirt mixed so, or one marked as a skirt (a short one keeps its own
-    // skin).
-    if (mix || skirtArray || (slot === 'bottom' && outfit.skirt)) {
-      const hang = outfitHang(lib, coords, bodyNormals, m.positions, mix);
+    // Its skirt is kept off the legs as they move (a short one keeps its own skin, and is kept off them too).
+    const hang = m.skin && slot !== 'top' && !pOutfit.meta.legs ? outfitHang(lib, coords, bodyNormals, m.positions, mix, !!skirtArray || (slot === 'bottom' && !!outfit.skirt)) : undefined;
+    if (hang) {
       if (skirtArray && !mix && skirtArray.length === hang.length) hang.forEach((x, i) => (hang[i] = x * (skirtArray[i] / 255)));
       m = { ...m, hang };
     }

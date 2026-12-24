@@ -266,6 +266,14 @@ export function skirtHang(b: Body, P: Float32Array, mix?: GPart['skinMix']): Flo
   return Float32Array.from({ length: P.length / 3 }, (_, i) => 1 - smooth((P[i * 3 + 1] - b.L.hipY + cm(6)) / cm(10)));
 }
 
+/** Whether an outfit has a skirt: cloth in front of the gap between the thighs. */
+export function hasSkirt(b: Body, P: Float32Array): boolean {
+  const crotch = crotchY(b);
+  let between = 0;
+  for (let i = 0; i < P.length; i += 3) if (P[i + 1] < crotch - cm(8) && Math.abs(P[i]) < cm(2) && P[i + 2] > b.L.torsoZ + cm(5)) between++;
+  return between >= 4;
+}
+
 /**
  * The skirt mix for a ready-made outfit with a skirt past the knees (a midi dress, a gown), or undefined for any other
  * (trousers, a short skirt). Cloth in front of the gap between the thighs marks a skirt. Its weights
@@ -274,14 +282,11 @@ export function skirtHang(b: Body, P: Float32Array, mix?: GPart['skinMix']): Flo
  */
 export function outfitSkirtMix(b: Body, P: Float32Array): GPart['skinMix'] | undefined {
   const crotch = crotchY(b);
-  let between = 0, hem = Infinity;
-  for (let i = 0; i < P.length; i += 3) {
-    hem = Math.min(hem, P[i + 1]);
-    if (P[i + 1] < crotch - cm(8) && Math.abs(P[i]) < cm(2) && P[i + 2] > b.L.torsoZ + cm(5)) between++;
-  }
+  let hem = Infinity;
+  for (let i = 1; i < P.length; i += 3) hem = Math.min(hem, P[i]);
   // A skirt above the knees stays close on the thighs as made: shared with the pelvis, a thigh stepping forward
   // would push through it.
-  if (between < 4 || hem > knee(b)) return undefined;
+  if (!hasSkirt(b, P) || hem > knee(b)) return undefined;
   // It follows the thighs from well above the knees (below them the shins' bend would swing the hem and a train far
   // out of place), and the change from one thigh to the other spans the whole skirt, so the cloth between the legs
   // never pulls thin.
