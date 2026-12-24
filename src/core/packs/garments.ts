@@ -5,7 +5,7 @@
  */
 import type { AssetLibrary, AssetMaterial, CatalogItem } from '../assets';
 import { setPackPieces } from '../garments/sewn';
-import { setById } from '../garments/sets';
+import { wearSeparates } from '../garments/sets';
 import type { HumanParams } from '../params';
 import { fromBase64, readGarmentMesh, type GarmentSlot, type PackGarment } from './format';
 
@@ -63,7 +63,7 @@ export function packOutfits(): { id: string; name: string; tags: string[]; slot:
 
 /**
  * The params that put a loaded pack garment on a character: an outfit replaces its clothes; a top, bottom, outer layer
- * or dress is worn with its other pieces (an outfit set's own pieces, when it wears a set; a full outfit comes off);
+ * or dress is worn with its other pieces, a full outfit coming off for them (see wearSeparates);
  * shoes and a hat take their place; glasses, a belt or a bag join its accessories, replacing one of the same slot.
  */
 export function wearPackGarment(p: HumanParams, id: string): Partial<HumanParams> {
@@ -73,7 +73,5 @@ export function wearPackGarment(p: HumanParams, id: string): Partial<HumanParams
   if (slot === 'feet') return { shoes: id };
   if (slot === 'hat') return { hat: id };
   if (slot === 'glasses' || slot === 'belt' || slot === 'bag') return { accessories: [...p.accessories.filter((a) => packSlot(a) !== slot), id] };
-  const set = setById.get(p.outfit);
-  const pieces = set ? { outfit: 'none', top: set.top, bottom: set.bottom, jacket: set.jacket ?? 'none' } : p.outfit !== 'none' ? { outfit: 'none' } : {};
-  return { ...pieces, ...(slot === 'outer' ? { jacket: id } : slot === 'bottom' ? { bottom: id } : { top: id }) };
+  return wearSeparates(p, slot === 'outer' ? { jacket: id } : slot === 'bottom' ? { bottom: id } : { top: id });
 }

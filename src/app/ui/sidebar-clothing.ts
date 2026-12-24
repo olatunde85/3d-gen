@@ -1,5 +1,5 @@
 /** Sidebar: separate clothing pieces, garment styles, underwear and accessories. */
-import { GARMENTS, garmentById, type GarmentDef, OUTFIT_SETS, PATTERNS, sewnStates, setById, setStyles, sharedPieces, type WearState } from '../../core/garments';
+import { GARMENTS, garmentById, type GarmentDef, OUTFIT_SETS, PATTERNS, sewnStates, setById, sharedPieces, type WearState, wearSeparates } from '../../core/garments';
 import { ageToYears, type HumanParams } from '../../core/params';
 import { CARRY_STYLES } from '../../core/props/carry';
 import type { Ctx } from './context';
@@ -81,11 +81,9 @@ export function piecesPanel(ctx: Ctx) {
     return r;
   };
   // Always available: picking a top or bottom while a full outfit is worn switches to separate pieces
-  // (an outfit set's pieces and colours carry over).
-  const pick = (patch: Partial<HumanParams>) => {
-    const set = setById.get(store.params.outfit);
-    if (set) patch = { top: set.top, jacket: set.jacket ?? 'none', bottom: set.bottom, garmentStyles: setStyles(set, store.params.garmentStyles), ...patch };
-    store.set({ ...patch, outfit: 'none' });
+  // (an outfit set's pieces and colours carry over; a plain tee or trousers fill in for a ready-made outfit).
+  const pick = (patch: Pick<Partial<HumanParams>, 'top' | 'jacket' | 'bottom'>) => {
+    store.set(wearSeparates(store.params, patch));
     store.emit('sync');
   };
   const note = el('div', { className: 'hint' });
@@ -109,7 +107,7 @@ export function piecesPanel(ctx: Ctx) {
   const show = () => {
     const outfit = store.params.outfit !== 'none';
     panel.classList.toggle('inactive', outfit);
-    note.textContent = outfit ? 'A full outfit is selected. Choosing a top or bottom switches to separate pieces.' : '';
+    note.textContent = outfit ? 'A full outfit is selected. Choosing a top or bottom switches to separate pieces, with a plain tee or trousers for the other half where none was chosen.' : '';
     note.style.display = outfit ? '' : 'none';
   };
   store.on('sync', show);

@@ -15,7 +15,7 @@ export type { GarmentDef } from './kit';
 export { PATTERNS } from './textures';
 export { sewnSlot, sewnStates, sewnVariant, setSewnPieces, WEAR_STATES, type SewnSlot, type WearState } from './sewn';
 export { archFeet } from './heels';
-export { OUTFIT_SETS, setById, setStyles, sharedPieces, type OutfitSet } from './sets';
+export { OUTFIT_SETS, PLAIN_BOTTOM, PLAIN_TOP, setById, setStyles, sharedPieces, wearSeparates, type OutfitSet } from './sets';
 
 /** How a ready-made outfit's skirt moves (see outfitSkirtMix), or undefined when it has none. */
 export function outfitSkirt(lib: AssetLibrary, coords: Float32Array, normals: Float32Array, P: Float32Array): GPart['skinMix'] | undefined {

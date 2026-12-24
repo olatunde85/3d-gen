@@ -129,7 +129,7 @@ Several pieces can be one garment, such as a tee over jeans: each separate piece
 
 ### Garments by slot
 
-An outfit dresses the whole character, as Ara's full outfits do. The other slots are worn with the character's other clothes:
+An outfit dresses the whole character, as Ara's full outfits do. The other slots are worn with the character's other clothes. A top, bottom, outer layer or dress put on a character in a full outfit takes the outfit off: an outfit set's own pieces stay with it, and in place of a ready-made outfit a plain tee and trousers fill whichever half has nothing chosen (no trousers under a dress).
 
 | Slot | Worn | How it is fitted |
 |---|---|---|
