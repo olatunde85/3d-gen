@@ -306,9 +306,11 @@ export function outfitSkirtMix(b: Body, P: Float32Array): GPart['skinMix'] | und
     left.amount[i] *= keep;
     right.amount[i] *= keep;
   }
-  // Below the knees a share moves to the calves: the back of the skirt goes back with a heel kicking up behind, so the
-  // shoe comes out under the hem, not through it, and a seated skirt drapes down from the knees. The change from one
-  // calf to the other spans the whole skirt, so it never splits between the legs.
+  // Below the knees a share of the thighs' moves to the calves: the back of the skirt goes back with a heel kicking up
+  // behind, so the shoe comes out under the hem, not through it, and a seated skirt drapes down from the knees. Of
+  // what the pelvis carries (cloth flaring out away from the legs) less goes, and over a longer drop, so the free
+  // skirt doesn't fold where the calves take over. The change from one calf to the other spans the whole skirt, so it
+  // never splits between the legs.
   const kn = knee(b), n = P.length / 3;
   const calves = [1, -1].map((s) => {
     const [a, c] = b.axis(REGION.lowerleg, s), p = v3.lerp(a, c, 0.3), at = new Float32Array(P.length);
@@ -317,12 +319,13 @@ export function outfitSkirtMix(b: Body, P: Float32Array): GPart['skinMix'] | und
   });
   for (let i = 0; i < n; i++) {
     // In front 80% (a seated skirt drapes from the knees), behind 60%.
-    const behind = smooth((b.L.torsoZ - P[i * 3 + 2]) / cm(10)), t = (0.8 - 0.2 * behind) * smooth((kn - P[i * 3 + 1]) / cm(15));
-    if (!t) continue;
-    const total = pelvis.amount[i] + left.amount[i] + right.amount[i], wl = smooth((P[i * 3] + cm(30)) / cm(60));
-    calves[0].amount[i] = total * t * wl;
-    calves[1].amount[i] = total * t * (1 - wl);
-    pelvis.amount[i] *= 1 - t;
+    const behind = smooth((b.L.torsoZ - P[i * 3 + 2]) / cm(10)), most = 0.8 - 0.2 * behind, t = most * smooth((kn - P[i * 3 + 1]) / cm(15));
+    const tp = most * smooth((kn - P[i * 3 + 1]) / cm(35));
+    if (!t && !tp) continue;
+    const share = (left.amount[i] + right.amount[i]) * t + pelvis.amount[i] * tp, wl = smooth((P[i * 3] + cm(30)) / cm(60));
+    calves[0].amount[i] = share * wl;
+    calves[1].amount[i] = share * (1 - wl);
+    pelvis.amount[i] *= 1 - tp;
     left.amount[i] *= 1 - t;
     right.amount[i] *= 1 - t;
   }
