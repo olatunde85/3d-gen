@@ -127,7 +127,7 @@ Export options
   --wear <pack/garment>  Put a pack's garment on every character (repeatable): a top, bottom,
                          outer layer or dress with its other clothes, shoes, a hat, glasses, a
                          belt or a bag. After a colon, how it is worn: street/tee:halfTucked
-                         (tucked, halfTucked, open, rolled or cuffed, comma-separated)
+                         (tucked, halfTucked, open, long, rolled or cuffed, comma-separated)
   --root-motion          Walks, runs and strafes move forward instead of playing in place
   --separate-clips       The model plus one file per clip, in a zip (Unity's model@clip style)
   --weapon <id>          A weapon in the hand: rifle, pistol, sword, knife or grenade

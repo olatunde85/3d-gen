@@ -47,7 +47,7 @@ Object.assign(FIELD_NOTES,{
   outfitPattern:'MakeHuman outfit fabric: as-made keeps its print; solid makes it one plain colour (outfitTint, or the outfit\'s own average colour when outfitTint is #ffffff).',
   outfit:'A complete outfit or outfit set ID, a loaded content pack\'s garment (<pack>/<garment>), or none to dress with separate pieces (top, jacket, bottom, shoes, hat).',
   underwear:'Briefs under the clothes. Only adults (18+) can switch it off.',
-  garmentStyles:'Pattern and colour per garment ID: {"pattern": ..., "color": "#RRGGBB", "color2": "#RRGGBB"}; jerseys (football_shirt, basketball_jersey) also take "number" (0-99); sewn pieces take "wear", how they are worn (["tucked"] tucks a top into the bottom, ["halfTucked"] only its left front tail, one or the other; "open", "rolled", "cuffed" where the piece has them).',
+  garmentStyles:'Pattern and colour per garment ID: {"pattern": ..., "color": "#RRGGBB", "color2": "#RRGGBB"}; jerseys (football_shirt, basketball_jersey) also take "number" (0-99); sewn pieces take "wear", how they are worn (["tucked"] tucks a top into the bottom, ["halfTucked"] only its left front tail, one or the other; "open", "long" (longer sleeves), "rolled", "cuffed" where the piece has them).',
   detail:'low: game proxy, about 5-10k triangles. medium: full body, about 30-40k. high: smoothed body and clothing, about 100-120k.',
   rig:'game: 65 bones with Mixamo names (retargets to Mixamo, Unity Humanoid and Unreal). game_lite: 25 bones, no fingers. full: 163 MakeHuman bones including the face. none: no skeleton.',
   faceBones:'Adds jaw and eye bones for facial animation.',

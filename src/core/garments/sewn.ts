@@ -8,7 +8,7 @@
  *   tank) through `jacket`, over the top and the bottom; 'dress' through `top`, in place of both the top and the bottom.
  * - `skirt` (optional, a bottom): true for a skirt, worn as a dress's skirt is: it hangs free of the shoes, and past the
  *   knees moves as one round both legs (see the `skirt` array below).
- * - `states` (optional): variants of the piece by wear state, as `{ "open": "<pieceId>", "rolled": "<pieceId>" }`. With
+ * - `states` (optional): variants of the piece by wear state, as `{ "open": "<pieceId>", "long": "<pieceId>" }`. With
  *   the state on (`garmentStyles[<id>].wear`), the variant is worn instead: its own catalog entry in the same slot,
  *   its own sim. A variant may declare states of its own (the open shirt's rolled-sleeve version), so states combine.
  *
@@ -28,11 +28,11 @@ export type SewnSlot = 'top' | 'bottom' | 'outer' | 'dress';
  * How a piece can be worn: `tucked` (a top inside the bottom) and `halfTucked` (only the wearer's left front tail inside
  * it), one or the other, are done by the fitting; the others pick a variant.
  */
-export const WEAR_STATES = ['tucked', 'halfTucked', 'open', 'rolled', 'cuffed'] as const;
+export const WEAR_STATES = ['tucked', 'halfTucked', 'open', 'long', 'rolled', 'cuffed'] as const;
 export type WearState = (typeof WEAR_STATES)[number];
 export type SewnStates = Partial<Record<WearState, string>>;
 /** What each wear state is called in the apps. */
-export const WEAR_LABELS: Record<WearState, string> = { tucked: 'Tucked in', halfTucked: 'Half tucked', open: 'Open', rolled: 'Rolled sleeves', cuffed: 'Cuffed' };
+export const WEAR_LABELS: Record<WearState, string> = { tucked: 'Tucked in', halfTucked: 'Half tucked', open: 'Open', long: 'Longer sleeves', rolled: 'Rolled sleeves', cuffed: 'Cuffed' };
 /** Wear states of which a piece is worn in one at most. */
 export const WEAR_EXCLUSIVE: readonly (readonly WearState[])[] = [['tucked', 'halfTucked']];
 /** The states of `wear`, in the order of WEAR_STATES, without any another state before it rules out (tucked over half tucked). */
