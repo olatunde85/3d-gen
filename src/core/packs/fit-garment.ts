@@ -333,8 +333,11 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   const hidden: number[] = [];
   // A shoe hides only skin 1.5 cm or more below its own top there (seen from above, within a centimetre): the shin over
   // the collar stays, though the shoe lies in front of it along its normal, and so does the ankle seen in the opening.
+  // The top is the uppers' (pieces of a tenth of the shoe or more), not a tongue or laces standing up in front of the shin.
   const column = (p: Vec) => `${Math.round(p[0] / 0.1)},${Math.round(p[2] / 0.1)}`, shoeTop = new Map<string, number>();
+  const big = (i: number) => size.get(piece[i])! >= 0.1 * n, anyBig = [...size.values()].some((c) => c >= 0.1 * n);
   if (slot === 'feet') for (let i = 0; i < n; i++) {
+    if (anyBig && !big(i)) continue;
     const cx = Math.round(P[i * 3] / 0.1), cz = Math.round(P[i * 3 + 2] / 0.1);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const k = `${cx + a},${cz + b}`; shoeTop.set(k, Math.max(shoeTop.get(k) ?? -Infinity, P[i * 3 + 1])); }
   }
