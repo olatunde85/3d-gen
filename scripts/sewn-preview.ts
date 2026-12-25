@@ -38,7 +38,7 @@ export function sewnPreview(root: string): Plugin {
           res.setHeader('Content-Type', rel.endsWith('.json') ? 'application/json' : rel.endsWith('.jpg') ? 'image/jpeg' : 'image/webp');
           res.setHeader('Cache-Control', 'no-store');res.end(readFileSync(file));return;
         }
-        if (/^(proxies|textures)\/outfit_ara_[\w.-]+$/.test(rel) && file.startsWith(dir) && existsSync(file)) {
+        if (/^(proxies|textures|thumbs)\/outfit_ara_[\w.-]+$/.test(rel) && file.startsWith(dir) && existsSync(file)) {
           res.setHeader('Content-Type', rel.endsWith('.jpg') ? 'image/jpeg' : rel.endsWith('.png') ? 'image/png' : 'application/octet-stream');
           res.setHeader('Cache-Control', 'no-store');res.end(readFileSync(file));return;
         }
