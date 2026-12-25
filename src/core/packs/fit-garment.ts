@@ -391,6 +391,16 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
     return false;
   };
   const hides = slot === 'feet' ? [LEG, FOOT] : CLOTH.includes(slot) ? [TORSO, ARM, LEG, NECK] : [];
+  // An open-toed shoe (a sandal, a slide): most of the skin at the front of the foot has none of the shoe over it. Its
+  // foot stands on the sole rather than in it, so low skin inside its outline isn't taken for skin in the sole.
+  let toes = 0, roofedToes = 0;
+  if (slot === 'feet') for (let v = 0; v < onBody.length; v++) {
+    if (!onBody[v] || regions[v] === 255 || coarse(regions[v]) !== FOOT) continue;
+    const p = vtx(v), sd = p[0] > 0 ? 0 : 1;
+    if (p[1] >= floor + 0.4 || !inOutline(p) || (p[2] - zLo[sd]) / Math.max(1e-6, zHi[sd] - zLo[sd]) < 0.85) continue;
+    toes++; if (roofed(p)) roofedToes++;
+  }
+  const openToed = toes > 0 && roofedToes < 0.3 * toes;
   for (let v = 0; v < onBody.length; v++) {
     if (!onBody[v] || regions[v] === 255) continue;
     const part = coarse(regions[v]);
@@ -412,7 +422,7 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
         if (along > 0 && along <= FAR && Math.hypot(d[0] - along * sn[0], d[1] - along * sn[1], d[2] - along * sn[2]) < 0.12 + 0.1 * along) covered = true;
       });
     }
-    const inSole = slot === 'feet' && p[1] < floor + 0.4 && inOutline(p);
+    const inSole = slot === 'feet' && !openToed && p[1] < floor + 0.4 && inOutline(p);
     if (inSole) covered = true;
     else if (covered && bd > CLEAR && edge < DEEP) covered = false;
     if (covered && p[1] > COLLAR && bd > SNUG) covered = false;
