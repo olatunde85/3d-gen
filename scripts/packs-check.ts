@@ -736,6 +736,17 @@ await check('pack shoes keep their shape on a foot of another size, and hold the
     const r = room(s, await wear(g, 'none'));
     assert.ok(r.heel > 0.004 && r.toes > 0.004, `the ${who}'s shoe reaches past the heel and toes: ${(r.heel * 100).toFixed(1)} cm behind, ${(r.toes * 100).toFixed(1)} cm in front`);
   }
+  // Low down, height by height, the woman's heel (rounder and fuller near the ground than the man's the shoe was made
+  // on) stays inside the shoe's back.
+  const bare = await wear(0, 'none'), B = bare.mesh.positions;
+  const heelSkin = [...partBones(bare, 'Skin').points].filter((v) => B[v * 3] > w.lo[0] && B[v * 3] < w.hi[0] && B[v * 3 + 2] < w.lo[2] + 0.06 && B[v * 3 + 1] < w.lo[1] + 0.08);
+  const floorY = Math.min(...heelSkin.map((v) => B[v * 3 + 1]));
+  for (let h = 0.005; h <= 0.03; h += 0.005) {
+    const band = (y: number) => Math.abs(y - (floorY + h)) < 0.003;
+    const skinZ = Math.min(...heelSkin.filter((v) => band(B[v * 3 + 1])).map((v) => B[v * 3 + 2]));
+    const shoeZ = Math.min(...w.at.filter((p) => band(p[1])).map((p) => p[2]));
+    assert.ok(shoeZ < skinZ, `${(h * 100).toFixed(1)} cm up, the woman's heel is inside the shoe's back: ${((skinZ - shoeZ) * 1000).toFixed(1)} mm`);
+  }
 });
 await check('pack shoes hide the sole of the foot inside a thick sole', () => {
   const hidden = new Set(decodePack<unknown>(fromBase64(parsePack(JSON.stringify(eggPack)).garments!.find((g) => g.id === 'sole_shoes')!.mesh)).arrays.deleteVerts as Uint32Array);

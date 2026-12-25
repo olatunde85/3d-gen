@@ -137,7 +137,13 @@ function footFrame(V: ArrayLike<number>, foot: number[]) {
     const z0 = z(heel), L = z(toe) - z0;
     const mid = vs.filter((v) => z(v) > z0 + 0.45 * L && z(v) < z0 + 0.6 * L);
     const instep = mid.reduce((m, v) => (V[v * 3 + 1] > V[m * 3 + 1] ? v : m));
-    return { vs, heel, toe, z0, L, frame: [heel, toe, instep] as [number, number, number] };
+    // The shoe pivots on the back of the heel at the ground (up to 7 mm up), not at its fullest point higher up: a
+    // woman's heel is rounder and fuller low down than a man's and her instep lower, and held at the top the shoe's
+    // heel cup would sit inside her heel and its sole above the bottom of it.
+    const y0 = Math.min(...vs.map((v) => V[v * 3 + 1]));
+    const lowBack = vs.filter((v) => V[v * 3 + 1] > y0 + 0.02 && V[v * 3 + 1] < y0 + 0.07 && z(v) < z0 + 0.15 * L);
+    const back = lowBack.length ? lowBack.reduce((m, v) => (z(v) < z(m) ? v : m)) : heel;
+    return { vs, heel, toe, z0, L, frame: [back, toe, instep] as [number, number, number] };
   });
   /** The weights of p's foot frame at the point of its plane nearest p (they may lie outside 0 to 1). */
   const bind = (p: Vec) => {
