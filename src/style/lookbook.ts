@@ -462,12 +462,13 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     box.append(
       el('div', { className: 'group' }, el('div', { className: 'swaphead' }, gtitle('Pose'), mirrorSeg()),
         el('div', { className: 'opts two' }, ...poses().map((c) => btn(c.name, st.motion === c.id, () => play(c.id))))),
-      group('Framing', el('div', { className: 'opts three' }, ...FRAMINGS.map(([f, label]) => {
+      // On a phone the framing is here; on a computer it is on the stage, bottom left.
+      ...(box.classList.contains('sheet-body') ? [group('Framing', el('div', { className: 'opts three' }, ...FRAMINGS.map(([f, label]) => {
         const b = btn(label, st.framing === f, () => frameAs(f));
         // A walk is filmed full length, whatever the framing.
         if (st.motion === 'walk') { b.disabled = true; b.title = 'The walk is always shown full length'; }
         return b;
-      }))),
+      })))] : []),
       group('Set', el('div', { className: 'opts two' }, ...STAGES.map((s) => btn(s.name, st.stage === s.id, () => { setStage(s.id); play(st.motion); })))),
     );
   };
@@ -619,18 +620,29 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     save();
     viewer.framing = st.framing;
     viewer.reframe();
+    renderFraming();
+  }
+  // The framing, on the stage (bottom left); the walk is always filmed full length.
+  const framingBox = $('#framing');
+  function renderFraming() {
+    framingBox.replaceChildren(...FRAMINGS.map(([f, label]) => {
+      const b = el('button', { className: st.framing === f ? 'on' : '', textContent: label });
+      if (st.motion === 'walk') { b.disabled = true; b.title = 'The walk is always shown full length'; }
+      b.addEventListener('click', () => frameAs(f));
+      return b;
+    }));
   }
   function play(id: string) {
     if (id === 'model_walk') id = 'walk';
-    st.motion = id; save(); renderMoves();
+    st.motion = id; save(); renderMoves(); renderFraming();
     viewer.turnSpeed = id === 'turn' ? 36 : 0;
     viewer.mirror = st.mirror && isPose(id);
     // A new move starts playing, at the chosen speed if it is the walk or the turn.
     paused = false;
     pace();
     // A walk goes somewhere and back: down the catwalk towards the audience on the runway, out from the wall on the wall,
-    // elsewhere across the set the way the character faces; a moment's pose at the end, a half turn, the walk back seen
-    // from behind, another half turn.
+    // elsewhere across the set the way the character faces; at the end a moment's pose (women only: men turn straight
+    // round), a half turn, the walk back seen from behind, another half turn.
     if (id === 'walk' && st.stage === 'runway') viewer.facing = 0;
     const c = Math.cos((viewer.facing * Math.PI) / 180);
     const span: [number, number] = st.stage === 'runway' ? [-9, 5] : ['wall', 'white', 'clear'].includes(st.stage) ? (c < -0.2 ? [-8, 0] : c > 0.2 ? [0, 8] : [-4, 4]) : [-4.5, 4.5];
@@ -639,7 +651,8 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     if (id === 'walk') void loadMocap().then(() => {
       if (st.motion !== id || !clip) return;
       viewer.play(clip);
-      viewer.route = { from: span[0], to: span[1], walk: clip, hold: clipById.get('pose_contrapposto'), holdFor: 1.2, turn: clipById.get('turn_left_180')!, turnBack: clipById.get('turn_right_180')! };
+      const pose = (p().gender ?? 1) < 0.5 ? { hold: clipById.get('pose_contrapposto'), holdFor: 1.2 } : {};
+      viewer.route = { from: span[0], to: span[1], walk: clip, ...pose, turn: clipById.get('turn_left_180')!, turnBack: clipById.get('turn_right_180')! };
     });
     else viewer.play(clip);
   }

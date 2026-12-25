@@ -37,11 +37,13 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
 @media (min-width: 761px) {
   .stage-top { bottom: 14px; align-items: flex-start; }
   .stage-top .undo { position: absolute; right: 0; bottom: 0; }
+  .stage-top .framing { position: absolute; left: 0; bottom: 0; }
 }
-@media (max-width: 760px) { .stage-top .moves { display: none; } }
+@media (max-width: 760px) { .stage-top .moves, .stage-top .framing { display: none; } }
 /* Pause and speed, beside the moves (on a phone, under Undo) */
 .stage-top .pace[hidden] { display: none; }
 .seg.pace button { padding: 6px 10px; }
+.seg button:disabled { opacity: .45; cursor: default; }
 .seg.pace .hold { display: grid; place-items: center; padding: 6px 11px; }
 .seg.pace .hold.on { background: rgba(255, 255, 255, .16); color: #fff; }
 @media (max-width: 760px) { .stage-top .pace { position: absolute; right: 0; top: 46px; } }
