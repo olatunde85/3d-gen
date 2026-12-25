@@ -82,7 +82,7 @@ export function pictureMode(host: PictureHost) {
         stage = new m.PictureStage(canvas, host.lib, host.engine); sets = m.pictureSets();
         // A set kept from before that Ara Style no longer offers gives way to its first.
         if (!sets.some((s) => s.id === kept.set) && sets.length) { kept.set = sets[0].id; kept.arrangement = undefined; remember(); }
-        stage.scene.onSetReady = draw; fit(); what.cast = what.set = true;
+        stage.scene.onSetReady = draw; void stage.marked.then(draw); fit(); what.cast = what.set = true;
       }
       if (what.cast || what.set || !options.length) options = stage.arrangements(kept.set, Math.max(1, chosen.length));
       if (what.cast) {
@@ -152,7 +152,7 @@ export function pictureMode(host: PictureHost) {
       section('Models', `${chosen.length} of ${MAX}`, grid),
       ...(chosen.length ? [section('Places and poses', 'The first ones sit', list)] : []),
       section('Set', '', setSelect),
-      section('Arrangement', a ? `${a.seated} seated` : '', ways),
+      section('Arrangement', a ? (a.seated ? `${a.seated} seated` : 'Everyone standing') : '', ways),
       section('Picture', `${size().w * 2} × ${size().h * 2}`, sizes, take),
     );
   }
@@ -173,13 +173,45 @@ export function pictureMode(host: PictureHost) {
   async function takePicture() {
     if (!stage || !project) return;
     const s = size();
+    flash();
     show('Taking the picture…');
     try {
       await chain;
-      const blob = await stage.picture(project, s.w * 2, s.h * 2);
-      const a = el('a', { href: URL.createObjectURL(blob), download: `ara-picture-${looks().map((l) => l.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')).join('-')}-${s.id}.png` });
-      a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+      const blob = await stage.picture(project, s.w * 2, s.h * 2), url = URL.createObjectURL(blob);
+      const a = el('a', { href: url, download: `ara-picture-${looks().map((l) => l.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')).join('-')}-${s.id}.png` });
+      a.click();
+      hide();
+      await print(url);
+      URL.revokeObjectURL(url);
     } finally { hide(); }
+  }
+  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** The camera's flash over the picture. */
+  function flash() {
+    const f = el('div', { className: 'pic-flash' });
+    frame.append(f);
+    f.animate([{ opacity: 0 }, { opacity: still() ? 0.35 : 0.9, offset: 0.18 }, { opacity: 0 }], { duration: 520, easing: 'ease-out' }).finished.then(() => f.remove(), () => f.remove());
+  }
+  /**
+   * The picture taken: it settles into a white frame over the stage, then drifts down into the stage's corner, turning
+   * a little, holds there a moment and fades away.
+   */
+  async function print(url: string) {
+    const box = stageBox.getBoundingClientRect(), from = frame.getBoundingClientRect();
+    const card = el('div', { className: 'pic-print' }, el('img', { src: url, alt: 'The picture taken' }));
+    Object.assign(card.style, { left: `${from.left - box.left}px`, top: `${from.top - box.top}px`, width: `${from.width}px`, height: `${from.height}px` });
+    stageBox.append(card);
+    await (card.querySelector('img') as HTMLImageElement).decode().catch(() => {});
+    const scale = Math.min(0.3, 220 / from.width), dx = box.right - 24 - (from.left + from.width * (1 + scale) / 2), dy = box.bottom - 80 - (from.top + from.height * (1 + scale) / 2);
+    const end = `translate(${dx}px, ${dy}px) scale(${scale}) rotate(-4deg)`;
+    const moves = still()
+      ? [[{ opacity: 0 }, { opacity: 1 }], [{ opacity: 1 }, { opacity: 1 }], [{ opacity: 1 }, { opacity: 0 }]]
+      : [[{ transform: 'scale(1)', opacity: 0.4 }, { transform: 'scale(0.94) rotate(-1deg)', opacity: 1 }],
+        [{ transform: 'scale(0.94) rotate(-1deg)' }, { transform: end }],
+        [{ transform: end, opacity: 1 }, { transform: `${end} translateY(30px)`, opacity: 0 }]];
+    const timing = [{ duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' }, { duration: 760, easing: 'cubic-bezier(.65,0,.25,1)', delay: 160 }, { duration: 420, easing: 'ease-in', delay: 1500 }];
+    try { for (let i = 0; i < 3; i++) await card.animate(moves[i] as Keyframe[], { ...timing[i], fill: 'forwards' }).finished; }
+    finally { card.remove(); }
   }
 
   addEventListener('resize', () => { if (dialog.open) { fit(); draw(); } });

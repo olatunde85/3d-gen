@@ -71,7 +71,8 @@ function middle(piece: Piece, k: number): Seat[] {
 
 /**
  * The ways `n` models can be placed at a piece: as many seated as it has seats, then fewer, the rest standing
- * beside it (at its ends, turned a little in) or behind it. `fits` says whether a standing body fits at a spot.
+ * beside it (at its ends, turned a little in) or behind it; then everyone standing, beside it or in front of it.
+ * `fits` says whether a standing body fits at a spot.
  */
 export function arrangements(piece: Piece, n: number, fits: (x: number, z: number) => boolean): Arrangement[] {
   const out: Arrangement[] = [], l = leftOf(piece.yaw), f = facing(piece.yaw);
@@ -91,5 +92,12 @@ export function arrangements(piece: Piece, n: number, fits: (x: number, z: numbe
     const behind = spread.map((u) => at(u, -0.72, 0));
     if (behind.every((p) => p.kind === 'stand' && fits(p.x, p.z))) out.push({ id: `${piece.label}:${k}:behind`, label: `${piece.label} · ${words} behind`, piece, places: [...seated, ...behind], seated: k });
   }
+  // Everyone standing: beside the piece (at its ends, turned a little in) or in front of it, spread across it.
+  const along = (q: Seat) => (q.x - piece.x) * l.x + (q.z - piece.z) * l.z, lo = along(piece.seats[0]), hi = along(piece.seats[piece.seats.length - 1]);
+  const words = `${n} standing`, stand = (places: Place[]) => places.every((p) => p.kind === 'stand' && fits(p.x, p.z));
+  const beside = [at(hi + 0.7, 0.2, -0.25), at(lo - 0.7, 0.2, 0.25), at(hi + 1.3, 0.25, -0.3), at(lo - 1.3, 0.25, 0.3)].filter((p) => p.kind === 'stand' && fits(p.x, p.z)).slice(0, n);
+  if (beside.length === n) out.push({ id: `${piece.label}:0:beside`, label: `${piece.label} · ${words} beside`, piece, places: beside, seated: 0 });
+  const front = Array.from({ length: n }, (_, j) => at((lo + hi) / 2 + (j - (n - 1) / 2) * 0.7, 0.95, 0));
+  if (stand(front)) out.push({ id: `${piece.label}:0:front`, label: `${piece.label} · ${words} in front`, piece, places: front, seated: 0 });
   return out;
 }

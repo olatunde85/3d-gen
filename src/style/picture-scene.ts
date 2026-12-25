@@ -33,7 +33,8 @@ export interface View { turn: number; height: number; zoom: number }
 
 /**
  * The set's furniture for pictures. Seats at a desk or a table face it, so the table would stand between the camera
- * and the model: those are left out (a low table, a coffee table, is fine).
+ * and the model, and seats close in front of a wall leave no room for the camera: those are left out (a low table, a
+ * coffee table, is fine).
  */
 function usablePieces(map: LocationMap, seats: readonly Seat[]) {
   const atTable = (seat: Seat) => !!spatialConflict(map, footprint({ x: seat.x, y: 0, z: seat.z, yaw: (seat.yaw * 180) / Math.PI }, [-0.2, 0.42, 0.2, 0.8]), 'pedestrian', 0.6, 1.2);
@@ -43,8 +44,15 @@ function usablePieces(map: LocationMap, seats: readonly Seat[]) {
     const dx = o.x - seat.x, dz = o.z - seat.z, ahead = dx * Math.sin(seat.yaw) + dz * Math.cos(seat.yaw), across = dx * Math.cos(seat.yaw) - dz * Math.sin(seat.yaw);
     return ahead > 0.3 && ahead < 2.5 && Math.abs(across) < 0.9;
   });
+  // A seat facing a wall close in front of it (a dressing table's chair) leaves no room for the camera: less than
+  // 1.6 m to the set's edge, or anything table-high or taller in the way within it.
+  const facesWall = (seat: Seat) => {
+    const yaw = seat.yaw, ax = seat.x + Math.sin(yaw) * 1.6, az = seat.z + Math.cos(yaw) * 1.6;
+    if (ax < map.bounds[0] || ax > map.bounds[2] || az < map.bounds[1] || az > map.bounds[3]) return true;
+    return !!spatialConflict(map, footprint({ x: seat.x, y: 0, z: seat.z, yaw: (yaw * 180) / Math.PI }, [-0.25, 0.42, 0.25, 1.2]), 'pedestrian', 0.6, 1.9);
+  };
   const [x0, z0, x1, z1] = map.bounds;
-  return pieces(seats, (p) => !p.seats.some((seat) => atTable(seat) || rowAhead(seat)), { x: (x0 + x1) / 2, z: (z0 + z1) / 2 });
+  return pieces(seats, (p) => !p.seats.some((seat) => atTable(seat) || rowAhead(seat) || facesWall(seat)), { x: (x0 + x1) / 2, z: (z0 + z1) / 2 });
 }
 
 /** Ara Style's own sets (see stages.ts) that have furniture to sit on for a picture, under Ara Style's names. */
@@ -167,6 +175,27 @@ export class PictureStage {
     camera.position.copy(clear ?? place(turn));
     camera.lookAt(centre);
     scene.render(project, MOMENT);
+    for (const canvas of [scene.output, scene.canvas]) this.sign(canvas.getContext('2d')!, canvas.width, canvas.height);
+  }
+  /** The Ara mark, drawn from the site's logo once it has loaded (the picture is drawn again then). */
+  private mark = Object.assign(new Image(), { src: `${import.meta.env.BASE_URL}logo.svg` });
+  readonly marked = this.mark.decode().catch(() => {});
+  /**
+   * The signature in the picture's bottom right corner: the Ara mark and "Ara Style", sized to the picture, light on a
+   * soft shadow so it reads on any set.
+   */
+  private sign(ctx: CanvasRenderingContext2D, w: number, h: number) {
+    const u = Math.min(w, h), size = u * 0.05, pad = u * 0.035, font = Math.round(u * 0.03);
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, .45)'; ctx.shadowBlur = u * 0.012;
+    ctx.font = `700 ${font}px -apple-system, BlinkMacSystemFont, "Helvetica Neue", "Segoe UI", Roboto, Arial, sans-serif`;
+    ctx.textBaseline = 'middle';
+    const ara = 'Ara ', style = 'Style', wAra = ctx.measureText(ara).width, wStyle = ctx.measureText(style).width;
+    const y = h - pad - size / 2, textX = w - pad - wAra - wStyle;
+    if (this.mark.complete && this.mark.naturalWidth) ctx.drawImage(this.mark, textX - size - u * 0.012, y - size / 2, size, size);
+    ctx.fillStyle = '#f4f4f5'; ctx.fillText(ara, textX, y);
+    ctx.fillStyle = '#6d8dff'; ctx.fillText(style, textX + wAra, y);
+    ctx.restore();
   }
   /**
    * Whether the camera at `at` sees every model's head and hips past the set's tall things (taller than a table; the
@@ -190,6 +219,7 @@ export class PictureStage {
   /** The picture at full size, as a PNG; the preview's size is put back after. */
   async picture(project: StudioProject, width: number, height: number) {
     const w = this.scene.canvas.width, h = this.scene.canvas.height;
+    await this.marked;
     this.scene.resize(width, height);
     try {
       this.draw(project);
