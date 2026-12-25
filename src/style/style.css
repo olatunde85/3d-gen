@@ -39,6 +39,12 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
   .stage-top .undo { position: absolute; right: 0; bottom: 0; }
 }
 @media (max-width: 760px) { .stage-top .moves { display: none; } }
+/* Pause and speed, beside the moves (on a phone, under Undo) */
+.stage-top .pace[hidden] { display: none; }
+.seg.pace button { padding: 6px 10px; }
+.seg.pace .hold { display: grid; place-items: center; padding: 6px 11px; }
+.seg.pace .hold.on { background: rgba(255, 255, 255, .16); color: #fff; }
+@media (max-width: 760px) { .stage-top .pace { position: absolute; right: 0; top: 46px; } }
 .seg, .undo { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(9, 9, 11, .55); backdrop-filter: blur(8px); pointer-events: auto; }
 .seg button, .undo button { padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #d4d4d8; }
 .seg button:hover { color: #fff; }

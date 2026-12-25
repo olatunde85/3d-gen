@@ -57,6 +57,8 @@ interface State {
   framing: Framing;
   /** The Ara mark shown on the tops that have it. */
   mark: boolean;
+  /** How fast the walk and the turn play (1 as recorded). */
+  speed: number;
   /** The saved look last opened or saved (shown as that look while the character is still as saved). */
   saved?: string;
   /** The muse last chosen for each wearer. */
@@ -68,7 +70,7 @@ const saved = (): Partial<State> => { try { return JSON.parse(localStorage.getIt
 export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Previews) {
   const { store, viewer } = ctx;
   const firstVisit = !saved().look;
-  const st: State = { look: w.looks[0]?.id ?? '', tab: 'outfit', swap: 'top', filter: 'all', stage: 'wall', view: 0, motion: 'idle', mirror: false, framing: 'full', mark: true, muses: {}, ...saved() };
+  const st: State = { look: w.looks[0]?.id ?? '', tab: 'outfit', swap: 'top', filter: 'all', stage: 'wall', view: 0, motion: 'idle', mirror: false, framing: 'full', mark: true, speed: 1, muses: {}, ...saved() };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* storage unavailable */ } };
   const look = () => w.looks.find((l) => l.id === st.look);
   const p = () => store.params;
@@ -590,6 +592,9 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     st.motion = id; save(); renderMoves();
     viewer.turnSpeed = id === 'turn' ? 36 : 0;
     viewer.mirror = st.mirror && isPose(id);
+    // A new move starts playing, at the chosen speed if it is the walk or the turn.
+    paused = false;
+    pace();
     // A walk goes somewhere and back: down the catwalk towards the audience on the runway, out from the wall on the wall,
     // elsewhere across the set the way the character faces; a moment's pose at the end, a half turn, the walk back seen
     // from behind, another half turn.
@@ -618,6 +623,27 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     b.addEventListener('click', () => { play(id); renderViews(); if (st.tab === 'pose') renderPanel(); });
     return b;
   }));
+  // Pause and speed, for the walk and the turn.
+  const paceBox = $('#pace');
+  const SPEEDS: [number, string][] = [[0.5, '½×'], [1, '1×'], [1.5, '1½×']];
+  const ICONS = { pause: '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><rect x="2" y="1.5" width="2.6" height="9" rx=".6" fill="currentColor"/><rect x="7.4" y="1.5" width="2.6" height="9" rx=".6" fill="currentColor"/></svg>', play: '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M3 1.6v8.8L10.4 6z" fill="currentColor"/></svg>' };
+  let paused = false;
+  /** Sets the stage's clock for the move playing, and shows its controls while it is the walk or the turn. */
+  function pace() {
+    const moving = st.motion === 'walk' || st.motion === 'turn';
+    if (!SPEEDS.some(([v]) => v === st.speed)) st.speed = 1;
+    viewer.timeScale = moving ? (paused ? 0 : st.speed) : 1;
+    paceBox.hidden = !moving;
+    if (!moving) return;
+    const hold = el('button', { className: `hold${paused ? ' on' : ''}`, innerHTML: paused ? ICONS.play : ICONS.pause, title: paused ? 'Play' : 'Pause', ariaLabel: paused ? 'Play' : 'Pause' });
+    hold.addEventListener('click', () => { paused = !paused; pace(); });
+    paceBox.replaceChildren(hold, ...SPEEDS.map(([v, label]) => {
+      const b = el('button', { className: st.speed === v ? 'on' : '', textContent: label, title: `${label} speed` });
+      b.addEventListener('click', () => { st.speed = v; paused = false; save(); pace(); });
+      return b;
+    }));
+  }
+
   const undo = $<HTMLButtonElement>('#undo'), redo = $<HTMLButtonElement>('#redo');
   undo.addEventListener('click', () => hist.undo());
   redo.addEventListener('click', () => hist.redo());
