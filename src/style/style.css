@@ -29,6 +29,8 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
 
 /* The stage */
 .stage { grid-column: 1; grid-row: 2; position: relative; margin: 14px 0 14px 24px; border-radius: 12px; overflow: hidden; background: #ad8670; }
+/* The transparent set: a checkerboard behind the character. */
+.stage.clear { background: repeating-conic-gradient(#26262c 0 25%, #1c1c21 0 50%) 0 0 / 22px 22px; }
 #viewport { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .stage-top { position: absolute; left: 14px; right: 14px; top: 14px; display: flex; justify-content: space-between; gap: 10px; pointer-events: none; }
 .stage-top .moves { margin-left: auto; }
@@ -37,6 +39,12 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
   .stage-top .undo { position: absolute; right: 0; bottom: 0; }
 }
 @media (max-width: 760px) { .stage-top .moves { display: none; } }
+/* Pause and speed, beside the moves (on a phone, under Undo) */
+.stage-top .pace[hidden] { display: none; }
+.seg.pace button { padding: 6px 10px; }
+.seg.pace .hold { display: grid; place-items: center; padding: 6px 11px; }
+.seg.pace .hold.on { background: rgba(255, 255, 255, .16); color: #fff; }
+@media (max-width: 760px) { .stage-top .pace { position: absolute; right: 0; top: 46px; } }
 .seg, .undo { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(9, 9, 11, .55); backdrop-filter: blur(8px); pointer-events: auto; }
 .seg button, .undo button { padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #d4d4d8; }
 .seg button:hover { color: #fff; }
@@ -125,6 +133,7 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
 .chip { flex: none; width: 10px; height: 10px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2); }
 @media (hover: hover) {
   .chipb:hover { color: var(--text); border-color: var(--muted); }
+  .chipb.on:hover { color: var(--bg); border-color: var(--text); }
   .sw:hover { transform: translateY(-1px); }
   .opt:hover { color: var(--text); border-color: var(--muted); }
 }
@@ -145,6 +154,7 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
 .opts.three { grid-template-columns: repeat(3, 1fr); }
 .opt { padding: 10px 12px; border-radius: 3px; border: 1px solid var(--border-2); font-weight: 600; font-size: 12.5px; color: var(--muted); text-align: left; }
 .opt.on { background: var(--text); border-color: var(--text); color: var(--bg); }
+.opt:disabled { opacity: .35; }
 .tab-pose .group > .gtitle { margin-bottom: 0; }
 
 /* The lineup */
@@ -162,6 +172,29 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
 .fig.on .pic { box-shadow: 0 0 0 2px var(--text); }
 .fig.on .code { color: var(--accent); }
 .fig.on .nm { color: var(--text); }
+
+/* The note after a swap that took other pieces off, or untucked the top */
+.swap-note { position: absolute; left: 50%; bottom: 18px; z-index: 3; translate: -50% 6px; max-width: min(460px, calc(100% - 300px)); padding: 8px 14px; border-radius: 10px; background: rgba(9, 9, 11, .78); backdrop-filter: blur(8px); font-size: 12.5px; line-height: 1.4; color: var(--text); text-align: center; opacity: 0; pointer-events: none; transition: opacity .25s, translate .25s; }
+.swap-note.show { opacity: 1; translate: -50% 0; }
+@media (max-width: 760px) { .swap-note { bottom: 72px; max-width: calc(100% - 28px); width: max-content; } }
+
+/* Saved looks: in the lineup under Saved, the first card saves the look as it is */
+.lineup-head .removed { display: flex; gap: 8px; align-items: baseline; font-size: 12px; color: var(--muted); }
+.removed button { color: var(--accent); font-weight: 600; font-size: 12px; }
+.fig.saved { position: relative; }
+.fig.saved > .open { display: block; width: 100%; text-align: center; }
+.fig.saved .remove { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border-radius: 50%; background: rgba(9, 9, 11, .62); color: #e4e4e7; font-size: 14px; line-height: 20px; }
+.fig.saved .remove:hover { background: rgba(9, 9, 11, .9); color: #fff; }
+.fig.add .pic { display: grid; place-content: center; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--border-2); }
+.fig.add .pic b { font-size: 28px; font-weight: 300; color: var(--muted); }
+.fig.add:hover .pic b { color: var(--text); }
+.save-dialog { margin: auto; border: 0; border-radius: 14px; background: var(--panel); color: var(--text); padding: 14px 18px 18px; width: min(360px, 92vw); }
+.save-dialog::backdrop { background: rgba(0, 0, 0, .6); }
+.save-form { display: flex; flex-direction: column; gap: 8px; }
+.save-form .gtitle { margin: 4px 0 0; }
+.save-form input { font: inherit; font-size: 15px; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-2); background: var(--panel-2); color: var(--text); outline: none; }
+.save-form input:focus { border-color: var(--muted); }
+.save-foot { display: flex; justify-content: flex-end; margin-top: 6px; }
 
 /* Fit check */
 .poster-dialog { margin: auto; border: 0; border-radius: 14px; background: var(--panel); color: var(--text); padding: 16px; max-height: 94dvh; }
@@ -187,11 +220,16 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
 @media (max-width: 760px) {
   body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 52px minmax(0, 1fr) 128px; }
   header.top { padding: 0 14px; gap: 10px; }
-  #collection, #to-builder, #to-studio { display: none; }
+  #collection, #to-builder, #to-studio, #save-look { display: none; }
   .panel { display: none; }
   .stage { grid-column: 1; margin: 0; border-radius: 0; }
-  .lineup { grid-column: 1; padding: 8px 12px 12px; border-top: 1px solid var(--border); }
+  .lineup { grid-column: 1; padding: 8px 12px 8px; border-top: 1px solid var(--border); position: relative; }
+  /* The strip runs to the screen's edge, not past it (a phone would zoom the page out to show it). */
+  .lineup .strip { margin-right: -12px; padding-right: 12px; }
+  .lineup-head { white-space: nowrap; margin-bottom: 6px; }
   .lineup-head .filters { gap: 10px; }
+  #lineup-count { display: none; }
+  .lineup-head .removed:not(:empty) { position: absolute; left: 12px; right: 12px; top: 4px; z-index: 2; justify-content: space-between; padding: 4px 12px; border-radius: 999px; background: var(--panel-2); }
   .fig { width: 64px; }
   .fig .pic { height: 74px; }
   .fig .nm { display: none; }
@@ -216,4 +254,37 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
   .sheet-body { display: flex; flex-direction: column; gap: 12px; padding-top: 8px; }
   .bar-right { display: flex; gap: 8px; }
   .poster-dialog img { height: auto; width: min(86vw, 420px); }
+}
+
+/* Capture: a card on the stage with the sizes and formats, the size's crop frame on the stage, and the frame held
+   still on the stage while the capture is made. */
+.stage-top { z-index: 2; }
+.pill.on { background: var(--sel); border-color: var(--muted); }
+.capture-bar { position: absolute; left: 14px; bottom: 14px; z-index: 3; width: 330px; padding: 12px 14px 14px; border-radius: 12px; background: rgba(9, 9, 11, .8); backdrop-filter: blur(10px); display: flex; flex-direction: column; gap: 7px; }
+.capture-bar[hidden] { display: none; }
+.capture-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px; }
+.capture-close { font-size: 18px; line-height: 1; color: var(--muted); padding: 0 2px; }
+.capture-close:hover { color: var(--text); }
+.capture-bar .gtitle { margin: 3px 0 0; }
+.capture-bar .chipb { padding: 5px 10px; }
+.capture-bar .chipb small { font-size: 9.5px; color: var(--faint); font-weight: 500; }
+.capture-bar .chipb.on small { color: #52525b; }
+.capture-foot { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.capture-go { flex: none; padding: 7px 16px; font-size: 12.5px; }
+.capture-note { font-size: 11px; line-height: 1.35; color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.crop { position: absolute; z-index: 1; border: 1px solid rgba(255, 255, 255, .9); box-shadow: 0 0 0 100vmax rgba(9, 9, 11, .5); pointer-events: none; }
+.crop[hidden] { display: none; }
+.crop-size { position: absolute; left: 8px; top: 6px; font-size: 10px; font-weight: 700; letter-spacing: .12em; color: rgba(255, 255, 255, .92); text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+.capture-cover { position: absolute; inset: 0; z-index: 4; }
+.capture-cover[hidden] { display: none; }
+.capture-cover canvas { display: block; width: 100%; height: 100%; }
+.capture-status { position: absolute; left: 50%; bottom: 22px; translate: -50% 0; display: flex; gap: 10px; align-items: center; padding: 5px 5px 5px 14px; border-radius: 999px; background: rgba(9, 9, 11, .78); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.capture-status .pill { padding: 5px 12px; font-size: 12px; }
+body.capturing .panel, body.capturing .lineup, body.capturing header.top { pointer-events: none; opacity: .55; }
+@media (max-width: 760px) {
+  .capture-bar { left: 0; right: 0; bottom: 0; width: auto; border-radius: 16px 16px 0 0; padding: 10px 14px 14px; gap: 6px; }
+  .capture-bar .chipb small { display: none; }
+  .capture-bar .chipb { padding: 5px 9px; }
+  body.capture-open .phone-bar, body.capture-open .labels { display: none; }
+  header.top .pill { padding: 7px 13px; }
 }

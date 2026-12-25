@@ -33,6 +33,16 @@ export class Previews {
     this.viewer.setStage('wall');
   }
 
+  /** Changes textures as they load, as the stage does (see Viewer.textureHook). */
+  textureHook(hook: Viewer['textureHook']) {
+    this.viewer.textureHook = hook;
+  }
+
+  /** Forgets the pictures made (after a change the parameters don't show, such as the chest mark). */
+  forget() {
+    this.made.clear();
+  }
+
   /** The picture of `params` if it has been made. */
   get(params: HumanParams): string | undefined {
     return this.made.get(key(params));

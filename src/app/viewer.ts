@@ -11,6 +11,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import type { Character } from '../core/human';
 import { Animator, type Frame } from '../core/anim/evaluate';
 import type { Clip } from '../core/anim/clips';
+import { mirrored } from '../core/anim/clips/mirror';
 
 /** A walk there and back (see Viewer.route). */
 type Shot = [az: number, span: number];
@@ -38,6 +39,9 @@ export class Viewer {
   stageProps = true;
   /** Play sports clips left-footed (mirrored). */
   leftFooted = false;
+  /** Play every clip mirrored, left for right (Ara Style's pose mirror). */
+  mirror = false;
+  private mirrorNow = () => this.mirror || (this.leftFooted && this.clip?.category === 'Sports');
   /** Show blood with the gunshot reactions. */
   blood = true;
   private bleed: Blood | null = null;
@@ -64,8 +68,9 @@ export class Viewer {
   wireframe = false;
   showSkeleton = false;
 
-  constructor(private canvas: HTMLCanvasElement, private textureUrl: (file: string) => string) {
-    this.renderer = withRenderer(() => new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true }));
+  /** `alpha`: the canvas can be see-through where no set is drawn (Ara Style's transparent background). */
+  constructor(private canvas: HTMLCanvasElement, private textureUrl: (file: string) => string, opts: { alpha?: boolean } = {}) {
+    this.renderer = withRenderer(() => new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, alpha: !!opts.alpha }));
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
@@ -114,24 +119,81 @@ export class Viewer {
     this.camera.position.set(1.4, 1.3, 4.2);
     this.controls.target.set(0, 0.9, 0);
     // Taking the camera in hand stops a route's shots for a while (see walkShots).
-    this.controls.addEventListener('start', () => { this.shotsPausedTill = performance.now() / 1000 + 8; });
+    this.controls.addEventListener('start', () => { this.shotsPausedTill = this.ms() / 1000 + 8; });
 
     new ResizeObserver(() => this.resize()).observe(canvas);
     this.resize();
-    let last = performance.now();
+    this.lastStep = this.ms();
     const loop = () => {
       requestAnimationFrame(loop);
-      if (this.paused) return;
-      const now = performance.now();
-      if (this.turnSpeed) this.facing = (this.facing + this.turnSpeed * (now - last) / 1000) % 360;
-      last = now;
-      if (this.mesh) this.mesh.rotation.y = ((this.facing + this.routeYaw) * Math.PI) / 180;
-      this.walk();
-      this.tick();
-      this.controls.update();
-      this.renderer.render(this.scene, this.camera);
+      if (this.paused || this.recording) return;
+      this.step();
     };
     loop();
+  }
+
+  /**
+   * The viewer's clock, in milliseconds: the page's clock run at `timeScale` (0 holds every move where it is), or
+   * the frame being recorded (see `record`).
+   */
+  private ms(): number {
+    return this.fixedNow ?? this.clockAt + (performance.now() - this.clockReal) * this.clockRate;
+  }
+  private clockAt = performance.now();
+  private clockReal = this.clockAt;
+  private clockRate = 1;
+  private fixedNow: number | null = null;
+  private lastStep = 0;
+  private recording = false;
+  /** How fast moves play: 1 as recorded, 0.5 half as fast, 0 held still (the turn on the spot and a walk's camera too). */
+  get timeScale(): number { return this.clockRate; }
+  set timeScale(r: number) {
+    this.clockAt = this.ms();
+    this.clockReal = performance.now();
+    this.clockRate = Math.max(0, r);
+  }
+
+  /** One frame: the character turned, walked and posed for the clock's time, and drawn. */
+  private step() {
+    const now = this.ms();
+    if (this.turnSpeed) this.facing = (this.facing + this.turnSpeed * (now - this.lastStep) / 1000) % 360;
+    this.lastStep = now;
+    if (this.mesh) this.mesh.rotation.y = ((this.facing + this.routeYaw) * Math.PI) / 180;
+    this.walk();
+    this.tick();
+    this.controls.update();
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /**
+   * Records `frames` frames at `fps`, each `width` × `height` pixels, of what the crop frame holds (see `setCrop`; the
+   * whole canvas without one), from the moment the call is made: the clock steps a frame at a time, however long each
+   * takes to draw and `each` to keep, so moves play at their own speed in the recording. The canvas holds each frame
+   * when `each` is called (its size changes while recording: cover it on the page).
+   */
+  async record(o: { width: number; height: number; frames: number; fps: number; each: (canvas: HTMLCanvasElement, frame: number) => Promise<void> | void; /** false: the whole view, as framed without the crop frame. */ crop?: boolean }) {
+    const ratio = this.renderer.getPixelRatio(), start = this.ms(), v = o.crop === false ? null : this.cropView();
+    if (!v) this.camera.clearViewOffset();
+    this.recording = true;
+    try {
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(o.width, o.height, false);
+      if (v) this.camera.setViewOffset(v.full, v.r.h, v.r.x - v.left, 0, v.r.w, v.r.h);
+      else { this.camera.aspect = o.width / o.height; this.camera.updateProjectionMatrix(); }
+      for (let f = 0; f < o.frames; f++) {
+        this.fixedNow = start + (f * 1000 * this.clockRate) / o.fps;
+        this.step();
+        await o.each(this.canvas, f);
+      }
+    } finally {
+      // The clock carries on from the last frame recorded.
+      this.clockAt = this.fixedNow ?? start;
+      this.clockReal = performance.now();
+      this.fixedNow = null;
+      this.renderer.setPixelRatio(ratio);
+      this.resize();
+      this.recording = false;
+    }
   }
 
   private resize() {
@@ -140,15 +202,30 @@ export class Viewer {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.applyCrop();
+    if (this.framing !== 'full') this.reframe();
   }
 
+  /**
+   * Pictures made for some texture files in place of the files themselves (Ara Style's tops without their mark):
+   * `wants` says which (the same file always gets the same answer while it does), `make` makes one from the file's URL.
+   */
+  textureHook?: { wants(file: string): boolean; make(file: string, url: string): Promise<TexImageSource> };
+
   private texture(file: string, color: boolean): THREE.Texture {
-    const key = file + color;
+    const custom = !!this.textureHook?.wants(file), key = file + color + (custom ? '|made' : '');
     let t = this.texCache.get(key);
     if (!t) {
       this.pendingTextures++;
       const done = () => { this.pendingTextures--; };
-      t = this.loader.load(this.textureUrl(file), done, undefined, done);
+      const url = this.textureUrl(file);
+      if (custom) {
+        const made = new THREE.Texture();
+        t = made;
+        this.textureHook!.make(file, url).then((img) => { made.image = img; made.needsUpdate = true; done(); })
+          // The file as it is, if the picture can't be made.
+          .catch(() => this.loader.load(url, (x) => { made.image = x.image; made.needsUpdate = true; done(); }, undefined, done));
+      } else t = this.loader.load(url, done, undefined, done);
       t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       t.anisotropy = 8;
       t.wrapS = t.wrapT = THREE.RepeatWrapping; // procedural fabrics tile beyond 0..1
@@ -263,7 +340,7 @@ export class Viewer {
     this.scene.add(this.mesh);
     this.drawSkeleton();
     this.animator = ch.rig && this.bones.length ? new Animator(ch.rig, ch.face) : null;
-    this.touchFit = { at: performance.now() / 1000 + 0.6, n: 0, verts: null };
+    this.touchFit = { at: this.ms() / 1000 + 0.6, n: 0, verts: null };
     this.dropVehicle();
     this.vehicle = ch.params.vehicle ?? 'none';this.vehicleStyle=ch.params.vehicleStyle??DEFAULT_VEHICLE_STYLE;this.riderScale=ch.rig?Math.max(...ch.rig.bones.flatMap(b=>[b.head[1],b.tail[1]]))/1.8:ch.height/1.8;
 
@@ -321,13 +398,13 @@ export class Viewer {
 
   private tick() {
     if (!this.animator) return;
-    const now = performance.now() / 1000;
+    const now = this.ms() / 1000;
     let t = 0, el = 0;
     let frame: Frame;
     if (this.clip) {
       el = (now - this.clipStart) * this.speed;
       t = this.clip.loop ? el % this.clip.duration : Math.min(el, this.clip.duration);
-      frame = this.animator.frame(this.clip, t, { rootMotion: this.rootMotion, mirror: this.leftFooted && this.clip.category === 'Sports', faceTime: now,vehicleLift:vehicleFor(this.vehicle,this.clip.id)?vehicleLift(vehicleFor(this.vehicle,this.clip.id)!,this.riderScale,this.vehicleStyle):0 });
+      frame = this.animator.frame(this.clip, t, { rootMotion: this.rootMotion, mirror: this.mirrorNow(), faceTime: now,vehicleLift:vehicleFor(this.vehicle,this.clip.id)?vehicleLift(vehicleFor(this.vehicle,this.clip.id)!,this.riderScale,this.vehicleStyle):0 });
     } else frame = { ...this.animator.bind(), morph: this.animator.restFace(now) };
     // Crossfade from the previous clip over 0.25 s.
     if (this.blendFrom) {
@@ -373,7 +450,7 @@ export class Viewer {
     // Blood keeps spreading while the last pose holds.
     this.updateBlood(el);
     const swimming = this.clip?.category === 'Swimming';
-    this.floor.water.visible = swimming;this.floor.ground.visible = !swimming && this.stage !== 'venue';this.floor.grid.visible = !swimming && this.stage === 'floor';
+    this.floor.water.visible = swimming;this.floor.ground.visible = !swimming && this.stage !== 'venue' && this.stage !== 'clear';this.floor.grid.visible = !swimming && this.stage === 'floor';
     this.updateVehicle(frame,t);
     this.onTick?.(this.clip, t);
   }
@@ -415,7 +492,7 @@ export class Viewer {
   private fitTouch(now: number) {
     const f = this.touchFit, a = this.animator, mesh = this.mesh as THREE.SkinnedMesh | null;
     if (!a || !this.clip || !mesh?.isSkinnedMesh || f.n >= 3 || now < f.at) return;
-    const ik = this.clip.sample(0).ik, sides = (['Left', 'Right'] as const).filter((sd) => ik?.[sd]?.touch);
+    const ik = (this.mirrorNow() ? mirrored(this.clip) : this.clip).sample(0).ik, sides = (['Left', 'Right'] as const).filter((sd) => ik?.[sd]?.touch);
     if (!sides.length) { f.n = 3; return; }
     f.at = now + 0.25; f.n++;
     mesh.updateMatrixWorld(true);
@@ -447,10 +524,10 @@ export class Viewer {
   play(clip: Clip | null) {
     if (this.lastFrame) {
       this.blendFrom = this.lastFrame;
-      this.blendStart = performance.now() / 1000;
+      this.blendStart = this.ms() / 1000;
     }
     this.clip = clip;
-    this.clipStart = performance.now() / 1000;
+    this.clipStart = this.ms() / 1000;
     this.touchFit = { ...this.touchFit, at: this.clipStart + 0.6, n: 0 };
     if (this.animator) this.animator.touch = {};
     const climbing = !!clip?.travel?.[1];
@@ -465,7 +542,7 @@ export class Viewer {
   /** Seconds into the playing clip: looping clips wrap, one-shots hold at their end. */
   get clipTime(): number {
     if (!this.clip) return 0;
-    const t = performance.now() / 1000 - this.clipStart;
+    const t = this.ms() / 1000 - this.clipStart;
     return this.clip.loop ? t % this.clip.duration : Math.min(t, this.clip.duration);
   }
 
@@ -481,7 +558,7 @@ export class Viewer {
 
   private lights!: { key: THREE.DirectionalLight; rim: THREE.DirectionalLight };
   private wall: THREE.Mesh | null = null;
-  private stage: 'floor' | 'wall' | 'venue' = 'floor';
+  private stage: 'floor' | 'wall' | 'white' | 'clear' | 'venue' = 'floor';
   private venue: THREE.Group | null = null;
   /** Which way the character faces, in degrees (0 = towards the camera's start); the set and lights stay put. */
   facing = 0;
@@ -490,42 +567,57 @@ export class Viewer {
 
   /**
    * The set the character stands in: the builder's dark floor with its grid; Ara Style's warm studio wall, lit from the
-   * front left so the character casts a soft shadow on the wall behind; or one of Studio's sets (a venue: its group,
-   * colours and exposure), the character standing at its origin.
+   * front left so the character casts a soft shadow on the wall behind; the white studio (the same wall and floor in
+   * white, lit white); nothing at all (`clear`: the canvas see-through round the character, with only its shadow on
+   * the floor, for a viewer made with `alpha`); or one of Studio's sets (a venue: its group, colours and exposure),
+   * the character standing at its origin.
    */
-  setStage(stage: 'floor' | 'wall' | { group: THREE.Group; background: string; key: string; fill: string; exposure: number }) {
+  setStage(stage: 'floor' | 'wall' | 'white' | 'clear' | { group: THREE.Group; background: string; key: string; fill: string; exposure: number }) {
     const kind = typeof stage === 'string' ? stage : 'venue';
     if (this.venue) { this.scene.remove(this.venue); this.venue = null; }
     this.stage = kind;
-    const wall = kind === 'wall', venue = typeof stage === 'string' ? null : stage, { key, rim } = this.lights, ground = this.floor.ground as THREE.Mesh;
-    if (wall && !this.wall) {
+    const venue = typeof stage === 'string' ? null : stage, { key, rim } = this.lights, ground = this.floor.ground as THREE.Mesh;
+    const wall = kind === 'wall', white = kind === 'white', clear = kind === 'clear', studio = white || clear;
+    if ((wall || white) && !this.wall) {
       this.wall = new THREE.Mesh(new THREE.PlaneGeometry(16, 8), new THREE.MeshStandardMaterial({ color: '#ad8670', roughness: 1 }));
       this.wall.position.set(0, 4, -0.55);
       this.wall.receiveShadow = true;
       this.scene.add(this.wall);
     }
-    if (this.wall) this.wall.visible = wall;
+    if (this.wall) {
+      this.wall.visible = wall || white;
+      (this.wall.material as THREE.MeshStandardMaterial).color.set(white ? '#efeeeb' : '#ad8670');
+    }
+    if (clear && !this.shadowFloor) {
+      this.shadowFloor = new THREE.Mesh(new THREE.CircleGeometry(12, 64).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.22 }));
+      this.shadowFloor.receiveShadow = true;
+      this.scene.add(this.shadowFloor);
+    }
+    if (this.shadowFloor) this.shadowFloor.visible = clear;
     if (venue) {
       this.venue = venue.group;
       // Ceilings would hide the character from the camera's height; the camera stays inside the set's open floor.
       venue.group.traverse((o) => { if (o.userData.ceiling) o.visible = false; });
       this.scene.add(venue.group);
     }
-    (this.scene.background as THREE.Color).set(venue ? venue.background : wall ? '#ad8670' : '#18181b');
+    this.scene.background = clear ? null : new THREE.Color(venue ? venue.background : wall ? '#ad8670' : white ? '#efeeeb' : '#18181b');
     this.scene.fog = venue ? new THREE.Fog(venue.background, 12, 45) : null;
-    this.renderer.toneMappingExposure = venue ? venue.exposure : 1.1;
-    (ground.material as THREE.MeshStandardMaterial).color.set(wall ? '#9c7560' : '#2a2a2f');
-    ground.visible = kind !== 'venue';
+    this.renderer.toneMappingExposure = venue ? venue.exposure : studio ? 1.0 : 1.1;
+    (ground.material as THREE.MeshStandardMaterial).color.set(wall ? '#9c7560' : white ? '#e4e2de' : '#2a2a2f');
+    ground.visible = kind !== 'venue' && !clear;
     this.floor.grid.visible = kind === 'floor';
-    key.position.set(...((venue ? [3.2, 6, 4] : wall ? [-2.6, 3.0, 3.2] : [2, 4, 3]) as [number, number, number]));
-    key.color.set(venue ? venue.key : wall ? '#ffdcb8' : '#fff4ea');
-    key.intensity = venue ? 3 : wall ? 2.6 : 2.4;
-    Object.assign(key.shadow.camera, venue ? { left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 25 } : wall ? { left: -3, right: 3, top: 3.5, bottom: -1.5, near: 0.5, far: 14 } : { left: -1.5, right: 1.5, top: 2.5, bottom: -0.5, near: 0.5, far: 12 });
+    // The key light keeps with a walker (see walk): it is placed where it would be with the character where it is.
+    key.position.set(...((venue ? [3.2, 6, 4] : wall || studio ? [-2.6, 3.0, 3.2] : [2, 4, 3]) as [number, number, number])).add(this.walked);
+    key.color.set(venue ? venue.key : wall ? '#ffdcb8' : studio ? '#fffaf4' : '#fff4ea');
+    key.intensity = venue ? 3 : wall ? 2.6 : studio ? 2.3 : 2.4;
+    Object.assign(key.shadow.camera, venue ? { left: -5, right: 5, top: 5, bottom: -5, near: 0.5, far: 25 } : wall || studio ? { left: -3, right: 3, top: 3.5, bottom: -1.5, near: 0.5, far: 14 } : { left: -1.5, right: 1.5, top: 2.5, bottom: -0.5, near: 0.5, far: 12 });
     key.shadow.camera.updateProjectionMatrix();
-    rim.color.set(venue ? venue.fill : wall ? '#ffd0a8' : '#b8c8ff');
-    rim.intensity = venue ? 1.8 : wall ? 0.5 : 1.2;
-    this.scene.environmentIntensity = venue ? 0.5 : wall ? 0.7 : 0.55;
+    rim.color.set(venue ? venue.fill : wall ? '#ffd0a8' : studio ? '#f4f6ff' : '#b8c8ff');
+    rim.intensity = venue ? 1.8 : wall ? 0.5 : studio ? 0.8 : 1.2;
+    this.scene.environmentIntensity = venue ? 0.5 : wall ? 0.7 : studio ? 0.75 : 0.55;
   }
+  /** The floor that shows only shadows, on the clear stage. */
+  private shadowFloor: THREE.Mesh | null = null;
 
   /**
    * A route (Ara Style): the character walks `walk` the way it faces from `from` to `to` metres (as many whole strides
@@ -568,7 +660,7 @@ export class Viewer {
       { clip: r.walk, d: walk, at: (t) => end - (t / walk) * (end - r.from), yaw: 180 - off, shot: (f) => (f < 0.5 ? [0, 1.45] : [100, 1.12]) },
       { clip: r.turnBack, d: r.turnBack.duration, at: () => r.from, yaw: 180, shot: () => [50, 1.35] },
     ];
-    this.routeStart = performance.now() / 1000;
+    this.routeStart = this.ms() / 1000;
     this.leg = -1;
   }
   private routeOf: Route | null = null;
@@ -585,7 +677,7 @@ export class Viewer {
     if (!this.mesh) return;
     const to = new THREE.Vector3();
     if (this.routeOf && this.legs.length) {
-      const now = performance.now() / 1000, total = this.legs.reduce((s, l) => s + l.d, 0);
+      const now = this.ms() / 1000, total = this.legs.reduce((s, l) => s + l.d, 0);
       let t = ((now - this.routeStart) * this.speed) % total, i = 0;
       while (i < this.legs.length - 1 && t >= this.legs[i].d) t -= this.legs[i++].d;
       const leg = this.legs[i];
@@ -654,11 +746,53 @@ export class Viewer {
 
   /** Frame the character straight on whenever it is framed (Ara Style), instead of from the front right. */
   straightOn = false;
+  /**
+   * How much of the character a straight-on view holds (Ara Style): the whole figure, the head and shoulders down to
+   * the waist (portrait), or the feet and shins (footwear). A walk is always filmed full length.
+   */
+  framing: 'full' | 'portrait' | 'feet' = 'full';
   /** Looks at the character straight on (front, side or back come from turning it with `facing`). */
   frontView() {
-    const h = this.framedHeight || 1.75, dist = h * 2.0 + 0.5;
-    this.controls.target.set(0, h * 0.5, 0);
-    this.camera.position.set(0, h * 0.56, dist);
+    const h = this.framedHeight || 1.75;
+    // The height looked at, and the least height and width the view holds there, as shares of the character's height.
+    const [at, tall, wide] = this.framing === 'portrait' ? [0.8, 0.56, 0.4] : this.framing === 'feet' ? [0.05, 0.3, 0.34] : [0.5, 0, 0];
+    if (!tall) {
+      const dist = h * 2.0 + 0.5;
+      this.controls.target.set(0, h * 0.5, 0);
+      this.camera.position.set(0, h * 0.56, dist);
+      return;
+    }
+    // In a narrow view (a phone, a story's crop frame) the width decides.
+    const aspect = this.cropTo ? this.cropTo.w / this.cropTo.h : this.camera.aspect, tan = Math.tan((this.camera.fov * Math.PI) / 360);
+    const dist = (h * Math.max(tall, wide / aspect)) / (2 * tan);
+    this.controls.target.set(0, h * at, 0);
+    this.camera.position.set(0, h * (at + (this.framing === 'feet' ? 0.1 : 0.02)), dist);
+  }
+  /** Frames the character again as `framing` says (where a walk isn't moving the camera). */
+  reframe() {
+    if (!this.legs.length && !this.faceMode && !this.ride) this.frame();
+  }
+  /**
+   * A crop frame on the canvas (CSS pixels; null = none), as Ara Style shows one for a capture: the view is widened and
+   * shifted so that what the whole canvas showed fits inside the frame, and `record` records only what is inside it.
+   */
+  setCrop(r: { x: number; y: number; w: number; h: number } | null) {
+    this.cropTo = r && r.w > 0 && r.h > 0 ? r : null;
+    this.applyCrop();
+    if (this.framing !== 'full') this.reframe();
+  }
+  private cropTo: { x: number; y: number; w: number; h: number } | null = null;
+  /** The crop frame as a view offset: the full view `full` CSS pixels across, its left edge at `left` on the canvas. */
+  private cropView() {
+    const r = this.cropTo, { clientWidth: cw, clientHeight: ch } = this.canvas;
+    if (!r || !cw || !ch) return null;
+    const full = (r.h * cw) / ch;
+    return { r, cw, ch, full, left: r.x + r.w / 2 - full / 2 };
+  }
+  private applyCrop() {
+    const v = this.cropView();
+    if (v) this.camera.setViewOffset(v.full, v.r.h, -v.left, -v.r.y, v.cw, v.ch);
+    else this.camera.clearViewOffset();
   }
 
   /** Stops drawing frames (a viewer that only makes stills: see `still`). */
@@ -676,7 +810,7 @@ export class Viewer {
   async still(clip: Clip | null, t: number, span = 1): Promise<Blob | null> {
     this.blendFrom = null;
     this.clip = clip;
-    this.clipStart = performance.now() / 1000 - t;
+    this.clipStart = this.ms() / 1000 - t;
     const h = this.height || this.framedHeight || 1.75, fov = (this.camera.fov * Math.PI) / 180;
     const view = h * (span + 0.06), centre = h * (1.02 - span / 2) ;
     const dist = view / (2 * Math.tan(fov / 2));
