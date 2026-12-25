@@ -2,7 +2,10 @@
 import { timelineAt, type ActorTrack, type StudioProject } from './project';
 import type { Seat } from './sets/builder';
 
-export const SEATED = ['sit_down', 'sit_idle', 'stand_up'];
+/** Clips played on a seat: sitting down, the seated poses, standing up. */
+export const SEATED = ['sit_down', 'sit_idle', 'stand_up', 'sit_upright', 'sit_legs_crossed', 'sit_lean_in', 'sit_legs_aside', 'sit_at_ease'];
+/** Seated clips that hold their own pose (the rest sit as sit_idle does). */
+export const SEATED_POSES = ['sit_upright', 'sit_legs_crossed', 'sit_lean_in', 'sit_legs_aside', 'sit_at_ease'];
 export const isSeated = (clip: string) => SEATED.includes(clip);
 /** How far the sitting hips may be from a seat's centre and still use it. */
 export const SEAT_REACH = 0.35;

@@ -6,6 +6,7 @@ import {AERIAL} from './aerial';
 import { type Clip } from './types';
 import { crouch, idle } from './basic';
 import { POSES } from './poses';
+import { SITTING } from './sitting';
 import { pace, recordedWalk, recordedRun, recordedStrafeLeft, recordedStrafeRight, walkBack } from './recorded';
 import { fall, hit, jumpAir, jumpLand, jumpRunning, jumpStart, punch } from './actions';
 import { cheer, laugh, talk, wave, SOCIAL_EMOTES } from './emotes';
@@ -112,6 +113,7 @@ export const CLIPS: Clip[] = withFaces(
     ...PARTNER_CLIPS,
     SIT_DOWN,
     mocap('sit_idle', 'Sit idle (chair)', 'Sitting & lying'),
+    ...SITTING,
     reversed(SIT_DOWN, 'stand_up', 'Stand up (chair)'),
     lieDown,
     sleep,

@@ -15,6 +15,7 @@ import { loadWardrobe } from './looks';
 import { lookbook } from './lookbook';
 import { Previews } from './previews';
 import { clipById } from '../core/anim/clips';
+import { openPicture } from './picture';
 
 const assetsUrl = new URL(`${import.meta.env.BASE_URL}assets/`, location.href).href;
 const lib = await new AssetLibrary(fetchSource(assetsUrl)).initCatalog();
@@ -29,6 +30,7 @@ const gen = generation(base);
 const wardrobe = await loadWardrobe(assetsUrl, lib.catalog);
 const previews = new Previews(lib, assetsUrl, () => clipById.get('idle') ?? null);
 lookbook({ ...base, whenIdle: gen.whenIdle, playClip: () => {} }, wardrobe, history(store), previews);
+openPicture({ lib, engine, whenIdle: gen.whenIdle });
 store.emit('sync');
 gen.regenerate();
 
