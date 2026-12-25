@@ -286,16 +286,17 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
 
   // ── The panel ──
   const panel = $('#panel');
-  const TABS: [Tab, string][] = [['outfit', 'Outfit'], ['extras', 'Shoes & accessories'], ['muse', 'Muse'], ['pose', 'Pose & set']];
+  const TABS: [Tab, string][] = [['outfit', 'Outfit'], ['extras', 'Accessories'], ['muse', 'Muse'], ['pose', 'Pose & set']];
   const outfitTab = (box: HTMLElement) => {
     const list: Slot[] = ['top', 'jacket', 'bottom'], slot = st.swap;
-    const sw = el('div', { className: 'swaphead' }, gtitle('Swap'), seg<Slot>([['top', isDress() ? 'Dress' : 'Top'], ['bottom', 'Bottom'], ['jacket', 'Layer']], slot, (x) => { st.swap = x; save(); renderPanel(); }, 'seg2'));
-    box.append(group('Ways to wear', waysStrip(list)), el('div', { className: 'group' }, sw, strip(`tiles ${slot}`, swapTiles(slot), 0.75, 34, 72, 46)),
+    const sw = el('div', { className: 'swaphead' }, gtitle('Swap'), seg<Slot>([['top', isDress() ? 'Dress' : 'Top'], ['bottom', 'Bottom'], ['jacket', 'Layer'], ['shoes', 'Shoes']], slot, (x) => { st.swap = x; save(); renderPanel(); }, 'seg2'));
+    const tiles = slot === 'shoes' ? strip('tiles shoes', swapTiles('shoes'), 4 / 3, 20, 96, 60) : strip(`tiles ${slot}`, swapTiles(slot), 0.75, 34, 72, 46);
+    box.append(group('Ways to wear', waysStrip(list)), el('div', { className: 'group' }, sw, tiles),
       el('div', { className: 'crows' }, gtitle('Colourway'), ...list.map((x) => colours(x)).filter((x): x is HTMLElement => !!x)));
   };
   const extrasTab = (box: HTMLElement) => {
     const q = p();
-    box.append(group('Shoes'), strip('tiles shoes', swapTiles('shoes'), 4 / 3, 20, 96, 60),
+    box.append(
       el('div', { className: 'crows' },
         el('div', { className: 'crow' }, gtitle('Earrings'), el('div', { className: 'chips' },
           chips(EARRING_OPTIONS, (id) => q.earrings === id, (id) => change({ earrings: id as HumanParams['earrings'] })),
