@@ -13,7 +13,7 @@
  */
 import { CLIPS, clipById } from '../core/anim/clips';
 import { loadMocap } from '../core/anim/clips/mocap-store';
-import type { WearState } from '../core/garments';
+import { sewnVariant, type WearState } from '../core/garments';
 import { DEFAULT_PARAMS, type HumanParams } from '../core/params';
 import { loadSaved } from '../app/ui/store';
 import type { Ctx } from '../app/ui/context';
@@ -24,6 +24,7 @@ import { key as pictureKey, type Previews } from './previews';
 import { STAGES, showStage } from './stages';
 import { fitCheck } from './poster';
 import { captureBar } from './capture';
+import { findMarks, withoutMarks } from './mark';
 import { removeLook, restoreLook, saveLook, savedLooks, type Framing, type SavedLook } from './saved';
 import { EARRING_OPTIONS, GLASSES, HATS, BAGS, JEWELLERY, METALS as METAL_OPTIONS, applyGlasses, applyHat, glassesOf, hatOf, toggleAccessory } from '../app/ui/quick-data';
 
@@ -54,6 +55,8 @@ interface State {
   mirror: boolean;
   /** How much of the character the stage shows (a walk is always shown full length). */
   framing: Framing;
+  /** The Ara mark shown on the tops that have it. */
+  mark: boolean;
   /** The saved look last opened or saved (shown as that look while the character is still as saved). */
   saved?: string;
   /** The muse last chosen for each wearer. */
@@ -65,7 +68,7 @@ const saved = (): Partial<State> => { try { return JSON.parse(localStorage.getIt
 export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Previews) {
   const { store, viewer } = ctx;
   const firstVisit = !saved().look;
-  const st: State = { look: w.looks[0]?.id ?? '', tab: 'outfit', swap: 'top', filter: 'all', stage: 'wall', view: 0, motion: 'idle', mirror: false, framing: 'full', muses: {}, ...saved() };
+  const st: State = { look: w.looks[0]?.id ?? '', tab: 'outfit', swap: 'top', filter: 'all', stage: 'wall', view: 0, motion: 'idle', mirror: false, framing: 'full', mark: true, muses: {}, ...saved() };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* storage unavailable */ } };
   const look = () => w.looks.find((l) => l.id === st.look);
   const p = () => store.params;
@@ -137,6 +140,45 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     save();
     change(patch);
   };
+
+  // ── The Ara mark on tops: shown, or painted out of the textures as they load (see mark.ts) ──
+  /** Each texture of a top, a layer or a dress, by the colour picture its mark is found in. */
+  const markSource = new Map<string, string>();
+  for (const o of ctx.cat.outfits) if (o.material?.diffuse && (o.slot === 'top' || o.slot === 'outer' || o.slot === 'dress'))
+    for (const f of [o.material.diffuse, o.material.dye, o.material.normal, o.material.solid]) if (f) markSource.set(f, o.material.diffuse);
+  /** The colour pictures found to have a mark, and those looked at. */
+  const marked = new Set<string>(), looked = new Set<string>();
+  const hook = {
+    wants: (file: string) => !st.mark && marked.has(markSource.get(file) ?? ''),
+    make: async (file: string, url: string) => withoutMarks(url, await findMarks(ctx.lib.textureUrl(markSource.get(file)!))),
+  };
+  viewer.textureHook = hook;
+  previews.textureHook(hook);
+  /** The colour pictures of the pieces worn over the body (a top, a layer, a dress), as worn. */
+  const wornPictures = (slots: Slot[] = ['top', 'jacket']) => slots.map((sl) => worn(sl)).filter((id) => id !== 'none')
+    .map((id) => ctx.cat.outfits.find((o) => o.id === sewnVariant(id, wear(id)))?.material?.diffuse).filter((x): x is string => !!x);
+  const wearsMark = (slots?: Slot[]) => wornPictures(slots).some((f) => marked.has(f));
+  /** Looks for marks on what is worn; a mark found while marks are off is painted out at once. */
+  const lookForMarks = async () => {
+    const fresh = wornPictures().filter((f) => !looked.has(f));
+    if (!fresh.length) return;
+    fresh.forEach((f) => looked.add(f));
+    const found = (await Promise.all(fresh.map(async (f) => ((await findMarks(ctx.lib.textureUrl(f))).length ? f : '')))).filter(Boolean);
+    if (!found.length) return;
+    found.forEach((f) => marked.add(f));
+    if (!st.mark && store.current) viewer.show(store.current);
+    renderPanel();
+  };
+  const setMark = (on: boolean) => {
+    st.mark = on; save();
+    if (store.current) viewer.show(store.current);
+    previews.forget();
+    renderPanel();
+  };
+  /** The mark's switch, for an outfit (or one of its pieces) with a mark. */
+  const markRow = (slots?: Slot[]) => (wearsMark(slots) ? el('div', { className: 'crow' }, gtitle('Chest mark', st.mark ? 'shown' : 'off'),
+    chips([{ id: 'on', label: 'On' }, { id: 'off', label: 'Off' }], (id) => (id === 'on') === st.mark, (id) => { if ((id === 'on') !== st.mark) setMark(id === 'on'); })) : undefined);
+  store.on('character', () => void lookForMarks());
 
   // ── Picture cards (ways to wear), made in the background ──
   /** The cards on the page by picture, so a picture made in the background reaches every card showing it. */
@@ -301,7 +343,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     const sw = el('div', { className: 'swaphead' }, gtitle('Swap'), seg<Slot>([['top', isDress() ? 'Dress' : 'Top'], ['bottom', 'Bottom'], ['jacket', 'Layer'], ['shoes', 'Shoes']], slot, (x) => { st.swap = x; save(); renderPanel(); }, 'seg2'));
     const tiles = slot === 'shoes' ? strip('tiles shoes', swapTiles('shoes'), 4 / 3, 20, 96, 60) : strip(`tiles ${slot}`, swapTiles(slot), 0.75, 34, 72, 46);
     box.append(group('Ways to wear', waysStrip(list)), el('div', { className: 'group' }, sw, tiles),
-      el('div', { className: 'crows' }, gtitle('Colourway'), ...list.map((x) => colours(x)).filter((x): x is HTMLElement => !!x)));
+      el('div', { className: 'crows' }, gtitle('Colourway'), ...[...list.map((x) => colours(x)), markRow()].filter((x): x is HTMLElement => !!x)));
   };
   const extrasTab = (box: HTMLElement) => {
     const q = p();
@@ -442,7 +484,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     return c.toDataURL('image/jpeg', 0.82);
   };
   const openSaved = (s: SavedLook) => {
-    Object.assign(st, { saved: s.id, look: s.look ?? st.look, view: s.view, mirror: !!s.mirror });
+    Object.assign(st, { saved: s.id, look: s.look ?? st.look, view: s.view, mirror: !!s.mirror, mark: s.mark !== false });
     setStage(s.stage);
     frameAs(s.framing ?? 'full');
     viewer.facing = s.view;
@@ -468,7 +510,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
       const name = input.value.trim() || 'My look';
       go.disabled = true;
       await ctx.whenIdle();
-      const s = saveLook({ name, params: structuredClone(p()), look: st.look || undefined, stage: st.stage, motion: st.motion, view: st.view, mirror: st.mirror, framing: st.framing, picture: thumb() });
+      const s = saveLook({ name, params: structuredClone(p()), look: st.look || undefined, stage: st.stage, motion: st.motion, view: st.view, mirror: st.mirror, framing: st.framing, mark: st.mark, picture: thumb() });
       go.disabled = false;
       if (!s) { note.textContent = 'This browser has no room for another saved look. Remove one under Saved first.'; return; }
       kept = savedLooks();
@@ -552,8 +594,8 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     else if (what === 'extras') extrasTab(body);
     else if (what === 'shoes') body.append(strip('tiles shoes', swapTiles('shoes'), 4 / 3, 20, 96, 60, 120));
     else {
-      const c = colours(what, false);
-      body.append(group('Ways to wear'), waysStrip([what], 150), ...(c ? [c] : []), group(worn(what) === 'none' ? `Add a ${slotName(what).toLowerCase()}` : 'Swap for'), strip(`tiles ${what}`, swapTiles(what), 0.75, 32, 92, 64, 130));
+      const c = colours(what, false), m = what === 'top' || what === 'jacket' ? markRow([what]) : undefined;
+      body.append(group('Ways to wear'), waysStrip([what], 150), ...(c ? [c] : []), ...(m ? [m] : []), group(worn(what) === 'none' ? `Add a ${slotName(what).toLowerCase()}` : 'Swap for'), strip(`tiles ${what}`, swapTiles(what), 0.75, 32, 92, 64, 130));
       previews.want(wanted);
     }
     const title = what === 'muse' ? 'Muse' : what === 'pose' ? 'Pose & set' : what === 'extras' ? 'Accessories' : slotName(what);

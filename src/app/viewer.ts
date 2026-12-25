@@ -206,13 +206,26 @@ export class Viewer {
     if (this.framing !== 'full') this.reframe();
   }
 
+  /**
+   * Pictures made for some texture files in place of the files themselves (Ara Style's tops without their mark):
+   * `wants` says which (the same file always gets the same answer while it does), `make` makes one from the file's URL.
+   */
+  textureHook?: { wants(file: string): boolean; make(file: string, url: string): Promise<TexImageSource> };
+
   private texture(file: string, color: boolean): THREE.Texture {
-    const key = file + color;
+    const custom = !!this.textureHook?.wants(file), key = file + color + (custom ? '|made' : '');
     let t = this.texCache.get(key);
     if (!t) {
       this.pendingTextures++;
       const done = () => { this.pendingTextures--; };
-      t = this.loader.load(this.textureUrl(file), done, undefined, done);
+      const url = this.textureUrl(file);
+      if (custom) {
+        const made = new THREE.Texture();
+        t = made;
+        this.textureHook!.make(file, url).then((img) => { made.image = img; made.needsUpdate = true; done(); })
+          // The file as it is, if the picture can't be made.
+          .catch(() => this.loader.load(url, (x) => { made.image = x.image; made.needsUpdate = true; done(); }, undefined, done));
+      } else t = this.loader.load(url, done, undefined, done);
       t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       t.anisotropy = 8;
       t.wrapS = t.wrapT = THREE.RepeatWrapping; // procedural fabrics tile beyond 0..1

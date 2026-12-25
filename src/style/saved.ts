@@ -1,7 +1,7 @@
 /**
  * Saved looks: a look as the user left it, kept in this browser under a name. Everything the character wears and is
  * (pieces, ways of wearing, colours, shoes, accessories, the muse's body) is kept whole, with how it was shown (pose,
- * mirror, set, view, framing), and a small picture of the stage at the time for the lineup.
+ * mirror, set, view, framing, the chest mark), and a small picture of the stage at the time for the lineup.
  */
 import type { HumanParams } from '../core/params';
 
@@ -20,6 +20,8 @@ export interface SavedLook {
   view: number;
   mirror?: boolean;
   framing?: Framing;
+  /** False: the Ara mark painted out of the tops. */
+  mark?: boolean;
   /** A JPEG data URL. */
   picture?: string;
 }
