@@ -401,7 +401,7 @@ function dropSpecks(m: PolyMesh, hidden: Uint8Array, most: number) {
  * it hangs to the waistband: below the edge, cloth deeper than the hem's drop times the share left out goes in, so
  * the hem runs across in a slant, as the tail pulled into the waistband draws it.
  */
-export function tuckInto(P: Float32Array, near: Int32Array, bottom: Float32Array, b: BodyFrame, half = false, faces?: Pick<PolyMesh, 'faceSizes' | 'faceVerts'>): { depth: Float32Array; pull: Float32Array } {
+export function tuckInto(P: Float32Array, near: Int32Array, bottom: Float32Array, b: BodyFrame, half = false, faces?: Pick<PolyMesh, 'faceSizes' | 'faceVerts'>, own?: Pick<PolyMesh, 'faceSizes' | 'faceVerts'>): { depth: Float32Array; pull: Float32Array } {
   const A = 48, ease = 0.3;
   // The bottom's cloth, without points left inside the body (more than 1 cm under the skin): a sewn piece can keep a
   // few there, gathered out of sight, and they are no part of its waistband.
@@ -468,16 +468,41 @@ export function tuckInto(P: Float32Array, near: Int32Array, bottom: Float32Array
   // How far the hem hangs below the edge, at most.
   let drop = 0;
   for (let i = 0; half && i < near.length; i++) if (near[i] >= 0 && trunk.includes(b.regions[near[i]])) drop = Math.max(drop, at(top, angle(P[i * 3], P[i * 3 + 2])) - P[i * 3 + 1]);
+  // A half tuck's slant (where it runs over 1 cm under the edge) runs through points of the cloth, not across its faces
+  // (which would show their steps where the cloth meets the bottom): along every edge of the cloth that crosses it, the
+  // end nearer it is moved along the edge onto the crossing. Where it turns steep (from the side round to the back), a
+  // point moved straight up or down onto it would go far; along the edge it stays on the cloth.
+  const slantAt = (i: number) => {
+    const v = near[i];
+    if (v < 0 || !trunk.includes(b.regions[v])) return NaN;
+    const e = at(top, angle(P[i * 3], P[i * 3 + 2])), share0 = share(P[i * 3], P[i * 3 + 2]), y = P[i * 3 + 1];
+    return y < e && share0 > 0 && (1 - share0) * drop > (own ? 0.02 : 0.1) ? e - (1 - share0) * drop : NaN;
+  };
+  const onLine = new Uint8Array(near.length);
+  if (half && own && drop > 0.1) {
+    const g = new Float32Array(near.length);
+    for (let i = 0; i < near.length; i++) { const sl = slantAt(i); g[i] = Number.isFinite(sl) ? P[i * 3 + 1] - sl : NaN; }
+    for (let f = 0, c = 0; f < own.faceSizes.length; c += own.faceSizes[f], f++)
+      for (let k = 0; k < own.faceSizes[f]; k++) {
+        const u = own.faceVerts[c + k], w = own.faceVerts[c + ((k + 1) % own.faceSizes[f])];
+        if (!(g[u] * g[w] < 0)) continue;
+        const m = Math.abs(g[u]) <= Math.abs(g[w]) ? u : w;
+        if (onLine[m] || onLine[m === u ? w : u]) continue;
+        const t = g[u] / (g[u] - g[w]);
+        if (Math.hypot(P[w * 3] - P[u * 3], P[w * 3 + 1] - P[u * 3 + 1], P[w * 3 + 2] - P[u * 3 + 2]) > 0.5) continue;
+        for (let d = 0; d < 3; d++) P[m * 3 + d] = P[u * 3 + d] + (P[w * 3 + d] - P[u * 3 + d]) * t;
+        onLine[m] = 1;
+      }
+  }
   for (let i = 0; i < near.length; i++) {
     const v = near[i];
     if (v < 0 || !trunk.includes(b.regions[v])) continue;
     const a = angle(P[i * 3], P[i * 3 + 2]), e = at(top, a), share0 = share(P[i * 3], P[i * 3 + 2]);
     let y = P[i * 3 + 1];
-    // A half tuck's slant (where it runs over 1 cm under the edge): the points within 8 mm of it are moved onto it, up or
-    // down the cloth, so the slant runs through points rather than across the cloth's faces (which would show their
-    // steps where the cloth meets the bottom); those on it are laid just inside the bottom, those under it go in.
-    const slant = half && y < e && share0 > 0 && (1 - share0) * drop > 0.1 ? e - (1 - share0) * drop : undefined;
-    const on = slant !== undefined && Math.abs(y - slant) < 0.08;
+    // On the slant: the points moved onto it above, and any others within 3 mm of it (put on it); those on it are laid
+    // just outside the bottom's cloth, so it is their line that shows, and those under it go in.
+    const slant = half && y < e && share0 > 0 && (1 - share0) * drop > (own ? 0.02 : 0.1) ? e - (1 - share0) * drop : undefined;
+    const on = slant !== undefined && (!!onLine[i] || Math.abs(y - slant) < (own ? 0.03 : 0.08));
     if (on) P[i * 3 + 1] = y = slant!;
     // Above the edge, the share; below it, in where the cloth lies deeper than the hem's slant (over 2 cm).
     const q = !half || y >= e ? share0 : share0 <= 0 ? 0 : slant !== undefined ? (on || y < slant ? 1 : 0) : sm((e - y - (1 - share0) * drop) / 0.2 + 1);
@@ -492,7 +517,7 @@ export function tuckInto(P: Float32Array, near: Int32Array, bottom: Float32Array
     // by distance: not every body vertex has one of its own).
     let local = inner[v];
     inB(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], (j) => { if (cloth(j)) local = Math.min(local, offB[j]); });
-    const d = offset(P, i, v, b), want = on ? Math.max(0.012, local - 0.005) : Math.max(0.012, Math.min(at(to, a), local - 0.03));
+    const d = offset(P, i, v, b), want = on ? Math.max(0.012, local + (own ? 0.01 : -0.005)) : Math.max(0.012, Math.min(at(to, a), local - 0.03));
     // Above the edge the cloth blouses: it eases out a few millimetres, most about 1 cm up and gone by 5 cm, as
     // fabric does where it is pulled down into a waistband; more at the back and sides (9 mm) than the front (4 mm).
     const h = y - e - up;
