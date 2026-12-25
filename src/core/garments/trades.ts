@@ -314,8 +314,8 @@ function camera(g: GCtx, st: GarmentStyle): GPart[] {
 
 /** Long sports socks pulled up to just below the knee, with a ribbed turnover band at the top. */
 function sportSocks(g: GCtx, st: GarmentStyle): GPart[] {
-  const sock = shell(g, { covers: (v) => v.region === REGION.lowerleg && v.t > 0.08, offset: cm(0.35), tile: 0.15, relax: 2 });
-  const band = shell(g, { covers: (v) => v.region === REGION.lowerleg && v.t > 0.06 && v.t < 0.2, offset: cm(0.6), tile: 0.15, relax: 2 });
+  const sock = shell(g, { covers: (v) => v.region === REGION.lowerleg && v.t > 0.08, offset: cm(0.35), tile: 0.15, relax: 2, edgeRelax: 0 });
+  const band = shell(g, { covers: (v) => v.region === REGION.lowerleg && v.t > 0.06 && v.t < 0.2, offset: cm(0.6), tile: 0.15, relax: 2, edgeRelax: 0 });
   return [
     ...(sock ? [{ mesh: sock.mesh, material: cloth(g, 'Sports socks', st), hides: sock.covered, smooth: true }] : []),
     ...(band ? [{ mesh: band.mesh, material: cloth(g, 'Sports sock bands', { ...st, pattern: 'rib', color: st.color2 }), smooth: true }] : []),
@@ -326,8 +326,8 @@ function sportSocks(g: GCtx, st: GarmentStyle): GPart[] {
 function shortSocks(top: number) {
   return (g: GCtx, st: GarmentStyle): GPart[] => {
     // close on the foot (thinner there than up the leg), so a shoe's upper stays outside them
-    const sock = shell(g, { covers: (v) => v.region === REGION.foot || (v.region === REGION.lowerleg && v.t > top), offset: (v) => (v.region === REGION.foot ? cm(0.05) : cm(0.15)), tile: 0.15, relax: 2, skip: g.underShoes });
-    const cuff = shell(g, { covers: (v) => v.region === REGION.lowerleg && v.t > top && v.t < top + 0.07, offset: cm(0.3), tile: 0.15, relax: 2, skip: g.underShoes });
+    const sock = shell(g, { covers: (v) => v.region === REGION.foot || (v.region === REGION.lowerleg && v.t > top), offset: (v) => (v.region === REGION.foot ? cm(0.05) : cm(0.15)), tile: 0.07, relax: 2, skip: g.underShoes, edgeRelax: 0 });
+    const cuff = shell(g, { covers: (v) => v.region === REGION.lowerleg && v.t > top && v.t < top + 0.07, offset: cm(0.3), tile: 0.07, relax: 2, skip: g.underShoes, edgeRelax: 0 });
     return [
       // on the ground: barefoot, the feet they hide would otherwise leave the ankles to stand on
       ...(sock ? [{ mesh: sock.mesh, material: cloth(g, 'Socks', st), hides: sock.covered, smooth: true, ground: true }] : []),
