@@ -577,7 +577,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       for (let k = 0; k < 3; k++) d += (P[i + k] - coords[v * 3 + k]) * bodyNormals[v * 3 + k];
       short[i / 3] = Math.max(0, clear - d);
     }
-    liftLayers(P, short, near, bodyNormals);
+    liftLayers(P, short, near, bodyNormals, m, pOutfit.meta.sewn ? pOutfit.meta.liftSmooth ?? 0 : 0);
     // A sewn skirt hangs over the dips round the crotch rather than sinking into them.
     if (pOutfit.meta.sewn && slot !== 'top' && !pOutfit.meta.legs && (outfit.skirt || pOutfit.arrays.skirt)) skirtBridge(lib, coords, bodyNormals, P);
     // A top worn over a separate bottom: where it overlaps the bottom (its hem over the waist), it is set outside it,
@@ -1239,6 +1239,7 @@ function sewnRest(px: Pack<ProxyMeta>, lib: AssetLibrary): Float32Array {
  * seam's front and back over full hips) then stay together, while the garment's own folds, the same on every body,
  * stay as they are.
  */
+
 function smoothFit(m: PolyMesh, rest: Float32Array, rounds = 8) {
   const P = m.positions, n = P.length / 3, { deg, nb } = neighbours(m);
   let D = new Float32Array(P.length);
@@ -1392,15 +1393,45 @@ function spreadMax(P: Float32Array, val: Float32Array, r0 = 0.06, R = 0.15): Flo
 /**
  * Lifts cloth points that sit closer to the skin than the clearance (`short`, decimetres each) along the body normal,
  * and moves the cloth round them by the same amount (fully within 6 mm, fading out by 15 mm). Layers stay in order: a
- * turned hem's facing, which lies under the outside, never comes up through it.
+ * turned hem's facing, which lies under the outside, never comes up through it. Given the piece's mesh and `rounds`,
+ * the lifts are also averaged along its cloth.
  */
-function liftLayers(P: Float32Array, short: Float32Array, near: Int32Array, normals: Float32Array) {
-  const push = spreadMax(P, short);
-  for (let i = 0; i < push.length; i++) {
+function liftLayers(P: Float32Array, short: Float32Array, near: Int32Array, normals: Float32Array, m?: PolyMesh, rounds = 0) {
+  const push = spreadMax(P, short), n = push.length;
+  let D = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
     const v = near[i];
     if (v < 0 || push[i] <= 0) continue;
-    for (let k = 0; k < 3; k++) P[i * 3 + k] += push[i] * normals[v * 3 + k];
+    for (let k = 0; k < 3; k++) D[i * 3 + k] = push[i] * normals[v * 3 + k];
   }
+  if (m && rounds) {
+    // Each point's own lift goes along its nearest skin point's normal, and neighbours along the cloth take different
+    // skin points: lifted a few millimetres, a band's top edge comes out a millimetre zigzag. The lifts are averaged
+    // along the cloth (`rounds`, the piece's liftSmooth), so it moves off the skin as one sheet; no point ends lifted
+    // less along its own normal than it asked (a tucked top laid under the band would come through it).
+    const { deg, nb } = neighbours(m);
+    for (let r = 0; r < rounds; r++) {
+      const D2 = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        const k = deg[i + 1] - deg[i];
+        for (let d = 0; d < 3; d++) {
+          let a = 0;
+          for (let e = deg[i]; e < deg[i + 1]; e++) a += D[nb[e] * 3 + d];
+          D2[i * 3 + d] = k ? D[i * 3 + d] * 0.5 + (a / k) * 0.5 : D[i * 3 + d];
+        }
+      }
+      D = D2;
+    }
+    for (let i = 0; i < n; i++) {
+      const v = near[i];
+      if (v < 0 || push[i] <= 0) continue;
+      let along = 0;
+      for (let k = 0; k < 3; k++) along += D[i * 3 + k] * normals[v * 3 + k];
+      const need = push[i] - along;
+      if (need > 0) for (let k = 0; k < 3; k++) D[i * 3 + k] += need * normals[v * 3 + k];
+    }
+  }
+  for (let i = 0; i < P.length; i++) P[i] += D[i];
 }
 
 /**

@@ -76,6 +76,8 @@ export interface ProxyMeta {
   legs?: boolean;
   /** A garment sewn from flat pieces and settled on the body: its points follow the body as their neighbours do. */
   sewn?: boolean;
+  /** A sewn piece's lift off the skin averaged along its cloth this many rounds (close-fitting bands; see liftLayers). */
+  liftSmooth?: number;
 }
 // arrays: refs (Uint32 N*3), weights (Float32 N*3), offsets (Float32 N*3),
 //         faceSizes (Uint8), faceVerts (Uint32), faceUVs (Uint32), uvs (Float32), deleteVerts (Uint32)

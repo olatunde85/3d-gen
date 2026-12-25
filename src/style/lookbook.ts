@@ -319,11 +319,17 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   };
   /** The outfit's combinations (or one piece's), each with its card name; `on` marks the one worn now. */
   const variants = (slots: Slot[]) => {
-    // Men's underwear: with its top, or the bottom alone (the top comes back as the look's, or the first one cut for men).
+    // Men's underwear: the top tucked in, the top out, or the bottom alone (the top comes back as the look's, or the
+    // first one cut for men).
     if ((p().gender ?? 1) >= 0.5 && piece(worn('bottom'))?.underwear && (slots.includes('top') || slots.includes('bottom'))) {
       const back = [worn('top'), look()?.top].find((id) => id && id !== 'none' && piece(id)?.underwear)
         ?? w.pieces.find((x) => x.slot === 'top' && x.underwear && x.wearer !== 'women')?.id;
-      if (back) return [{ patch: { top: back }, label: 'With top', on: worn('top') !== 'none' }, { patch: { top: 'none' }, label: 'Bottom only', on: worn('top') === 'none' }];
+      if (back) {
+        const top = worn('top'), tucked = top !== 'none' && wear(top).includes('tucked');
+        const as = (wearing: WearState[]) => ({ top: back, garmentStyles: { ...p().garmentStyles, [back]: { ...p().garmentStyles[back], wear: wearing } } });
+        return [{ patch: as(['tucked']), label: 'Tucked in', on: tucked }, { patch: as([]), label: 'Tucked out', on: top !== 'none' && !tucked },
+          { patch: { top: 'none' }, label: 'Bottom only', on: top === 'none' }];
+      }
     }
     const list = slots.filter((s) => worn(s) !== 'none' && s !== 'shoes');
     let out: { patch: Partial<HumanParams>; label: string; on: boolean }[] = [{ patch: { garmentStyles: { ...p().garmentStyles } }, label: '', on: true }];
