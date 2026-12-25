@@ -50,7 +50,7 @@ const STYLE_JEWELLERY = JEWELLERY.filter((j) => ['watch_gold', 'watch_silver', '
 
 type Tab = 'outfit' | 'extras' | 'muse' | 'pose';
 interface State {
-  look: string; tab: Tab; swap: Slot; filter: 'all' | 'women' | 'men' | 'dresses' | 'saved'; stage: string; view: number; motion: string;
+  look: string; tab: Tab; swap: Slot; filter: 'all' | 'women' | 'men' | 'dresses' | 'underwear' | 'saved'; stage: string; view: number; motion: string;
   /** The pose played left for right. */
   mirror: boolean;
   /** How much of the character the stage shows (a walk is always shown full length). */
@@ -99,7 +99,9 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   const states = (id: string) => (piece(id)?.states ?? []).filter((s) => (s !== 'tucked' && s !== 'halfTucked') || (worn('bottom') !== 'none' && !piece(id)?.dress));
   /** One piece per family for a slot, the worn member standing for its family; the wearer's own pieces first. */
   const choices = (slot: Slot): Piece[] => {
-    const all = w.pieces.filter((x) => x.slot === slot && (slot !== 'bottom' || !x.dress)), seen = new Map<string, Piece>();
+    // underwear only in place of underwear, and outerwear only in place of outerwear
+    const under = !!piece(worn(slot))?.underwear;
+    const all = w.pieces.filter((x) => x.slot === slot && (slot !== 'bottom' || !x.dress) && (slot === 'shoes' || x.underwear === under)), seen = new Map<string, Piece>();
     for (const x of all) if (!seen.has(x.family) || x.id === worn(slot)) seen.set(x.family, x);
     const mine = (x: Piece) => (x.wearer === 'all' || (x.wearer === 'women') === women() ? 0 : 1);
     return [...seen.values()].sort((a, b) => mine(a) - mine(b) || Number(a.dress) - Number(b.dress));
@@ -470,8 +472,10 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
 
   // ── The lineup (bottom) ──
   const lineStrip = $('#strip'), filters = $('#filters');
-  const FILTERS: [State['filter'], string][] = [['all', 'All'], ['women', 'Women'], ['men', 'Men'], ['dresses', 'Dresses'], ['saved', 'Saved']];
-  const shown = () => w.looks.filter((l) => st.filter === 'all' || (st.filter === 'dresses' ? !!piece(l.top)?.dress : l.wearer === st.filter));
+  const FILTERS: [State['filter'], string][] = [['all', 'All'], ['women', 'Women'], ['men', 'Men'], ['dresses', 'Dresses'], ['underwear', 'Underwear'], ['saved', 'Saved']];
+  // the underwear looks have a tab of their own, out of the others
+  const shown = () => w.looks.filter((l) => (st.filter === 'underwear') === (l.kind === 'Underwear') &&
+    (st.filter === 'all' || st.filter === 'underwear' || (st.filter === 'dresses' ? !!piece(l.top)?.dress : l.wearer === st.filter)));
   const renderLineup = () => {
     filters.replaceChildren(...FILTERS.map(([f, label]) => {
       const b = el('button', { className: st.filter === f ? 'on' : '', textContent: label });

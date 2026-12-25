@@ -41,7 +41,7 @@ export interface PieceNote {
   colour: string;
   hex: string;
   wearer: Wearer;
-  kind: 'Tops' | 'Layers' | 'Bottoms' | 'Dresses';
+  kind: 'Tops' | 'Layers' | 'Bottoms' | 'Dresses' | 'Underwear';
 }
 
 export type Slot = 'top' | 'jacket' | 'bottom' | 'shoes';
@@ -59,6 +59,8 @@ export interface Piece {
   states: WearState[];
   /** It can be dyed any colour (a solid piece with a grey copy of its cloth). */
   dye: boolean;
+  /** Underwear: worn in the underwear looks, and offered in Swap only in place of other underwear. */
+  underwear: boolean;
   picture?: string;
 }
 
@@ -115,16 +117,16 @@ export async function loadWardrobe(assetsUrl: string, cat: Catalog): Promise<War
   for (const o of cat.outfits) {
     if (!o.slot || variants.has(o.id)) continue;
     const n = notes[o.id];
-    // With notes, only the pieces they describe (trial builds and underwear stay out of the lineup's wardrobe).
+    // With notes, only the pieces they describe (trial builds stay out of the lineup's wardrobe).
     if (noted && !n) continue;
     pieces.push({
       id: o.id, slot: o.slot === 'outer' ? 'jacket' : o.slot === 'dress' ? 'top' : o.slot, name: n?.name ?? o.name, colour: n?.colour, hex: n?.hex ?? o.material?.average,
-      family: n?.family ?? o.id, wearer: n?.wearer ?? 'all', dress: o.slot === 'dress', states: sewnStates(o.id), dye: !!o.material?.dye && o.material.dye !== o.material.diffuse, picture: noted ? `${assetsUrl}style/piece_${o.id}.jpg` : undefined,
+      family: n?.family ?? o.id, wearer: n?.wearer ?? 'all', dress: o.slot === 'dress', states: n?.kind === 'Underwear' ? [] : sewnStates(o.id), dye: !!o.material?.dye && o.material.dye !== o.material.diffuse, underwear: n?.kind === 'Underwear', picture: noted ? `${assetsUrl}style/piece_${o.id}.jpg` : undefined,
     });
   }
   for (const s of cat.shoes) {
     const [name, colour, hex] = SHOES[s.id] ?? [s.name, undefined, undefined];
-    pieces.push({ id: s.id, slot: 'shoes', name, colour, hex, family: s.id, wearer: 'all', dress: false, states: [], dye: false, picture: thumbUrl(assetsUrl, s.thumb) });
+    pieces.push({ id: s.id, slot: 'shoes', name, colour, hex, family: s.id, wearer: 'all', dress: false, states: [], dye: false, underwear: false, picture: thumbUrl(assetsUrl, s.thumb) });
   }
   const byId = new Map(pieces.map((p) => [p.id, p]));
   const has = (id: string | undefined) => !id || id === 'none' || byId.has(id);
