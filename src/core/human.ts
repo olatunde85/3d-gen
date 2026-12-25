@@ -564,9 +564,9 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     const pre = slot === 'top' || slot === 'dress' ? sewnTopMesh : slot === 'outer' ? sewnOuterMesh : undefined;
     let m = pre ?? proxyMesh(pOutfit, coords, bskin, faceD);
     if (pOutfit.meta.sewn && !pre) smoothFit(m, sewnRest(pOutfit, lib));
-    // Cloth fitted closer to the skin than a few millimetres (or inside it, over a full bust or broad shoulders) lets
-    // the skin show through, worse as the body moves: it is lifted off the skin's surface.
-    const P = m.positions, grid = new VertexGrid(coords, (v) => regions[v] !== 255), clear = 0.06;
+    // Cloth fitted closer to the skin than a few millimetres (the piece's liftClear where it has one; or inside it, over a
+    // full bust or broad shoulders) lets the skin show through, worse as the body moves: it is lifted off the skin's surface.
+    const P = m.positions, grid = new VertexGrid(coords, (v) => regions[v] !== 255), clear = (pOutfit.meta.sewn ? pOutfit.meta.liftClear : undefined) ?? 0.06;
     const near = new Int32Array(P.length / 3).fill(-1);
     const short = new Float32Array(P.length / 3);
     for (let i = 0; i < P.length; i += 3) {
@@ -577,6 +577,9 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       for (let k = 0; k < 3; k++) d += (P[i + k] - coords[v * 3 + k]) * bodyNormals[v * 3 + k];
       short[i / 3] = Math.max(0, clear - d);
     }
+    // Close-fitting underwear (its hug, decimetres): drawn in to that far off this body's skin, so it fits every body as
+    // it fits the one it was sewn on.
+    if (pOutfit.meta.sewn && pOutfit.meta.hug) hugSkin(P, near, coords, bodyNormals, m, pOutfit.meta.hug, short, clear);
     liftLayers(P, short, near, bodyNormals, m, pOutfit.meta.sewn ? pOutfit.meta.liftSmooth ?? 0 : 0);
     // A sewn skirt hangs over the dips round the crotch rather than sinking into them.
     if (pOutfit.meta.sewn && slot !== 'top' && !pOutfit.meta.legs && (outfit.skirt || pOutfit.arrays.skirt)) skirtBridge(lib, coords, bodyNormals, P);
@@ -1388,6 +1391,64 @@ function spreadMax(P: Float32Array, val: Float32Array, r0 = 0.06, R = 0.15): Flo
     out[i] = best;
   }
   return out;
+}
+
+/**
+ * Draws close-fitting cloth in to `gap` (decimetres) off the skin: points within 2.5 cm of it (by their nearest skin
+ * point, along its normal), fading out from 1.5 cm. The cloth within 6 mm of a point moves by the same amount, the
+ * closest layer's (a band's facing, under its outside, stays under it), and the moves are averaged along the cloth so
+ * it goes in as one sheet. `short` (the lift's, clearance less the offset) is brought up to date.
+ */
+function hugSkin(P: Float32Array, near: Int32Array, coords: Float32Array, normals: Float32Array, m: PolyMesh, gap: number, short: Float32Array, clear: number) {
+  const n = near.length, reach = 0.25, fade = 0.1, off = new Float32Array(n).fill(Infinity);
+  for (let i = 0; i < n; i++) {
+    const v = near[i];
+    if (v < 0) continue;
+    let d = 0;
+    for (let k = 0; k < 3; k++) d += (P[i * 3 + k] - coords[v * 3 + k]) * normals[v * 3 + k];
+    off[i] = d;
+  }
+  // The least offset within 6 mm: the innermost layer there.
+  const cells = new Map<string, number[]>(), R = 0.06, key = (x: number, y: number, z: number) => `${Math.floor(x / R)},${Math.floor(y / R)},${Math.floor(z / R)}`;
+  for (let i = 0; i < n; i++) if (Number.isFinite(off[i])) { const k = key(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); let c = cells.get(k); if (!c) cells.set(k, (c = [])); c.push(i); }
+  const inner = Float32Array.from(off);
+  for (let i = 0; i < n; i++) {
+    if (!Number.isFinite(off[i])) continue;
+    const cx = Math.floor(P[i * 3] / R), cy = Math.floor(P[i * 3 + 1] / R), cz = Math.floor(P[i * 3 + 2] / R);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+      for (const j of cells.get(`${cx + a},${cy + b},${cz + c}`) ?? []) {
+        if (off[j] >= inner[i]) continue;
+        if (Math.hypot(P[j * 3] - P[i * 3], P[j * 3 + 1] - P[i * 3 + 1], P[j * 3 + 2] - P[i * 3 + 2]) <= R) inner[i] = off[j];
+      }
+    }
+  }
+  let D = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const v = near[i], d = inner[i];
+    if (v < 0 || !Number.isFinite(d) || d <= gap || d >= reach) continue;
+    const w = Math.min(1, (reach - d) / fade), by = (gap - d) * w * w * (3 - 2 * w);
+    for (let k = 0; k < 3; k++) D[i * 3 + k] = by * normals[v * 3 + k];
+  }
+  const { deg, nb } = neighbours(m);
+  for (let r = 0; r < 8; r++) {
+    const D2 = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const k = deg[i + 1] - deg[i];
+      for (let d = 0; d < 3; d++) {
+        let a = 0;
+        for (let e = deg[i]; e < deg[i + 1]; e++) a += D[nb[e] * 3 + d];
+        D2[i * 3 + d] = k ? D[i * 3 + d] * 0.5 + (a / k) * 0.5 : D[i * 3 + d];
+      }
+    }
+    D = D2;
+  }
+  for (let i = 0; i < n; i++) {
+    const v = near[i];
+    if (v < 0) continue;
+    let along = 0;
+    for (let k = 0; k < 3; k++) { P[i * 3 + k] += D[i * 3 + k]; along += D[i * 3 + k] * normals[v * 3 + k]; }
+    if (Number.isFinite(off[i])) short[i] = Math.max(0, clear - (off[i] + along));
+  }
 }
 
 /**

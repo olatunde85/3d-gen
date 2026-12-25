@@ -78,6 +78,10 @@ export interface ProxyMeta {
   sewn?: boolean;
   /** A sewn piece's lift off the skin averaged along its cloth this many rounds (close-fitting bands; see liftLayers). */
   liftSmooth?: number;
+  /** How far off the skin (decimetres) a sewn piece's cloth is kept, where not the usual 0.06 (close-fitting underwear). */
+  liftClear?: number;
+  /** Close-fitting underwear: drawn in to this far off the skin (decimetres) on any body (see hugSkin). */
+  hug?: number;
 }
 // arrays: refs (Uint32 N*3), weights (Float32 N*3), offsets (Float32 N*3),
 //         faceSizes (Uint8), faceVerts (Uint32), faceUVs (Uint32), uvs (Float32), deleteVerts (Uint32)
