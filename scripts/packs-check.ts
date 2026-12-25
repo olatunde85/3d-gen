@@ -524,10 +524,31 @@ const skirtObj = (() => {
   }
   return lines.join('\n');
 })();
+/** A pair of rounded shoes: a smooth egg round each foot, a little longer and wider than it, as a shoe is made (not
+ * following the toes). */
+const eggShoesObj = (() => {
+  const lines: string[] = [], rings = 16, around = 24;
+  let n = 0;
+  for (const s of [1, -1]) {
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < body.positions.length; i += 3) if (body.positions[i] * s > 0.03 && body.positions[i + 1] < 0.07) for (let d = 0; d < 3; d++) { lo[d] = Math.min(lo[d], body.positions[i + d]); hi[d] = Math.max(hi[d], body.positions[i + d]); }
+    const c = [0, 1, 2].map((d) => (lo[d] + hi[d]) / 2), r = [0, 1, 2].map((d) => (hi[d] - lo[d]) / 2 + 0.012);
+    for (let i = 0; i <= rings; i++) for (let j = 0; j < around; j++) {
+      const t = (i / rings) * Math.PI, a = (j / around) * 2 * Math.PI;
+      lines.push(`v ${c[0] + r[0] * Math.sin(t) * Math.cos(a)} ${Math.max(0, c[1] + r[1] * Math.sin(t) * Math.sin(a))} ${c[2] - r[2] * Math.cos(t)}`, `vt ${j / around} ${i / rings}`);
+    }
+    for (let i = 0; i < rings; i++) for (let j = 0; j < around; j++) {
+      const q = [i * around + j, i * around + ((j + 1) % around), (i + 1) * around + ((j + 1) % around), (i + 1) * around + j].map((v) => v + n + 1);
+      lines.push(`f ${(s > 0 ? q : q.reverse()).map((v) => `${v}/${v}`).join(' ')}`);
+    }
+    n += (rings + 1) * around;
+  }
+  return lines.join('\n');
+})();
 const slotFiles: Record<string, string> = {
   'tee.obj': shellObj(1.0, 1.45, 0.17, 0.01), 'hoodie.obj': shellObj(0.95, 1.45, 0.2, 0.035), 'trousers.obj': shellObj(0.12, 1.02, 0.3, 0.012),
   'skirt.obj': skirtObj, 'gown.obj': shellObj(0.5, 1.45, 0.3, 0.015), 'shoes.obj': shellObj(-0.01, 0.1, 0.5, 0.008), 'hat.obj': shellObj(crown - 0.09, crown + 0.1, 0.2, 0.012),
-  'glasses.obj': boxObj([0, eyeY, faceZ + 0.015], [0.07, 0.02, 0.004]), 'belt.obj': shellObj(0.93, 0.99, 0.3, 0.02),
+  'glasses.obj': boxObj([0, eyeY, faceZ + 0.015], [0.07, 0.02, 0.004]), 'belt.obj': shellObj(0.93, 0.99, 0.3, 0.02), 'egg_shoes.obj': eggShoesObj,
   'tote.obj': boxObj([0, -0.2, 0], [0.04, 0.15, 0.12]), 'backpack.obj': boxObj([0, 1.25, hips.z0 - 0.08], [0.14, 0.18, 0.05]),
 };
 for (const [f, text] of Object.entries(slotFiles)) { files[f] = new TextEncoder().encode(text); files[f.replace('.obj', '.png')] = PNG; }
@@ -539,6 +560,8 @@ const slotSource = { id: 'test-slots', name: 'Test slots', garments: [
 ] } as Parameters<typeof buildPack>[0];
 const slotPack = await buildPack(slotSource, read, undefined, lib);
 registerPack(JSON.stringify(slotPack), { url: 'https://example.com/test-slots.ara-pack.json' });
+const eggPack = await buildPack({ id: 'test-eggs', name: 'Test shoes', garments: [{ file: 'egg_shoes.obj', texture: 'egg_shoes.png', slot: 'feet' }] } as Parameters<typeof buildPack>[0], read, undefined, lib);
+registerPack(JSON.stringify(eggPack), { url: 'https://example.com/test-eggs.ara-pack.json' });
 const adventurer: HumanParams = { ...DEFAULT_PARAMS, ...PRESETS['The Adventurer'], detail: 'low' };
 /** A built character's parts by material name: the bones (by name) its points follow, weight summed over them. */
 const partBones = (ch: Awaited<ReturnType<typeof buildHuman>>, name: string) => {
@@ -655,6 +678,45 @@ await check('pack shoes, a hat and glasses are worn, the hat and glasses rigid o
   const bare = await buildHuman(lib, { ...adventurer, shoes: 'none', hat: 'none' });
   const hairTop = (c: typeof ch) => { const p = partBones(c, 'Hair').points; let hi = -Infinity; for (const v of p) hi = Math.max(hi, c.mesh.positions[v * 3 + 1]); return hi; };
   if (bare.mesh.materials.some((m) => m.name === 'Hair')) assert.ok(hairTop(ch) < hairTop(bare), 'hair under the hat is trimmed');
+});
+await check('pack shoes keep their shape on a foot of another size, and hold the whole foot', async () => {
+  type Built = Awaited<ReturnType<typeof buildHuman>>;
+  // The left shoe's points, in order, and its box.
+  const shoe = (c: Built) => {
+    const P = c.mesh.positions, pts = [...partBones(c, 'Shoes').points].filter((v) => P[v * 3] > 0).sort((a, b) => a - b);
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const v of pts) for (let d = 0; d < 3; d++) { lo[d] = Math.min(lo[d], P[v * 3 + d]); hi[d] = Math.max(hi[d], P[v * 3 + d]); }
+    return { at: pts.map((v) => [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]]), lo, hi };
+  };
+  // How far a shoe is from the other stretched evenly to fit it (the best affine map): how much it crumpled.
+  const crumple = (from: number[][], to: number[][]) => {
+    const M = Array.from({ length: 4 }, () => new Array(4).fill(0)), R = Array.from({ length: 4 }, () => [0, 0, 0]);
+    from.forEach((p, i) => { const h = [...p, 1]; for (let r = 0; r < 4; r++) { for (let c = 0; c < 4; c++) M[r][c] += h[r] * h[c]; for (let d = 0; d < 3; d++) R[r][d] += h[r] * to[i][d]; } });
+    for (let c = 0; c < 4; c++) for (let r = c + 1; r < 4; r++) { const f = M[r][c] / M[c][c]; for (let k = 0; k < 4; k++) M[r][k] -= f * M[c][k]; for (let d = 0; d < 3; d++) R[r][d] -= f * R[c][d]; }
+    const A = Array.from({ length: 4 }, () => [0, 0, 0]);
+    for (let r = 3; r >= 0; r--) for (let d = 0; d < 3; d++) { let v = R[r][d]; for (let k = r + 1; k < 4; k++) v -= M[r][k] * A[k][d]; A[r][d] = v / M[r][r]; }
+    let worst = 0;
+    from.forEach((p, i) => { const h = [...p, 1], q = [0, 1, 2].map((d) => h.reduce((s, x, k) => s + x * A[k][d], 0)); worst = Math.max(worst, Math.hypot(...q.map((x, d) => x - to[i][d]))); });
+    return worst;
+  };
+  // How far the left shoe reaches past the bare foot's heel and toes: the skin within its outline, below its top.
+  const room = (s: ReturnType<typeof shoe>, bare: Built) => {
+    const P = bare.mesh.positions;
+    let z0 = Infinity, z1 = -Infinity;
+    for (const v of partBones(bare, 'Skin').points) {
+      const [x, y, z] = [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]];
+      if (x > s.lo[0] && x < s.hi[0] && y < s.hi[1] - 0.03 && z > s.lo[2] - 0.05 && z < s.hi[2] + 0.05) { z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+    }
+    return { heel: z0 - s.lo[2], toes: s.hi[2] - z1 };
+  };
+  const wear = (gender: number, shoes: string) => buildHuman(lib, { ...adventurer, gender, shoes });
+  const [m, w] = [shoe(await wear(1, 'test-eggs/egg_shoes')), shoe(await wear(0, 'test-eggs/egg_shoes'))];
+  const off = crumple(m.at, w.at);
+  assert.ok(off < 0.003, `the woman's shoe is the man's stretched to her foot, to ${(off * 1000).toFixed(1)} mm`);
+  for (const [who, s, g] of [['man', m, 1], ['woman', w, 0]] as const) {
+    const r = room(s, await wear(g, 'none'));
+    assert.ok(r.heel > 0.004 && r.toes > 0.004, `the ${who}'s shoe reaches past the heel and toes: ${(r.heel * 100).toFixed(1)} cm behind, ${(r.toes * 100).toFixed(1)} cm in front`);
+  }
 });
 await check('a pack belt goes round the bottom, and bags are held or worn', async () => {
   const ch = await buildHuman(lib, { ...adventurer, outfit: 'none', top: 'test-slots/tee', bottom: 'test-slots/trousers', accessories: ['test-slots/belt', 'test-slots/backpack'], carry: 'none' });

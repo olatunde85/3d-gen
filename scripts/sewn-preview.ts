@@ -23,6 +23,12 @@ export function sewnPreview(root: string): Plugin {
           const catalog = JSON.parse(readFileSync(join(root, 'public/assets/catalog.json'), 'utf8'));
           const pieces = JSON.parse(readFileSync(list, 'utf8')) as { id: string }[], ids = new Set(pieces.map((p) => p.id));
           catalog.outfits = [...catalog.outfits.filter((o: { id: string }) => !ids.has(o.id)), ...pieces];
+          // Shoes and other accessories, by the catalog list each joins (accessories.json: { "shoes": [...] }).
+          const extra = join(dir, 'accessories.json');
+          if (existsSync(extra)) for (const [key, items] of Object.entries(JSON.parse(readFileSync(extra, 'utf8')) as Record<string, { id: string }[]>)) {
+            const have = new Set(items.map((i) => i.id));
+            if (Array.isArray(catalog[key])) catalog[key] = [...catalog[key].filter((o: { id: string }) => !have.has(o.id)), ...items];
+          }
           res.setHeader('Content-Type', 'application/json');res.setHeader('Cache-Control', 'no-store');
           res.end(JSON.stringify(catalog));return;
         }

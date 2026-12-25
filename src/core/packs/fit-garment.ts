@@ -107,6 +107,40 @@ function pieces(n: number, faceSizes: Uint8Array, faceVerts: Uint32Array): Uint3
 /** MakeHuman's scale references (as its own clothes use them): hip width, torso height and depth. */
 const SCALE_REFS: [number, number, 0 | 1 | 2][] = [[5399, 11998, 0], [791, 881, 1], [962, 5320, 2]];
 
+/**
+ * How shoes follow the feet: every point of a shoe follows the same three points of its foot's skin (the back of the
+ * heel, the tip of the toes and the top of the instep), so the whole shoe stretches as one piece to the foot's length and height,
+ * and its width keeps the foot's width (see the scale points). Following the skin nearest each point, points a little
+ * apart follow the sole, the sides or the toes, and on a foot of another shape the shoe crumples. Also the points that
+ * measure a foot (its width across the ball, its height and its length) for scaling.
+ */
+function footFrame(V: ArrayLike<number>, foot: number[]) {
+  const at = (v: number): Vec => [V[v * 3], V[v * 3 + 1], V[v * 3 + 2]];
+  const sides = [1, -1].map((s) => {
+    const vs = foot.filter((v) => V[v * 3] * s > 0);
+    const z = (v: number) => V[v * 3 + 2];
+    const heel = vs.reduce((m, v) => (z(v) < z(m) ? v : m)), toe = vs.reduce((m, v) => (z(v) > z(m) ? v : m));
+    const z0 = z(heel), L = z(toe) - z0;
+    const mid = vs.filter((v) => z(v) > z0 + 0.45 * L && z(v) < z0 + 0.6 * L);
+    const instep = mid.reduce((m, v) => (V[v * 3 + 1] > V[m * 3 + 1] ? v : m));
+    return { vs, heel, toe, z0, L, frame: [heel, toe, instep] as [number, number, number] };
+  });
+  /** The weights of p's foot frame at the point of its plane nearest p (they may lie outside 0 to 1). */
+  const bind = (p: Vec) => {
+    const f = sides[p[0] >= 0 ? 0 : 1], [a, b, c] = f.frame.map(at);
+    const e1 = sub(b, a), e2 = sub(c, a), ap = sub(p, a);
+    const d11 = dot(e1, e1), d12 = dot(e1, e2), d22 = dot(e2, e2), d1 = dot(ap, e1), d2 = dot(ap, e2), den = d11 * d22 - d12 * d12;
+    const v = (d22 * d1 - d12 * d2) / den, w = (d11 * d2 - d12 * d1) / den;
+    return { v: f.frame, w: [1 - v - w, v, w] as Vec };
+  };
+  const l = sides[0], z = (v: number) => V[v * 3 + 2];
+  const ball = l.vs.filter((v) => z(v) > l.z0 + 0.62 * l.L && z(v) < l.z0 + 0.78 * l.L);
+  const wide = ball.reduce((m, v) => (V[v * 3] > V[m * 3] ? v : m)), narrow = ball.reduce((m, v) => (V[v * 3] < V[m * 3] ? v : m));
+  const low = l.vs.reduce((m, v) => (V[v * 3 + 1] < V[m * 3 + 1] ? v : m)), high = l.vs.reduce((m, v) => (V[v * 3 + 1] > V[m * 3 + 1] ? v : m));
+  const refs: [number, number, 0 | 1 | 2][] = [[narrow, wide, 0], [low, high, 1], [l.heel, l.toe, 2]];
+  return { bind, refs };
+}
+
 /** The reference body in decimetres (Ara's unit) and the height of its feet; `heel`, its feet arched to stand on one. */
 function referenceBody(lib: AssetLibrary, body: 'male' | 'female' = 'male', heel?: number) {
   const sliders = new Map(lib.catalog.sliders.flatMap((g) => g.sliders.map((s) => [s.id, s] as const)));
@@ -233,9 +267,19 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   const LR = 0.12, cloth = new Cells(LR);
   for (let i = 0; i < n; i++) cloth.add(i, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
   const refs = new Uint32Array(n * 3), weights = new Float32Array(n * 3), offsets = new Float32Array(n * 3);
+  const feet = slot === 'feet' ? footFrame(V, [...onBody.keys()].filter((v) => onBody[v] && regions[v] !== 255 && coarse(regions[v]) === FOOT)) : undefined;
   let reach = 0;
   for (let i = 0; i < n; i++) {
     const p = at(i);
+    // A shoe follows its foot's frame (see footFrame).
+    const hit = feet?.bind(p);
+    if (hit) {
+      const [a, bb, cc] = hit.v.map(vtx);
+      for (let k = 0; k < 3; k++) { refs[i * 3 + k] = hit.v[k]; weights[i * 3 + k] = hit.w[k]; }
+      for (let d = 0; d < 3; d++) offsets[i * 3 + d] = p[d] - (hit.w[0] * a[d] + hit.w[1] * bb[d] + hit.w[2] * cc[d]);
+      reach = Math.max(reach, Math.sqrt(nearestTri(p, allow[i]).d));
+      continue;
+    }
     let sx = 0, sy = 0, sz = 0, c = 0;
     cloth.near(p[0], p[1], p[2], 1, (j) => {
       if (Math.hypot(P[j * 3] - p[0], P[j * 3 + 1] - p[1], P[j * 3 + 2] - p[2]) > LR) return;
@@ -260,6 +304,8 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   }
   const open = new Uint8Array(n);
   for (const [e, c] of edges) if (c === 1) for (const v of e.split(',')) open[+v] = 1;
+  // A shoe's edges in its sole (the upper's, stitched in) are no openings: the skin over them is covered.
+  if (slot === 'feet') for (let i = 0; i < n; i++) if (P[i * 3 + 1] < floor + 0.4) open[i] = 0;
   const N = new Float64Array(n * 3);
   for (let f = 0, c = 0; f < mesh.faceSizes.length; c += mesh.faceSizes[f], f++) {
     const s = mesh.faceSizes[f], a = at(mesh.faceVerts[c]);
@@ -285,6 +331,13 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   const coarseCloth = new Cells(0.3);
   for (let i = 0; i < n; i++) coarseCloth.add(i, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
   const hidden: number[] = [];
+  // A shoe hides only skin 1.5 cm or more below its own top there (seen from above, within a centimetre): the shin over
+  // the collar stays, though the shoe lies in front of it along its normal, and so does the ankle seen in the opening.
+  const column = (p: Vec) => `${Math.round(p[0] / 0.1)},${Math.round(p[2] / 0.1)}`, shoeTop = new Map<string, number>();
+  if (slot === 'feet') for (let i = 0; i < n; i++) {
+    const cx = Math.round(P[i * 3] / 0.1), cz = Math.round(P[i * 3 + 2] / 0.1);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const k = `${cx + a},${cz + b}`; shoeTop.set(k, Math.max(shoeTop.get(k) ?? -Infinity, P[i * 3 + 1])); }
+  }
   const hides = slot === 'feet' ? [LEG, FOOT] : CLOTH.includes(slot) ? [TORSO, ARM, LEG, NECK] : [];
   for (let v = 0; v < onBody.length; v++) {
     if (!onBody[v] || regions[v] === 255) continue;
@@ -309,10 +362,13 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
     }
     if (covered && bd > CLEAR && edge < DEEP) covered = false;
     if (covered && p[1] > COLLAR && bd > SNUG) covered = false;
+    if (covered && slot === 'feet' && !(p[1] < (shoeTop.get(column(p)) ?? -Infinity) - 0.15)) covered = false;
     if (covered) hidden.push(v);
   }
 
-  const scale = SCALE_REFS.map(([a, b, d]) => [a, b, Math.abs(V[a * 3 + d] - V[b * 3 + d])] as [number, number, number]);
+  // Shoes keep their size by the foot's (its width, height and length), as MakeHuman's own shoes do; cloth by the hips
+  // and torso.
+  const scale = (feet?.refs ?? SCALE_REFS).map(([a, b, d]) => [a, b, Math.abs(V[a * 3 + d] - V[b * 3 + d])] as [number, number, number]);
   return {
     meta: { kind: slot === 'feet' ? 'shoes' : slot === 'hat' ? 'hat' : 'outfit', zDepth: 50, scale, vertexCount: n, ...(options.legs && CLOTH.includes(slot) ? { legs: true } : {}), ...(CLOTH.includes(slot) ? { sewn: true } : {}) },
     arrays: {
