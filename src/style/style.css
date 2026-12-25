@@ -29,6 +29,8 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
 
 /* The stage */
 .stage { grid-column: 1; grid-row: 2; position: relative; margin: 14px 0 14px 24px; border-radius: 12px; overflow: hidden; background: #ad8670; }
+/* The transparent set: a checkerboard behind the character. */
+.stage.clear { background: repeating-conic-gradient(#26262c 0 25%, #1c1c21 0 50%) 0 0 / 22px 22px; }
 #viewport { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .stage-top { position: absolute; left: 14px; right: 14px; top: 14px; display: flex; justify-content: space-between; gap: 10px; pointer-events: none; }
 .stage-top .moves { margin-left: auto; }
@@ -146,6 +148,7 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
 .opts.three { grid-template-columns: repeat(3, 1fr); }
 .opt { padding: 10px 12px; border-radius: 3px; border: 1px solid var(--border-2); font-weight: 600; font-size: 12.5px; color: var(--muted); text-align: left; }
 .opt.on { background: var(--text); border-color: var(--text); color: var(--bg); }
+.opt:disabled { opacity: .35; }
 .tab-pose .group > .gtitle { margin-bottom: 0; }
 
 /* The lineup */

@@ -203,6 +203,7 @@ export class Viewer {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.applyCrop();
+    if (this.framing !== 'full') this.reframe();
   }
 
   private texture(file: string, color: boolean): THREE.Texture {
@@ -740,17 +741,19 @@ export class Viewer {
   /** Looks at the character straight on (front, side or back come from turning it with `facing`). */
   frontView() {
     const h = this.framedHeight || 1.75;
-    // [the height looked at, the height of the view at the character], as shares of its height.
-    const [at, span] = this.framing === 'portrait' ? [0.83, 0.5] : this.framing === 'feet' ? [0.1, 0.36] : [0.5, 0];
-    if (!span) {
+    // The height looked at, and the least height and width the view holds there, as shares of the character's height.
+    const [at, tall, wide] = this.framing === 'portrait' ? [0.8, 0.56, 0.4] : this.framing === 'feet' ? [0.05, 0.3, 0.34] : [0.5, 0, 0];
+    if (!tall) {
       const dist = h * 2.0 + 0.5;
       this.controls.target.set(0, h * 0.5, 0);
       this.camera.position.set(0, h * 0.56, dist);
       return;
     }
-    const dist = (h * span) / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
+    // In a narrow view (a phone, a story's crop frame) the width decides.
+    const aspect = this.cropTo ? this.cropTo.w / this.cropTo.h : this.camera.aspect, tan = Math.tan((this.camera.fov * Math.PI) / 360);
+    const dist = (h * Math.max(tall, wide / aspect)) / (2 * tan);
     this.controls.target.set(0, h * at, 0);
-    this.camera.position.set(0, h * (at + (this.framing === 'feet' ? 0.12 : 0.02)), dist);
+    this.camera.position.set(0, h * (at + (this.framing === 'feet' ? 0.1 : 0.02)), dist);
   }
   /** Frames the character again as `framing` says (where a walk isn't moving the camera). */
   reframe() {
@@ -763,6 +766,7 @@ export class Viewer {
   setCrop(r: { x: number; y: number; w: number; h: number } | null) {
     this.cropTo = r && r.w > 0 && r.h > 0 ? r : null;
     this.applyCrop();
+    if (this.framing !== 'full') this.reframe();
   }
   private cropTo: { x: number; y: number; w: number; h: number } | null = null;
   /** The crop frame as a view offset: the full view `full` CSS pixels across, its left edge at `left` on the canvas. */

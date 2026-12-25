@@ -11,6 +11,8 @@ const W = 1080, H = 1350;
 export function fitCheck(viewer: Viewer, look: Look | undefined, pieces: Piece[], asIs: boolean) {
   const src = viewer.canvasElement, rect = viewer.characterRect(0.18);
   const c = el('canvas', { width: W, height: H }), g = c.getContext('2d')!;
+  // Under the transparent set, a dark ground.
+  g.fillStyle = '#17171b'; g.fillRect(0, 0, W, H);
   // The character fills the poster's height, centred on it (cropped from the live view).
   if (rect) {
     const s = Math.min((H * 0.86) / rect.h, (W * 1.4) / rect.w), cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;

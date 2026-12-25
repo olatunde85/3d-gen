@@ -1,9 +1,11 @@
 /**
  * Saved looks: a look as the user left it, kept in this browser under a name. Everything the character wears and is
  * (pieces, ways of wearing, colours, shoes, accessories, the muse's body) is kept whole, with how it was shown (pose,
- * mirror, set, view), and a small picture of the stage at the time for the lineup.
+ * mirror, set, view, framing), and a small picture of the stage at the time for the lineup.
  */
 import type { HumanParams } from '../core/params';
+
+export type Framing = 'full' | 'portrait' | 'feet';
 
 export interface SavedLook {
   id: string;
@@ -17,6 +19,7 @@ export interface SavedLook {
   motion: string;
   view: number;
   mirror?: boolean;
+  framing?: Framing;
   /** A JPEG data URL. */
   picture?: string;
 }

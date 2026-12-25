@@ -24,7 +24,7 @@ import { key as pictureKey, type Previews } from './previews';
 import { STAGES, showStage } from './stages';
 import { fitCheck } from './poster';
 import { captureBar } from './capture';
-import { removeLook, restoreLook, saveLook, savedLooks, type SavedLook } from './saved';
+import { removeLook, restoreLook, saveLook, savedLooks, type Framing, type SavedLook } from './saved';
 import { EARRING_OPTIONS, GLASSES, HATS, BAGS, JEWELLERY, METALS as METAL_OPTIONS, applyGlasses, applyHat, glassesOf, hatOf, toggleAccessory } from '../app/ui/quick-data';
 
 const SLOT_NAMES: Record<Slot, string> = { top: 'Top', jacket: 'Layer', bottom: 'Bottom', shoes: 'Shoes' };
@@ -37,6 +37,7 @@ const WEAR_WORDS: Record<WearState, string> = { tucked: 'tucked', halfTucked: 'h
 const CARD_WORDS: Partial<Record<WearState, [string, string]>> = { open: ['Closed', 'Open'], rolled: ['Unrolled', 'Rolled'], long: ['Short sleeve', 'Long sleeve'], cuffed: ['Plain hem', 'Cuffed'] };
 const VIEWS: [string, number][] = [['Front', 0], ['¾', -28], ['Side', -90], ['Back', 180]];
 const MOVES: [string, string][] = [['Stand', 'idle'], ['Walk', 'walk'], ['Turn', 'turn']];
+const FRAMINGS: [Framing, string][] = [['full', 'Full body'], ['portrait', 'Portrait'], ['feet', 'Footwear']];
 /** Where each slot's label points on the character (a bone), on a phone. */
 // Each slot's bone in either skeleton (the MakeHuman names, then the game rig's).
 const LABEL_BONES: Record<Slot, string[]> = { top: ['spine03', 'Spine1'], jacket: ['upperarm01.L', 'LeftArm'], bottom: ['upperleg01.R', 'RightUpLeg'], shoes: ['foot.L', 'LeftFoot'] };
@@ -51,6 +52,8 @@ interface State {
   look: string; tab: Tab; swap: Slot; filter: 'all' | 'women' | 'men' | 'dresses' | 'saved'; stage: string; view: number; motion: string;
   /** The pose played left for right. */
   mirror: boolean;
+  /** How much of the character the stage shows (a walk is always shown full length). */
+  framing: Framing;
   /** The saved look last opened or saved (shown as that look while the character is still as saved). */
   saved?: string;
   /** The muse last chosen for each wearer. */
@@ -62,7 +65,7 @@ const saved = (): Partial<State> => { try { return JSON.parse(localStorage.getIt
 export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Previews) {
   const { store, viewer } = ctx;
   const firstVisit = !saved().look;
-  const st: State = { look: w.looks[0]?.id ?? '', tab: 'outfit', swap: 'top', filter: 'all', stage: 'wall', view: 0, motion: 'idle', mirror: false, muses: {}, ...saved() };
+  const st: State = { look: w.looks[0]?.id ?? '', tab: 'outfit', swap: 'top', filter: 'all', stage: 'wall', view: 0, motion: 'idle', mirror: false, framing: 'full', muses: {}, ...saved() };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* storage unavailable */ } };
   const look = () => w.looks.find((l) => l.id === st.look);
   const p = () => store.params;
@@ -338,7 +341,13 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     if (box.classList.contains('sheet-body')) box.append(group('Move', el('div', { className: 'opts three' }, ...MOVES.map(([label, id]) => btn(label, st.motion === id, () => play(id))))));
     box.append(
       group('Pose', el('div', { className: 'opts two' }, ...poses().map((c) => btn(c.name, st.motion === c.id, () => play(c.id))))),
-      group('Set', el('div', { className: 'opts two' }, ...STAGES.map((s) => btn(s.name, st.stage === s.id, () => { st.stage = s.id; save(); void showStage(viewer, s.id); play(st.motion); })))),
+      group('Framing', el('div', { className: 'opts three' }, ...FRAMINGS.map(([f, label]) => {
+        const b = btn(label, st.framing === f, () => frameAs(f));
+        // A walk is filmed full length, whatever the framing.
+        if (st.motion === 'walk') { b.disabled = true; b.title = 'The walk is always shown full length'; }
+        return b;
+      }))),
+      group('Set', el('div', { className: 'opts two' }, ...STAGES.map((s) => btn(s.name, st.stage === s.id, () => { setStage(s.id); play(st.motion); })))),
     );
   };
   /** What is worn, in a line: "Puff-sleeve blouse under a varsity cardigan, with straight ankle jeans." */
@@ -433,9 +442,9 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     return c.toDataURL('image/jpeg', 0.82);
   };
   const openSaved = (s: SavedLook) => {
-    Object.assign(st, { saved: s.id, look: s.look ?? st.look, stage: s.stage, view: s.view, mirror: !!s.mirror });
-    save();
-    void showStage(viewer, s.stage);
+    Object.assign(st, { saved: s.id, look: s.look ?? st.look, view: s.view, mirror: !!s.mirror });
+    setStage(s.stage);
+    frameAs(s.framing ?? 'full');
     viewer.facing = s.view;
     store.replaceAll({ ...DEFAULT_PARAMS, ...s.params });
     play(s.motion);
@@ -459,7 +468,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
       const name = input.value.trim() || 'My look';
       go.disabled = true;
       await ctx.whenIdle();
-      const s = saveLook({ name, params: structuredClone(p()), look: st.look || undefined, stage: st.stage, motion: st.motion, view: st.view, mirror: st.mirror, picture: thumb() });
+      const s = saveLook({ name, params: structuredClone(p()), look: st.look || undefined, stage: st.stage, motion: st.motion, view: st.view, mirror: st.mirror, framing: st.framing, picture: thumb() });
       go.disabled = false;
       if (!s) { note.textContent = 'This browser has no room for another saved look. Remove one under Saved first.'; return; }
       kept = savedLooks();
@@ -475,6 +484,19 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   $('#save-look').addEventListener('click', () => askName());
 
   // ── The stage ──
+  /** Shows the character on a set (the transparent one over a checkerboard). */
+  function setStage(id: string) {
+    st.stage = STAGES.some((x) => x.id === id) ? id : 'wall';
+    save();
+    $('#stage').classList.toggle('clear', st.stage === 'clear');
+    void showStage(viewer, st.stage);
+  }
+  function frameAs(f: Framing) {
+    st.framing = FRAMINGS.some(([x]) => x === f) ? f : 'full';
+    save();
+    viewer.framing = st.framing;
+    viewer.reframe();
+  }
   function play(id: string) {
     if (id === 'model_walk') id = 'walk';
     st.motion = id; save(); renderMoves();
@@ -484,7 +506,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     // from behind, another half turn.
     if (id === 'walk' && st.stage === 'runway') viewer.facing = 0;
     const c = Math.cos((viewer.facing * Math.PI) / 180);
-    const span: [number, number] = st.stage === 'runway' ? [-9, 5] : st.stage === 'wall' ? (c < -0.2 ? [-8, 0] : c > 0.2 ? [0, 8] : [-4, 4]) : [-4.5, 4.5];
+    const span: [number, number] = st.stage === 'runway' ? [-9, 5] : ['wall', 'white', 'clear'].includes(st.stage) ? (c < -0.2 ? [-8, 0] : c > 0.2 ? [0, 8] : [-4, 4]) : [-4.5, 4.5];
     const clip = clipById.get(id === 'turn' ? 'idle' : id) ?? null;
     viewer.route = null;
     if (id === 'walk') void loadMocap().then(() => {
@@ -562,7 +584,9 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     if (phone.matches) for (const b of labels.querySelectorAll<HTMLElement>('.tag')) {
       const pt = LABEL_BONES[b.dataset.slot as Slot].map((n) => viewer.bonePoint(n)).find(Boolean);
       if (!pt) continue;
-      b.classList.toggle('left', b.dataset.slot === 'top');
+      // The top's label to the left of its point, the others to the right, unless that side runs off the stage.
+      const wd = b.offsetWidth, room = labels.clientWidth, fitsLeft = pt.x - wd >= 4, fitsRight = pt.x + wd <= room - 4;
+      b.classList.toggle('left', b.dataset.slot === 'top' ? fitsLeft || !fitsRight : !fitsRight && fitsLeft);
       // The shoes' label sits above the ankle, clear of the bar at the foot of the stage.
       b.style.transform = `translate(${Math.round(pt.x)}px, ${Math.round(pt.y - (b.dataset.slot === 'shoes' ? 40 : 0))}px)`;
     }
@@ -595,7 +619,8 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   $('#fit-check').addEventListener('click', async () => { await ctx.whenIdle(); fitCheck(viewer, look(), SLOTS.map((s) => piece(worn(s))).filter((x): x is Piece => !!x), !!look() && wearsLook(p(), look()!)); });
 
   // Opening: the saved set and pose; the first visit wears the first look.
-  void showStage(viewer, st.stage);
+  setStage(st.stage);
+  frameAs(st.framing);
   viewer.facing = st.view;
   play(st.motion);
   const first = look();
