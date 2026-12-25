@@ -27,6 +27,8 @@ export interface ShellSpec {
   noRim?: boolean;
   /** Return the smoothed boundary contours for fitted cuffs or waistbands. */
   edgeLoops?: boolean;
+  /** Body points the cloth leaves out: a face touching one is dropped (socks inside a shoe, where the skin is hidden too). */
+  skip?: Uint8Array;
 }
 
 /** Collects face-varying UVs with value de-duplication. */
@@ -133,7 +135,9 @@ export function buildShell(body: Body, faceVerts: Uint32Array, spec: ShellSpec):
     if (body.regions[v] !== 255 && spec.covers(body.info[v], body.p(v))) vcov[v] = 1;
   const covered = selectFaces(faceVerts, vcov, n);
   const faces: number[] = [];
-  for (let f = 0; f < covered.length; f++) if (covered[f]) faces.push(f * 4);
+  const sk = spec.skip;
+  for (let f = 0; f < covered.length; f++)
+    if (covered[f] && !(sk && (sk[faceVerts[f * 4]] | sk[faceVerts[f * 4 + 1]] | sk[faceVerts[f * 4 + 2]] | sk[faceVerts[f * 4 + 3]]))) faces.push(f * 4);
   if (!faces.length) return null;
 
   const tile = spec.tile ?? 0.25;

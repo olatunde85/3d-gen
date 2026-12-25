@@ -390,7 +390,10 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     return m;
   };
   const sewnTopMesh = sewnFit(pSewnTop), sewnOuterMesh = sewnFit(pSewnOuter);
-  const gparts = buildGarments(lib, coords, bodyNormals, fv, pieces, fitted, sewnTopMesh?.positions, sewnOuterMesh?.positions);
+  // The skin the shoes hide: socks leave it out too, so they never show through a shoe's low sides.
+  let underShoes: Uint8Array | undefined;
+  if (pShoes) { underShoes = new Uint8Array(lib.base.meta.vertexCount); for (const v of pShoes.arrays.deleteVerts as Uint32Array) underShoes[v] = 1; }
+  const gparts = buildGarments(lib, coords, bodyNormals, fv, pieces, fitted, sewnTopMesh?.positions, sewnOuterMesh?.positions, underShoes);
 
   // --- Body (hide skin that clothes cover, to avoid poke-through) ---
   // Asset proxies hide any face touching one of their deleted vertices (MakeHuman behaviour); an outfit's deleted

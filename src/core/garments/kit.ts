@@ -127,6 +127,8 @@ export interface GCtx {
   outfits?: Record<string, FittedOutfit>;
   /** Vertices of the jacket over the top, for things worn over everything (a backpack). */
   jacket?: Vec3[];
+  /** Body points the shoes hide (1 = hidden), for socks that stop where the shoe covers the foot. */
+  underShoes?: Uint8Array;
 }
 
 // --- Helpers ---------------------------------------------------------------------

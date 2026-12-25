@@ -325,9 +325,9 @@ function sportSocks(g: GCtx, st: GarmentStyle): GPart[] {
 /** Socks over the whole foot up to `top` of the lower leg (0 the knee, 1 the ankle), with a rib cuff at the top. */
 function shortSocks(top: number) {
   return (g: GCtx, st: GarmentStyle): GPart[] => {
-    // close on the foot, so a shoe's upper stays outside them
-    const sock = shell(g, { covers: (v) => v.region === REGION.foot || (v.region === REGION.lowerleg && v.t > top), offset: cm(0.15), tile: 0.15, relax: 2 });
-    const cuff = shell(g, { covers: (v) => v.region === REGION.lowerleg && v.t > top && v.t < top + 0.07, offset: cm(0.3), tile: 0.15, relax: 2 });
+    // close on the foot (thinner there than up the leg), so a shoe's upper stays outside them
+    const sock = shell(g, { covers: (v) => v.region === REGION.foot || (v.region === REGION.lowerleg && v.t > top), offset: (v) => (v.region === REGION.foot ? cm(0.05) : cm(0.15)), tile: 0.15, relax: 2, skip: g.underShoes });
+    const cuff = shell(g, { covers: (v) => v.region === REGION.lowerleg && v.t > top && v.t < top + 0.07, offset: cm(0.3), tile: 0.15, relax: 2, skip: g.underShoes });
     return [
       // on the ground: barefoot, the feet they hide would otherwise leave the ankles to stand on
       ...(sock ? [{ mesh: sock.mesh, material: cloth(g, 'Socks', st), hides: sock.covered, smooth: true, ground: true }] : []),
