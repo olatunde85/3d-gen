@@ -322,6 +322,19 @@ function sportSocks(g: GCtx, st: GarmentStyle): GPart[] {
   ];
 }
 
+/** Socks over the whole foot up to `top` of the lower leg (0 the knee, 1 the ankle), with a rib cuff at the top. */
+function shortSocks(top: number) {
+  return (g: GCtx, st: GarmentStyle): GPart[] => {
+    // close on the foot, so a shoe's upper stays outside them
+    const sock = shell(g, { covers: (v) => v.region === REGION.foot || (v.region === REGION.lowerleg && v.t > top), offset: cm(0.15), tile: 0.15, relax: 2 });
+    const cuff = shell(g, { covers: (v) => v.region === REGION.lowerleg && v.t > top && v.t < top + 0.07, offset: cm(0.3), tile: 0.15, relax: 2 });
+    return [
+      // on the ground: barefoot, the feet they hide would otherwise leave the ankles to stand on
+      ...(sock ? [{ mesh: sock.mesh, material: cloth(g, 'Socks', st), hides: sock.covered, smooth: true, ground: true }] : []),
+      ...(cuff ? [{ mesh: cuff.mesh, material: cloth(g, 'Sock cuffs', { ...st, pattern: 'rib', color: st.color2 }), smooth: true }] : []),
+    ];
+  };
+}
 
 // --- Jerseys -----------------------------------------------------------------------------------
 
@@ -449,5 +462,7 @@ export const TRADES: GarmentDef[] = [
   { id: 'apron', label: 'Bib apron', slot: 'acc', patterns: ['pinstripe', 'solid', 'linen'], color: '#17181b', color2: '#e9e9e6', colorLabels: ['Fabric', 'Stripes and ties'], build: apron },
   { id: 'headphones', label: 'Over-ear headphones', slot: 'acc', patterns: ['solid'], color: '#17181b', color2: '#2b2d31', colorLabels: ['Shell and band', 'Cushions'], build: headphones },
   { id: 'camera', label: 'Camera on a neck strap', slot: 'acc', patterns: ['solid'], color: '#1b1c1f', color2: '#2a2522', colorLabels: ['Camera', 'Strap'], build: camera },
+  { id: 'ankle_socks', label: 'Ankle socks', slot: 'acc', patterns: ['rib', 'solid'], color: '#f2f2ef', color2: '#f2f2ef', colorLabels: ['Socks', 'Cuff'], build: shortSocks(0.9) },
+  { id: 'crew_socks', label: 'Crew socks (mid-calf)', slot: 'acc', patterns: ['rib', 'solid'], color: '#f2f2ef', color2: '#f2f2ef', colorLabels: ['Socks', 'Cuff'], build: shortSocks(0.55) },
   { id: 'sport_socks', label: 'Sports socks (knee-high)', slot: 'acc', patterns: ['rib', 'solid'], color: '#f2f2ef', color2: '#c7262f', colorLabels: ['Socks', 'Top band'], build: sportSocks },
 ];

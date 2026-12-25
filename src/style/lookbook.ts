@@ -46,6 +46,12 @@ const LABEL_BONES: Record<Slot, string[]> = { top: ['spine03', 'Spine1'], jacket
 /** The extras that suit a lookbook (the builder has more: hard hats, kettlebells…). */
 const STYLE_HATS = HATS.filter((h) => ['none', 'baseball_cap', 'fedora01', 'beret'].includes(h.id));
 const STYLE_BAGS = BAGS.filter((b) => ['none', 'handbag', 'straw_tote', 'briefcase', 'backpack'].includes(b.id));
+/** Socks: none, to the ankle or to mid-calf, in a few colours (the cuff the same). */
+const SOCKS = [{ id: 'none', label: 'None' }, { id: 'ankle_socks', label: 'Ankle' }, { id: 'crew_socks', label: 'Crew' }];
+const SOCK_COLOURS: [string, string][] = [['White', '#f2f2ef'], ['Black', '#1c1c1e'], ['Grey', '#8d8d90'], ['Navy', '#1f2942'], ['Cream', '#e9e2d0'], ['Forest', '#2e4a36'], ['Burgundy', '#682231']];
+/** Socks are worn with Ara's own shoes: the older catalog shoes have socks of their own built in. */
+const sockShoes = (shoes: string) => shoes.startsWith('ara_');
+const socksOf = (q: HumanParams) => q.accessories.find((a) => SOCKS.some((s) => s.id === a)) ?? 'none';
 const STYLE_JEWELLERY = JEWELLERY.filter((j) => ['watch_gold', 'watch_silver', 'gold_necklace', 'fine_pendant', 'pearl_necklace', 'gold_chains', 'gold_ring', 'bangles', 'wrist_beads'].includes(j.id));
 
 type Tab = 'outfit' | 'extras' | 'muse' | 'pose';
@@ -80,7 +86,12 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   const wear = (id: string): WearState[] => p().garmentStyles[id]?.wear ?? [];
   const women = () => p().gender < 0.5;
   const slotName = (slot: Slot) => (slot === 'top' && isDress() ? 'Dress' : SLOT_NAMES[slot]);
-  const change = (patch: Partial<HumanParams>) => { store.set(patch); store.emit('sync'); };
+  const change = (patch: Partial<HumanParams>) => {
+    // barefoot (they would show each toe) or in shoes with socks of their own, socks come off
+    const acc = patch.accessories ?? p().accessories;
+    if (!sockShoes(patch.shoes ?? p().shoes) && acc.some((a) => SOCKS.some((s) => s.id === a))) patch = { ...patch, accessories: acc.filter((a) => !SOCKS.some((s) => s.id === a)) };
+    store.set(patch); store.emit('sync');
+  };
 
   // ── Changing pieces ──
   const fallbackTop = () => (women() ? 'ara_tee_rib' : 'ara_tee');
@@ -380,6 +391,23 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     box.append(group('Ways to wear', waysStrip(list)), el('div', { className: 'group' }, sw, tiles),
       el('div', { className: 'crows' }, gtitle('Colourway'), ...[...list.map((x) => colours(x)), markRow()].filter((x): x is HTMLElement => !!x)));
   };
+  /** Socks or none, and their colour while worn. */
+  const socksRow = (q: HumanParams) => {
+    const now = socksOf(q), col = now !== 'none' ? q.garmentStyles[now]?.color ?? SOCK_COLOURS[0][1] : undefined;
+    const put = (id: string, hex = col ?? SOCK_COLOURS[0][1]): Partial<HumanParams> => {
+      const gs = { ...p().garmentStyles };
+      for (const s of SOCKS) delete gs[s.id];
+      if (id !== 'none') gs[id] = { pattern: 'rib', color: hex, color2: hex };
+      return { accessories: [...p().accessories.filter((a) => !SOCKS.some((s) => s.id === a)), ...(id !== 'none' ? [id] : [])], garmentStyles: gs };
+    };
+    const sws = now === 'none' ? [] : [el('i', { className: 'sep' }), ...SOCK_COLOURS.map(([n, hex]) => {
+      const b = el('button', { className: `sw${hex === col ? ' on' : ''}`, title: n, ariaLabel: n, style: `background:${hex}` });
+      b.addEventListener('click', () => { if (hex !== col) change(put(now, hex)); });
+      return b;
+    })];
+    if (!sockShoes(q.shoes)) return el('div', { className: 'crow' }, gtitle('Socks', q.shoes === 'none' ? 'with shoes' : 'these shoes have their own'));
+    return el('div', { className: 'crow' }, gtitle('Socks'), el('div', { className: 'chips' }, chips(SOCKS, (id) => now === id, (id) => { if (id !== now) change(put(id)); }), ...sws));
+  };
   const extrasTab = (box: HTMLElement) => {
     const q = p();
     box.append(
@@ -387,6 +415,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
         el('div', { className: 'crow' }, gtitle('Earrings'), el('div', { className: 'chips' },
           chips(EARRING_OPTIONS, (id) => q.earrings === id, (id) => change({ earrings: id as HumanParams['earrings'] })),
           ...(q.earrings !== 'none' ? [el('i', { className: 'sep' }), chips(METAL_OPTIONS, (id) => q.earringMetal === id, (id) => change({ earringMetal: id as HumanParams['earringMetal'] }))] : []))),
+        socksRow(q),
         el('div', { className: 'crow' }, gtitle('Glasses'), chips(GLASSES, (id) => glassesOf(q) === id, (id) => change(applyGlasses(p(), id)))),
         el('div', { className: 'crow' }, gtitle('Hat'), chips(STYLE_HATS, (id) => hatOf(q) === id, (id) => change(applyHat(p(), id)))),
         el('div', { className: 'crow' }, gtitle('Bag'), chips(STYLE_BAGS, (id) => q.carry === id, (id) => change({ carry: id as HumanParams['carry'] }))),
