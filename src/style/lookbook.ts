@@ -110,6 +110,37 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     return { garmentStyles: { ...p().garmentStyles, [id]: hex ? { ...rest, color: hex } : rest } };
   };
 
+  // ── A short note when a swap takes other pieces off, or untucks the top ──
+  const noteBox = $('#swap-note');
+  let noteTimer = 0;
+  const note = (text: string) => {
+    noteBox.textContent = text;
+    noteBox.classList.add('show');
+    clearTimeout(noteTimer);
+    noteTimer = window.setTimeout(() => noteBox.classList.remove('show'), 5000);
+  };
+  /** A piece's name inside a sentence ("denim midi skirt", "T-shirt midi dress"). */
+  const lower = (id: string) => { const n = piece(id)?.name ?? id; return /^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n; };
+  const tuckOf = (id: string) => (id === 'none' ? undefined : wear(id).find((x) => x === 'tucked' || x === 'halfTucked'));
+  /** What is worn now, to tell what a change took off. */
+  const outfitNow = () => ({ top: worn('top'), jacket: worn('jacket'), bottom: worn('bottom'), tuck: states(worn('top')).includes(tuckOf(worn('top')) as WearState) ? tuckOf(worn('top')) : undefined });
+  /** Says what changed beyond the piece put on (`slot`): pieces taken off or swapped for others, a tuck undone. */
+  const tellChanges = (was: ReturnType<typeof outfitNow>, slot: Slot | null) => {
+    const now = outfitNow(), said: string[] = [];
+    for (const sl of ['top', 'bottom', 'jacket'] as const) {
+      if (sl === slot || was[sl] === now[sl] || was[sl] === 'none') continue;
+      said.push(now[sl] === 'none' ? `The ${lower(was[sl])} came off.` : `The ${lower(now[sl])} went on in place of the ${lower(was[sl])}.`);
+    }
+    if (was.tuck && !now.tuck && now.top !== 'none' && !piece(now.top)?.dress) said.push(`The ${lower(now.top)} is worn untucked.`);
+    if (said.length) note(said.join(' '));
+  };
+  /** Puts a piece on, and says what else that changed. */
+  const swapTo = (slot: Slot, id: string) => {
+    const was = outfitNow();
+    change(putPatch(slot, id));
+    tellChanges(was, slot);
+  };
+
   // ── The muse ──
   const yours = (): Muse | undefined => {
     const b = loadSaved();
@@ -319,7 +350,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
       const pic = el('span', { className: `pic ${slot}` });
       if (x?.picture) pic.style.backgroundImage = `url(${x.picture})`;
       b.append(pic, el('span', { className: 'tn', textContent: x ? x.name : 'None' }));
-      b.addEventListener('click', () => { if (!on) change(putPatch(slot, x?.id ?? 'none')); });
+      b.addEventListener('click', () => { if (!on) swapTo(slot, x?.id ?? 'none'); });
       return b;
     };
     return [...(slot === 'jacket' ? [tile(undefined)] : []), ...choices(slot).map(tile)];
@@ -366,7 +397,14 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
       if (m.picture) face.style.backgroundImage = `url(${m.picture})`;
       else face.textContent = 'You';
       b.append(face, el('b', { textContent: m.name }), el('small', { textContent: m.about }));
-      b.addEventListener('click', () => { if (!on) change(museFor(m)); });
+      b.addEventListener('click', () => {
+        if (on) return;
+        const was = outfitNow(), from = st.look;
+        change(museFor(m));
+        // Pieces cut for the other wearer give way to a look of the muse's own.
+        if (st.look !== from) note(`${m.name} wears ${look()?.name ?? 'a look'} instead: those pieces are cut for ${wearerOf(m) === 'women' ? 'men' : 'women'}.`);
+        else tellChanges(was, null);
+      });
       return b;
     }), 1, 34, 84, 56));
   };

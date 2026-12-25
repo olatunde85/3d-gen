@@ -167,6 +167,11 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
 .fig.on .code { color: var(--accent); }
 .fig.on .nm { color: var(--text); }
 
+/* The note after a swap that took other pieces off, or untucked the top */
+.swap-note { position: absolute; left: 50%; bottom: 18px; z-index: 3; translate: -50% 6px; max-width: min(460px, calc(100% - 300px)); padding: 8px 14px; border-radius: 10px; background: rgba(9, 9, 11, .78); backdrop-filter: blur(8px); font-size: 12.5px; line-height: 1.4; color: var(--text); text-align: center; opacity: 0; pointer-events: none; transition: opacity .25s, translate .25s; }
+.swap-note.show { opacity: 1; translate: -50% 0; }
+@media (max-width: 760px) { .swap-note { bottom: 72px; max-width: calc(100% - 28px); width: max-content; } }
+
 /* Saved looks: in the lineup under Saved, the first card saves the look as it is */
 .lineup-head .removed { display: flex; gap: 8px; align-items: baseline; font-size: 12px; color: var(--muted); }
 .removed button { color: var(--accent); font-weight: 600; font-size: 12px; }
