@@ -111,7 +111,8 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   /** One piece per family for a slot, the worn member standing for its family; the wearer's own pieces first. */
   const choices = (slot: Slot): Piece[] => {
     // underwear only in place of underwear, and outerwear only in place of outerwear
-    const under = !!piece(worn(slot))?.underwear;
+    // (with no top on, the top follows the bottom: underwear tops over underwear)
+    const under = !!piece(worn(slot) === 'none' && slot === 'top' ? worn('bottom') : worn(slot))?.underwear;
     const all = w.pieces.filter((x) => x.slot === slot && (slot !== 'bottom' || !x.dress) && (slot === 'shoes' || x.underwear === under)), seen = new Map<string, Piece>();
     for (const x of all) if (!seen.has(x.family) || x.id === worn(slot)) seen.set(x.family, x);
     const mine = (x: Piece) => (x.wearer === 'all' || (x.wearer === 'women') === women() ? 0 : 1);
@@ -318,6 +319,12 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   };
   /** The outfit's combinations (or one piece's), each with its card name; `on` marks the one worn now. */
   const variants = (slots: Slot[]) => {
+    // Men's underwear: with its top, or the bottom alone (the top comes back as the look's, or the first one cut for men).
+    if ((p().gender ?? 1) >= 0.5 && piece(worn('bottom'))?.underwear && (slots.includes('top') || slots.includes('bottom'))) {
+      const back = [worn('top'), look()?.top].find((id) => id && id !== 'none' && piece(id)?.underwear)
+        ?? w.pieces.find((x) => x.slot === 'top' && x.underwear && x.wearer !== 'women')?.id;
+      if (back) return [{ patch: { top: back }, label: 'With top', on: worn('top') !== 'none' }, { patch: { top: 'none' }, label: 'Bottom only', on: worn('top') === 'none' }];
+    }
     const list = slots.filter((s) => worn(s) !== 'none' && s !== 'shoes');
     let out: { patch: Partial<HumanParams>; label: string; on: boolean }[] = [{ patch: { garmentStyles: { ...p().garmentStyles } }, label: '', on: true }];
     for (const s of list) {
