@@ -54,7 +54,7 @@ export function pieces(seats: readonly Seat[], keep: (p: Piece) => boolean = () 
   });
 }
 
-const kindOf = (seats: number) => (seats === 1 ? 'Chair' : seats === 2 ? 'Two-seater' : seats <= 4 ? 'Sofa' : `Row of ${seats}`);
+const kindOf = (seats: number) => (seats === 1 ? 'Chair' : seats === 2 ? 'Two-seater' : seats <= 4 ? 'Sofa' : 'Bench');
 
 /**
  * `k` places side by side in the middle of a piece: its own seats when they fill it evenly, otherwise places between

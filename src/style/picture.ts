@@ -1,5 +1,5 @@
 /**
- * Picture mode: one to three saved looks together in one of Studio's sets, sitting on its furniture where there are
+ * Picture mode: one to three saved looks together in one of Ara Style's sets, sitting on its furniture where there are
  * seats for them and standing beside it or behind it where there aren't, and the picture taken at full size.
  *
  * The models are the user's saved looks (one at least; each at most once). The first models in the list take the
@@ -25,7 +25,7 @@ const SEATED_START = ['sit_legs_crossed', 'sit_upright', 'sit_legs_aside'], STAN
 
 interface Kept { looks: string[]; poses: Record<string, string>; set: SetId; arrangement?: string; size: string; view: View }
 const KEY = 'ara.style.picture';
-const DEFAULT: Kept = { looks: [], poses: {}, set: 'living-room' as SetId, size: '16x9', view: { turn: 0, height: 8, zoom: 1 } };
+const DEFAULT: Kept = { looks: [], poses: {}, set: 'portrait' as SetId, size: '16x9', view: { turn: 0, height: 8, zoom: 1 } };
 
 export interface PictureHost { lib: AssetLibrary; engine: Engine; whenIdle: () => Promise<void> }
 
@@ -43,7 +43,7 @@ export function pictureMode(host: PictureHost) {
   const dialog = el('dialog', { className: 'picture', ariaLabel: 'Picture mode' }, stageBox, panel);
   document.body.append(dialog);
 
-  let stage: PictureStage | undefined, sets: { id: SetId; name: string; category: string }[] = [];
+  let stage: PictureStage | undefined, sets: { id: SetId; name: string }[] = [];
   let actors: Awaited<ReturnType<PictureStage['cast']>> = [], options: Arrangement[] = [], project: ReturnType<PictureStage['project']> | undefined;
   /** Each change waits for the one before; a newer one makes an older one's result moot. */
   let turn = 0, chain = Promise.resolve();
@@ -79,7 +79,9 @@ export function pictureMode(host: PictureHost) {
       if (!stage) {
         show('Setting up the picture mode…');
         const m = await import('./picture-scene');
-        stage = new m.PictureStage(canvas, host.lib, host.engine); sets = m.pictureSets() as typeof sets;
+        stage = new m.PictureStage(canvas, host.lib, host.engine); sets = m.pictureSets();
+        // A set kept from before that Ara Style no longer offers gives way to its first.
+        if (!sets.some((s) => s.id === kept.set) && sets.length) { kept.set = sets[0].id; kept.arrangement = undefined; remember(); }
         stage.scene.onSetReady = draw; fit(); what.cast = what.set = true;
       }
       if (what.cast || what.set || !options.length) options = stage.arrangements(kept.set, Math.max(1, chosen.length));
@@ -135,7 +137,7 @@ export function pictureMode(host: PictureHost) {
     });
     // The set, then its arrangements for this many models.
     const setSelect = el('select', { className: 'pic-select', ariaLabel: 'Set' });
-    for (const cat of [...new Set(sets.map((s) => s.category))]) setSelect.append(el('optgroup', { label: cat }, ...sets.filter((s) => s.category === cat).map((s) => el('option', { value: s.id, textContent: s.name, selected: s.id === kept.set }))));
+    setSelect.append(...sets.map((s) => el('option', { value: s.id, textContent: s.name, selected: s.id === kept.set })));
     setSelect.addEventListener('change', () => { kept.set = setSelect.value as SetId; kept.arrangement = undefined; remember(); update({ set: true }); });
     const ways = el('div', { className: 'pic-ways' }, ...options.map((o) => button(o.label, o === a, () => { kept.arrangement = o.id; remember(); update(); })));
     if (!options.length) ways.append(el('p', { className: 'muted', textContent: 'This set has no seats for a picture. Choose another.' }));
