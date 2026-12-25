@@ -28,6 +28,8 @@ export interface Look {
   /** 'none' under a dress. */
   bottom: string;
   shoes: string;
+  /** Socks worn with Ara's own shoes (none if absent), and their colour. */
+  socks?: { id: string; color: string };
   /** Wear states by piece id. */
   wear?: Record<string, WearState[]>;
   /** The muse who wears it in the lineup picture, and who puts it on when the muse worn is dressed for the other wearer. */
@@ -141,11 +143,16 @@ export async function loadWardrobe(assetsUrl: string, cat: Catalog): Promise<War
 
 const thumbUrl = (assetsUrl: string, thumb?: string) => (thumb ? `${assetsUrl}${thumb}` : undefined);
 
+/** The socks a look can wear. */
+export const SOCK_IDS = ['ankle_socks', 'crew_socks'];
+
 /** The parameters that dress a character in a look (its pieces, how they are worn, its shoes), nothing else. */
 export function lookParams(p: HumanParams, look: Look): Partial<HumanParams> {
   const styles = { ...p.garmentStyles };
   for (const id of [look.top, look.jacket, look.bottom]) if (id && id !== 'none') styles[id] = { ...styles[id], wear: look.wear?.[id] ?? [] };
-  return { outfit: 'none', top: look.top, jacket: look.jacket ?? 'none', bottom: look.bottom, shoes: look.shoes, garmentStyles: styles };
+  const accessories = (p.accessories ?? []).filter((a) => !SOCK_IDS.includes(a));
+  if (look.socks) { accessories.push(look.socks.id); styles[look.socks.id] = { pattern: 'rib', color: look.socks.color, color2: look.socks.color }; }
+  return { outfit: 'none', top: look.top, jacket: look.jacket ?? 'none', bottom: look.bottom, shoes: look.shoes, accessories, garmentStyles: styles };
 }
 
 /** What a character's clothes are: everything a muse keeps when another body is chosen. */
