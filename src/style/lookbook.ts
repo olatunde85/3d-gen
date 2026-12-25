@@ -22,7 +22,7 @@ import { $, el } from '../app/ui/dom';
 import { DYES, bodyParams, hasBody, lookParams, wearsLook, type Look, type Muse, type Piece, type Slot, type Wardrobe } from './looks';
 import { key as pictureKey, type Previews } from './previews';
 import { STAGES, showStage } from './stages';
-import { fitCheck } from './poster';
+import { fitCheck, type PosterLook } from './poster';
 import { captureBar } from './capture';
 import { findMarks, withoutMarks } from './mark';
 import { removeLook, restoreLook, saveLook, savedLooks, type Framing, type SavedLook } from './saved';
@@ -731,7 +731,26 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   });
   $('#capture').addEventListener('click', () => capture.toggle());
 
-  $('#fit-check').addEventListener('click', async () => { await ctx.whenIdle(); fitCheck(viewer, look(), SLOTS.map((s) => piece(worn(s))).filter((x): x is Piece => !!x), !!look() && wearsLook(p(), look()!)); });
+  // ── Fit check: the poster ──
+  const posterLook = (): PosterLook => {
+    const l = look(), kept = savedNow(), q = p(), mine = !!l && wearsLook(q, l);
+    const pieces = SLOTS.filter((sl) => worn(sl) !== 'none').map((sl) => {
+      const id = worn(sl), pc = piece(id), ways = wear(id).filter((x) => states(id).includes(x)).map((x) => WEAR_WORDS[x]);
+      return { slot: slotName(sl), name: pc?.name ?? id, colour: colourOf(id), hex: dyeOf(id) ?? pc?.hex, worn: ways.join(', ') };
+    });
+    const label = (list: { id: string; label: string }[], id: string) => (id !== 'none' ? list.find((o) => o.id === id)?.label : undefined);
+    const extras = [
+      label(GLASSES, glassesOf(q)), label(STYLE_HATS, hatOf(q))?.toLowerCase(), label(STYLE_BAGS, q.carry)?.toLowerCase(),
+      q.earrings !== 'none' ? `${q.earringMetal} ${label(EARRING_OPTIONS, q.earrings)?.toLowerCase()}` : undefined,
+      ...STYLE_JEWELLERY.filter((j) => q.accessories.includes(j.id)).map((j) => j.label.toLowerCase()),
+    ].filter((x): x is string => !!x).map((x, i) => (i ? x : x[0].toUpperCase() + x.slice(1)));
+    const title = kept ? kept.name : l ? (mine ? l.name : `${l.name}, my way`) : 'My look';
+    return {
+      kicker: kept ? `Saved look · ${day(kept.at)}` : l ? (mine ? `Look ${l.id} · ${l.kind}` : `My look · from ${l.id}`) : 'My look',
+      title, pieces, extras, file: (kept ? kept.name : l?.id ?? 'look').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'look',
+    };
+  };
+  $('#fit-check').addEventListener('click', async () => { await ctx.whenIdle(); void fitCheck(viewer, posterLook()); });
 
   // Opening: the saved set and pose; the first visit wears the first look.
   setStage(st.stage);
