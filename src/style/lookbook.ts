@@ -23,6 +23,7 @@ import { DYES, bodyParams, hasBody, lookParams, wearsLook, type Look, type Muse,
 import { key as pictureKey, type Previews } from './previews';
 import { STAGES, showStage } from './stages';
 import { fitCheck } from './poster';
+import { captureBar } from './capture';
 import { EARRING_OPTIONS, GLASSES, HATS, BAGS, JEWELLERY, METALS as METAL_OPTIONS, applyGlasses, applyHat, glassesOf, hatOf, toggleAccessory } from '../app/ui/quick-data';
 
 const SLOT_NAMES: Record<Slot, string> = { top: 'Top', jacket: 'Layer', bottom: 'Bottom', shoes: 'Shoes' };
@@ -487,6 +488,20 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   };
   store.on('sync', renderAll);
   store.on('params', () => { renderPanel(); renderLineup(); renderLabels(); syncUndo(); });
+
+  // ── Capture ──
+  const capture = captureBar({
+    viewer, whenIdle: ctx.whenIdle,
+    name: () => look()?.id ?? 'look',
+    clear: () => st.stage === 'clear',
+    onStage: async (set, make) => {
+      if (!set || set === st.stage) return make();
+      await showStage(viewer, set);
+      try { return await make(); } finally { await showStage(viewer, st.stage); }
+    },
+    shown: (open) => { document.body.classList.toggle('capture-open', open); if (open) openSheet(null); $('#capture').classList.toggle('on', open); },
+  });
+  $('#capture').addEventListener('click', () => capture.toggle());
 
   $('#fit-check').addEventListener('click', async () => { await ctx.whenIdle(); fitCheck(viewer, look(), SLOTS.map((s) => piece(worn(s))).filter((x): x is Piece => !!x), !!look() && wearsLook(p(), look()!)); });
 

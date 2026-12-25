@@ -19,7 +19,7 @@ const built = new Map<string, Promise<Parameters<Viewer['setStage']>[0]>>();
 
 /** Shows the character on a stage (the set is built once and kept). */
 export async function showStage(viewer: Viewer, id: string): Promise<void> {
-  if (id === 'wall') return viewer.setStage('wall');
+  if (id === 'wall' || id === 'white' || id === 'clear') return viewer.setStage(id);
   let set = built.get(id);
   if (!set) {
     set = import('../studio/sets/venues').then(({ createVenueSet }) => {

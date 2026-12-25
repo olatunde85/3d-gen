@@ -19,7 +19,7 @@ import { clipById } from '../core/anim/clips';
 const assetsUrl = new URL(`${import.meta.env.BASE_URL}assets/`, location.href).href;
 const lib = await new AssetLibrary(fetchSource(assetsUrl)).initCatalog();
 const engine = new Engine(lib, assetsUrl);
-const viewer = new Viewer($<HTMLCanvasElement>('#viewport'), (f) => lib.textureUrl(f));
+const viewer = new Viewer($<HTMLCanvasElement>('#viewport'), (f) => lib.textureUrl(f), { alpha: true });
 viewer.straightOn = true;
 viewer.limitOrbit(0.6);
 // Its own character, so trying muses and looks here leaves the builder's alone.
