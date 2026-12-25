@@ -388,9 +388,10 @@ function dropSpecks(m: PolyMesh, hidden: Uint8Array, most: number) {
 }
 
 /**
- * Tucks a top (`P`, its body vertices `near`) into the bottom worn under it (`bottom`, its points): round the waist,
+ * Tucks a top (`P`, its body vertices `near`) into the bottom worn under it (`bottom`, its points, and `faces`, its
+ * faces where known): round the waist,
  * read as the bottom's top edge by direction round its centre, the top is drawn in along the body's normal to 3 mm
- * inside the bottom's innermost layer there, eased in over the 3 cm above the edge, where the cloth blouses out a little. Its
+ * inside the bottom's innermost layer there, fully to 5 mm above the edge and eased out by 3 cm above it, where the cloth blouses out a little. Its
  * sleeves are left as they are. Returns, per point, how deep under the edge it lies (`depth`, decimetres, 0 above it),
  * for the caller to cut away what lies well inside, and how far it is drawn in (`pull`, 0 to 1 once under the edge).
  *
@@ -400,33 +401,49 @@ function dropSpecks(m: PolyMesh, hidden: Uint8Array, most: number) {
  * it hangs to the waistband: below the edge, cloth deeper than the hem's drop times the share left out goes in, so
  * the hem runs across in a slant, as the tail pulled into the waistband draws it.
  */
-export function tuckInto(P: Float32Array, near: Int32Array, bottom: Float32Array, b: BodyFrame, half = false): { depth: Float32Array; pull: Float32Array } {
+export function tuckInto(P: Float32Array, near: Int32Array, bottom: Float32Array, b: BodyFrame, half = false, faces?: Pick<PolyMesh, 'faceSizes' | 'faceVerts'>): { depth: Float32Array; pull: Float32Array } {
   const A = 48, ease = 0.3;
+  // The bottom's cloth, without points left inside the body (more than 1 cm under the skin): a sewn piece can keep a
+  // few there, gathered out of sight, and they are no part of its waistband.
+  const nearB = bodyUnder(bottom, b);
+  const offB = Float32Array.from(nearB, (u, j) => (u < 0 ? Infinity : offset(bottom, j, u, b)));
+  const cloth = (j: number) => offB[j] > -0.1;
   let hi = -Infinity;
-  for (let i = 1; i < bottom.length; i += 3) hi = Math.max(hi, bottom[i]);
+  for (let i = 1; i < bottom.length; i += 3) if (cloth((i - 1) / 3)) hi = Math.max(hi, bottom[i]);
   // The waist's centre: the middle of the bottom's top 3 cm.
   let cx = 0, cz = 0, n = 0;
-  for (let i = 0; i < bottom.length; i += 3) if (bottom[i + 1] > hi - 0.3) { cx += bottom[i]; cz += bottom[i + 2]; n++; }
+  for (let i = 0; i < bottom.length; i += 3) if (bottom[i + 1] > hi - 0.3 && cloth(i / 3)) { cx += bottom[i]; cz += bottom[i + 2]; n++; }
   const depth = new Float32Array(near.length), pull = new Float32Array(near.length);
   if (!n) return { depth, pull };
   cx /= n; cz /= n;
   const angle = (x: number, z: number) => ((Math.atan2(z - cz, x - cx) / (2 * Math.PI)) * A + A) % A;
-  // The top edge by direction, among the bottom's points near the waist (not its legs).
+  // The top edge by direction, among the bottom's points near the waist (not its legs): the highest in each. Given the
+  // bottom's faces, along its edges too, a point every few millimetres, so a coarse waistband (round the back, a
+  // direction can hold only a point or two, lower ones) still gives its top's line between its points.
   const edge = new Float32Array(A).fill(-Infinity);
-  for (let i = 0; i < bottom.length; i += 3) {
-    if (bottom[i + 1] < hi - 1.5) continue;
-    const k = Math.round(angle(bottom[i], bottom[i + 2])) % A;
-    edge[k] = Math.max(edge[k], bottom[i + 1]);
-  }
+  const mark = (x: number, y: number, z: number) => { if (y < hi - 1.5) return; const k = Math.round(angle(x, z)) % A; if (y > edge[k]) edge[k] = y; };
+  for (let i = 0; i < bottom.length; i += 3) if (cloth(i / 3)) mark(bottom[i], bottom[i + 1], bottom[i + 2]);
+  for (let f = 0, c = 0; faces && f < faces.faceSizes.length; c += faces.faceSizes[f], f++)
+    for (let k = 0; k < faces.faceSizes[f]; k++) {
+      const u = faces.faceVerts[c + k] * 3, w = faces.faceVerts[c + ((k + 1) % faces.faceSizes[f])] * 3;
+      if ((bottom[u + 1] < hi - 1.5 && bottom[w + 1] < hi - 1.5) || !cloth(u / 3) || !cloth(w / 3)) continue;
+      const len = Math.hypot(bottom[w] - bottom[u], bottom[w + 1] - bottom[u + 1], bottom[w + 2] - bottom[u + 2]);
+      if (len > 0.4) continue;
+      const steps = Math.ceil(len / 0.03);
+      for (let t = 1; t < steps; t++) { const r = t / steps; mark(bottom[u] + (bottom[w] - bottom[u]) * r, bottom[u + 1] + (bottom[w + 1] - bottom[u + 1]) * r, bottom[u + 2] + (bottom[w + 2] - bottom[u + 2]) * r); }
+    }
   for (let k = 0; k < A; k++) if (!Number.isFinite(edge[k])) edge[k] = hi;
-  const smooth = (t: Float32Array) => Float32Array.from(t, (_, k) => { let s = 0; for (let d = -2; d <= 2; d++) s += t[(k + d + A) % A]; return s / 5; });
-  // A coarse waistband leaves some directions with only lower points (a leg, a crease) and others with a spike: the
-  // median of the directions round each one keeps the band's own line.
+  // A belt loop stands over the band in a direction or two: where a direction is over 1.5 cm above the middle of those
+  // round it, it takes that instead.
   const median = (t: Float32Array) => Float32Array.from(t, (_, k) => { const w: number[] = []; for (let d = -3; d <= 3; d++) w.push(t[(k + d + A) % A]); return w.sort((x, y) => x - y)[3]; });
-  const top = smooth(median(edge));
+  const mid = median(edge);
+  for (let k = 0; k < A; k++) if (edge[k] > mid[k] + 0.15) edge[k] = mid[k];
+  const smooth = (t: Float32Array) => Float32Array.from(t, (_, k) => { let s = 0; for (let d = -2; d <= 2; d++) s += t[(k + d + A) % A]; return s / 5; });
+  const top = smooth(edge);
   // How far in the bottom's innermost layer is round the waistband, by direction: the least over the skin just under
   // its edge.
-  const inner = layerOff([bottom], b, false);
+  const inner = new Float32Array(b.coords.length / 3).fill(Infinity);
+  nearB.forEach((v, j) => { if (v >= 0 && cloth(j) && offB[j] <= 0.6) inner[v] = Math.min(inner[v], offB[j]); });
   const inside = new Float32Array(A).fill(Infinity);
   const nv = b.coords.length / 3;
   for (let v = 0; v < nv; v++) {
@@ -439,8 +456,7 @@ export function tuckInto(P: Float32Array, near: Int32Array, bottom: Float32Array
   const to = smooth(fill).map((x) => Math.max(0.012, x - 0.03));
   const at = (t: Float32Array, a: number) => { const k0 = Math.floor(a) % A, k1 = (k0 + 1) % A, f = a - Math.floor(a); return t[k0] * (1 - f) + t[k1] * f; };
   const trunk: readonly number[] = [REGION.torso, REGION.hips, REGION.upperleg];
-  const nearB = bodyUnder(bottom, b), inB = cloud(bottom, 0.4);
-  const offB = Float32Array.from(nearB, (u, j) => (u < 0 ? Infinity : offset(bottom, j, u, b)));
+  const inB = cloud(bottom, 0.4);
   const sm = (t: number) => { const c = Math.min(1, Math.max(0, t)); return c * c * (3 - 2 * c); };
   // The share of the tuck round the waist: 1 throughout, or for a half tuck, the wearer's left front (+x) only. From
   // centre front (0) round towards the left side (pi/2).
@@ -455,21 +471,31 @@ export function tuckInto(P: Float32Array, near: Int32Array, bottom: Float32Array
   for (let i = 0; i < near.length; i++) {
     const v = near[i];
     if (v < 0 || !trunk.includes(b.regions[v])) continue;
-    const a = angle(P[i * 3], P[i * 3 + 2]), y = P[i * 3 + 1], e = at(top, a), share0 = share(P[i * 3], P[i * 3 + 2]);
+    const a = angle(P[i * 3], P[i * 3 + 2]), e = at(top, a), share0 = share(P[i * 3], P[i * 3 + 2]);
+    let y = P[i * 3 + 1];
+    // A half tuck's slant (where it runs over 1 cm under the edge): the points within 8 mm of it are moved onto it, up or
+    // down the cloth, so the slant runs through points rather than across the cloth's faces (which would show their
+    // steps where the cloth meets the bottom); those on it are laid just inside the bottom, those under it go in.
+    const slant = half && y < e && share0 > 0 && (1 - share0) * drop > 0.1 ? e - (1 - share0) * drop : undefined;
+    const on = slant !== undefined && Math.abs(y - slant) < 0.08;
+    if (on) P[i * 3 + 1] = y = slant!;
     // Above the edge, the share; below it, in where the cloth lies deeper than the hem's slant (over 2 cm).
-    const q = !half || y >= e ? share0 : share0 <= 0 ? 0 : sm((e - y - (1 - share0) * drop) / 0.2 + 1);
-    if (y > e + ease || q <= 0) continue;
+    const q = !half || y >= e ? share0 : share0 <= 0 ? 0 : slant !== undefined ? (on || y < slant ? 1 : 0) : sm((e - y - (1 - share0) * drop) / 0.2 + 1);
+    // Round the sides and back, where the cloth hangs further out than the bottom, it is held in 1 cm further up before
+    // it eases out and blouses: a face starting out from right on the edge would cross the waistband's lip.
+    const front = Math.max(0, (P[i * 3 + 2] - cz) / (Math.hypot(P[i * 3] - cx, P[i * 3 + 2] - cz) || 1)), up = 0.1 * (1 - front);
+    if (y > e + up + ease || q <= 0) continue;
     depth[i] = Math.max(0, e - y) * q;
-    const w = Math.min(1, Math.max(0, (e + ease - y) / (ease + 0.05))), s = w * w * (3 - 2 * w) * q;
+    const w = Math.min(1, Math.max(0, (e + up + ease - y) / (ease - 0.05))), s = w * w * (3 - 2 * w) * q;
     pull[i] = s;
     // Under the waistband's depth, and under the bottom's own cloth where it sits closer lower down (its nearest points
     // by distance: not every body vertex has one of its own).
     let local = inner[v];
-    inB(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], (j) => { local = Math.min(local, offB[j]); });
-    const d = offset(P, i, v, b), want = Math.max(0.012, Math.min(at(to, a), local - 0.03));
+    inB(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], (j) => { if (cloth(j)) local = Math.min(local, offB[j]); });
+    const d = offset(P, i, v, b), want = on ? Math.max(0.012, local - 0.005) : Math.max(0.012, Math.min(at(to, a), local - 0.03));
     // Above the edge the cloth blouses: it eases out a few millimetres, most about 1 cm up and gone by 5 cm, as
     // fabric does where it is pulled down into a waistband; more at the back and sides (9 mm) than the front (4 mm).
-    const h = y - e, front = Math.max(0, (P[i * 3 + 2] - cz) / (Math.hypot(P[i * 3] - cx, P[i * 3 + 2] - cz) || 1));
+    const h = y - e - up;
     const rise = Math.min(1, Math.max(0, h / 0.08)), fall = Math.min(1, Math.max(0, (h - 0.12) / 0.38));
     const blouse = h > 0 ? q * (0.09 - 0.05 * front) * rise * rise * (3 - 2 * rise) * (1 - fall * fall * (3 - 2 * fall)) : 0;
     const by = (d > want ? (want - d) * s : 0) + blouse;
