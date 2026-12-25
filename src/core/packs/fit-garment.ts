@@ -432,7 +432,10 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
       if (!(p[1] < top - (front ? 0.15 : 0.45))) covered = false;
       // Ara hides the skin a ring or two past what it's told, so skin within about a centimetre of open sky in the shoe
       // stays too (beyond the shoe's outline is no opening)
-      if (covered && !inSole && [[0, 0], [0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12]].some(([dx, dz]) => {
+      // (an open-toed shoe's straps are seen under from the side too: within 2.5 cm)
+      const sky = openToed ? [[0, 0], [0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12], [0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25], [0.18, 0.18], [-0.18, 0.18], [0.18, -0.18], [-0.18, -0.18]]
+        : [[0, 0], [0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12]];
+      if (covered && !inSole && sky.some(([dx, dz]) => {
         const q: Vec = [p[0] + dx, p[1], p[2] + dz];
         return inOutline(q) && !roofed(q);
       })) covered = false;
