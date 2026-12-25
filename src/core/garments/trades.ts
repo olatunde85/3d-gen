@@ -5,7 +5,7 @@
  */
 import type { PolyMesh } from '../geometry';
 import type { Vec3 } from '../math';
-import { cm, REGION } from './body';
+import { cm, REGION, type VInfo } from './body';
 import { cloth, isTrunk, mat, overWorn, points, shell, shellPart, STEEL, type GarmentDef, type GarmentStyle, type GCtx, type GPart } from './kit';
 import { dressPts, knee, looseSkin } from './drape';
 import { Caster } from './project';
@@ -314,8 +314,8 @@ function camera(g: GCtx, st: GarmentStyle): GPart[] {
 
 /** Long sports socks pulled up to just below the knee, with a ribbed turnover band at the top. */
 function sportSocks(g: GCtx, st: GarmentStyle): GPart[] {
-  const sock = shell(g, { covers: (v) => v.region === REGION.lowerleg && v.t > 0.08, offset: cm(0.35), tile: 0.15, relax: 2, edgeRelax: 0 });
-  const band = shell(g, { covers: (v) => v.region === REGION.lowerleg && v.t > 0.06 && v.t < 0.2, offset: cm(0.6), tile: 0.15, relax: 2, edgeRelax: 0 });
+  const sock = shell(g, { covers: (v) => v.region === REGION.lowerleg && v.t > 0.08, offset: cm(0.35), tile: 0.15, relax: 2 });
+  const band = shell(g, { covers: (v) => v.region === REGION.lowerleg && v.t > 0.06 && v.t < 0.2, offset: cm(0.6), tile: 0.15, relax: 2 });
   return [
     ...(sock ? [{ mesh: sock.mesh, material: cloth(g, 'Sports socks', st), hides: sock.covered, smooth: true }] : []),
     ...(band ? [{ mesh: band.mesh, material: cloth(g, 'Sports sock bands', { ...st, pattern: 'rib', color: st.color2 }), smooth: true }] : []),
@@ -325,9 +325,15 @@ function sportSocks(g: GCtx, st: GarmentStyle): GPart[] {
 /** Socks over the whole foot up to `top` of the lower leg (0 the knee, 1 the ankle), with a rib cuff at the top. */
 function shortSocks(top: number) {
   return (g: GCtx, st: GarmentStyle): GPart[] => {
+    // The top is cut level all round, through the skin's faces, at the height the leg's axis reaches `top` (the back of
+    // the calf has tall faces: cut along them, the edge would step down there). The skin the shoes hide stays out.
+    const b = g.body, ys: number[] = [];
+    for (let v = 0; v < b.regions.length; v++) if (b.regions[v] === REGION.lowerleg && Math.abs(b.info[v].t - top) < 0.03) ys.push(b.p(v)[1]);
+    const yTop = ys.length ? ys.reduce((s, y) => s + y, 0) / ys.length : -Infinity, sk = g.underShoes;
+    const leg = (v: VInfo, i: number) => (v.region === REGION.foot || v.region === REGION.lowerleg) && !sk?.[i];
     // close on the foot (thinner there than up the leg), so a shoe's upper stays outside them
-    const sock = shell(g, { covers: (v) => v.region === REGION.foot || (v.region === REGION.lowerleg && v.t > top), offset: (v) => (v.region === REGION.foot ? cm(0.05) : cm(0.15)), tile: 0.07, relax: 2, skip: g.underShoes, edgeRelax: 0 });
-    const cuff = shell(g, { covers: (v) => v.region === REGION.lowerleg && v.t > top && v.t < top + 0.07, offset: cm(0.3), tile: 0.07, relax: 2, skip: g.underShoes, edgeRelax: 0 });
+    const sock = cutShell(b, g.faceVerts, { field: (v, p, i) => (leg(v, i) ? (v.region === REGION.foot ? 1 : yTop - p[1]) : -1), offset: (v) => (v.region === REGION.foot ? cm(0.05) : cm(0.7)), tile: 0.1, edgeSmooth: 6, hideCorners: 3 });
+    const cuff = cutShell(b, g.faceVerts, { field: (v, p, i) => (leg(v, i) && v.region === REGION.lowerleg ? Math.min(yTop - p[1], p[1] - (yTop - cm(3.5))) : -1), offset: cm(0.85), tile: 0.1, edgeSmooth: 6 });
     return [
       // on the ground: barefoot, the feet they hide would otherwise leave the ankles to stand on
       ...(sock ? [{ mesh: sock.mesh, material: cloth(g, 'Socks', st), hides: sock.covered, smooth: true, ground: true }] : []),

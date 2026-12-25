@@ -90,15 +90,6 @@ export interface Wardrobe {
   lookPicture(id: string): string;
 }
 
-const SHOES: Record<string, [string, string, string]> = {
-  shoes01: ['Leather derbies', 'Tan', '#9a5a32'],
-  shoes02: ['Camo trainers', 'Olive', '#5f6650'],
-  shoes03: ['Chelsea boots', 'Black', '#1c1c1d'],
-  shoes04: ['Loafers', 'Black', '#202022'],
-  shoes05: ['Court sneakers', 'White', '#e8e8e4'],
-  shoes06: ['Canvas sneakers', 'Navy', '#25356e'],
-};
-
 async function json<T>(url: string): Promise<T | undefined> {
   try {
     const r = await fetch(url, { cache: 'no-store' });
@@ -126,9 +117,10 @@ export async function loadWardrobe(assetsUrl: string, cat: Catalog): Promise<War
       family: n?.family ?? o.id, wearer: n?.wearer ?? 'all', dress: o.slot === 'dress', states: n?.kind === 'Underwear' ? [] : sewnStates(o.id), dye: !!o.material?.dye && o.material.dye !== o.material.diffuse, underwear: n?.kind === 'Underwear', picture: noted ? `${assetsUrl}style/piece_${o.id}.jpg` : undefined,
     });
   }
+  // Only Ara's own shoes: the older catalog pairs stay out of Ara Style.
   for (const s of cat.shoes) {
-    const [name, colour, hex] = SHOES[s.id] ?? [s.name, undefined, undefined];
-    pieces.push({ id: s.id, slot: 'shoes', name, colour, hex, family: s.id, wearer: 'all', dress: false, states: [], dye: false, underwear: false, picture: thumbUrl(assetsUrl, s.thumb) });
+    if (!s.id.startsWith('ara_')) continue;
+    pieces.push({ id: s.id, slot: 'shoes', name: s.name, colour: undefined, hex: undefined, family: s.id, wearer: 'all', dress: false, states: [], dye: false, underwear: false, picture: thumbUrl(assetsUrl, s.thumb) });
   }
   const byId = new Map(pieces.map((p) => [p.id, p]));
   const has = (id: string | undefined) => !id || id === 'none' || byId.has(id);

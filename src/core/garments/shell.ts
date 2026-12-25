@@ -339,7 +339,7 @@ export interface CutSpec {
    * Where the cloth goes, as a smooth value per body vertex: positive inside, negative outside. The edge runs where it
    * crosses zero, through the faces, so it is a clean line whatever the size of the faces.
    */
-  field: (v: VInfo, p: [number, number, number]) => number;
+  field: (v: VInfo, p: [number, number, number], index: number) => number;
   /** Offset from the skin in decimetres (may vary per vertex). */
   offset: number | ((v: VInfo, p: [number, number, number]) => number);
   /** Texture tile size in metres. */
@@ -350,6 +350,9 @@ export interface CutSpec {
   edgeLoops?: boolean;
   /** Smooth the cutline along its closed contours before adding rims. */
   edgeSmooth?: number;
+  /** How many of a face's corners inside the line hide its skin (default 4; 3: a face mostly under the cloth, where the
+   * skin's own surface would show through near the edge). */
+  hideCorners?: number;
 }
 
 /**
@@ -361,13 +364,13 @@ export function cutShell(body: Body, faceVerts: Uint32Array, spec: CutSpec): She
   const n = body.regions.length, N = body.normals, C = body.coords, tile = spec.tile ?? 0.25;
   const offsetOf = (v: number) => (typeof spec.offset === 'number' ? spec.offset : spec.offset(body.info[v], body.p(v)));
   const value = new Float32Array(n).fill(-1);
-  for (let v = 0; v < n; v++) if (body.regions[v] !== 255) value[v] = spec.field(body.info[v], body.p(v));
+  for (let v = 0; v < n; v++) if (body.regions[v] !== 255) value[v] = spec.field(body.info[v], body.p(v), v);
   const nf = faceVerts.length / 4, covered = new Uint8Array(nf), faces: number[] = [];
   for (let f = 0; f < nf; f++) {
     const q = [0, 1, 2, 3].map((k) => faceVerts[f * 4 + k]);
     if (q.some((v) => body.regions[v] === 255)) continue;
     if (q.some((v) => value[v] > 0)) faces.push(f);
-    if (q.every((v) => value[v] > 0)) covered[f] = 1;
+    if (q.filter((v) => value[v] > 0).length >= (spec.hideCorners ?? 4)) covered[f] = 1;
   }
   if (!faces.length) return null;
 
