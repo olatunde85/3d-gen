@@ -164,6 +164,24 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
 .fig.on .code { color: var(--accent); }
 .fig.on .nm { color: var(--text); }
 
+/* Saved looks: in the lineup under Saved, the first card saves the look as it is */
+.lineup-head .removed { display: flex; gap: 8px; align-items: baseline; font-size: 12px; color: var(--muted); }
+.removed button { color: var(--accent); font-weight: 600; font-size: 12px; }
+.fig.saved { position: relative; }
+.fig.saved > .open { display: block; width: 100%; text-align: center; }
+.fig.saved .remove { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border-radius: 50%; background: rgba(9, 9, 11, .62); color: #e4e4e7; font-size: 14px; line-height: 20px; }
+.fig.saved .remove:hover { background: rgba(9, 9, 11, .9); color: #fff; }
+.fig.add .pic { display: grid; place-content: center; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--border-2); }
+.fig.add .pic b { font-size: 28px; font-weight: 300; color: var(--muted); }
+.fig.add:hover .pic b { color: var(--text); }
+.save-dialog { margin: auto; border: 0; border-radius: 14px; background: var(--panel); color: var(--text); padding: 14px 18px 18px; width: min(360px, 92vw); }
+.save-dialog::backdrop { background: rgba(0, 0, 0, .6); }
+.save-form { display: flex; flex-direction: column; gap: 8px; }
+.save-form .gtitle { margin: 4px 0 0; }
+.save-form input { font: inherit; font-size: 15px; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border-2); background: var(--panel-2); color: var(--text); outline: none; }
+.save-form input:focus { border-color: var(--muted); }
+.save-foot { display: flex; justify-content: flex-end; margin-top: 6px; }
+
 /* Fit check */
 .poster-dialog { margin: auto; border: 0; border-radius: 14px; background: var(--panel); color: var(--text); padding: 16px; max-height: 94dvh; }
 .poster-dialog::backdrop { background: rgba(0, 0, 0, .7); }
@@ -188,11 +206,16 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
 @media (max-width: 760px) {
   body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 52px minmax(0, 1fr) 128px; }
   header.top { padding: 0 14px; gap: 10px; }
-  #collection, #to-builder, #to-studio { display: none; }
+  #collection, #to-builder, #to-studio, #save-look { display: none; }
   .panel { display: none; }
   .stage { grid-column: 1; margin: 0; border-radius: 0; }
-  .lineup { grid-column: 1; padding: 8px 12px 12px; border-top: 1px solid var(--border); }
+  .lineup { grid-column: 1; padding: 8px 12px 8px; border-top: 1px solid var(--border); position: relative; }
+  /* The strip runs to the screen's edge, not past it (a phone would zoom the page out to show it). */
+  .lineup .strip { margin-right: -12px; padding-right: 12px; }
+  .lineup-head { white-space: nowrap; margin-bottom: 6px; }
   .lineup-head .filters { gap: 10px; }
+  #lineup-count { display: none; }
+  .lineup-head .removed:not(:empty) { position: absolute; left: 12px; right: 12px; top: 4px; z-index: 2; justify-content: space-between; padding: 4px 12px; border-radius: 999px; background: var(--panel-2); }
   .fig { width: 64px; }
   .fig .pic { height: 74px; }
   .fig .nm { display: none; }

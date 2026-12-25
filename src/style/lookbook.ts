@@ -24,6 +24,7 @@ import { key as pictureKey, type Previews } from './previews';
 import { STAGES, showStage } from './stages';
 import { fitCheck } from './poster';
 import { captureBar } from './capture';
+import { removeLook, restoreLook, saveLook, savedLooks, type SavedLook } from './saved';
 import { EARRING_OPTIONS, GLASSES, HATS, BAGS, JEWELLERY, METALS as METAL_OPTIONS, applyGlasses, applyHat, glassesOf, hatOf, toggleAccessory } from '../app/ui/quick-data';
 
 const SLOT_NAMES: Record<Slot, string> = { top: 'Top', jacket: 'Layer', bottom: 'Bottom', shoes: 'Shoes' };
@@ -47,7 +48,11 @@ const STYLE_JEWELLERY = JEWELLERY.filter((j) => ['watch_gold', 'watch_silver', '
 
 type Tab = 'outfit' | 'extras' | 'muse' | 'pose';
 interface State {
-  look: string; tab: Tab; swap: Slot; filter: 'all' | 'women' | 'men' | 'dresses'; stage: string; view: number; motion: string;
+  look: string; tab: Tab; swap: Slot; filter: 'all' | 'women' | 'men' | 'dresses' | 'saved'; stage: string; view: number; motion: string;
+  /** The pose played left for right. */
+  mirror: boolean;
+  /** The saved look last opened or saved (shown as that look while the character is still as saved). */
+  saved?: string;
   /** The muse last chosen for each wearer. */
   muses: Partial<Record<'women' | 'men', string>>;
 }
@@ -57,7 +62,7 @@ const saved = (): Partial<State> => { try { return JSON.parse(localStorage.getIt
 export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Previews) {
   const { store, viewer } = ctx;
   const firstVisit = !saved().look;
-  const st: State = { look: w.looks[0]?.id ?? '', tab: 'outfit', swap: 'top', filter: 'all', stage: 'wall', view: 0, motion: 'idle', muses: {}, ...saved() };
+  const st: State = { look: w.looks[0]?.id ?? '', tab: 'outfit', swap: 'top', filter: 'all', stage: 'wall', view: 0, motion: 'idle', mirror: false, muses: {}, ...saved() };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* storage unavailable */ } };
   const look = () => w.looks.find((l) => l.id === st.look);
   const p = () => store.params;
@@ -345,7 +350,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   };
   const renderPanel = () => {
     cards = new Map(); wanted = []; fitted.disconnect();
-    const l = look(), mine = !!l && wearsLook(p(), l);
+    const l = look(), mine = !!l && wearsLook(p(), l), kept = savedNow();
     const tabs = seg(TABS, st.tab, (t) => { st.tab = t; save(); renderPanel(); }, 'tabs');
     const body = el('div', { className: `pbody tab-${st.tab}` });
     if (st.tab === 'outfit') outfitTab(body);
@@ -354,9 +359,9 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     else poseTab(body);
     panel.replaceChildren(
       el('div', { className: 'plook' },
-        el('div', { className: 'kicker accent', textContent: l ? (mine ? `Look ${l.id} · ${l.kind}` : `Your look · from ${l.id}`) : 'Your look' }),
-        el('h1', { textContent: l ? (mine ? l.name : `${l.name}, your way`) : 'Your look' }),
-        el('p', { className: 'lede', textContent: mine ? l!.lede : wornLine() })),
+        el('div', { className: 'kicker accent', textContent: kept ? `Saved look · ${day(kept.at)}` : l ? (mine ? `Look ${l.id} · ${l.kind}` : `Your look · from ${l.id}`) : 'Your look' }),
+        el('h1', { textContent: kept ? kept.name : l ? (mine ? l.name : `${l.name}, your way`) : 'Your look' }),
+        el('p', { className: 'lede', textContent: mine && !kept ? l!.lede : wornLine() })),
       tabs, body);
     watch(body);
     if (sheetFor) openSheet(sheetFor);
@@ -366,7 +371,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
 
   // ── The lineup (bottom) ──
   const lineStrip = $('#strip'), filters = $('#filters');
-  const FILTERS: [State['filter'], string][] = [['all', 'All'], ['women', 'Women'], ['men', 'Men'], ['dresses', 'Dresses']];
+  const FILTERS: [State['filter'], string][] = [['all', 'All'], ['women', 'Women'], ['men', 'Men'], ['dresses', 'Dresses'], ['saved', 'Saved']];
   const shown = () => w.looks.filter((l) => st.filter === 'all' || (st.filter === 'dresses' ? !!piece(l.top)?.dress : l.wearer === st.filter));
   const renderLineup = () => {
     filters.replaceChildren(...FILTERS.map(([f, label]) => {
@@ -374,6 +379,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
       b.addEventListener('click', () => { st.filter = f; save(); renderLineup(); });
       return b;
     }));
+    if (st.filter === 'saved') return renderSaved();
     const list = shown();
     $('#lineup-count').textContent = `${list.length} looks`;
     lineStrip.replaceChildren(...list.map((l) => {
@@ -384,6 +390,89 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
       return b;
     }));
   };
+
+  // ── Saved looks: kept in this browser, in the lineup under Saved ──
+  let kept = savedLooks();
+  const day = (at: number) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  /** The saved look the character is now, exactly as saved. */
+  const savedNow = () => { const s = kept.find((x) => x.id === st.saved); return s && pictureKey({ ...DEFAULT_PARAMS, ...s.params }) === pictureKey(p()) ? s : undefined; };
+  const renderSaved = () => {
+    const now = savedNow();
+    $('#lineup-count').textContent = kept.length ? `${kept.length} saved` : 'None saved yet';
+    const add = el('button', { className: 'fig add', title: 'Save this look' }, el('span', { className: 'pic' }, el('b', { textContent: '+' })), el('span', { className: 'code', textContent: 'SAVE' }), el('span', { className: 'nm', textContent: 'This look' }));
+    add.addEventListener('click', () => askName());
+    lineStrip.replaceChildren(add, ...kept.map((s) => {
+      const open = el('button', { className: 'open', title: `${s.name} · saved ${day(s.at)}` },
+        el('span', { className: 'pic', style: s.picture ? `background-image:url(${s.picture})` : '' }), el('span', { className: 'code', textContent: day(s.at).toUpperCase() }), el('span', { className: 'nm', textContent: s.name }));
+      open.addEventListener('click', () => openSaved(s));
+      const x = el('button', { className: 'remove', textContent: '×', title: `Remove ${s.name}`, ariaLabel: `Remove ${s.name}` });
+      x.addEventListener('click', () => {
+        const at = removeLook(s.id);
+        kept = savedLooks();
+        renderLineup();
+        const back = el('button', { textContent: 'Put back' });
+        back.addEventListener('click', () => { restoreLook(s, at); kept = savedLooks(); removed.replaceChildren(); renderLineup(); renderPanel(); });
+        removed.replaceChildren(el('span', { textContent: `Removed ${s.name}.` }), back);
+        clearTimeout(removedTimer);
+        removedTimer = window.setTimeout(() => removed.replaceChildren(), 8000);
+        renderPanel();
+      });
+      return el('div', { className: `fig saved${now?.id === s.id ? ' on' : ''}` }, open, x);
+    }));
+  };
+  const removed = el('span', { className: 'removed', ariaLive: 'polite' });
+  let removedTimer = 0;
+  $('#lineup-count').after(removed);
+  /** A small picture of the character as the stage shows it now, for the lineup. */
+  const thumb = () => {
+    const W = 168, H = 220, c = el('canvas', { width: W, height: H }), g = c.getContext('2d')!, src = viewer.canvasElement, r = viewer.characterRect(0.06);
+    if (r) {
+      const h = Math.max(r.h, (r.w * H) / W), wd = (h * W) / H;
+      g.drawImage(src, r.x + r.w / 2 - wd / 2, r.y + r.h / 2 - h / 2, wd, h, 0, 0, W, H);
+    } else g.drawImage(src, 0, 0, W, H);
+    return c.toDataURL('image/jpeg', 0.82);
+  };
+  const openSaved = (s: SavedLook) => {
+    Object.assign(st, { saved: s.id, look: s.look ?? st.look, stage: s.stage, view: s.view, mirror: !!s.mirror });
+    save();
+    void showStage(viewer, s.stage);
+    viewer.facing = s.view;
+    store.replaceAll({ ...DEFAULT_PARAMS, ...s.params });
+    play(s.motion);
+    renderViews();
+  };
+  const saveDialog = $<HTMLDialogElement>('#save-dialog');
+  function askName() {
+    const l = look(), now = savedNow();
+    const input = el('input', { type: 'text', value: now ? now.name : l ? (wearsLook(p(), l) ? l.name : `${l.name}, my way`) : 'My look', maxLength: 48, ariaLabel: 'Name', spellcheck: false });
+    const note = el('p', { className: 'muted' });
+    const go = el('button', { className: 'pill solid', textContent: 'Save', type: 'submit' });
+    const close = el('button', { className: 'capture-close', textContent: '×', type: 'button', ariaLabel: 'Close', title: 'Close' });
+    close.addEventListener('click', () => saveDialog.close());
+    const form = el('form', { className: 'save-form' },
+      el('div', { className: 'capture-head' }, el('span', { className: 'kicker', textContent: 'Save this look' }), close),
+      el('label', { className: 'gtitle' }, el('b', { textContent: 'Name' })), input,
+      el('p', { className: 'muted', textContent: 'Kept in this browser with its pose and set, under Saved in the lineup.' }), note,
+      el('div', { className: 'save-foot' }, go));
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = input.value.trim() || 'My look';
+      go.disabled = true;
+      await ctx.whenIdle();
+      const s = saveLook({ name, params: structuredClone(p()), look: st.look || undefined, stage: st.stage, motion: st.motion, view: st.view, mirror: st.mirror, picture: thumb() });
+      go.disabled = false;
+      if (!s) { note.textContent = 'This browser has no room for another saved look. Remove one under Saved first.'; return; }
+      kept = savedLooks();
+      st.saved = s.id; st.filter = 'saved'; save();
+      saveDialog.close();
+      renderLineup(); renderPanel();
+      lineStrip.scrollLeft = 0;
+    });
+    saveDialog.replaceChildren(form);
+    saveDialog.showModal();
+    input.select();
+  }
+  $('#save-look').addEventListener('click', () => askName());
 
   // ── The stage ──
   function play(id: string) {

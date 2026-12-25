@@ -171,8 +171,9 @@ export class Viewer {
    * takes to draw and `each` to keep, so moves play at their own speed in the recording. The canvas holds each frame
    * when `each` is called (its size changes while recording: cover it on the page).
    */
-  async record(o: { width: number; height: number; frames: number; fps: number; each: (canvas: HTMLCanvasElement, frame: number) => Promise<void> | void }) {
-    const ratio = this.renderer.getPixelRatio(), start = this.ms(), v = this.cropView();
+  async record(o: { width: number; height: number; frames: number; fps: number; each: (canvas: HTMLCanvasElement, frame: number) => Promise<void> | void; /** false: the whole view, as framed without the crop frame. */ crop?: boolean }) {
+    const ratio = this.renderer.getPixelRatio(), start = this.ms(), v = o.crop === false ? null : this.cropView();
+    if (!v) this.camera.clearViewOffset();
     this.recording = true;
     try {
       this.renderer.setPixelRatio(1);
