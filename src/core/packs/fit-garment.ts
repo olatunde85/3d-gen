@@ -367,6 +367,29 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   // Where each shoe stands, its outline in plan: skin low down inside it is in the sole, however far from its surface.
   const outline = [0, 1].map((sd) => slot === 'feet' ? hull2([...Array(n).keys()].filter((i) => (P[i * 3] > 0 ? 0 : 1) === sd).map((i) => [P[i * 3], P[i * 3 + 2]] as [number, number])) : []);
   const inOutline = (p: Vec) => insideHull(outline[p[0] > 0 ? 0 : 1], p[0], p[2]);
+  // Whether any of the shoe lies straight above a point: skin with nothing over it is seen from above, down the mouth
+  // of a slip-on or between a sandal's straps, though the shoe is all round it.
+  const roofCells = new Map<string, number[]>(), ROOF = 0.2, rkey = (x: number, z: number) => `${Math.floor(x / ROOF)},${Math.floor(z / ROOF)}`;
+  if (slot === 'feet') for (let f = 0, c = 0; f < mesh.faceSizes.length; c += mesh.faceSizes[f], f++) for (let k = 1; k + 1 < mesh.faceSizes[f]; k++) {
+    const t = [mesh.faceVerts[c], mesh.faceVerts[c + k], mesh.faceVerts[c + k + 1]];
+    const xs = t.map((i) => P[i * 3]), zs = t.map((i) => P[i * 3 + 2]);
+    for (let gx = Math.floor(Math.min(...xs) / ROOF); gx <= Math.floor(Math.max(...xs) / ROOF); gx++)
+      for (let gz = Math.floor(Math.min(...zs) / ROOF); gz <= Math.floor(Math.max(...zs) / ROOF); gz++) {
+        const key = `${gx},${gz}`; if (!roofCells.has(key)) roofCells.set(key, []); roofCells.get(key)!.push(...t);
+      }
+  }
+  const roofed = (p: Vec) => {
+    const t = roofCells.get(rkey(p[0], p[2])) ?? [];
+    for (let j = 0; j < t.length; j += 3) {
+      const [a, b, c] = [t[j], t[j + 1], t[j + 2]];
+      const ax = P[a * 3], az = P[a * 3 + 2], bx = P[b * 3] - ax, bz = P[b * 3 + 2] - az, cx = P[c * 3] - ax, cz = P[c * 3 + 2] - az;
+      const det = bx * cz - bz * cx; if (Math.abs(det) < 1e-12) continue;
+      const px = p[0] - ax, pz = p[2] - az, u = (px * cz - pz * cx) / det, w = (bx * pz - bz * px) / det;
+      if (u < 0 || w < 0 || u + w > 1) continue;
+      if (P[a * 3 + 1] + u * (P[b * 3 + 1] - P[a * 3 + 1]) + w * (P[c * 3 + 1] - P[a * 3 + 1]) > p[1] + 0.02) return true;
+    }
+    return false;
+  };
   const hides = slot === 'feet' ? [LEG, FOOT] : CLOTH.includes(slot) ? [TORSO, ARM, LEG, NECK] : [];
   for (let v = 0; v < onBody.length; v++) {
     if (!onBody[v] || regions[v] === 255) continue;
@@ -397,6 +420,12 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
       const top = shoeTop.get(column(p)) ?? -Infinity;
       const sd = p[0] > 0 ? 0 : 1, front = (p[2] - zLo[sd]) / Math.max(1e-6, zHi[sd] - zLo[sd]) > 0.55;
       if (!(p[1] < top - (front ? 0.15 : 0.45))) covered = false;
+      // Ara hides the skin a ring or two past what it's told, so skin within about a centimetre of open sky in the shoe
+      // stays too (beyond the shoe's outline is no opening)
+      if (covered && !inSole && [[0, 0], [0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12]].some(([dx, dz]) => {
+        const q: Vec = [p[0] + dx, p[1], p[2] + dz];
+        return inOutline(q) && !roofed(q);
+      })) covered = false;
     }
     if (covered) hidden.push(v);
   }

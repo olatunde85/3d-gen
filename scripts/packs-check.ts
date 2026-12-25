@@ -529,16 +529,23 @@ const skirtObj = (() => {
 const eggShoesObj = eggShoes(0);
 // The same over a thick sole: the egg's bottom flat 3 cm up, under it a block of eight corners down to the floor.
 const soleShoesObj = eggShoes(0.03);
-function eggShoes(sole: number) {
+// And one with a mouth: the top of its middle sunk to the floor, a closed lip all round with nothing over the instep,
+// as a slip-on's rolled collar.
+const mouthShoesObj = eggShoes(0, true);
+function eggFrame(s: number) {
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < body.positions.length; i += 3) if (body.positions[i] * s > 0.03 && body.positions[i + 1] < 0.07) for (let d = 0; d < 3; d++) { lo[d] = Math.min(lo[d], body.positions[i + d]); hi[d] = Math.max(hi[d], body.positions[i + d]); }
+  return { c: [0, 1, 2].map((d) => (lo[d] + hi[d]) / 2), r: [0, 1, 2].map((d) => (hi[d] - lo[d]) / 2 + 0.012) };
+}
+function eggShoes(sole: number, mouth = false) {
   const lines: string[] = [], rings = 16, around = 24;
   let n = 0;
   for (const s of [1, -1]) {
-    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-    for (let i = 0; i < body.positions.length; i += 3) if (body.positions[i] * s > 0.03 && body.positions[i + 1] < 0.07) for (let d = 0; d < 3; d++) { lo[d] = Math.min(lo[d], body.positions[i + d]); hi[d] = Math.max(hi[d], body.positions[i + d]); }
-    const c = [0, 1, 2].map((d) => (lo[d] + hi[d]) / 2), r = [0, 1, 2].map((d) => (hi[d] - lo[d]) / 2 + 0.012);
+    const { c, r } = eggFrame(s);
     for (let i = 0; i <= rings; i++) for (let j = 0; j < around; j++) {
       const t = (i / rings) * Math.PI, a = (j / around) * 2 * Math.PI;
-      lines.push(`v ${c[0] + r[0] * Math.sin(t) * Math.cos(a)} ${Math.max(sole, c[1] + r[1] * Math.sin(t) * Math.sin(a))} ${c[2] - r[2] * Math.cos(t)}`, `vt ${j / around} ${i / rings}`);
+      const sunk = mouth && i >= 6 && i <= 10 && j >= 3 && j <= 9;
+      lines.push(`v ${c[0] + r[0] * Math.sin(t) * Math.cos(a)} ${sunk ? 0.005 : Math.max(sole, c[1] + r[1] * Math.sin(t) * Math.sin(a))} ${c[2] - r[2] * Math.cos(t)}`, `vt ${j / around} ${i / rings}`);
     }
     for (let i = 0; i < rings; i++) for (let j = 0; j < around; j++) {
       const q = [i * around + j, i * around + ((j + 1) % around), (i + 1) * around + ((j + 1) % around), (i + 1) * around + j].map((v) => v + n + 1);
@@ -557,7 +564,7 @@ function eggShoes(sole: number) {
 const slotFiles: Record<string, string> = {
   'tee.obj': shellObj(1.0, 1.45, 0.17, 0.01), 'hoodie.obj': shellObj(0.95, 1.45, 0.2, 0.035), 'trousers.obj': shellObj(0.12, 1.02, 0.3, 0.012),
   'skirt.obj': skirtObj, 'gown.obj': shellObj(0.5, 1.45, 0.3, 0.015), 'shoes.obj': shellObj(-0.01, 0.1, 0.5, 0.008), 'hat.obj': shellObj(crown - 0.09, crown + 0.1, 0.2, 0.012),
-  'glasses.obj': boxObj([0, eyeY, faceZ + 0.015], [0.07, 0.02, 0.004]), 'belt.obj': shellObj(0.93, 0.99, 0.3, 0.02), 'egg_shoes.obj': eggShoesObj, 'sole_shoes.obj': soleShoesObj,
+  'glasses.obj': boxObj([0, eyeY, faceZ + 0.015], [0.07, 0.02, 0.004]), 'belt.obj': shellObj(0.93, 0.99, 0.3, 0.02), 'egg_shoes.obj': eggShoesObj, 'sole_shoes.obj': soleShoesObj, 'mouth_shoes.obj': mouthShoesObj,
   'tote.obj': boxObj([0, -0.2, 0], [0.04, 0.15, 0.12]), 'backpack.obj': boxObj([0, 1.25, hips.z0 - 0.08], [0.14, 0.18, 0.05]),
 };
 for (const [f, text] of Object.entries(slotFiles)) { files[f] = new TextEncoder().encode(text); files[f.replace('.obj', '.png')] = PNG; }
@@ -569,7 +576,7 @@ const slotSource = { id: 'test-slots', name: 'Test slots', garments: [
 ] } as Parameters<typeof buildPack>[0];
 const slotPack = await buildPack(slotSource, read, undefined, lib);
 registerPack(JSON.stringify(slotPack), { url: 'https://example.com/test-slots.ara-pack.json' });
-const eggPack = await buildPack({ id: 'test-eggs', name: 'Test shoes', garments: [{ file: 'egg_shoes.obj', texture: 'egg_shoes.png', slot: 'feet' }, { file: 'sole_shoes.obj', texture: 'sole_shoes.png', slot: 'feet' }] } as Parameters<typeof buildPack>[0], read, undefined, lib);
+const eggPack = await buildPack({ id: 'test-eggs', name: 'Test shoes', garments: [{ file: 'egg_shoes.obj', texture: 'egg_shoes.png', slot: 'feet' }, { file: 'sole_shoes.obj', texture: 'sole_shoes.png', slot: 'feet' }, { file: 'mouth_shoes.obj', texture: 'mouth_shoes.png', slot: 'feet' }] } as Parameters<typeof buildPack>[0], read, undefined, lib);
 registerPack(JSON.stringify(eggPack), { url: 'https://example.com/test-eggs.ara-pack.json' });
 const adventurer: HumanParams = { ...DEFAULT_PARAMS, ...PRESETS['The Adventurer'], detail: 'low' };
 /** A built character's parts by material name: the bones (by name) its points follow, weight summed over them. */
@@ -736,6 +743,24 @@ await check('pack shoes hide the sole of the foot inside a thick sole', () => {
   for (let v = 0; v < P.length / 3; v++) if (Math.abs(P[v * 3]) > 0.03 && P[v * 3 + 1] < 0.01) sole.push(base[v]);
   const shown = sole.filter((v) => !hidden.has(v)).length;
   assert.ok(sole.length > 50 && shown <= sole.length * 0.05, `${shown} of the foot's ${sole.length} points within a centimetre of the floor show`);
+});
+await check('pack shoes leave the foot seen down an open mouth, and hide it under the closed front', () => {
+  const hidden = new Set(decodePack<unknown>(fromBase64(parsePack(JSON.stringify(eggPack)).garments!.find((g) => g.id === 'mouth_shoes')!.mesh)).arrays.deleteVerts as Uint32Array);
+  const faces = lib.base.arrays.faceVerts as Uint32Array, base: number[] = [], seen = new Set<number>();
+  for (const v of faces) if (!seen.has(v)) { seen.add(v); base.push(v); }
+  const P = body.positions, under: number[] = [], toes: number[] = [];
+  for (let v = 0; v < P.length / 3; v++) {
+    const s = P[v * 3] > 0 ? 1 : -1;
+    if (Math.abs(P[v * 3]) < 0.03 || P[v * 3 + 1] > 0.07) continue;
+    const { c, r } = eggFrame(s), x = (P[v * 3] - c[0]) / r[0], z = (P[v * 3 + 2] - c[2]) / r[2];
+    // under the mouth, out to a centimetre or so from its lip (it falls from z ±0.56 of the egg to the floor at ±0.38)
+    if (Math.abs(z) < 0.45 && Math.abs(x) < 0.6 && P[v * 3 + 1] > c[1]) under.push(base[v]);
+    if (z > 0.75 && P[v * 3 + 1] > 0.01) toes.push(base[v]);
+  }
+  const closed = new Set(decodePack<unknown>(fromBase64(parsePack(JSON.stringify(eggPack)).garments!.find((g) => g.id === 'egg_shoes')!.mesh)).arrays.deleteVerts as Uint32Array);
+  const shown = under.filter((v) => !hidden.has(v)).length, toesShown = toes.filter((v) => !hidden.has(v)).length;
+  assert.ok(under.length > 5 && shown >= under.length * 0.8, `${shown} of the ${under.length} points of the instep under the mouth show`);
+  assert.ok(toes.length > 20 && toesShown <= toes.filter((v) => !closed.has(v)).length, `and the toes under the closed front hide as in the shoe without a mouth: ${toesShown} of ${toes.length} show`);
 });
 await check('a pack belt goes round the bottom, and bags are held or worn', async () => {
   const ch = await buildHuman(lib, { ...adventurer, outfit: 'none', top: 'test-slots/tee', bottom: 'test-slots/trousers', accessories: ['test-slots/belt', 'test-slots/backpack'], carry: 'none' });
