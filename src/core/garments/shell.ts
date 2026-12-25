@@ -344,6 +344,8 @@ export interface CutSpec {
   offset: number | ((v: VInfo, p: [number, number, number]) => number);
   /** Texture tile size in metres. */
   tile?: number;
+  /** Texture coordinates of a body vertex, in place of its own (bodyUV): for cloth running across regions in one direction. */
+  uv?: (v: number) => [number, number];
   /** Laplacian relaxation passes: cloth bridges over small skin detail. */
   relax?: number;
   /** Return the outer cut contours before sewing their narrow inner rims. */
@@ -429,7 +431,7 @@ export function cutShell(body: Body, faceVerts: Uint32Array, spec: CutSpec): She
   };
   for (const f of faces) {
     const q = [0, 1, 2, 3].map((k) => faceVerts[f * 4 + k]);
-    const uv = q.map((v) => bodyUV(body, v, tile));
+    const uv = q.map((v) => (spec.uv ? spec.uv(v) : bodyUV(body, v, tile)));
     const reps = Math.max(...uv.map((x) => Math.ceil(x[0])));
     if (Math.max(...uv.map((x) => x[0])) - Math.min(...uv.map((x) => x[0])) > reps / 2) for (const x of uv) if (x[0] < reps / 2) x[0] += reps;
     const crossing = (k: number) => {
