@@ -412,6 +412,13 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   // on the hip stays); they stay in the clip library.
   const NOT_HERE = new Set(['pose_arms_folded', 'pose_hands_in_pockets', 'pose_hands_on_hips']);
   const poses = () => CLIPS.filter((c) => c.category === 'Poses' && !NOT_HERE.has(c.id));
+  const isPose = (id: string) => poses().some((c) => c.id === id);
+  /** The pose as made, or mirrored (the other hand on the hip, the weight on the other leg). */
+  const mirrorSeg = () => {
+    const s = seg<'off' | 'on'>([['off', 'As posed'], ['on', 'Mirrored']], st.mirror ? 'on' : 'off', (v) => { st.mirror = v === 'on'; save(); play(st.motion); renderPanel(); }, 'seg2');
+    if (!isPose(st.motion)) for (const b of s.querySelectorAll('button')) { b.disabled = true; b.title = 'Pick a pose to mirror it'; }
+    return s;
+  };
   const poseTab = (box: HTMLElement) => {
     const btn = (label: string, on: boolean, go: () => void) => {
       const b = el('button', { className: `opt${on ? ' on' : ''}`, textContent: label });
@@ -420,7 +427,8 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     };
     if (box.classList.contains('sheet-body')) box.append(group('Move', el('div', { className: 'opts three' }, ...MOVES.map(([label, id]) => btn(label, st.motion === id, () => play(id))))));
     box.append(
-      group('Pose', el('div', { className: 'opts two' }, ...poses().map((c) => btn(c.name, st.motion === c.id, () => play(c.id))))),
+      el('div', { className: 'group' }, el('div', { className: 'swaphead' }, gtitle('Pose'), mirrorSeg()),
+        el('div', { className: 'opts two' }, ...poses().map((c) => btn(c.name, st.motion === c.id, () => play(c.id))))),
       group('Framing', el('div', { className: 'opts three' }, ...FRAMINGS.map(([f, label]) => {
         const b = btn(label, st.framing === f, () => frameAs(f));
         // A walk is filmed full length, whatever the framing.
@@ -581,6 +589,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     if (id === 'model_walk') id = 'walk';
     st.motion = id; save(); renderMoves();
     viewer.turnSpeed = id === 'turn' ? 36 : 0;
+    viewer.mirror = st.mirror && isPose(id);
     // A walk goes somewhere and back: down the catwalk towards the audience on the runway, out from the wall on the wall,
     // elsewhere across the set the way the character faces; a moment's pose at the end, a half turn, the walk back seen
     // from behind, another half turn.
