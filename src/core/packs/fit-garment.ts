@@ -95,6 +95,20 @@ const coarse = (r: number) => r === REGION.upperarm || r === REGION.lowerarm || 
   : r === REGION.upperleg || r === REGION.lowerleg ? LEG : r === REGION.foot ? FOOT
   : r === REGION.torso || r === REGION.hips ? TORSO : r === REGION.neck ? NECK : HEAD;
 
+/** The convex hull of points in a plane, anticlockwise. */
+function hull2(pts: [number, number][]): [number, number][] {
+  pts = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo: [number, number][] = [], hi: [number, number][] = [];
+  for (const p of pts) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (const p of pts.reverse()) { while (hi.length >= 2 && cross(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
+  return lo.slice(0, -1).concat(hi.slice(0, -1));
+}
+const insideHull = (h: [number, number][], x: number, z: number) => h.length > 2 && h.every((a, i) => {
+  const b = h[(i + 1) % h.length];
+  return (b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0]) >= 0;
+});
+
 /** Which connected piece of cloth each point belongs to. */
 function pieces(n: number, faceSizes: Uint8Array, faceVerts: Uint32Array): Uint32Array {
   const up = Uint32Array.from({ length: n }, (_, i) => i);
@@ -333,6 +347,8 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   const hidden: number[] = [];
   // A shoe hides only skin 1.5 cm or more below its own top there (seen from above, within a centimetre): the shin over
   // the collar stays, though the shoe lies in front of it along its normal, and so does the ankle seen in the opening.
+  // Behind the front half of the shoe it hides skin only from 4.5 cm below the top: Ara hides the skin a little past
+  // what a shoe hides, and the ankle seen down the gap inside the collar stays whole.
   // The top is the uppers' (pieces of a tenth of the shoe or more), not a tongue or laces standing up in front of the shin.
   const column = (p: Vec) => `${Math.round(p[0] / 0.1)},${Math.round(p[2] / 0.1)}`, shoeTop = new Map<string, number>();
   const big = (i: number) => size.get(piece[i])! >= 0.1 * n, anyBig = [...size.values()].some((c) => c >= 0.1 * n);
@@ -341,6 +357,16 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
     const cx = Math.round(P[i * 3] / 0.1), cz = Math.round(P[i * 3 + 2] / 0.1);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const k = `${cx + a},${cz + b}`; shoeTop.set(k, Math.max(shoeTop.get(k) ?? -Infinity, P[i * 3 + 1])); }
   }
+  // Each shoe's length (from its uppers), to tell its front half from the back
+  const zLo = [Infinity, Infinity], zHi = [-Infinity, -Infinity];
+  if (slot === 'feet') for (let i = 0; i < n; i++) {
+    if (anyBig && !big(i)) continue;
+    const sd = P[i * 3] > 0 ? 0 : 1;
+    zLo[sd] = Math.min(zLo[sd], P[i * 3 + 2]); zHi[sd] = Math.max(zHi[sd], P[i * 3 + 2]);
+  }
+  // Where each shoe stands, its outline in plan: skin low down inside it is in the sole, however far from its surface.
+  const outline = [0, 1].map((sd) => slot === 'feet' ? hull2([...Array(n).keys()].filter((i) => (P[i * 3] > 0 ? 0 : 1) === sd).map((i) => [P[i * 3], P[i * 3 + 2]] as [number, number])) : []);
+  const inOutline = (p: Vec) => insideHull(outline[p[0] > 0 ? 0 : 1], p[0], p[2]);
   const hides = slot === 'feet' ? [LEG, FOOT] : CLOTH.includes(slot) ? [TORSO, ARM, LEG, NECK] : [];
   for (let v = 0; v < onBody.length; v++) {
     if (!onBody[v] || regions[v] === 255) continue;
@@ -353,7 +379,7 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
       if (d < bd) { bd = d; best = i; }
       if (open[i] && d < 0.9) edge = Math.min(edge, d);
     });
-    if (best < 0 || bd > FAR || edge <= OPEN) continue;
+    if (best < 0 || bd > FAR || (edge <= OPEN && !(slot === 'feet' && p[1] < floor + 0.4))) continue;
     let covered = bd <= NEAR && dot(sub(p, at(best)), [N[best * 3], N[best * 3 + 1], N[best * 3 + 2]]) < 0;
     if (!covered) {
       const l = Math.hypot(SN[v * 3], SN[v * 3 + 1], SN[v * 3 + 2]) || 1, sn: Vec = [SN[v * 3] / l, SN[v * 3 + 1] / l, SN[v * 3 + 2] / l];
@@ -363,9 +389,15 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
         if (along > 0 && along <= FAR && Math.hypot(d[0] - along * sn[0], d[1] - along * sn[1], d[2] - along * sn[2]) < 0.12 + 0.1 * along) covered = true;
       });
     }
-    if (covered && bd > CLEAR && edge < DEEP) covered = false;
+    const inSole = slot === 'feet' && p[1] < floor + 0.4 && inOutline(p);
+    if (inSole) covered = true;
+    else if (covered && bd > CLEAR && edge < DEEP) covered = false;
     if (covered && p[1] > COLLAR && bd > SNUG) covered = false;
-    if (covered && slot === 'feet' && !(p[1] < (shoeTop.get(column(p)) ?? -Infinity) - 0.15)) covered = false;
+    if (covered && slot === 'feet') {
+      const top = shoeTop.get(column(p)) ?? -Infinity;
+      const sd = p[0] > 0 ? 0 : 1, front = (p[2] - zLo[sd]) / Math.max(1e-6, zHi[sd] - zLo[sd]) > 0.55;
+      if (!(p[1] < top - (front ? 0.15 : 0.45))) covered = false;
+    }
     if (covered) hidden.push(v);
   }
 
