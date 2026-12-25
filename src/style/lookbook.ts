@@ -318,8 +318,9 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
       return b;
     }), 1, 34, 84, 56));
   };
-  // Folded arms and hands in pockets aren't lookbook poses (the user turned them down); they stay in the clip library.
-  const NOT_HERE = new Set(['pose_arms_folded', 'pose_hands_in_pockets']);
+  // Folded arms, hands in pockets and both hands on the hips aren't lookbook poses (the user turned them down; one hand
+  // on the hip stays); they stay in the clip library.
+  const NOT_HERE = new Set(['pose_arms_folded', 'pose_hands_in_pockets', 'pose_hands_on_hips']);
   const poses = () => CLIPS.filter((c) => c.category === 'Poses' && !NOT_HERE.has(c.id));
   const poseTab = (box: HTMLElement) => {
     const btn = (label: string, on: boolean, go: () => void) => {
