@@ -318,7 +318,9 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
       return b;
     }), 1, 34, 84, 56));
   };
-  const poses = () => CLIPS.filter((c) => c.category === 'Poses');
+  // Folded arms and hands in pockets aren't lookbook poses (the user turned them down); they stay in the clip library.
+  const NOT_HERE = new Set(['pose_arms_folded', 'pose_hands_in_pockets']);
+  const poses = () => CLIPS.filter((c) => c.category === 'Poses' && !NOT_HERE.has(c.id));
   const poseTab = (box: HTMLElement) => {
     const btn = (label: string, on: boolean, go: () => void) => {
       const b = el('button', { className: `opt${on ? ' on' : ''}`, textContent: label });
@@ -385,12 +387,19 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     if (id === 'model_walk') id = 'walk';
     st.motion = id; save(); renderMoves();
     viewer.turnSpeed = id === 'turn' ? 36 : 0;
-    // A walk goes somewhere: down the catwalk towards the audience on the runway, out from the wall on the wall, elsewhere
-    // a few strides the way the character faces (then it starts again), the camera keeping with it.
-    viewer.walkway = id === 'walk' ? (st.stage === 'runway' ? [-9, 4] : st.stage === 'wall' ? (Math.cos((viewer.facing * Math.PI) / 180) < -0.2 ? [-4.5, 0] : [0, 4.5]) : [-1.5, 3.5]) : null;
+    // A walk goes somewhere and back: down the catwalk towards the audience on the runway, out from the wall on the wall,
+    // elsewhere across the set the way the character faces; a moment's pose at the end, a half turn, the walk back seen
+    // from behind, another half turn.
     if (id === 'walk' && st.stage === 'runway') viewer.facing = 0;
+    const c = Math.cos((viewer.facing * Math.PI) / 180);
+    const span: [number, number] = st.stage === 'runway' ? [-9, 5] : st.stage === 'wall' ? (c < -0.2 ? [-8, 0] : c > 0.2 ? [0, 8] : [-4, 4]) : [-4.5, 4.5];
     const clip = clipById.get(id === 'turn' ? 'idle' : id) ?? null;
-    if (id === 'walk') void loadMocap().then(() => { if (st.motion === id) viewer.play(clip); });
+    viewer.route = null;
+    if (id === 'walk') void loadMocap().then(() => {
+      if (st.motion !== id || !clip) return;
+      viewer.play(clip);
+      viewer.route = { from: span[0], to: span[1], walk: clip, hold: clipById.get('pose_contrapposto'), holdFor: 1.2, turn: clipById.get('turn_left_180')!, turnBack: clipById.get('turn_right_180')! };
+    });
     else viewer.play(clip);
   }
   const views = $('#views');

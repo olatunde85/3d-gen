@@ -158,7 +158,8 @@ export class Animator {
   private restWorld: Q[];
   private animRest: Q[];
   private names: (string | null)[];
-  private scale: number;
+  /** The body's height over the 1.8 m that clip distances are given at. */
+  readonly scale: number;
   /** WeaponR socket bone (-1 if the rig has none) and cached weapon fits. */
   private socket: number;
   private parcel:number;

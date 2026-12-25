@@ -1,5 +1,6 @@
 import { strToU8, zipSync, type Zippable } from 'fflate';
 import { CLIPS, clipById } from '../core/anim/clips';
+import { MOCAP_INFO } from '../core/anim/clips/mocap-info';
 import { Animator, type BakedClip } from '../core/anim/evaluate';
 import type { AssetLibrary } from '../core/assets';
 import { meshWithoutWeapon, textureFiles, weaponPropMesh, type Character } from '../core/human';
@@ -29,10 +30,16 @@ const MAKEHUMAN = `Character assets derive from MakeHuman (makehumancommunity.or
 CC0 1.0 (public domain) by Data Collection AB, Joel Palmius and Jonas Hauquier.
 Free for commercial and non-commercial use, no attribution required.`;
 
-const CMU = `The Walk, Slouch walk, Run, Strafe left/right, Jump, Low punch, Cry and the chair (sit down,
-sit idle, stand up) animations are retargeted from the CMU Graphics Lab Motion Capture
-Database (mocap.cs.cmu.edu; created with funding from NSF EIA-0196217). They may be used in
-commercial and non-commercial products; the motion data itself may not be resold on its own.`;
+const CMU = `The Walk, Slouch walk, Proud walk, Cool walk, Hip-sway walk, Sultry walk, Strut, Run, Strafe left/right,
+turns, Jump, Low punch, Cry and the chair (sit down, sit idle, stand up) animations are retargeted
+from the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu; created with funding from
+NSF EIA-0196217). They may be used in commercial and non-commercial products; the motion data
+itself may not be resold on its own.`;
+
+const STYLE100 = `The Relaxed walk, Brisk walk, Swagger, Cross-step walk, Hip-wiggle walk, Stand at ease, Stand tall,
+Hands on hips, Arms folded, Hands in pockets and Spin left/right animations are retargeted from
+100STYLE by Ian Mason, Sebastian Starke and Taku Komura (zenodo.org/records/8127870), licensed
+under CC BY 4.0 (creativecommons.org/licenses/by/4.0).`;
 
 /**
  * The download's licences: Ara's character assets (or, for a model from another tool, that model's own licence), Ara's
@@ -43,7 +50,8 @@ function licenseText(ch: Character, plan: ExportPlan) {
   const packs = new Map<string, string>();
   for (const id of used) { const pack = clipById.get(id)?.pack;if (pack) packs.set(pack.id, pack.name); }
   const parts = [ch.imported ? 'The character model comes from the file it was made from and keeps that file\'s licence.' : MAKEHUMAN];
-  if ([...used].some((id) => !clipById.get(id)?.pack)) parts.push(CMU);
+  if ([...used].some((id) => !clipById.get(id)?.pack && MOCAP_INFO[id]?.source !== '100style')) parts.push(CMU);
+  if ([...used].some((id) => MOCAP_INFO[id]?.source === '100style')) parts.push(STYLE100);
   for (const [id, name] of packs) {
     const pack = loadedPack(id)?.pack, by = pack?.author ? ` by ${pack.author}` : '';
     parts.push(pack?.license ? `The ${name} animations${by} are released under ${pack.license}.` : `The ${name} animations${by} keep the licence of the files they were converted from.`);
