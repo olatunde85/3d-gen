@@ -14,7 +14,7 @@
  */
 import { CLIPS, clipById } from '../core/anim/clips';
 import { loadMocap } from '../core/anim/clips/mocap-store';
-import { sewnVariant, type WearState } from '../core/garments';
+import { sewnStates, sewnVariant, type WearState } from '../core/garments';
 import { DEFAULT_PARAMS, type HumanParams } from '../core/params';
 import { loadSaved } from '../app/ui/store';
 import type { Ctx } from '../app/ui/context';
@@ -30,6 +30,7 @@ import { removeLook, restoreLook, saveLook, savedLooks, type Framing, type Saved
 import { addMuse, ownMuses, removeMuse, restoreMuse, setMusePicture, type OwnMuse } from './own-muses';
 import { readCharacterSettings } from '../app/character-file';
 import { encodeCharacter } from '../app/share';
+import { packOutfits, packSlot } from '../core/packs/garments';
 import { EARRING_OPTIONS, GLASSES, HATS, BAGS, JEWELLERY, METALS as METAL_OPTIONS, applyGlasses, applyHat, glassesOf, hatOf, toggleAccessory } from '../app/ui/quick-data';
 
 const SLOT_NAMES: Record<Slot, string> = { top: 'Top', jacket: 'Layer', bottom: 'Bottom', shoes: 'Shoes' };
@@ -427,6 +428,30 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     if (!sockShoes(q.shoes)) return el('div', { className: 'crow' }, gtitle('Socks', q.shoes === 'none' ? 'with shoes' : 'these shoes have their own'));
     return el('div', { className: 'crow' }, gtitle('Socks'), el('div', { className: 'chips' }, chips(SOCKS, (id) => now === id, (id) => { if (id !== now) change(put(id)); }), ...sws));
   };
+  /** Pack garments of a slot (Ara's belts and bags), as chips. */
+  const packChips = (slot: 'belt' | 'bag') => packOutfits().filter((o) => o.slot === slot).map((o) => ({ id: o.id, label: o.name }));
+  const without = (q: HumanParams, slot: 'belt' | 'bag') => q.accessories.filter((a) => packSlot(a) !== slot);
+  /** One belt or none: it sits in the bottom's waistband. */
+  const beltRow = (q: HumanParams) => {
+    const belts = packChips('belt');
+    if (!belts.length) return null;
+    const now = q.accessories.find((a) => packSlot(a) === 'belt') ?? 'none';
+    // A top worn out hangs over the belt: say so, or picking one seems to do nothing.
+    const worn = q.garmentStyles[q.top]?.wear ?? [];
+    const hidden = now !== 'none' && q.top !== 'none' && sewnStates(q.top).includes('tucked') && !worn.includes('tucked') && !worn.includes('halfTucked');
+    return el('div', { className: 'crow' }, gtitle('Belt', hidden ? 'under the top: tuck it in to show it' : undefined), chips([{ id: 'none', label: 'None' }, ...belts], (id) => now === id,
+      (id) => { if (id !== now) change({ accessories: [...without(p(), 'belt'), ...(id !== 'none' ? [id] : [])] }); }));
+  };
+  /** One bag at a time: a carried bag (held as Ara's own are) or one of Ara's pack bags, each taking the other's place. */
+  const bagRow = (q: HumanParams) => {
+    const packBag = q.accessories.find((a) => packSlot(a) === 'bag');
+    const now = packBag ?? q.carry;
+    return el('div', { className: 'crow' }, gtitle('Bag'), chips([...STYLE_BAGS, ...packChips('bag')], (id) => now === id, (id) => {
+      if (id === now) return;
+      const isPack = !!packSlot(id);
+      change({ carry: (isPack ? 'none' : id) as HumanParams['carry'], accessories: [...without(p(), 'bag'), ...(isPack ? [id] : [])] });
+    }));
+  };
   const extrasTab = (box: HTMLElement) => {
     const q = p();
     box.append(
@@ -437,7 +462,8 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
         socksRow(q),
         el('div', { className: 'crow' }, gtitle('Glasses'), chips(GLASSES, (id) => glassesOf(q) === id, (id) => change(applyGlasses(p(), id)))),
         el('div', { className: 'crow' }, gtitle('Hat'), chips(STYLE_HATS, (id) => hatOf(q) === id, (id) => change(applyHat(p(), id)))),
-        el('div', { className: 'crow' }, gtitle('Bag'), chips(STYLE_BAGS, (id) => q.carry === id, (id) => change({ carry: id as HumanParams['carry'] }))),
+        ...[beltRow(q)].filter((x): x is HTMLDivElement => !!x),
+        bagRow(q),
         el('div', { className: 'crow' }, gtitle('Jewellery', 'pick any'), chips(STYLE_JEWELLERY, (id) => q.accessories.includes(id), (id) => change(toggleAccessory(p(), id))))));
   };
   /** A square picture of the character's head as the stage shows it now, for a muse's card. */
@@ -869,6 +895,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     const label = (list: { id: string; label: string }[], id: string) => (id !== 'none' ? list.find((o) => o.id === id)?.label : undefined);
     const extras = [
       label(GLASSES, glassesOf(q)), label(STYLE_HATS, hatOf(q))?.toLowerCase(), label(STYLE_BAGS, q.carry)?.toLowerCase(),
+      ...packOutfits().filter((o) => (o.slot === 'belt' || o.slot === 'bag') && q.accessories.includes(o.id)).map((o) => o.name.toLowerCase()),
       q.earrings !== 'none' ? `${q.earringMetal} ${label(EARRING_OPTIONS, q.earrings)?.toLowerCase()}` : undefined,
       ...STYLE_JEWELLERY.filter((j) => q.accessories.includes(j.id)).map((j) => j.label.toLowerCase()),
     ].filter((x): x is string => !!x).map((x, i) => (i ? x : x[0].toUpperCase() + x.slice(1)));

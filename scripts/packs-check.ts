@@ -808,6 +808,17 @@ await check('a pack belt goes round the bottom, and bags are held or worn', asyn
   assert.equal(both.mesh.materials.filter((m) => m.name === 'Bag').length, 1, 'the chosen tote takes the hand from the briefcase');
   assert.deepEqual(both.mesh.materials.map((m) => m.name), held.mesh.materials.map((m) => m.name), 'and the briefcase is put away');
 });
+await check('a plain strap, with points only along its edges, is laid round the bottom too', async () => {
+  const { intoWaistband } = await import('../src/core/sewn-fit');
+  // A bottom: a round waist of radius 1.5 dm up to 10.5 dm. A strap made inside it (1.2 dm), with no point across its middle.
+  const ring = (r: number, ys: number[], n = 48) => Float32Array.from(ys.flatMap((y) => Array.from({ length: n }, (_, i) => [r * Math.sin((2 * Math.PI * i) / n), y, r * Math.cos((2 * Math.PI * i) / n)]).flat()));
+  const bottom = ring(1.5, Array.from({ length: 31 }, (_, i) => 9 + i * 0.05)), strap = ring(1.2, [9.8, 10.15]);
+  intoWaistband(strap, bottom);
+  for (let i = 0; i < strap.length; i += 3) {
+    const r = Math.hypot(strap[i], strap[i + 2]);
+    assert.ok(Math.abs(r - 1.53) < 0.02, `the strap lies just outside the waist, at ${r.toFixed(3)} dm`);
+  }
+});
 await check('pack garments go on in place of what is worn in their slot', () => {
   const set: HumanParams = { ...DEFAULT_PARAMS, ...PRESETS['The Female Executive'] };
   assert.deepEqual(wearPackGarment(adventurer, 'test-slots/shoes'), { shoes: 'test-slots/shoes' });

@@ -577,16 +577,27 @@ export function intoWaistband(P: Float32Array, bottom: Float32Array, over: Float
   // At three heights across the belt (its bottom edge, middle and top), per angle: the bottom's outline there and the
   // belt's own innermost point, so the belt follows the waistband's taper and keeps its relief.
   const T = [0, 0.5, 1], H = 0.1, out = T.map(() => new Float64Array(A).fill(NaN)), own = T.map(() => new Float64Array(A).fill(Infinity));
-  const level = (y: number, a: number) => (hi[a] > lo[a] ? Math.min(1, Math.max(0, (y - lo[a]) / (hi[a] - lo[a]))) : 0.5);
+  // Across the belt, read between angles (not by the nearest one), or the belt steps where its height range changes,
+  // as beside a buckle taller than the strap.
+  const level = (y: number, x: number, z: number) => { const l = at(lo, x, z), h = at(hi, x, z); return h > l ? Math.min(1, Math.max(0, (y - l) / (h - l))) : 0.5; };
   for (let i = 0; i < bottom.length; i += 3) {
     const a = bin(bottom[i], bottom[i + 2]), d = Math.hypot(bottom[i] - cx, bottom[i + 2] - cz);
     T.forEach((t, k) => { if (Math.abs(bottom[i + 1] - (lo[a] + t * (hi[a] - lo[a]))) < H && !(out[k][a] >= d)) out[k][a] = d; });
   }
   for (let i = 0; i < n; i++) {
-    const a = bin(P[i * 3], P[i * 3 + 2]), t = level(P[i * 3 + 1], a), d = Math.hypot(P[i * 3] - cx, P[i * 3 + 2] - cz);
+    const a = bin(P[i * 3], P[i * 3 + 2]), t = level(P[i * 3 + 1], P[i * 3], P[i * 3 + 2]), d = Math.hypot(P[i * 3] - cx, P[i * 3 + 2] - cz);
     T.forEach((tk, k) => { if (Math.abs(t - tk) <= 0.3) own[k][a] = Math.min(own[k][a], d); });
   }
   for (const v of own) for (let a = 0; a < A; a++) if (v[a] === Infinity) v[a] = NaN;
+  // A plain strap has points only along its edges: across its middle it lies between them, so what is there (a prong,
+  // a tail's tip) is relief on it, never the strap itself; where a level has nothing, it lies between the others.
+  for (let a = 0; a < A; a++) {
+    if (Number.isFinite(own[0][a]) && Number.isFinite(own[2][a])) own[1][a] = Math.min(Number.isFinite(own[1][a]) ? own[1][a] : Infinity, (own[0][a] + own[2][a]) / 2);
+    const has = own.map((v) => Number.isFinite(v[a]));
+    if (has.every(Boolean) || !has.some(Boolean)) continue;
+    const known = own.filter((_, k) => has[k]).map((v) => v[a]), mid = known.reduce((s, x) => s + x, 0) / known.length;
+    own.forEach((v, k) => { if (!has[k]) v[a] = mid; });
+  }
   if (!out.every((v) => round(v, 2)) || !own.every((v) => round(v, 1))) return;
   const shift = T.map((_, k) => { const v = new Float64Array(A); for (let a = 0; a < A; a++) v[a] = out[k][a] + gap - own[k][a]; round(v, 1); return v; });
   // A top hanging over the bottom across the belt's height: the belt stays under it.
@@ -600,7 +611,7 @@ export function intoWaistband(P: Float32Array, bottom: Float32Array, over: Float
   for (let i = 0; i < n; i++) {
     const x = P[i * 3], z = P[i * 3 + 2], d = Math.hypot(x - cx, z - cz);
     if (d < 1e-6) continue;
-    const a = bin(x, z), t = level(P[i * 3 + 1], a), k = t < 0.5 ? 0 : 1, f0 = (t - T[k]) / 0.5;
+    const a = bin(x, z), t = level(P[i * 3 + 1], x, z), k = t < 0.5 ? 0 : 1, f0 = (t - T[k]) / 0.5;
     let want = d + at(shift[k], x, z) * (1 - f0) + at(shift[k + 1], x, z) * f0;
     if (Number.isFinite(hang[a])) want = Math.min(want, hang[a] - 0.03);
     P[i * 3] = cx + ((x - cx) * want) / d;
