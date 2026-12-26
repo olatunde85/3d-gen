@@ -26,15 +26,16 @@ export type SewnSlot = 'top' | 'bottom' | 'outer' | 'dress';
 
 /**
  * How a piece can be worn: `tucked` (a top inside the bottom) and `halfTucked` (only the wearer's left front tail inside
- * it), one or the other, are done by the fitting; the others pick a variant.
+ * it), one or the other, are done by the fitting; the others pick a variant. A polo made with its top button undone
+ * has a `buttoned` version, one made buttoned up an `unbuttoned` one.
  */
-export const WEAR_STATES = ['tucked', 'halfTucked', 'open', 'long', 'rolled', 'cuffed'] as const;
+export const WEAR_STATES = ['tucked', 'halfTucked', 'open', 'long', 'rolled', 'cuffed', 'buttoned', 'unbuttoned'] as const;
 export type WearState = (typeof WEAR_STATES)[number];
 export type SewnStates = Partial<Record<WearState, string>>;
 /** What each wear state is called in the apps. */
-export const WEAR_LABELS: Record<WearState, string> = { tucked: 'Tucked in', halfTucked: 'Half tucked', open: 'Open', long: 'Longer sleeves', rolled: 'Rolled sleeves', cuffed: 'Cuffed' };
+export const WEAR_LABELS: Record<WearState, string> = { tucked: 'Tucked in', halfTucked: 'Half tucked', open: 'Open', long: 'Longer sleeves', rolled: 'Rolled sleeves', cuffed: 'Cuffed', buttoned: 'Buttoned up', unbuttoned: 'Unbuttoned' };
 /** Wear states of which a piece is worn in one at most. */
-export const WEAR_EXCLUSIVE: readonly (readonly WearState[])[] = [['tucked', 'halfTucked']];
+export const WEAR_EXCLUSIVE: readonly (readonly WearState[])[] = [['tucked', 'halfTucked'], ['buttoned', 'unbuttoned']];
 /** The states of `wear`, in the order of WEAR_STATES, without any another state before it rules out (tucked over half tucked). */
 export const wearStates = (wear: readonly string[]): WearState[] => {
   const on = WEAR_STATES.filter((w) => wear.includes(w));

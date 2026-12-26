@@ -36,11 +36,11 @@ import { EARRING_OPTIONS, GLASSES, HATS, BAGS, JEWELLERY, METALS as METAL_OPTION
 const SLOT_NAMES: Record<Slot, string> = { top: 'Top', jacket: 'Layer', bottom: 'Bottom', shoes: 'Shoes' };
 const SLOTS: Slot[] = ['top', 'jacket', 'bottom', 'shoes'];
 /** A way of wearing that turns on and off: its group's title and the card names for off and on. */
-const TOGGLES: [WearState, string, string, string][] = [['open', 'Front', 'Closed', 'Open'], ['rolled', 'Sleeves', 'Down', 'Rolled'], ['long', 'Sleeves', 'Short', 'Long'], ['cuffed', 'Hems', 'Plain', 'Cuffed']];
+const TOGGLES: [WearState, string, string, string][] = [['open', 'Front', 'Closed', 'Open'], ['rolled', 'Sleeves', 'Down', 'Rolled'], ['long', 'Sleeves', 'Short', 'Long'], ['cuffed', 'Hems', 'Plain', 'Cuffed'], ['buttoned', 'Collar', 'Unbuttoned', 'Buttoned'], ['unbuttoned', 'Collar', 'Buttoned', 'Unbuttoned']];
 /** Short names for the ways of wearing, under a piece's name. */
-const WEAR_WORDS: Record<WearState, string> = { tucked: 'tucked', halfTucked: 'half tuck', open: 'open', long: 'long sleeves', rolled: 'rolled', cuffed: 'cuffed' };
+const WEAR_WORDS: Record<WearState, string> = { tucked: 'tucked', halfTucked: 'half tuck', open: 'open', long: 'long sleeves', rolled: 'rolled', cuffed: 'cuffed', buttoned: 'buttoned', unbuttoned: 'unbuttoned' };
 /** Short words for each choice on a way-to-wear card (off, on). */
-const CARD_WORDS: Partial<Record<WearState, [string, string]>> = { open: ['Closed', 'Open'], rolled: ['Unrolled', 'Rolled'], long: ['Short sleeve', 'Long sleeve'], cuffed: ['Plain hem', 'Cuffed'] };
+const CARD_WORDS: Partial<Record<WearState, [string, string]>> = { open: ['Closed', 'Open'], rolled: ['Unrolled', 'Rolled'], long: ['Short sleeve', 'Long sleeve'], cuffed: ['Plain hem', 'Cuffed'], buttoned: ['Unbuttoned', 'Buttoned'], unbuttoned: ['Buttoned', 'Unbuttoned'] };
 const VIEWS: [string, number][] = [['Front', 0], ['¾', -28], ['Side', -90], ['Back', 180]];
 const MOVES: [string, string][] = [['Stand', 'idle'], ['Walk', 'walk'], ['Turn', 'turn']];
 const FRAMINGS: [Framing, string][] = [['full', 'Full body'], ['portrait', 'Portrait'], ['feet', 'Footwear']];

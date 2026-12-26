@@ -40,7 +40,7 @@ for(const input of ['{bad','null',JSON.stringify({kind:'ara-studio',version:2}),
  assert.equal(read({outfit:'none',top:'t_dress'}).top,'t_dress');
  for(const params of [{jacket:'t_dress'},{top:'t_coat'},{garmentStyles:{t_tee:{wear:['inside-out']}}},{garmentStyles:{t_tee:{wear:'tucked'}}},{garmentStyles:{t_tee:{wear:['tucked','tucked']}}},{garmentStyles:{t_tee:{wear:['tucked','halfTucked']}}}])assert.throws(()=>read(params),JSON.stringify(params));
  const styles=(characterSchema(sewnCat).properties.params.properties as Record<string,any>).garmentStyles;
- assert.ok(styles.propertyNames.enum.includes('t_coat'));assert.deepEqual(styles.additionalProperties.properties.wear.items.enum,['tucked','halfTucked','open','long','rolled','cuffed']);
+ assert.ok(styles.propertyNames.enum.includes('t_coat'));assert.deepEqual(styles.additionalProperties.properties.wear.items.enum,['tucked','halfTucked','open','long','rolled','cuffed','buttoned','unbuttoned']);
  assert.equal(sanitizeParams({...DEFAULT_PARAMS,garmentStyles:{t_tee:{wear:['tucked','bogus']}}}as never).garmentStyles.t_tee.wear?.join(),'tucked');
  assert.deepEqual(read({outfit:'none',top:'t_tee',bottom:'suit_trousers',garmentStyles:{t_tee:{wear:['halfTucked']}}}).garmentStyles.t_tee.wear,['halfTucked']);
  // Tucked and half tucked are worn one at a time: saved settings with both keep the full tuck.
