@@ -429,7 +429,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     return el('div', { className: 'crow' }, gtitle('Socks'), el('div', { className: 'chips' }, chips(SOCKS, (id) => now === id, (id) => { if (id !== now) change(put(id)); }), ...sws));
   };
   /** Pack garments of a slot (Ara's belts and bags), as chips. */
-  const packChips = (slot: 'belt' | 'bag') => packOutfits().filter((o) => o.slot === slot).map((o) => ({ id: o.id, label: o.name }));
+  const packChips = (slot: 'belt' | 'bag' | 'hat') => packOutfits().filter((o) => o.slot === slot).map((o) => ({ id: o.id, label: o.name }));
   const without = (q: HumanParams, slot: 'belt' | 'bag') => q.accessories.filter((a) => packSlot(a) !== slot);
   /** One belt or none: it sits in the bottom's waistband. */
   const beltRow = (q: HumanParams) => {
@@ -456,6 +456,14 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
       change({ carry: (isPack ? 'none' : id) as HumanParams['carry'], accessories: [...without(p(), 'bag'), ...(isPack ? [id] : [])] });
     }));
   };
+  /** One of Ara's pack hats or none. */
+  const hatRow = (q: HumanParams) => {
+    const hats = packChips('hat');
+    if (!hats.length) return null;
+    const now = q.hat.includes('/') ? q.hat : 'none';
+    return el('div', { className: 'crow' }, gtitle('Hat'), chips([{ id: 'none', label: 'None' }, ...hats], (id) => now === id,
+      (id) => { if (id !== now) change({ hat: id as HumanParams['hat'] }); }));
+  };
   const extrasTab = (box: HTMLElement) => {
     const q = p();
     box.append(
@@ -466,6 +474,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
         socksRow(q),
         ...[beltRow(q)].filter((x): x is HTMLDivElement => !!x),
         bagRow(q),
+        ...[hatRow(q)].filter((x): x is HTMLDivElement => !!x),
         ...stockRows(q)));
   };
   /**
@@ -477,7 +486,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     const named = (list: { id: string; label: string }[], id: string) => list.filter((o) => o.id === id);
     const rows = [
       glasses !== 'none' && el('div', { className: 'crow' }, gtitle('Glasses'), chips([{ id: 'none', label: 'None' }, ...named(GLASSES, glasses)], (id) => glasses === id, (id) => change(applyGlasses(p(), id)))),
-      hat !== 'none' && el('div', { className: 'crow' }, gtitle('Hat'), chips([{ id: 'none', label: 'None' }, ...named(HATS, hat)], (id) => hat === id, (id) => change(applyHat(p(), id)))),
+      hat !== 'none' && !hat.includes('/') && el('div', { className: 'crow' }, gtitle('Hat'), chips([{ id: 'none', label: 'None' }, ...named(HATS, hat)], (id) => hat === id, (id) => change(applyHat(p(), id)))),
       jewellery.length > 0 && el('div', { className: 'crow' }, gtitle('Jewellery', 'tap to take off'), chips(jewellery, () => true, (id) => change(toggleAccessory(p(), id)))),
     ];
     return rows.filter((x): x is HTMLDivElement => !!x);
@@ -911,7 +920,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     const label = (list: { id: string; label: string }[], id: string) => (id !== 'none' ? list.find((o) => o.id === id)?.label : undefined);
     const extras = [
       label(GLASSES, glassesOf(q)), label(STYLE_HATS, hatOf(q))?.toLowerCase(), label(STYLE_BAGS, q.carry)?.toLowerCase(),
-      ...packOutfits().filter((o) => (o.slot === 'belt' || o.slot === 'bag') && q.accessories.includes(o.id)).map((o) => o.name.toLowerCase()),
+      ...packOutfits().filter((o) => ((o.slot === 'belt' || o.slot === 'bag') && q.accessories.includes(o.id)) || (o.slot === 'hat' && q.hat === o.id)).map((o) => o.name.toLowerCase()),
       q.earrings !== 'none' ? `${q.earringMetal} ${label(EARRING_OPTIONS, q.earrings)?.toLowerCase()}` : undefined,
       ...STYLE_JEWELLERY.filter((j) => q.accessories.includes(j.id)).map((j) => j.label.toLowerCase()),
     ].filter((x): x is string => !!x).map((x, i) => (i ? x : x[0].toUpperCase() + x.slice(1)));

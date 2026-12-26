@@ -33,7 +33,7 @@ const base = { lib, cat: lib.catalog, viewer, engine, store };
 const gen = generation(base);
 const wardrobe = await loadWardrobe(assetsUrl, lib.catalog);
 // Ara's belts and bags come as packs beside the wardrobe; where they aren't served, the rows have only the built-in pieces.
-await Promise.all(['ara-belts', 'ara-bags'].map((n) => loadPack(`${assetsUrl}style/${n}.ara-pack.json`, { replace: true }).catch(() => undefined)));
+await Promise.all(['ara-belts', 'ara-bags', 'ara-hats'].map((n) => loadPack(`${assetsUrl}style/${n}.ara-pack.json`, { replace: true }).catch(() => undefined)));
 const previews = new Previews(lib, engine, gen.whenIdle, () => clipById.get('idle') ?? null);
 lookbook({ ...base, whenIdle: gen.whenIdle, playClip: () => {} }, wardrobe, history(store), previews);
 openPicture({ lib, engine, whenIdle: gen.whenIdle });

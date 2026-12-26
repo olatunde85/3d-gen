@@ -130,6 +130,68 @@ function lowBody(mesh: PolyMesh, proxy: Pack<ProxyMeta>, baseFaces: Uint32Array,
   return compact(mesh, (_f, corners) => corners.some((v) => visible[v]));
 }
 
+/**
+ * Hair under a hat. Hair within 12 cm above the brim stays (trimming whole cards that start on the crown left
+ * long hair as a cut ledge with a gap above it): above the brim its points are drawn inside the hat (no further from
+ * the head's middle, in each direction, than the hat less 6 mm), where the hat hides them; below it they are drawn in
+ * round the hat's middle to its lowest band (less 4 mm), wholly at the brim and less and less down to 15 cm below, so
+ * the hair falls from under the hat. A wide brim draws nothing in.
+ */
+function tuckUnder(m: PolyMesh, covers: PolyMesh[], brim: number): PolyMesh {
+  const A = 48, band = new Float32Array(A), FADE = 0.15, AZ = 32, EL = 16, shell = new Float32Array(AZ * EL);
+  let cx = 0, cz = 0, n = 0;
+  for (const c of covers) for (let i = 0; i < c.positions.length; i += 3) { cx += c.positions[i]; cz += c.positions[i + 2]; n++; }
+  if (!n) return m;
+  cx /= n; cz /= n;
+  const cy = brim + 0.05;
+  const bin = (dx: number, dz: number) => ((Math.atan2(dz, dx) / (2 * Math.PI)) * A + A) % A;
+  const cell = (dx: number, dy: number, dz: number) => {
+    const az = Math.floor(((Math.atan2(dz, dx) / (2 * Math.PI)) * AZ + AZ) % AZ) % AZ;
+    const el = Math.min(EL - 1, Math.max(0, Math.floor(((Math.atan2(dy, Math.hypot(dx, dz)) / Math.PI) + 0.5) * EL)));
+    return el * AZ + az;
+  };
+  for (const c of covers) for (let i = 0; i < c.positions.length; i += 3) {
+    const dx = c.positions[i] - cx, dy = c.positions[i + 1] - cy, dz = c.positions[i + 2] - cz;
+    const k = cell(dx, dy, dz);
+    shell[k] = Math.max(shell[k], Math.hypot(dx, dy, dz));
+    if (c.positions[i + 1] > brim + 0.03) continue;
+    const b = Math.floor(bin(dx, dz)) % A;
+    band[b] = Math.max(band[b], Math.hypot(dx, dz));
+  }
+  if (!band.some((r) => r > 0)) return m;
+  // Bins the hat's points missed take their neighbours' radius.
+  for (let pass = 0; pass < A && band.some((r) => r === 0); pass++) {
+    const was = band.slice();
+    for (let k = 0; k < A; k++) if (!was[k]) band[k] = Math.max(was[(k + A - 1) % A], was[(k + 1) % A]);
+  }
+  for (let pass = 0; pass < AZ && shell.some((r) => r === 0); pass++) {
+    const was = shell.slice();
+    for (let k = 0; k < shell.length; k++) if (!was[k]) {
+      const az = k % AZ, el = (k - az) / AZ;
+      shell[k] = Math.max(was[el * AZ + (az + 1) % AZ], was[el * AZ + (az + AZ - 1) % AZ], el > 0 ? was[k - AZ] : 0, el < EL - 1 ? was[k + AZ] : 0);
+    }
+  }
+  const P = Float32Array.from(m.positions);
+  for (let i = 0; i < P.length; i += 3) {
+    const dx = P[i] - cx, dz = P[i + 2] - cz;
+    if (P[i + 1] >= brim) {
+      const dy = P[i + 1] - cy, d = Math.hypot(dx, dy, dz), allow = shell[cell(dx, dy, dz)] - 0.006;
+      if (d > allow && d > 1e-6) { const s = Math.max(0, allow) / d; P[i] = cx + dx * s; P[i + 1] = cy + dy * s; P[i + 2] = cz + dz * s; }
+      // Still outside the brim's band (a shell cell low on the side): drawn in to it as below.
+    }
+    let t = (P[i + 1] - (brim - FADE)) / FADE;
+    if (t <= 0) continue;
+    t = Math.min(1, t); t = t * t * (3 - 2 * t);
+    const ex = P[i] - cx, ez = P[i + 2] - cz, r = Math.hypot(ex, ez);
+    const f = bin(ex, ez), k0 = Math.floor(f) % A, w = f - Math.floor(f);
+    const allow = band[k0] * (1 - w) + band[(k0 + 1) % A] * w - 0.004;
+    if (r <= allow || r < 1e-6) continue;
+    const s = 1 - t * (1 - allow / r);
+    P[i] = cx + ex * s; P[i + 2] = cz + ez * s;
+  }
+  return { ...m, positions: P };
+}
+
 function proxyMesh(proxy: Pack<ProxyMeta>, coords: Float32Array, skin?: Skin, deltas?: Float32Array[]): PolyMesh {
   const a = proxy.arrays as Record<string, Uint8Array & Uint32Array & Float32Array>;
   const positions = fit(proxy, coords);
@@ -800,14 +862,14 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   if (hatMesh && hat?.file?.startsWith('packs/')) hatMesh = rigidOn(hatMesh, skull);
   // Lowest point of anything covering the crown: hair above it is trimmed.
   let brim = Infinity;
-  for (const m of [hatMesh, ...gparts.filter((g) => g.headwear).map((g) => g.mesh)])
-    if (m) for (let i = 1; i < m.positions.length; i += 3) brim = Math.min(brim, m.positions[i]);
+  const covers = [hatMesh, ...gparts.filter((g) => g.headwear).map((g) => g.mesh)].filter((m): m is PolyMesh => !!m);
+  for (const m of covers) for (let i = 1; i < m.positions.length; i += 3) brim = Math.min(brim, m.positions[i]);
   if (pHair && hair && !gparts.some((g) => g.hidesHair)) {
     const mat = toMaterial(hair.material!);
     let m = proxyMesh(pHair, coords, bskin, faceD);
     if (brim < Infinity) {
       const P = m.positions;
-      m = compact(m, (_, c) => c.reduce((s, v) => s + P[v * 3 + 1], 0) / c.length < brim + 0.05);
+      m = tuckUnder(compact(m, (_, c) => c.some((v) => P[v * 3 + 1] < brim + 0.12)), covers, brim);
     }
     // A chosen colour dyes the hair's grey copy (keeping its strands); white keeps the hair as made.
     const dyed = hair.material?.dye && p.hairTint.toLowerCase() !== '#ffffff';
@@ -817,7 +879,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     let m = hm;
     if (brim < Infinity) {
       const P = m.positions;
-      m = compact(m, (_, c) => c.reduce((s, v) => s + P[v * 3 + 1], 0) / c.length < brim + 0.05);
+      m = tuckUnder(compact(m, (_, c) => c.some((v) => P[v * 3 + 1] < brim + 0.12)), covers, brim);
     }
     if (m.faceSizes.length) parts.push([skinTo(m, skull), mat]);
   }
