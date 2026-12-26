@@ -149,6 +149,13 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
 .muse .face.yours { border: 1px dashed var(--border-2); }
 .muse b { flex: none; display: block; margin-top: 6px; font-size: 12px; line-height: 14px; }
 .muse small { flex: none; display: block; color: var(--faint); font-size: 10.5px; line-height: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hstrip > .own { position: relative; min-width: 0; display: flex; flex-direction: column; }
+.own > .muse { display: flex; flex-direction: column; width: 100%; min-width: 0; text-align: left; }
+.own .remove { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; border-radius: 50%; background: rgba(9, 9, 11, .62); color: #e4e4e7; font-size: 14px; line-height: 20px; }
+.own .remove:hover { background: rgba(9, 9, 11, .9); color: #fff; }
+.muse-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.muse-actions .pill { padding: 6px 12px; font-size: 12px; background: none; cursor: pointer; }
+.muse-actions .pill:hover { border-color: var(--muted); }
 
 /* The pose & set tab */
 .opts { display: grid; gap: 6px; margin-top: 9px; }
@@ -178,6 +185,8 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
 /* The note after a swap that took other pieces off, or untucked the top */
 .swap-note { position: absolute; left: 50%; bottom: 18px; z-index: 3; translate: -50% 6px; max-width: min(460px, calc(100% - 300px)); padding: 8px 14px; border-radius: 10px; background: rgba(9, 9, 11, .78); backdrop-filter: blur(8px); font-size: 12.5px; line-height: 1.4; color: var(--text); text-align: center; opacity: 0; pointer-events: none; transition: opacity .25s, translate .25s; }
 .swap-note.show { opacity: 1; translate: -50% 0; }
+.swap-note.show:has(button) { pointer-events: auto; }
+.swap-note button { margin-left: 4px; color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 @media (max-width: 760px) { .swap-note { bottom: 72px; max-width: calc(100% - 28px); width: max-content; } }
 
 /* Saved looks: in the lineup under Saved, the first card saves the look as it is */

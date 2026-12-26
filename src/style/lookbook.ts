@@ -4,7 +4,8 @@
  * The panel starts with the look (its name and a line about it), then three tabs:
  *  - Outfit: the pieces worn, one row each. The open row shows the piece's colours, the ways it can be worn (picture
  *    cards of the character worn that way) and the pieces it can be swapped for; shoes show every pair.
- *  - Muse: who wears it.
+ *  - Muse: who wears it: Ara Style's muses, the user's own (brought in from the builder's saved settings), and the
+ *    builder's character. The muse wearing the look can be opened in the builder, clothes and all.
  *  - Pose & set: standing, walking, turning or a pose, and the set.
  *
  * Everything changes the character at once (a card's picture shows what it will do, there is nothing to confirm),
@@ -26,6 +27,9 @@ import { fitCheck, type PosterLook } from './poster';
 import { captureBar } from './capture';
 import { findMarks, withoutMarks } from './mark';
 import { removeLook, restoreLook, saveLook, savedLooks, type Framing, type SavedLook } from './saved';
+import { addMuse, ownMuses, removeMuse, restoreMuse, setMusePicture, type OwnMuse } from './own-muses';
+import { readCharacterSettings } from '../app/character-file';
+import { encodeCharacter } from '../app/share';
 import { EARRING_OPTIONS, GLASSES, HATS, BAGS, JEWELLERY, METALS as METAL_OPTIONS, applyGlasses, applyHat, glassesOf, hatOf, toggleAccessory } from '../app/ui/quick-data';
 
 const SLOT_NAMES: Record<Slot, string> = { top: 'Top', jacket: 'Layer', bottom: 'Bottom', shoes: 'Shoes' };
@@ -163,7 +167,9 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     return b && !b.imported ? { id: 'yours', name: 'Yours', about: 'Your character from the builder', params: bodyParams(b, DEFAULT_PARAMS), picture: '' } : undefined;
   };
   const bodies = new Map(w.muses.map((m) => [m.id, bodyParams(m.params, DEFAULT_PARAMS)]));
-  const muses = () => { const y = yours(); return [...w.muses, ...(y ? [y] : [])]; };
+  let own = ownMuses();
+  const muses = (): Muse[] => { const y = yours(); return [...w.muses, ...own, ...(y ? [y] : [])]; };
+  const isOwn = (m: Muse) => own.some((x) => x.id === m.id);
   const bodyOf = (m: Muse) => bodies.get(m.id) ?? m.params;
   const museNow = () => muses().find((m) => hasBody(p(), bodyOf(m)));
   const wearerOf = (m: Muse) => ((m.params.gender ?? 1) < 0.5 ? 'women' : 'men');
@@ -434,14 +440,58 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
         el('div', { className: 'crow' }, gtitle('Bag'), chips(STYLE_BAGS, (id) => q.carry === id, (id) => change({ carry: id as HumanParams['carry'] }))),
         el('div', { className: 'crow' }, gtitle('Jewellery', 'pick any'), chips(STYLE_JEWELLERY, (id) => q.accessories.includes(id), (id) => change(toggleAccessory(p(), id))))));
   };
+  /** A square picture of the character's head as the stage shows it now, for a muse's card. */
+  const portrait = () => {
+    const W = 120, c = el('canvas', { width: W, height: W }), g = c.getContext('2d')!, src = viewer.canvasElement, r = viewer.characterRect(0.02);
+    g.fillStyle = '#d9c3b0'; g.fillRect(0, 0, W, W);
+    // The head is about the top seventh of the figure; off the canvas (a close framing) there is nothing to take.
+    if (!r || r.y < 0) return '';
+    const sz = r.h * 0.16;
+    g.drawImage(src, r.x + r.w / 2 - sz / 2, r.y, sz, sz, 0, 0, W, W);
+    return c.toDataURL('image/jpeg', 0.85);
+  };
+  /** Brings a character in from the builder's saved settings, keeps it as a muse, and dresses it. */
+  const importMuse = async (file: File) => {
+    try {
+      if (file.size > 100_000) throw Error('Use a character file smaller than 100 KB.');
+      const q = readCharacterSettings(await file.text(), ctx.cat);
+      const name = q.name?.trim() || file.name.replace(/\.ara-character\.json$|\.json$/i, '') || 'My muse';
+      const m = addMuse({ name, about: 'From the builder', params: bodyParams(q, DEFAULT_PARAMS), picture: '' });
+      if (!m) throw Error('This browser has no room for another muse. Remove one first.');
+      own = ownMuses();
+      const was = outfitNow(), from = st.look;
+      change(museFor(m));
+      if (st.look !== from) note(`${m.name} wears ${look()?.name ?? 'a look'} instead: those pieces are cut for ${wearerOf(m) === 'women' ? 'men' : 'women'}.`);
+      else { tellChanges(was, null); note(`${m.name} is kept under Muse in this browser.`); }
+      await ctx.whenIdle();
+      await viewer.texturesReady();
+      await new Promise((go) => setTimeout(go, 300));
+      const pic = portrait();
+      if (pic) setMusePicture(m.id, pic);
+      own = ownMuses();
+      renderPanel();
+    } catch (e) {
+      note(e instanceof Error ? e.message : 'That file is not an Ara character.');
+    }
+  };
+  const museFile = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
+  museFile.addEventListener('change', () => { const f = museFile.files?.[0]; museFile.value = ''; if (f) void importMuse(f); });
+  document.body.append(museFile);
+  /** Opens the builder in a new tab with the character as it is here: the muse and everything it wears. */
+  const openInBuilder = async () => {
+    await ctx.whenIdle();
+    const url = new URL(`${import.meta.env.BASE_URL}app/`, location.href);
+    url.hash = new URLSearchParams({ c: encodeCharacter(p()), detail: p().detail }).toString();
+    window.open(url.href, '_blank', 'noopener');
+  };
   const museTab = (box: HTMLElement) => {
     const now = museNow();
-    box.append(el('p', { className: 'tabnote', textContent: 'Who wears it. The clothes stay on.' }), strip('muses', muses().map((m) => {
+    const card = (m: Muse) => {
       const on = m.id === now?.id;
       const b = el('button', { className: `muse${on ? ' on' : ''}`, title: `${m.name} · ${m.about}` });
       const face = el('span', { className: `face${m.picture ? '' : ' yours'}` });
       if (m.picture) face.style.backgroundImage = `url(${m.picture})`;
-      else face.textContent = 'You';
+      else face.textContent = m.id === 'yours' ? 'You' : m.name.slice(0, 1).toUpperCase();
       b.append(face, el('b', { textContent: m.name }), el('small', { textContent: m.about }));
       b.addEventListener('click', () => {
         if (on) return;
@@ -451,8 +501,27 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
         if (st.look !== from) note(`${m.name} wears ${look()?.name ?? 'a look'} instead: those pieces are cut for ${wearerOf(m) === 'women' ? 'men' : 'women'}.`);
         else tellChanges(was, null);
       });
-      return b;
-    }), 1, 34, 84, 56));
+      if (!isOwn(m)) return b;
+      const x = el('button', { className: 'remove', textContent: '×', title: `Remove ${m.name}`, ariaLabel: `Remove ${m.name}` });
+      x.addEventListener('click', () => {
+        const kept = own.find((o) => o.id === m.id) as OwnMuse, at = removeMuse(m.id);
+        own = ownMuses();
+        renderPanel();
+        const back = el('button', { textContent: 'Put back' });
+        back.addEventListener('click', () => { restoreMuse(kept, at); own = ownMuses(); noteBox.classList.remove('show'); renderPanel(); });
+        noteBox.replaceChildren(el('span', { textContent: `Removed ${m.name}. ` }), back);
+        noteBox.classList.add('show');
+        clearTimeout(noteTimer);
+        noteTimer = window.setTimeout(() => noteBox.classList.remove('show'), 8000);
+      });
+      return el('div', { className: 'own' }, b, x);
+    };
+    const add = el('button', { className: 'pill', textContent: 'Import from the builder…', title: 'A character saved from the builder (Save character settings): it stays here as a muse' });
+    add.addEventListener('click', () => museFile.click());
+    const open = el('button', { className: 'pill', textContent: 'Open in the builder', title: 'This muse wearing this look, in the builder (a new tab)' });
+    open.addEventListener('click', () => void openInBuilder());
+    box.append(el('p', { className: 'tabnote', textContent: 'Who wears it. The clothes stay on.' }), strip('muses', muses().map(card), 1, 34, 84, 56),
+      el('div', { className: 'muse-actions' }, add, open));
   };
   // Folded arms, hands in pockets and both hands on the hips aren't lookbook poses (the user turned them down; one hand
   // on the hip stays); they stay in the clip library.
