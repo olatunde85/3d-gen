@@ -139,6 +139,63 @@ function lowBody(mesh: PolyMesh, proxy: Pack<ProxyMeta>, baseFaces: Uint32Array,
  * down), wholly at the edge and less and less down to 15 cm below, so the hair falls from under the hat. A wide brim
  * draws nothing in.
  */
+/**
+ * Long hair over sewn cloth (a jacket, a top): hair hanging behind the shoulders and back can sit at the cloth's depth
+ * and cut through it in jagged patches. Each hair point is measured off the skin (along the normal of the body point
+ * nearest it) against the outermost cloth over that body point; one inside it, or within `gap` of it, is set `gap`
+ * outside. The push is spread along the hair's own faces, so the strands rise smoothly from the neck instead of
+ * stepping out where the cloth starts.
+ */
+function hairOverCloth(m: PolyMesh, cloth: Float32Array[], coords: Float32Array, normals: Float32Array, fv: Uint32Array, grid: VertexGrid, gap: number) {
+  const nb = coords.length / 3, depth = new Float32Array(nb).fill(-Infinity);
+  const off = (P: Float32Array, i: number, v: number) => {
+    let d = 0;
+    for (let k = 0; k < 3; k++) d += (P[i * 3 + k] - coords[v * 3 + k]) * normals[v * 3 + k];
+    return d;
+  };
+  for (const P of cloth) for (let i = 0; i < P.length / 3; i++) {
+    const v = grid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v;
+    if (v !== undefined) depth[v] = Math.max(depth[v], off(P, i, v));
+  }
+  // over a body face, the cloth's depth is that of its most covered corner (the cloth's points are sparser than the skin's)
+  const was = Float32Array.from(depth);
+  for (let f = 0; f < fv.length / 4; f++) {
+    const c = fv.subarray(f * 4, f * 4 + 4), most = Math.max(was[c[0]], was[c[1]], was[c[2]], was[c[3]]);
+    for (const v of c) depth[v] = Math.max(depth[v], most);
+  }
+  const P = m.positions, n = P.length / 3, need = new Float32Array(n), dir = new Int32Array(n).fill(-1);
+  for (let i = 0; i < n; i++) {
+    const v = grid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v;
+    if (v === undefined || !Number.isFinite(depth[v])) continue;
+    dir[i] = v; need[i] = Math.max(0, depth[v] + gap - off(P, i, v));
+  }
+  // spread along the hair: each pass a point takes at least the mean of its face neighbours' push
+  const nbr: number[][] = Array.from({ length: n }, () => []);
+  let at = 0;
+  for (let f = 0; f < m.faceSizes.length; f++) {
+    const k = m.faceSizes[f];
+    for (let j = 0; j < k; j++) { const a = m.faceVerts[at + j], b = m.faceVerts[at + (j + 1) % k]; nbr[a].push(b); nbr[b].push(a); }
+    at += k;
+  }
+  let push = Float32Array.from(need);
+  for (let pass = 0; pass < 12; pass++) {
+    const next = Float32Array.from(push);
+    for (let i = 0; i < n; i++) {
+      if (!nbr[i].length) continue;
+      let s = 0;
+      for (const j of nbr[i]) s += push[j];
+      next[i] = Math.max(need[i], (push[i] + s / nbr[i].length) / 2);
+    }
+    push = next;
+  }
+  for (let i = 0; i < n; i++) {
+    if (push[i] <= 0) continue;
+    const v = dir[i] >= 0 ? dir[i] : grid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v;
+    if (v === undefined) continue;
+    for (let k = 0; k < 3; k++) P[i * 3 + k] += push[i] * normals[v * 3 + k];
+  }
+}
+
 function tuckUnder(m: PolyMesh, covers: PolyMesh[], brim: number): PolyMesh {
   const A = 48, band = new Float32Array(A), edge = new Float32Array(A).fill(Infinity), FADE = 0.15 / DM, AZ = 32, EL = 16, shell = new Float32Array(AZ * EL), hit = new Uint8Array(AZ * EL);
   let cx = 0, cz = 0, n = 0;
@@ -902,6 +959,9 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       const P = m.positions;
       m = tuckUnder(compact(m, (_, c) => c.some((v) => P[v * 3 + 1] < brim + 0.12 / DM)), covers, brim);
     }
+    // Long hair lies over a sewn jacket or top rather than through it.
+    const cloth = [sewnOuterMesh, sewnTopMesh].filter((c): c is PolyMesh => !!c).map((c) => c.positions);
+    if (cloth.length) hairOverCloth(m, cloth, coords, bodyNormals, fv, new VertexGrid(coords, (v) => regions[v] !== 255), 0.006 / DM);
     // A chosen colour dyes the hair's grey copy (keeping its strands); white keeps the hair as made.
     const dyed = hair.material?.dye && p.hairTint.toLowerCase() !== '#ffffff';
     parts.push([m, { ...mat, name: 'Hair', ...(dyed ? { map: hair.material!.dye, color: p.hairTint } : { color: tint(mat.color, p.hairTint) }), doubleSided: true }]);
