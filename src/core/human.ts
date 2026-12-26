@@ -760,7 +760,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       // A belt over a bottom sits in its waistband, under a top worn out over it; otherwise it goes over the cloth.
       if (slot === 'belt' && bottom) intoWaistband(P, bottom.positions, cloth.filter((c) => c !== bottom.positions && c !== under));
       // A bag's straps go over loose cloth too, standing well off the body, each across its width as one.
-      else if (cloth.length) overInner(P, near, cloth, frame(), 0.06, ...(slot === 'bag' ? [0.8, 0.8, 0.45] : []));
+      else if (cloth.length) overInner(P, near, cloth, frame(), 0.06, ...(slot === 'bag' ? [1.5, 1.5, 0.45] : []));
       // Over the clothes each point moved out on its own; the bag's own pieces then move out as one again (its straps
       // stay over the clothes).
       const stiff = bag && cloth.length ? keepShape(m, bag.rest, bag.at, skinOff, false) : firstStiff;
@@ -770,6 +770,15 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
         // where they join it.
         const own = m.skin, held = rigidOn(m, (v) => regions[v] === REGION.torso);
         m = own && stiff && held.skin ? { ...m, skin: followLayer(m, own, { positions: m.positions, skin: held.skin }, 0.3, stiff) } : held;
+        // Straps over clothes move with the clothes under them, as a belt does with its bottom, so a loose shirt
+        // doesn't swing out over them.
+        const worn = outfitMeshes.filter((o) => o.skin);
+        if (stiff && m.skin && worn.length) {
+          const Q = concat(worn.map((o) => o.positions)), j = new Uint16Array(Q.length / 3 * 4), w = new Float32Array(Q.length / 3 * 4);
+          let at = 0;
+          for (const o of worn) { j.set(o.skin!.j, at * 4); w.set(o.skin!.w, at * 4); at += o.positions.length / 3; }
+          m = { ...m, skin: followLayer(m, m.skin, { positions: Q, skin: { j, w } }, 0.4, stiff.map((x) => 1 - x)) };
+        }
       }
       if (slot === 'belt') m = underOuter(m);
     }
