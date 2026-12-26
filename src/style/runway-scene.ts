@@ -30,11 +30,11 @@ const SET = 'runway' as SetId;
 /** Where the models come out (just past the doorway) and where they stop (short of the runway's end). */
 const DOOR = -10.6, END = 7.6;
 /** The lanes: out on the left of the runway (seen from the camera), back on the right, so models pass each other. */
-const OUT_X = -0.3, BACK_X = 0.36;
+const OUT_X = -0.5, BACK_X = 0.55;
 /** How fast the models walk (m/s), each walk played faster or slower to it (within what looks natural). */
 const PACE = 1.65;
 /** The line at the end: side by side, this far apart, this far up the runway. */
-const LINE_GAP = 0.82, LINE_Z = 7.2;
+const LINE_GAP = 0.8, LINE_Z = 7.2;
 /** How long each holds its pose at the runway's end, and how long the line holds at the end of the show. */
 const POSE_HOLD = 1.7, LINE_HOLD = 3.6;
 /** The turn at the runway's end, cut where it has come round (the clip stands still after), so the walk back follows on. */
