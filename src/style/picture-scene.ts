@@ -74,6 +74,8 @@ export class PictureStage {
     this.scene = new StudioScene(canvas);
   }
   private key = (look: SavedLook) => `${look.id}:${look.at}`;
+  /** Each built set's own seats (by its seat list), before places between seats join it. */
+  private ownSeats = new WeakMap<Seat[], Seat[]>();
   /** Builds the looks' models (one at a time; the build worker is shared), reporting each as it starts. */
   async cast(looks: SavedLook[], progress?: (label: string) => void) {
     await this.ready;
@@ -101,7 +103,12 @@ export class PictureStage {
   arrangements(set: SetId, n: number): Arrangement[] {
     const map = locationMap(set), project = newProject(set);
     const seats = this.scene.seatsFor(project);
-    const usable = usablePieces(map, seats);
+    // The set's own seats, as built. Places between seats added for an earlier count give way, so they never count
+    // as seats of the furniture (a sofa's seats a half seat apart would put two models on top of each other).
+    let own = this.ownSeats.get(seats);
+    if (!own) this.ownSeats.set(seats, (own = [...seats]));
+    seats.length = own.length;
+    const usable = usablePieces(map, own);
     const out = usable.flatMap((p) => arrangements(p, n, (x, z) => standingRoom(map, x, z)));
     // A place between two seats joins the set's seats, so the seating finds it and lifts the pose onto it.
     for (const a of out) for (const place of a.places) if (place.kind === 'seat' && !seats.includes(place.seat)) {

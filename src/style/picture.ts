@@ -45,8 +45,9 @@ export function pictureMode(host: PictureHost) {
 
   let stage: PictureStage | undefined, sets: { id: SetId; name: string }[] = [];
   let actors: Awaited<ReturnType<PictureStage['cast']>> = [], options: Arrangement[] = [], project: ReturnType<PictureStage['project']> | undefined;
-  /** Each change waits for the one before; a newer one makes an older one's result moot. */
+  /** Each change waits for the one before; a newer one makes an older one's result moot, and does what it was to do. */
   let turn = 0, chain = Promise.resolve();
+  const pending = { cast: false, set: false };
 
   const looks = () => { const all = savedLooks(); return kept.looks.map((id) => all.find((l) => l.id === id)).filter((l): l is SavedLook => !!l); };
   const size = (): Size => SIZES.find((s) => s.id === kept.size) ?? SIZES[3];
@@ -69,10 +70,13 @@ export function pictureMode(host: PictureHost) {
   const draw = () => { if (stage && project) stage.draw(project); };
 
   /** Builds what changed (the models, the set's arrangements) and draws the picture again. */
-  const update = (what: { cast?: boolean; set?: boolean } = {}) => {
+  const update = (asked: { cast?: boolean; set?: boolean } = {}) => {
     const mine = ++turn;
+    pending.cast ||= !!asked.cast; pending.set ||= !!asked.set;
     chain = chain.then(async () => {
       if (mine !== turn) return;
+      const what = { ...pending };
+      pending.cast = pending.set = false;
       const chosen = looks();
       note.textContent = chosen.length ? '' : 'Choose up to three saved looks to pose them here.';
       note.hidden = !!chosen.length;
@@ -85,7 +89,8 @@ export function pictureMode(host: PictureHost) {
         stage.scene.onSetReady = draw; void stage.marked.then(draw); fit(); what.cast = what.set = true;
       }
       if (what.cast || what.set || !options.length) options = stage.arrangements(kept.set, Math.max(1, chosen.length));
-      if (what.cast) {
+      // The models, in the chosen order (each model's actor goes with its place).
+      if (what.cast || actors.length !== chosen.length) {
         await host.whenIdle();
         actors = await stage.cast(chosen, show);
       }
@@ -127,7 +132,7 @@ export function pictureMode(host: PictureHost) {
       select.addEventListener('change', () => { kept.poses[look.id] = select.value; remember(); update(); });
       const move = (d: number, label: string, text: string) => {
         const b = el('button', { className: 'pic-move', textContent: text, ariaLabel: label, title: label, disabled: i + d < 0 || i + d >= chosen.length });
-        b.addEventListener('click', () => { const ids = chosen.map((l) => l.id); [ids[i], ids[i + d]] = [ids[i + d], ids[i]]; kept.looks = ids; remember(); update(); });
+        b.addEventListener('click', () => { const ids = chosen.map((l) => l.id); [ids[i], ids[i + d]] = [ids[i + d], ids[i]]; kept.looks = ids; remember(); update({ cast: true }); });
         return b;
       };
       list.append(el('div', { className: 'pic-model' },
