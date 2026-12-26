@@ -442,11 +442,15 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     return el('div', { className: 'crow' }, gtitle('Belt', hidden ? 'under the top: tuck it in to show it' : undefined), chips([{ id: 'none', label: 'None' }, ...belts], (id) => now === id,
       (id) => { if (id !== now) change({ accessories: [...without(p(), 'belt'), ...(id !== 'none' ? [id] : [])] }); }));
   };
-  /** One bag at a time: a carried bag (held as Ara's own are) or one of Ara's pack bags, each taking the other's place. */
+  /**
+   * One of Ara's pack bags or none. A carried bag from the builder's catalog (worn by a character brought in) shows
+   * beside them while it's carried, so it can be taken off; choosing a pack bag puts it down.
+   */
   const bagRow = (q: HumanParams) => {
     const packBag = q.accessories.find((a) => packSlot(a) === 'bag');
     const now = packBag ?? q.carry;
-    return el('div', { className: 'crow' }, gtitle('Bag'), chips([...STYLE_BAGS, ...packChips('bag')], (id) => now === id, (id) => {
+    const carried = BAGS.filter((b) => b.id !== 'none' && b.id === q.carry);
+    return el('div', { className: 'crow' }, gtitle('Bag'), chips([{ id: 'none', label: 'None' }, ...carried, ...packChips('bag')], (id) => now === id, (id) => {
       if (id === now) return;
       const isPack = !!packSlot(id);
       change({ carry: (isPack ? 'none' : id) as HumanParams['carry'], accessories: [...without(p(), 'bag'), ...(isPack ? [id] : [])] });
@@ -460,11 +464,23 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
           chips(EARRING_OPTIONS, (id) => q.earrings === id, (id) => change({ earrings: id as HumanParams['earrings'] })),
           ...(q.earrings !== 'none' ? [el('i', { className: 'sep' }), chips(METAL_OPTIONS, (id) => q.earringMetal === id, (id) => change({ earringMetal: id as HumanParams['earringMetal'] }))] : []))),
         socksRow(q),
-        el('div', { className: 'crow' }, gtitle('Glasses'), chips(GLASSES, (id) => glassesOf(q) === id, (id) => change(applyGlasses(p(), id)))),
-        el('div', { className: 'crow' }, gtitle('Hat'), chips(STYLE_HATS, (id) => hatOf(q) === id, (id) => change(applyHat(p(), id)))),
         ...[beltRow(q)].filter((x): x is HTMLDivElement => !!x),
         bagRow(q),
-        el('div', { className: 'crow' }, gtitle('Jewellery', 'pick any'), chips(STYLE_JEWELLERY, (id) => q.accessories.includes(id), (id) => change(toggleAccessory(p(), id))))));
+        ...stockRows(q)));
+  };
+  /**
+   * Ara Style offers Ara's own accessories only. Glasses, a hat or jewellery from the builder's catalog (worn by a
+   * character brought in) show while they're worn, each beside None, so they can be taken off.
+   */
+  const stockRows = (q: HumanParams) => {
+    const glasses = glassesOf(q), hat = hatOf(q), jewellery = JEWELLERY.filter((j) => q.accessories.includes(j.id));
+    const named = (list: { id: string; label: string }[], id: string) => list.filter((o) => o.id === id);
+    const rows = [
+      glasses !== 'none' && el('div', { className: 'crow' }, gtitle('Glasses'), chips([{ id: 'none', label: 'None' }, ...named(GLASSES, glasses)], (id) => glasses === id, (id) => change(applyGlasses(p(), id)))),
+      hat !== 'none' && el('div', { className: 'crow' }, gtitle('Hat'), chips([{ id: 'none', label: 'None' }, ...named(HATS, hat)], (id) => hat === id, (id) => change(applyHat(p(), id)))),
+      jewellery.length > 0 && el('div', { className: 'crow' }, gtitle('Jewellery', 'tap to take off'), chips(jewellery, () => true, (id) => change(toggleAccessory(p(), id)))),
+    ];
+    return rows.filter((x): x is HTMLDivElement => !!x);
   };
   /** A square picture of the character's head as the stage shows it now, for a muse's card. */
   const portrait = () => {
