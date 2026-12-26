@@ -289,10 +289,16 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   const refs = new Uint32Array(n * 3), weights = new Float32Array(n * 3), offsets = new Float32Array(n * 3);
   const feet = slot === 'feet' ? footFrame(V, [...onBody.keys()].filter((v) => onBody[v] && regions[v] !== 255 && coarse(regions[v]) === FOOT)) : undefined;
   let reach = 0;
+  // A boot's shaft (a shoe reaching 14 cm up the leg): its points above 8.5 cm follow the shin as cloth does, so the
+  // shaft bends with the ankle instead of standing rigid on the foot (where the shin would come through it).
+  let top = -Infinity;
+  if (feet) for (let i = 0; i < n; i++) top = Math.max(top, P[i * 3 + 1]);
+  const shaft = feet && top > floor + 1.4 ? floor + 0.85 : Infinity;
   for (let i = 0; i < n; i++) {
     const p = at(i);
     // A shoe follows its foot's frame (see footFrame).
-    const hit = feet?.bind(p);
+    const hit = p[1] < shaft ? feet?.bind(p) : undefined;
+    if (p[1] >= shaft) allow[i] = (t) => triPart[t] === LEG;
     if (hit) {
       const [a, bb, cc] = hit.v.map(vtx);
       for (let k = 0; k < 3; k++) { refs[i * 3 + k] = hit.v[k]; weights[i * 3 + k] = hit.w[k]; }
