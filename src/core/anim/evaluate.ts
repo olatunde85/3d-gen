@@ -384,6 +384,7 @@ export class Animator {
     this.placeWeights(frame,clip);
     // A hand-carried bag is put away while the hands climb or swim.
     if(this.bag>=0&&(clip.category==='Climbing'||clip.category==='Swimming')){frame.scale??=new Map();frame.scale.set(this.bag,[0,0,0]);}
+    this.hangBag(frame);
     this.placePhone(frame,carried);
     this.placeCamera(frame,carried);
     if(opts.vehicleLift&&!clip.vehicleTransition){const lift=opts.vehicleLift*(clip.liftWeight?.(time)??1);for(const [i,p]of frame.rootPos)frame.rootPos.set(i,[p[0],p[1]+lift,p[2]]);}
@@ -402,6 +403,19 @@ export class Animator {
     this.placeParachute(frame,clip,time);
     if (this.face) { frame.morph = this.faceWeights(s, clip, time, opts.faceTime);if (s.face) frame.face = s.face; }
     return frame;
+  }
+
+  /** The hand's orientation in the animation rest pose, which a carried bag was made hanging from. */
+  private bagRelax?: Q;
+  /** A hand-carried bag hangs plumb from the grip: it keeps only the hand's turn about the vertical, so a
+   * raised, bent or swinging wrist doesn't tilt it off its handle (it pivots at the grip, its joint's head). */
+  private hangBag(frame:Frame){
+    if(this.bag<0)return;const parent=this.rig.bones[this.bag].parent;if(parent<0)return;
+    this.bagRelax??=this.relaxedBone('LeftHand')?.rot;if(!this.bagRelax)return;
+    const world:Q[]=[];this.rig.bones.forEach((b,i)=>world[i]=b.parent<0?frame.rot[i]:qmul(world[b.parent],frame.rot[i]));
+    const turn=qmul(world[parent],qconj(this.bagRelax)),n=Math.hypot(turn[1],turn[3]);
+    const yaw:Q=n>1e-6?[0,turn[1]/n,0,turn[3]/n]:QI;
+    frame.rot[this.bag]=qmul(qconj(world[parent]),qmul(yaw,this.bagRelax));
   }
 
   /** Visual release only: deterministic, exportable and independent of the throwing hand. */

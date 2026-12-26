@@ -76,8 +76,10 @@ export function attachProps(rig: Rig, p: PropChoice, lib: AssetLibrary, worn: Wo
       const toBind = qmul(quatOf(bones[hi].rot), qconj(hand.rot));
       // The bag rides on its own joint under the hand, so clips that need the hand free (climbing, swimming)
       // can put it away; everywhere else it moves exactly with the hand.
-      const bag = bones.length;
-      bones.push({ name: 'BagL', parent: hi, head: [...bones[hi].head], tail: [bones[hi].head[0], bones[hi].head[1] + 0.05 * sizeK, bones[hi].head[2]], rot: bones[hi].rot });
+      // Its joint sits at the grip, so the bag pivots there when it hangs plumb from a moving hand (evaluate.ts hangBag).
+      const bag = bones.length, g = qrot(toBind, [grip[0] - hand.pos[0], grip[1] - hand.pos[1], grip[2] - hand.pos[2]]);
+      const head: Vec3 = [bones[hi].head[0] + g[0], bones[hi].head[1] + g[1], bones[hi].head[2] + g[2]];
+      bones.push({ name: 'BagL', parent: hi, head, tail: [head[0], head[1] + 0.05 * sizeK, head[2]], rot: bones[hi].rot });
       for (const cp of held ? packBag(lib, held) : buildCarry(p.carry, texture, p.garmentStyles)) {
         const P = cp.mesh.positions, positions = new Float32Array(P.length);
         for (let i = 0; i < P.length; i += 3) {
