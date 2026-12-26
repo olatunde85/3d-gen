@@ -353,6 +353,20 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
         return { patch: { garmentStyles: gs }, label: [o.label, ...words].filter(Boolean).join('\n'), on: o.on && [...wy.states].sort().join() === now };
       }));
     }
+    // A shirt that opens as a layer: worn open over the top, it can also be worn buttoned (as the top, the top under it
+    // coming off); worn buttoned, it can also be worn open over a tank (the look's own top under it, or a rib tank).
+    if (slots.includes('top') || slots.includes('jacket')) {
+      const opens = (id: string) => id !== 'none' && piece(id)?.slot === 'top' && sewnVariant(id, ['open'], 'outer') !== id;
+      const tucks = (id: string): [WearState[], string][] => [[[], 'Untucked'], ...states(id).filter((x) => x === 'tucked' || x === 'halfTucked').map((x): [WearState[], string] => [[x], x === 'tucked' ? 'Tucked' : 'Half tuck'])];
+      const gs = p().garmentStyles, jk = worn('jacket'), tp = worn('top'), l = look();
+      const lead = (word: string) => out.map((o) => ({ ...o, label: [word, o.label].filter(Boolean).join('\n') }));
+      if (opens(jk)) {
+        out = [...lead('Open'), ...tucks(jk).map(([st, word]) => ({ patch: { top: jk, jacket: 'none', garmentStyles: { ...gs, [jk]: { ...gs[jk], wear: st } } }, label: `Buttoned\n${word}`, on: false }))];
+      } else if (jk === 'none' && opens(tp)) {
+        const under = l?.jacket === tp && l.top && l.top !== 'none' ? l.top : 'ara_tank_rib';
+        if (piece(under)) out = [...lead('Buttoned'), ...tucks(under).map(([st, word]) => ({ patch: { top: under, jacket: tp, garmentStyles: { ...gs, [under]: { ...gs[under], wear: st }, [tp]: { ...gs[tp], wear: ['open' as WearState] } } }, label: `Open\n${word}`, on: false }))];
+      }
+    }
     return out;
   };
   const waysStrip = (slots: Slot[], h?: number) => {
