@@ -10,6 +10,7 @@
 import type { Catalog } from '../core/assets';
 import type { HumanParams } from '../core/params';
 import { sewnStates, type WearState } from '../core/garments';
+import { packSlot } from '../core/packs/garments';
 
 export type Wearer = 'women' | 'men' | 'all';
 
@@ -32,6 +33,9 @@ export interface Look {
   socks?: { id: string; color: string };
   /** Wear states by piece id. */
   wear?: Record<string, WearState[]>;
+  /** Ara's belt and bag worn with it, by pack garment id ("ara-belts/black"); one not loaded is left off. */
+  belt?: string;
+  bag?: string;
   /** The muse who wears it in the lineup picture, and who puts it on when the muse worn is dressed for the other wearer. */
   muse?: string;
 }
@@ -138,13 +142,21 @@ const thumbUrl = (assetsUrl: string, thumb?: string) => (thumb ? `${assetsUrl}${
 /** The socks a look can wear. */
 export const SOCK_IDS = ['ankle_socks', 'crew_socks'];
 
-/** The parameters that dress a character in a look (its pieces, how they are worn, its shoes), nothing else. */
+/** The parameters that dress a character in a look (its pieces, how they are worn, its shoes, belt and bag), nothing else. */
 export function lookParams(p: HumanParams, look: Look): Partial<HumanParams> {
   const styles = { ...p.garmentStyles };
-  for (const id of [look.top, look.jacket, look.bottom]) if (id && id !== 'none') styles[id] = { ...styles[id], wear: look.wear?.[id] ?? [] };
-  const accessories = (p.accessories ?? []).filter((a) => !SOCK_IDS.includes(a));
+  for (const id of [look.top, look.jacket, look.bottom]) {
+    if (!id || id === 'none') continue;
+    // worn as made: a colour dyed on the piece before comes off
+    const { color: _, ...rest } = styles[id] ?? {};
+    styles[id] = { ...rest, wear: look.wear?.[id] ?? [] };
+  }
+  // A look is a whole outfit: its belt and bag replace the ones worn, and a look without them takes them off.
+  const accessories = (p.accessories ?? []).filter((a) => !SOCK_IDS.includes(a) && packSlot(a) !== 'belt' && packSlot(a) !== 'bag');
+  for (const [id, slot] of [[look.belt, 'belt'], [look.bag, 'bag']] as const) if (id && packSlot(id) === slot) accessories.push(id);
   if (look.socks) { accessories.push(look.socks.id); styles[look.socks.id] = { pattern: 'rib', color: look.socks.color, color2: look.socks.color }; }
-  return { outfit: 'none', top: look.top, jacket: look.jacket ?? 'none', bottom: look.bottom, shoes: look.shoes, accessories, garmentStyles: styles };
+  const bag = !!look.bag && packSlot(look.bag) === 'bag';
+  return { outfit: 'none', top: look.top, jacket: look.jacket ?? 'none', bottom: look.bottom, shoes: look.shoes, accessories, garmentStyles: styles, ...(bag ? { carry: 'none' as const } : {}) };
 }
 
 /** What a character's clothes are: everything a muse keeps when another body is chosen. */
