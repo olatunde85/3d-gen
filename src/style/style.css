@@ -339,6 +339,13 @@ body.capturing .panel, body.capturing .lineup, body.capturing header.top { point
   .pic-looks { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .pic-view button { white-space: nowrap; }
+/* The runway: the show plays under the frame, with a play button and the time in it. */
+.run-bar { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; width: min(520px, calc(100% - 32px)); }
+.run-play { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border-2); background: var(--panel); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; flex: none; }
+.run-scrub { flex: 1; min-width: 0; accent-color: var(--accent, #6d8dff); }
+.run-clock { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.run-model { grid-template-columns: 34px minmax(0, 1fr) 132px 26px 26px; }
+.run-picks { display: flex; flex-direction: column; gap: 4px; }
 @media (max-width: 760px) {
   .pic-stage { padding: 10px 10px 54px; }
   .pic-view { bottom: 10px; max-width: calc(100% - 16px); overflow-x: auto; }

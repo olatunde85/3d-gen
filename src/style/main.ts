@@ -16,6 +16,7 @@ import { lookbook } from './lookbook';
 import { Previews } from './previews';
 import { clipById } from '../core/anim/clips';
 import { openPicture } from './picture';
+import { openRunway } from './runway';
 import { loadPack } from '../core/packs';
 
 const assetsUrl = new URL(`${import.meta.env.BASE_URL}assets/`, location.href).href;
@@ -36,6 +37,7 @@ await Promise.all(['ara-belts', 'ara-bags'].map((n) => loadPack(`${assetsUrl}sty
 const previews = new Previews(lib, engine, gen.whenIdle, () => clipById.get('idle') ?? null);
 lookbook({ ...base, whenIdle: gen.whenIdle, playClip: () => {} }, wardrobe, history(store), previews);
 openPicture({ lib, engine, whenIdle: gen.whenIdle });
+openRunway({ lib, engine, whenIdle: gen.whenIdle });
 store.emit('sync');
 gen.regenerate();
 
