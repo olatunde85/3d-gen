@@ -346,6 +346,8 @@ body.capturing .panel, body.capturing .lineup, body.capturing header.top { point
 .run-clock { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .run-model { grid-template-columns: 34px minmax(0, 1fr) 132px 26px 26px; }
 .run-picks { display: flex; flex-direction: column; gap: 4px; }
+.run-music { width: 100%; }
+.run-credit { margin: 6px 0 0; font-size: 12px; }
 @media (max-width: 760px) {
   .pic-stage { padding: 10px 10px 54px; }
   .pic-view { bottom: 10px; max-width: calc(100% - 16px); overflow-x: auto; }

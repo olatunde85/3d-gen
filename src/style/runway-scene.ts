@@ -1,12 +1,12 @@
 /**
  * The runway's stage: Studio's scene drawing one to five saved looks walking the runway show set, one after another,
  * and then all of them together, standing side by side at the runway's end. The show is a Studio scene (each model a
- * track of actions: hidden until its turn, out down the runway, a pose at the end, a turn, back up the runway); the
+ * track of actions: hidden until its turn, out down the runway, a pose at the end (women), a turn, back up it); the
  * camera stands at the runway's end, a long lens looking back up it to the lit doorway. The film is made frame by
  * frame at 30 frames a second, so a slow device still makes a smooth one.
  */
 import * as THREE from 'three';
-import { BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeVideo } from 'mediabunny';
+import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeAudio, canEncodeVideo } from 'mediabunny';
 import { StudioScene } from '../studio/scene';
 import { StudioActor } from '../studio/actor';
 import { beatId, newProject, durationOf, type ActorTrack, type Beat, type StudioProject } from '../studio/project';
@@ -21,7 +21,9 @@ import type { SavedLook } from './saved';
 
 export const MAX_MODELS = 5;
 
-export interface Walker { look: SavedLook; walk: string; pose: string }
+/** A model: the look, its walk and its pose. Women pose at the runway's end; men turn without posing. Both pose in
+ * the line at the end. */
+export interface Walker { look: SavedLook; walk: string; pose: string; woman: boolean }
 
 /** The runway show set (see catalog.ts): the runway runs from the doorway at z −12 to its end at z 13.4, 1.66 m wide. */
 const SET = 'runway' as SetId;
@@ -35,7 +37,8 @@ const PACE = 1.65;
 const LINE_GAP = 0.82, LINE_Z = 7.2;
 /** How long each holds its pose at the runway's end, and how long the line holds at the end of the show. */
 const POSE_HOLD = 1.7, LINE_HOLD = 3.6;
-const TURN = 'turn_right_180';
+/** The turn at the runway's end, cut where it has come round (the clip stands still after), so the walk back follows on. */
+const TURN = 'turn_right_180', TURN_FOR = 1.5;
 
 const travel = (clip: string) => Math.hypot(...(clipById.get(clip)?.travel ?? [0, 0, 1.39])) / (clipById.get(clip)?.duration ?? 1);
 const b = (clip: string, duration: number, extra: Partial<Beat> = {}): Beat => ({ id: beatId(), clip, duration: +duration.toFixed(3), move: false, ...extra });
@@ -58,12 +61,12 @@ export function showProject(walkers: Walker[]): StudioProject {
   const outs: number[] = [];
   walkers.forEach((w, i) => {
     const out = walk(w.walk, [[0, END - DOOR]], 0);
-    const pose = b(w.pose, POSE_HOLD), turn = b(TURN, Math.min(1.9, clipById.get(TURN)?.duration ?? 1.9));
+    const pose = w.woman ? [b(w.pose, POSE_HOLD)] : [], turn = b(TURN, TURN_FOR);
     const back = walk(w.walk, [[BACK_X - OUT_X, -0.8], [BACK_X - OUT_X, DOOR - END + 0.4]], 180);
     const beats: Beat[] = [];
     if (start > 0) beats.push(b('idle', start, { hidden: true }));
-    beats.push(out, pose, turn, back);
-    const backAt = start + out.duration + pose.duration + turn.duration + back.duration;
+    beats.push(out, ...pose, turn, back);
+    const backAt = start + out.duration + (pose[0]?.duration ?? 0) + turn.duration + back.duration;
     lastBack = Math.max(lastBack, backAt);
     outs.push(start);
     tracks.push({ id: `model-${i}`, character: encodeCharacter({ ...w.look.params, name: w.look.name }), detail: w.look.params.detail, x: OUT_X, y: 0, z: DOOR, yaw: 0, beats });
@@ -176,18 +179,28 @@ export class RunwayStage {
     ctx.restore();
   }
   /** The show as an MP4 at `width` × `height`, 30 frames a second; the preview's size is put back after. */
-  async film(project: StudioProject, width: number, height: number, signal: AbortSignal, progress: (done: number, total: number) => void): Promise<Blob> {
+  async film(project: StudioProject, width: number, height: number, signal: AbortSignal, progress: (done: number, total: number) => void, sound?: AudioBuffer): Promise<Blob> {
     const bitrate = Math.max(width, height) >= 1920 ? 8_000_000 : 4_500_000;
     if (!(await canEncodeVideo('avc', { width, height, bitrate }).catch(() => false))) throw new Error('This browser cannot make MP4 video at this size. Try a current Chrome, Edge or Safari.');
     await this.marked;
     const target = new BufferTarget(), output = new Output({ format: new Mp4OutputFormat({ fastStart: 'in-memory' }), target });
     const source = new CanvasSource(this.scene.output, { codec: 'avc', bitrate, keyFrameInterval: 2 });
     output.addVideoTrack(source, { frameRate: 30 });
+    let audio: AudioBufferSource | undefined;
+    if (sound) {
+      let codec: 'aac' | 'opus' | undefined;
+      for (const c of ['aac', 'opus'] as const) if (!codec && new Mp4OutputFormat().getSupportedAudioCodecs().includes(c) && await canEncodeAudio(c, { sampleRate: sound.sampleRate, numberOfChannels: sound.numberOfChannels, bitrate: 160_000 }).catch(() => false)) codec = c;
+      if (!codec) throw new Error('This browser cannot put music in the video. Choose No music, or try a current Chrome, Edge or Safari.');
+      audio = new AudioBufferSource({ codec, bitrate: 160_000 });
+      output.addAudioTrack(audio);
+    }
     const old = { w: this.scene.canvas.width, h: this.scene.canvas.height };
     const total = Math.round(durationOf(project) * 30);
     try {
       this.scene.resize(width, height);
-      await output.start(); await this.scene.warmup(project);
+      await output.start();
+      if (audio && sound) { await audio.add(sound); audio.close(); }
+      await this.scene.warmup(project);
       for (let f = 0; f < total; f++) {
         signal.throwIfAborted();
         this.draw(project, f / 30);

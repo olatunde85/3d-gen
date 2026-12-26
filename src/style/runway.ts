@@ -1,8 +1,8 @@
 /**
- * The runway: one to five saved looks walk the runway show one after another (out from the lit doorway, a pose at the
- * end, a turn, back), then all come out again and stand side by side at the runway's end. The show plays in the
- * dialog; Save video makes it an MP4 at full size. Each model has a walk and a pose; the order is the order they walk
- * in. The choices are kept for next time.
+ * The runway: one to five saved looks walk the runway show one after another (out from the lit doorway; at the end a
+ * pose, for women, and a turn; back), then all come out again and stand side by side at the runway's end. The show
+ * plays in the dialog; Save video makes it an MP4 at full size, with music from the Ara music library if one is chosen. Each model
+ * has a walk and a pose; the order is the order they walk in. The choices are kept for next time.
  */
 import { $, el } from '../app/ui/dom';
 import type { Engine } from '../app/engine';
@@ -10,17 +10,18 @@ import type { AssetLibrary } from '../core/assets';
 import { savedLooks, type SavedLook } from './saved';
 import type { StudioProject } from '../studio/project';
 import type { RunwayStage, Walker } from './runway-scene';
+import { RUNWAY_MUSIC, isTrack, soundtrack } from './runway-music';
 
 const MAX = 5;
-const WALKS: [string, string][] = [['model_walk', 'Catwalk'], ['walk_brisk', 'Brisk'], ['walk_relaxed', 'Relaxed'], ['walk_swagger', 'Swagger'], ['walk_hip_wiggle', 'Hip sway']];
-const POSES: [string, string][] = [['pose_hands_on_hips', 'Hands on hips'], ['pose_hand_on_hip', 'Hand on hip'], ['stand_tall', 'Stand tall'], ['pose_contrapposto', 'Contrapposto'], ['pose_arms_folded', 'Arms folded']];
-/** Poses the models take until the user picks: a different one each. */
-const POSE_START = ['pose_hands_on_hips', 'pose_hand_on_hip', 'stand_tall', 'pose_contrapposto', 'pose_arms_folded'];
+const WALKS: [string, string][] = [['walk', 'Normal walk'], ['walk_brisk', 'Brisk'], ['walk_relaxed', 'Relaxed'], ['walk_swagger', 'Swagger'], ['walk_hip_wiggle', 'Hip sway']];
+/** Poses: women's (at the runway's end and in the line) and men's (in the line; men turn at the end without posing). */
+const WOMEN_POSES: [string, string][] = [['pose_hand_on_hip', 'Hand on hip'], ['stand_tall', 'Relaxed stand'], ['pose_contrapposto', 'One leg forward']];
+const MEN_POSES: [string, string][] = [['stand_tall', 'Relaxed stand'], ['pose_contrapposto', 'One leg forward']];
 const FRAMES = [{ id: '16x9', label: '16:9', w: 1920, h: 1080, about: 'Widescreen' }, { id: '9x16', label: '9:16', w: 1080, h: 1920, about: 'Story or reel' }];
 
-interface Kept { looks: string[]; walks: Record<string, string>; poses: Record<string, string>; frame: string }
+interface Kept { looks: string[]; walks: Record<string, string>; poses: Record<string, string>; frame: string; music: string }
 const KEY = 'ara.style.runway';
-const DEFAULT: Kept = { looks: [], walks: {}, poses: {}, frame: '16x9' };
+const DEFAULT: Kept = { looks: [], walks: {}, poses: {}, frame: '16x9', music: 'none' };
 
 export interface RunwayHost { lib: AssetLibrary; engine: Engine; whenIdle: () => Promise<void> }
 
@@ -44,14 +45,49 @@ export function runwayMode(host: RunwayHost) {
   let stage: RunwayStage | undefined, project: StudioProject | undefined;
   let turn = 0, chain = Promise.resolve(), castAgain = false;
   let time = 0, playing = true, last = 0, raf = 0, filming: AbortController | undefined;
+  /** The music: the show's soundtrack, made when the show or the track changes; while it plays, the show keeps to it. */
+  let sound: { key: string; buffer: Promise<AudioBuffer | undefined> } | undefined;
+  let ears: AudioContext | undefined, voice: { node: AudioBufferSourceNode; from: number; at: number } | undefined, cue = 0;
+  const music = () => (isTrack(kept.music) ? kept.music : undefined);
+  const soundOf = () => {
+    const id = music(), d = length(), key = `${id}:${d}`;
+    if (!id || !project) return Promise.resolve(undefined);
+    if (sound?.key !== key) { sound = { key, buffer: soundtrack(id, d) }; sound.buffer.catch(() => { sound = undefined; }); }
+    return sound.buffer;
+  };
+  const hush = () => { cue++; if (voice) { voice.node.onended = null; try { voice.node.stop(); } catch { /* ended */ } voice.node.disconnect(); voice = undefined; } };
+  /** Starts the music from where the show is (after a pause, a scrub, a change, or the show coming round again). */
+  const listen = async () => {
+    hush();
+    const mine = cue;
+    if (!playing || filming || !dialog.open || !project || !music()) return;
+    let buffer: AudioBuffer | undefined;
+    try { buffer = await soundOf(); } catch (e) { note.hidden = false; note.textContent = (e as Error).message; return; }
+    if (mine !== cue || !buffer || !playing || filming || !dialog.open) return;
+    ears ??= new AudioContext(); await ears.resume();
+    if (mine !== cue) return;
+    const node = ears.createBufferSource();
+    node.buffer = buffer; node.connect(ears.destination);
+    const from = Math.min(time, Math.max(0, buffer.duration - 0.01));
+    node.start(0, from); voice = { node, from, at: ears.currentTime };
+  };
 
   const looks = () => { const all = savedLooks(); return kept.looks.map((id) => all.find((l) => l.id === id)).filter((l): l is SavedLook => !!l); };
   const size = () => FRAMES.find((f) => f.id === kept.frame) ?? FRAMES[0];
-  const walkers = (): Walker[] => looks().map((look, i) => ({
-    look,
-    walk: WALKS.some(([id]) => id === kept.walks[look.id]) ? kept.walks[look.id] : 'model_walk',
-    pose: POSES.some(([id]) => id === kept.poses[look.id]) ? kept.poses[look.id] : POSE_START[i % POSE_START.length],
-  }));
+  const isWoman = (look: SavedLook) => (look.params.gender ?? 1) < 0.5;
+  const posesOf = (look: SavedLook) => (isWoman(look) ? WOMEN_POSES : MEN_POSES);
+  /** Until the user picks, each takes the next of the poses for them, so neighbours in the line differ. */
+  const walkers = (): Walker[] => {
+    const seen = { women: 0, men: 0 };
+    return looks().map((look) => {
+      const woman = isWoman(look), poses = posesOf(look), k = woman ? seen.women++ : seen.men++;
+      return {
+        look, woman,
+        walk: WALKS.some(([id]) => id === kept.walks[look.id]) ? kept.walks[look.id] : 'walk',
+        pose: poses.some(([id]) => id === kept.poses[look.id]) ? kept.poses[look.id] : poses[k % poses.length][0],
+      };
+    });
+  };
   const length = () => (project ? project.shots.reduce((s, x) => s + x.duration, 0) : 0);
   const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
@@ -67,12 +103,16 @@ export function runwayMode(host: RunwayHost) {
   const tick = (now: number) => {
     raf = requestAnimationFrame(tick);
     if (!dialog.open || !project) return;
-    if (playing && !filming) { time += Math.min(0.1, (now - last) / 1000); if (time > length()) time = 0; }
+    if (playing && !filming) {
+      if (voice && ears) time = voice.from + ears.currentTime - voice.at;
+      else time += Math.min(0.1, (now - last) / 1000);
+      if (time > length()) { time = 0; if (voice) void listen(); }
+    }
     last = now;
     scrub.value = String(length() ? time / length() : 0); clock.textContent = `${mmss(time)} / ${mmss(length())}`;
     draw();
   };
-  const setPlaying = (on: boolean) => { playing = on; play.textContent = on ? '❚❚' : '▶'; play.ariaLabel = play.title = on ? 'Pause' : 'Play'; };
+  const setPlaying = (on: boolean) => { const was = playing; playing = on; if (on !== was || !on) void listen(); play.textContent = on ? '❚❚' : '▶'; play.ariaLabel = play.title = on ? 'Pause' : 'Play'; };
   play.addEventListener('click', () => setPlaying(!playing));
   scrub.addEventListener('input', () => { time = Number(scrub.value) * length(); setPlaying(false); draw(); });
 
@@ -97,7 +137,7 @@ export function runwayMode(host: RunwayHost) {
       if (mine !== turn) return;
       project = m.showProject(chosen);
       await stage.stage(project, actors);
-      time = 0; setPlaying(true);
+      time = 0; playing = false; setPlaying(true);
       hide(); renderPanel(); draw();
     }).catch((e) => { hide(); note.hidden = false; note.textContent = (e as Error).message; console.error(e); });
   };
@@ -132,7 +172,7 @@ export function runwayMode(host: RunwayHost) {
       list.append(el('div', { className: 'pic-model run-model' },
         w.look.picture ? el('img', { src: w.look.picture, alt: '' }) : el('span', { className: 'pic-look-blank' }),
         el('div', { className: 'pic-model-text' }, el('b', { textContent: w.look.name }), el('span', { className: 'muted', textContent: `Walks ${['first', 'second', 'third', 'fourth', 'fifth'][i]}` })),
-        el('div', { className: 'run-picks' }, pick(WALKS, w.walk, 'walk', kept.walks), pick(POSES, w.pose, 'pose', kept.poses)),
+        el('div', { className: 'run-picks' }, pick(WALKS, w.walk, 'walk', kept.walks), pick(posesOf(w.look), w.pose, w.woman ? 'pose' : 'pose in the line', kept.poses)),
         move(-1, 'Walk sooner', '↑'), move(1, 'Walk later', '↓')));
     });
     const frames = el('div', { className: 'seg pic-sizes', role: 'group', ariaLabel: 'Frame' }, ...FRAMES.map((f) => {
@@ -140,6 +180,11 @@ export function runwayMode(host: RunwayHost) {
       btn.addEventListener('click', () => { kept.frame = f.id; remember(); fit(); renderPanel(); draw(); });
       return btn;
     }));
+    const tune = el('select', { className: 'pic-pose run-music', ariaLabel: 'Music' },
+      el('option', { value: 'none', textContent: 'No music', selected: !music() }),
+      ...RUNWAY_MUSIC.map((t) => el('option', { value: t.id, textContent: `${t.name} · ${t.category}`, selected: t.id === music() })));
+    tune.addEventListener('change', () => { kept.music = tune.value; remember(); renderPanel(); if (!playing) setPlaying(true); else void listen(); });
+    const by = RUNWAY_MUSIC.find((t) => t.id === music());
     const save = el('button', { className: 'pill solid pic-take', textContent: filming ? 'Stop' : 'Save video', disabled: !project && !filming });
     save.addEventListener('click', () => (filming ? filming.abort() : saveVideo()));
     const close = el('button', { className: 'pic-close', textContent: '×', ariaLabel: 'Close the runway' });
@@ -147,7 +192,8 @@ export function runwayMode(host: RunwayHost) {
     panel.replaceChildren(
       el('div', { className: 'pic-head' }, el('span', { className: 'kicker', textContent: 'Runway' }), close),
       section('Models', `${chosen.length} of ${MAX}`, grid),
-      ...(chosen.length ? [section('Running order', 'Walk and pose for each', list)] : []),
+      ...(chosen.length ? [section('Running order', 'Men turn, women pose', list)] : []),
+      section('Music', 'From the Ara music library', tune, ...(by ? [el('p', { className: 'muted run-credit', textContent: `Music by ${by.artist}` })] : [])),
       section('Video', project ? `${size().w} × ${size().h} · ${mmss(length())}` : `${size().w} × ${size().h}`, frames, save),
     );
   }
@@ -156,22 +202,22 @@ export function runwayMode(host: RunwayHost) {
     if (!stage || !project) return;
     await chain;
     const s = size(), controller = new AbortController();
-    filming = controller; renderPanel();
+    filming = controller; hush(); renderPanel();
     show('Making the video… 0%');
     try {
-      const blob = await stage.film(project, s.w, s.h, controller.signal, (done, total) => show(`Making the video… ${Math.round((done / total) * 100)}%`));
+      const blob = await stage.film(project, s.w, s.h, controller.signal, (done, total) => show(`Making the video… ${Math.round((done / total) * 100)}%`), await soundOf());
       const url = URL.createObjectURL(blob);
       el('a', { href: url, download: `ara-runway-${looks().map((l) => l.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')).join('-')}-${s.id}.mp4` }).click();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (e) {
       if (!controller.signal.aborted) { note.hidden = false; note.textContent = (e as Error).message; }
-    } finally { filming = undefined; hide(); fit(); renderPanel(); draw(); }
+    } finally { filming = undefined; hide(); fit(); renderPanel(); draw(); void listen(); }
   }
 
   addEventListener('resize', () => { if (dialog.open) { fit(); draw(); } });
   // For tests (as Studio's #demo): the stage and the show.
   if (new URLSearchParams(location.hash.slice(1)).has('demo')) Object.assign(window, { runway: { get stage() { return stage; }, get project() { return project; } } });
-  dialog.addEventListener('close', () => { filming?.abort(); cancelAnimationFrame(raf); });
+  dialog.addEventListener('close', () => { filming?.abort(); hush(); cancelAnimationFrame(raf); });
   return {
     open() {
       const ids = new Set(savedLooks().map((l) => l.id)); kept.looks = kept.looks.filter((id) => ids.has(id)).slice(0, MAX);
