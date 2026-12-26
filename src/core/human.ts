@@ -754,8 +754,9 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       if (slot === 'belt' && bottom) intoWaistband(P, bottom.positions, cloth.filter((c) => c !== bottom.positions && c !== under));
       // A bag's straps go over loose cloth too, standing well off the body, each across its width as one.
       else if (cloth.length) overInner(P, near, cloth, frame(), 0.06, ...(slot === 'bag' ? [0.8, 0.8, 0.45] : []));
-      // Over the clothes each point moved out on its own; the bag's own pieces then move out as one again.
-      const stiff = bag && cloth.length ? keepShape(m, bag.rest, bag.at, skinOff) : firstStiff;
+      // Over the clothes each point moved out on its own; the bag's own pieces then move out as one again (its straps
+      // stay over the clothes).
+      const stiff = bag && cloth.length ? keepShape(m, bag.rest, bag.at, skinOff, false) : firstStiff;
       if (slot === 'belt' && m.skin && bottom?.skin) m = { ...m, skin: followLayer(m, m.skin, { positions: bottom.positions, skin: bottom.skin }) };
       else if (slot === 'bag') {
         // The bag moves with the trunk as one; its straps bend with the body under them, easing into the bag's move
@@ -1299,10 +1300,11 @@ function bestTurn(vs: number[], a: Float32Array, ca: number[], b: Float32Array, 
  * A bag worn on the body keeps its shape: its pieces standing off the body (`bag`, from bagPieces) move as one, to
  * where the fit to this body takes their points nearest the body, turned and scaled as those turn and spread, instead of bending
  * with the body under them. Its straps follow the body point by point, except where they join the bag: within `join`
- * (decimetres) of it as made they move with it, easing into following the body over the next `ease`. Returns how far
+ * (decimetres) of it as made they move with it, easing into following the body over the next `ease` (unless `straps`
+ * is false: then only the bag moves). Returns how far
  * each point moves with the bag (1 on it, easing to 0 along a strap).
  */
-function keepShape(m: PolyMesh, rest: Float32Array, bag: Uint8Array, off: (i: number) => number, join = 0.3, ease = 1.5, turn = 0.6): Float32Array | undefined {
+function keepShape(m: PolyMesh, rest: Float32Array, bag: Uint8Array, off: (i: number) => number, straps = true, join = 0.3, ease = 1.5, turn = 0.6): Float32Array | undefined {
   const P = m.positions, n = P.length / 3;
   if (rest.length !== P.length) return;
   const fixed: number[] = [], loose: number[] = [];
@@ -1330,7 +1332,7 @@ function keepShape(m: PolyMesh, rest: Float32Array, bag: Uint8Array, off: (i: nu
     for (const v of fixed) best = Math.min(best, Math.hypot(rest[v * 3] - rest[i * 3], rest[v * 3 + 1] - rest[i * 3 + 1], rest[v * 3 + 2] - rest[i * 3 + 2]));
     const w = Math.min(1, Math.max(0, 1 - (best - join) / ease)), e = w * w * (3 - 2 * w);
     stiff[i] = e;
-    if (e > 0) for (let k = 0; k < 3; k++) P[i * 3 + k] += (to(i, k) - P[i * 3 + k]) * e;
+    if (straps && e > 0) for (let k = 0; k < 3; k++) P[i * 3 + k] += (to(i, k) - P[i * 3 + k]) * e;
   }
   return stiff;
 }
