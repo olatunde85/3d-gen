@@ -458,6 +458,8 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
       refs, weights, offsets,
       faceSizes: mesh.faceSizes, faceVerts: mesh.faceVerts, faceUVs: mesh.faceUVs, uvs: mesh.uvs,
       deleteVerts: Uint32Array.from(hidden),
+      // A bag worn on the body keeps its shape on every body: its points as made (decimetres, on the reference body).
+      ...(slot === 'bag' ? { rest: Float32Array.from(P) } : {}),
     },
     hidden: hidden.length,
     reach: reach * 10,

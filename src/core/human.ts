@@ -742,14 +742,27 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       // A belt goes round the bottom's waistband and moves with it; a bag worn on the body goes over everything and
       // moves with the trunk.
       const P = m.positions, near = new Int32Array(P.length / 3), grid = frame().grid;
+      const skinOff = (i: number) => grid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.d ?? 0;
+      const bag = slot === 'bag' ? { at: bagPieces(m, skinOff), rest: sewnRest(px, lib) } : undefined;
+      // Its straps move as their neighbours do, as sewn cloth does, so a strap's two edges stay together over a curve.
+      if (bag && bag.rest.length === P.length) smoothFit(m, bag.rest, 16);
+      const firstStiff = bag && keepShape(m, bag.rest, bag.at, skinOff);
       for (let i = 0; i < near.length; i++) near[i] = grid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v ?? -1;
       const cloth = [...dressed, ...gparts.filter((g) => g.top || g.bottom).map((g) => g.mesh.positions), ...(slot === 'bag' && cover ? [cover.outer.positions] : [])];
       const bottom = underMesh ?? gparts.filter((g) => g.bottom).map(gpartMesh)[0];
       // A belt over a bottom sits in its waistband, under a top worn out over it; otherwise it goes over the cloth.
       if (slot === 'belt' && bottom) intoWaistband(P, bottom.positions, cloth.filter((c) => c !== bottom.positions && c !== under));
-      else if (cloth.length) overInner(P, near, cloth, frame());
+      // A bag's straps go over loose cloth too, standing well off the body, each across its width as one.
+      else if (cloth.length) overInner(P, near, cloth, frame(), 0.06, ...(slot === 'bag' ? [0.8, 0.8, 0.45] : []));
+      // Over the clothes each point moved out on its own; the bag's own pieces then move out as one again.
+      const stiff = bag && cloth.length ? keepShape(m, bag.rest, bag.at, skinOff) : firstStiff;
       if (slot === 'belt' && m.skin && bottom?.skin) m = { ...m, skin: followLayer(m, m.skin, { positions: bottom.positions, skin: bottom.skin }) };
-      else if (slot === 'bag') m = rigidOn(m, (v) => regions[v] === REGION.torso);
+      else if (slot === 'bag') {
+        // The bag moves with the trunk as one; its straps bend with the body under them, easing into the bag's move
+        // where they join it.
+        const own = m.skin, held = rigidOn(m, (v) => regions[v] === REGION.torso);
+        m = own && stiff && held.skin ? { ...m, skin: followLayer(m, own, { positions: m.positions, skin: held.skin }, 0.3, stiff) } : held;
+      }
       if (slot === 'belt') m = underOuter(m);
     }
     parts.push([hd ? subdivide(m) : m, { ...toMaterial(item.material!), name: slot === 'glasses' ? 'Glasses' : slot === 'belt' ? 'Belt' : 'Bag' }]);
@@ -1225,6 +1238,101 @@ function neighbours(m: PolyMesh): { deg: Uint32Array; nb: Uint32Array } {
   const nb = new Uint32Array(deg[n]), fill = deg.slice(0, n);
   edge((a, b) => { nb[fill[a]++] = b; nb[fill[b]++] = a; });
   return { deg, nb };
+}
+
+/**
+ * A bag worn on the body: which of its points are on its pieces standing off the body (the bag itself, a pocket, a grab
+ * handle; most of their points over `far`, decimetres, from the skin), not on pieces lying on it (straps).
+ */
+function bagPieces(m: PolyMesh, off: (i: number) => number, far = 0.3): Uint8Array {
+  const n = m.positions.length / 3, par = Int32Array.from({ length: n }, (_, i) => i), out = new Uint8Array(n);
+  const find = (x: number): number => (par[x] === x ? x : (par[x] = find(par[x])));
+  for (let f = 0, c = 0; f < m.faceSizes.length; c += m.faceSizes[f], f++)
+    for (let k = 1; k < m.faceSizes[f]; k++) par[find(m.faceVerts[c + k])] = find(m.faceVerts[c]);
+  const parts = new Map<number, number[]>();
+  for (let i = 0; i < n; i++) (parts.get(find(i)) ?? parts.set(find(i), []).get(find(i))!).push(i);
+  for (const vs of parts.values()) {
+    const d = vs.map(off).sort((a, b) => a - b);
+    if (d[d.length >> 1] > far) for (const v of vs) out[v] = 1;
+  }
+  return out;
+}
+
+/**
+ * The turn (a 3x3 matrix, rows) best carrying points `vs` of `a` (about `ca`) onto the same points of `b` (about `cb`),
+ * by Horn's quaternion method, limited to `most` radians.
+ */
+function bestTurn(vs: number[], a: Float32Array, ca: number[], b: Float32Array, cb: number[], most: number): number[] {
+  const S = new Array(9).fill(0);
+  for (const v of vs) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) S[i * 3 + j] += (a[v * 3 + i] - ca[i]) * (b[v * 3 + j] - cb[j]);
+  const [xx, xy, xz, yx, yy, yz, zx, zy, zz] = S;
+  const N = [
+    [xx + yy + zz, yz - zy, zx - xz, xy - yx],
+    [yz - zy, xx - yy - zz, xy + yx, zx + xz],
+    [zx - xz, xy + yx, -xx + yy - zz, yz + zy],
+    [xy - yx, zx + xz, yz + zy, -xx - yy + zz],
+  ];
+  // The largest eigenvector by power iteration, shifted so every eigenvalue is positive.
+  const shift = Math.hypot(...N.flat());
+  let q = [1, 0, 0, 0];
+  for (let it = 0; it < 60; it++) {
+    const r = N.map((row, i) => row.reduce((t, x, j) => t + x * q[j], 0) + shift * q[i]);
+    const l = Math.hypot(...r);
+    if (!l) break;
+    q = r.map((x) => x / l);
+  }
+  if (q[0] < 0) q = q.map((x) => -x);
+  const half = Math.acos(Math.min(1, q[0]));
+  if (half * 2 > most) {
+    const k = Math.sin(most / 2) / (Math.sin(half) || 1);
+    q = [Math.cos(most / 2), q[1] * k, q[2] * k, q[3] * k];
+  }
+  const [w, x, y, z] = q;
+  return [
+    1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y),
+    2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x),
+    2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y),
+  ];
+}
+
+/**
+ * A bag worn on the body keeps its shape: its pieces standing off the body (`bag`, from bagPieces) move as one, to
+ * where the fit to this body takes their points nearest the body, turned and scaled as those turn and spread, instead of bending
+ * with the body under them. Its straps follow the body point by point, except where they join the bag: within `join`
+ * (decimetres) of it as made they move with it, easing into following the body over the next `ease`. Returns how far
+ * each point moves with the bag (1 on it, easing to 0 along a strap).
+ */
+function keepShape(m: PolyMesh, rest: Float32Array, bag: Uint8Array, off: (i: number) => number, join = 0.3, ease = 1.5, turn = 0.6): Float32Array | undefined {
+  const P = m.positions, n = P.length / 3;
+  if (rest.length !== P.length) return;
+  const fixed: number[] = [], loose: number[] = [];
+  for (let i = 0; i < n; i++) (bag[i] ? fixed : loose).push(i);
+  if (!fixed.length) return;
+  // The bag's points nearest the body (the quarter of them closest to the skin) place and size it: their fit follows
+  // the body closely, while points far off it drift.
+  const offs = new Map(fixed.map((v) => [v, off(v)]));
+  const lim = [...offs.values()].sort((a, b) => a - b)[Math.max(0, (fixed.length >> 2) - 1)];
+  const near = fixed.filter((v) => offs.get(v)! <= lim), c0 = [0, 0, 0], c1 = [0, 0, 0];
+  for (const v of near) for (let k = 0; k < 3; k++) { c0[k] += rest[v * 3 + k] / near.length; c1[k] += P[v * 3 + k] / near.length; }
+  let s0 = 0, s1 = 0;
+  for (const v of near) for (let k = 0; k < 3; k++) { s0 += (rest[v * 3 + k] - c0[k]) ** 2; s1 += (P[v * 3 + k] - c1[k]) ** 2; }
+  const s = Math.min(1.15, Math.max(0.8, s0 > 0 ? Math.sqrt(s1 / s0) : 1));
+  // It turns as those points turn (as far as `turn`, radians), so it lies on the body under it as it did as made.
+  const R = bestTurn(near, rest, c0, P, c1, turn);
+  const to = (v: number, k: number) => {
+    const a = rest[v * 3] - c0[0], b = rest[v * 3 + 1] - c0[1], c = rest[v * 3 + 2] - c0[2];
+    return c1[k] + (R[k * 3] * a + R[k * 3 + 1] * b + R[k * 3 + 2] * c) * s;
+  };
+  const stiff = new Float32Array(n);
+  for (const v of fixed) { stiff[v] = 1; for (let k = 0; k < 3; k++) P[v * 3 + k] = to(v, k); }
+  for (const i of loose) {
+    let best = Infinity;
+    for (const v of fixed) best = Math.min(best, Math.hypot(rest[v * 3] - rest[i * 3], rest[v * 3 + 1] - rest[i * 3 + 1], rest[v * 3 + 2] - rest[i * 3 + 2]));
+    const w = Math.min(1, Math.max(0, 1 - (best - join) / ease)), e = w * w * (3 - 2 * w);
+    stiff[i] = e;
+    if (e > 0) for (let k = 0; k < 3; k++) P[i * 3 + k] += (to(i, k) - P[i * 3 + k]) * e;
+  }
+  return stiff;
 }
 
 /**

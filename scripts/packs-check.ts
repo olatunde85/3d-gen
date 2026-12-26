@@ -579,6 +579,28 @@ const slotSource = { id: 'test-slots', name: 'Test slots', garments: [
 ] } as Parameters<typeof buildPack>[0];
 const slotPack = await buildPack(slotSource, read, undefined, lib);
 registerPack(JSON.stringify(slotPack), { url: 'https://example.com/test-slots.ara-pack.json' });
+/** A deep pack standing off the back, each face divided 6 by 6 (its own grid of points). */
+const packObj = (() => {
+  const c = [0, 1.2, hips.z0 - 0.17], h = [0.15, 0.2, 0.08], lines: string[] = ['vt 0 0'], n = 6;
+  let at = 0;
+  for (let ax = 0; ax < 3; ax++) for (const sgn of [-1, 1]) {
+    const [u, w] = [(ax + 1) % 3, (ax + 2) % 3];
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
+      const p = [0, 0, 0];
+      p[ax] = c[ax] + sgn * h[ax]; p[u] = c[u] + h[u] * (2 * i / n - 1); p[w] = c[w] + h[w] * (2 * j / n - 1);
+      lines.push(`v ${p.join(' ')}`);
+    }
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const q = [i * (n + 1) + j, (i + 1) * (n + 1) + j, (i + 1) * (n + 1) + j + 1, i * (n + 1) + j + 1].map((v) => v + at + 1);
+      lines.push(`f ${(sgn > 0 ? q : q.reverse()).map((v) => `${v}/1`).join(' ')}`);
+    }
+    at += (n + 1) * (n + 1);
+  }
+  return lines.join('\n');
+})();
+files['pack.obj'] = new TextEncoder().encode(packObj); files['pack.png'] = PNG;
+const bagPack = await buildPack({ id: 'test-bag', name: 'Test bag', garments: [{ file: 'pack.obj', texture: 'pack.png', slot: 'bag', hold: 'body' }] } as Parameters<typeof buildPack>[0], read, undefined, lib);
+registerPack(JSON.stringify(bagPack), { url: 'https://example.com/test-bag.ara-pack.json' });
 const eggPack = await buildPack({ id: 'test-eggs', name: 'Test shoes', garments: [{ file: 'egg_shoes.obj', texture: 'egg_shoes.png', slot: 'feet' }, { file: 'sole_shoes.obj', texture: 'sole_shoes.png', slot: 'feet' }, { file: 'mouth_shoes.obj', texture: 'mouth_shoes.png', slot: 'feet' }, { file: 'sandals.obj', texture: 'sandals.png', slot: 'feet' }] } as Parameters<typeof buildPack>[0], read, undefined, lib);
 registerPack(JSON.stringify(eggPack), { url: 'https://example.com/test-eggs.ara-pack.json' });
 const adventurer: HumanParams = { ...DEFAULT_PARAMS, ...PRESETS['The Adventurer'], detail: 'low' };
@@ -801,6 +823,16 @@ await check('a pack belt goes round the bottom, and bags are held or worn', asyn
   const [bt, wt] = [tops(belt), tops(waist)];
   for (let a = 0; a < 8; a++) if (bt[a] > -Infinity) assert.ok(bt[a] < wt[a] + 0.002 && bt[a] > wt[a] - 0.015, `at ${a * 45}°: the belt's top ${bt[a].toFixed(3)} m, the waistband's ${wt[a].toFixed(3)} m`);
   assert.ok(partBones(ch, 'Bag').share(/Spine|Neck|Shoulder/) > 0.8, `the backpack follows the trunk: ${JSON.stringify([...partBones(ch, 'Bag').bones])}`);
+  // A worn bag keeps its shape on a body unlike the one it was made on: a deep pack standing off the back, its faces
+  // finely divided, has its points as far apart as made, all scaled alike, rather than bent with the back under it.
+  const slim = await buildHuman(lib, { ...DEFAULT_PARAMS, gender: 0, weight: 1, muscle: 0, detail: 'low', outfit: 'none', top: 'test-slots/tee', accessories: ['test-bag/pack'], carry: 'none' });
+  const Q = slim.mesh.positions, worn = [...partBones(slim, 'Bag').points].map((v) => [Q[v * 3], Q[v * 3 + 1], Q[v * 3 + 2]]);
+  const madeAt = readObj(packObj, 'pack').positions, made = Array.from({ length: madeAt.length / 3 }, (_, i) => [madeAt[i * 3], madeAt[i * 3 + 1], madeAt[i * 3 + 2]]);
+  assert.equal(worn.length, made.length, 'the bag keeps its points');
+  const gaps = (pts: number[][]) => pts.flatMap((p, i) => pts.slice(i + 1).map((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]))).sort((x, y) => x - y);
+  const [g0, g1] = [gaps(made), gaps(worn)], k = g1[g1.length - 1] / g0[g0.length - 1];
+  const worst = g0.reduce((w, g, i) => Math.max(w, Math.abs(g1[i] - g * k)), 0);
+  assert.ok(worst < 0.004, `points of the worn bag are up to ${(worst * 100).toFixed(1)} cm off their places as made (scaled ${k.toFixed(3)})`);
   const held = await buildHuman(lib, { ...adventurer, accessories: ['test-slots/tote'], carry: 'none' });
   assert.deepEqual(held.rig!.holds, ['Left'], 'the left hand closes round the handle');
   assert.ok(partBones(held, 'Bag').bones.has('BagL'), 'the tote rides on the left hand');

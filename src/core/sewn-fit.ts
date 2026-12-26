@@ -59,15 +59,15 @@ function cloud(P: Float32Array, r: number) {
 /**
  * Sets an outer layer (`P`, its body vertices `near`) outside the cloth it is worn over (`inner`, its points): wherever
  * it is not 6 mm outside the inner cloth lying under it (within 1.5 cm of the line from the point down its body
- * vertex's normal, over skin within 4 cm of that vertex: cloth on another limb doesn't count), it moves out along
- * that normal. The moves
- * are then spread and smoothed over the outer cloth by distance, not along its mesh, so the two sides of a seam, a hem
- * and its facing, move as one and the cloth keeps its shape.
+ * vertex's normal and at most `reach` outside it, over skin within 4 cm of that vertex: cloth on another limb doesn't
+ * count), it moves out along that normal. The moves are then spread (over `spread`) and smoothed over the outer cloth
+ * by distance, not along its mesh, so the two sides of a seam, a hem and its facing, move as one and the cloth keeps
+ * its shape.
  */
-export function overInner(P: Float32Array, near: Int32Array, inner: Float32Array[], b: BodyFrame, gap = 0.06, most = 0.3) {
+export function overInner(P: Float32Array, near: Int32Array, inner: Float32Array[], b: BodyFrame, gap = 0.06, most = 0.3, reach = 0.4, spread = 0.2) {
   const Q = new Float32Array(inner.reduce((n, a) => n + a.length, 0));
   inner.reduce((at, a) => (Q.set(a, at), at + a.length), 0);
-  const inQ = cloud(Q, 0.4), nearQ = bodyUnder(Q, b), n = near.length, need = new Float32Array(n), N = b.normals, C = b.coords;
+  const inQ = cloud(Q, reach), nearQ = bodyUnder(Q, b), n = near.length, need = new Float32Array(n), N = b.normals, C = b.coords;
   for (let i = 0; i < n; i++) {
     const v = near[i];
     if (v < 0) continue;
@@ -76,22 +76,22 @@ export function overInner(P: Float32Array, near: Int32Array, inner: Float32Array
     inQ(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], (j) => {
       const wx = Q[j * 3] - P[i * 3], wy = Q[j * 3 + 1] - P[i * 3 + 1], wz = Q[j * 3 + 2] - P[i * 3 + 2], a = wx * nx + wy * ny + wz * nz;
       const u = nearQ[j];
-      if (u < 0 || a > 0.4 || Math.hypot(wx - a * nx, wy - a * ny, wz - a * nz) > 0.15) return;
+      if (u < 0 || a > reach || Math.hypot(wx - a * nx, wy - a * ny, wz - a * nz) > 0.15) return;
       if (Math.hypot(C[u * 3] - C[v * 3], C[u * 3 + 1] - C[v * 3 + 1], C[u * 3 + 2] - C[v * 3 + 2]) > 0.4) return;
       under = Math.max(under, (Q[j * 3] - C[v * 3]) * nx + (Q[j * 3 + 1] - C[v * 3 + 1]) * ny + (Q[j * 3 + 2] - C[v * 3 + 2]) * nz);
     });
     if (under > -Infinity) need[i] = Math.min(most, Math.max(0, under + gap - off));
   }
   if (!need.some((x) => x > 0)) return;
-  const inP = cloud(P, 0.2), wide = new Float32Array(n);
+  const inP = cloud(P, spread), wide = new Float32Array(n);
   for (let i = 0; i < n; i++) inP(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], (j) => { if (need[j] > wide[i]) wide[i] = need[j]; });
   const move = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { const v = near[i]; if (v >= 0) for (let k = 0; k < 3; k++) move[i * 3 + k] = wide[i] * N[v * 3 + k]; }
-  const inR = cloud(P, 0.3), out = new Float32Array(n * 3);
+  const inR = cloud(P, spread * 1.5), out = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
     let wsum = 0;
     const acc = [0, 0, 0];
-    inR(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], (j, d) => { const w = 1 - d / 0.3; wsum += w; for (let k = 0; k < 3; k++) acc[k] += move[j * 3 + k] * w; });
+    inR(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], (j, d) => { const w = 1 - d / (spread * 1.5); wsum += w; for (let k = 0; k < 3; k++) acc[k] += move[j * 3 + k] * w; });
     if (wsum) for (let k = 0; k < 3; k++) out[i * 3 + k] = acc[k] / wsum;
   }
   for (let i = 0; i < n * 3; i++) P[i] += out[i];
