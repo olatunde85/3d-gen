@@ -63,14 +63,14 @@ export const sewnSlot = (id: string): SewnSlot | undefined => piece(id)?.slot;
 
 /**
  * The piece worn for `id` with the given states on: for each state in the order of WEAR_STATES, a variant the piece
- * (or the variant reached so far) has for it is worn instead. A variant not in the catalog, or in another slot, is
- * passed over.
+ * (or the variant reached so far) has for it is worn instead. A variant not in the catalog, or in a slot other than
+ * `slot` (where the piece is worn: its own slot unless given), is passed over.
  */
-export function sewnVariant(id: string, wear: readonly string[] = []): string {
+export function sewnVariant(id: string, wear: readonly string[] = [], slot = sewnSlot(id)): string {
   let at = id;
   for (const s of WEAR_STATES) {
     const next = wear.includes(s) ? pieces.get(at)?.states?.[s] : undefined;
-    if (next && sewnSlot(next) === sewnSlot(id)) at = next;
+    if (next && sewnSlot(next) === slot) at = next;
   }
   return at;
 }

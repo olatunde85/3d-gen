@@ -83,7 +83,9 @@ export function dressing(p: HumanParams): Dressing {
   const wear = (id: string) => styles[id]?.wear ?? [];
   const sewnTop = pieces && (sewnSlot(topId) === 'top' || dress) ? sewnVariant(topId, wear(topId)) : undefined;
   const sewnBottom = pieces && !dress && sewnSlot(bottomId) === 'bottom' ? sewnVariant(bottomId, wear(bottomId)) : undefined;
-  const sewnOuter = sewnSlot(jacketId) === 'outer' ? sewnVariant(jacketId, wear(jacketId)) : undefined;
+  // A shirt (a top) worn as the outer layer is worn open: its open version, which is an outer piece.
+  const asOuter = sewnSlot(jacketId) === 'top' ? sewnVariant(jacketId, [...wear(jacketId), 'open'], 'outer') : jacketId;
+  const sewnOuter = sewnSlot(asOuter) === 'outer' ? (asOuter === jacketId ? sewnVariant(jacketId, wear(jacketId)) : asOuter) : undefined;
   if (pieces && !bottom && !sewnBottom && underwear && !(top && garmentById.get(top)?.fullLength)) bottom = 'briefs';
   if (pieces && !top && !sewnTop && p.gender < 0.5 && minor) top = 'tank_top';
   const tuckedAs = wearStates(wear(topId)).find((w) => w === 'tucked' || w === 'halfTucked');

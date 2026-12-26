@@ -31,6 +31,9 @@ for(const input of ['{bad','null',JSON.stringify({kind:'ara-studio',version:2}),
  setSewnPieces([{id:'t_shirt',slot:'top',states:{long:'t_shirt_long'}},{id:'t_shirt_long',slot:'top',states:{rolled:'t_shirt_long_rolled'}},{id:'t_shirt_long_rolled',slot:'top'}]);
  assert.deepEqual(sewnStates('t_shirt'),['tucked','halfTucked','long','rolled']);
  assert.equal(sewnVariant('t_shirt',['long']),'t_shirt_long');assert.equal(sewnVariant('t_shirt',['long','rolled','tucked']),'t_shirt_long_rolled');assert.equal(sewnVariant('t_shirt',['rolled']),'t_shirt');
+ // A shirt whose open version is an outer layer: worn as the top it stays a top; worn as the layer it is the open one.
+ setSewnPieces([{id:'t_camp',slot:'top',states:{open:'t_camp_open'}},{id:'t_camp_open',slot:'outer'}]);
+ assert.equal(sewnVariant('t_camp',['open']),'t_camp');assert.equal(sewnVariant('t_camp',['open'],'outer'),'t_camp_open');
  setSewnPieces(sewnCat.outfits as never);
  const worn=read({outfit:'none',top:'t_tee',jacket:'t_coat',bottom:'suit_trousers',garmentStyles:{t_tee:{wear:['tucked']},t_coat:{wear:['open']}}});
  assert.equal(worn.jacket,'t_coat');assert.deepEqual(worn.garmentStyles.t_tee.wear,['tucked']);assert.deepEqual(worn.garmentStyles.t_coat.wear,['open']);
