@@ -2,27 +2,33 @@
  * Pictures of the character as it would look with a change (another way of wearing a piece, another colour), made
  * in the background so the cards beside the stage show the user's own character, not a stock photo.
  *
- * A second build worker and a viewer on a canvas off the page make them one at a time, after the character on the
- * stage has been built. Asking again replaces the queue (pictures already made are kept), so changing the outfit
- * never waits behind pictures of the last one.
+ * The stage's build worker and a viewer on a canvas off the page make them one at a time, each once the character on
+ * the stage has been built and with a frame drawn between them, so the stage keeps moving while they come. Asking again
+ * replaces the queue (pictures already made are kept, the most recently used of them), so changing the outfit never
+ * waits behind pictures of the last one.
  */
 import type { AssetLibrary } from '../core/assets';
 import type { HumanParams } from '../core/params';
 import type { Clip } from '../core/anim/clips';
-import { Engine } from '../app/engine';
+import type { Engine } from '../app/engine';
 import { Viewer } from '../app/viewer';
 
 interface Job { key: string; params: HumanParams; done: (url: string) => void }
 
+/** The pictures kept (small JPEGs); the least recently used go first. */
+const KEEP_PICTURES = 160;
+/** Textures the picture viewer keeps: those used by the last this many pictures (one outfit's ways, and the next). */
+const KEEP_TEXTURES_FOR = 12;
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+
 export class Previews {
-  private engine: Engine;
   private viewer: Viewer;
   private made = new Map<string, string>();
   private queue: Job[] = [];
   private busy = false;
 
-  constructor(lib: AssetLibrary, assetsUrl: string, private pose: () => Clip | null, private span = 0.8) {
-    this.engine = new Engine(lib, assetsUrl);
+  /** `engine` builds the characters (the stage's own, so one copy of the data serves both); `idle` resolves once the stage's character is built. */
+  constructor(lib: AssetLibrary, private engine: Engine, private idle: () => Promise<void>, private pose: () => Clip | null, private span = 0.8) {
     const canvas = document.createElement('canvas');
     // On the page (so it has a size) but out of sight.
     canvas.style.cssText = 'position:fixed;left:-10000px;top:0;width:240px;height:320px;pointer-events:none';
@@ -40,19 +46,36 @@ export class Previews {
 
   /** Forgets the pictures made (after a change the parameters don't show, such as the chest mark). */
   forget() {
+    for (const url of this.made.values()) URL.revokeObjectURL(url);
     this.made.clear();
   }
 
   /** The picture of `params` if it has been made. */
   get(params: HumanParams): string | undefined {
-    return this.made.get(key(params));
+    return this.hit(key(params));
+  }
+
+  /** A picture made, marked as just used. */
+  private hit(k: string): string | undefined {
+    const url = this.made.get(k);
+    if (url) { this.made.delete(k); this.made.set(k, url); }
+    return url;
+  }
+
+  private keep(k: string, url: string) {
+    this.made.set(k, url);
+    for (const [old, u] of this.made) {
+      if (this.made.size <= KEEP_PICTURES) break;
+      URL.revokeObjectURL(u);
+      this.made.delete(old);
+    }
   }
 
   /** Asks for pictures of these characters, in order, replacing what was still waiting; each calls back when made. */
   want(list: { params: HumanParams; done: (url: string) => void }[]) {
     this.queue = [];
     for (const x of list) {
-      const k = key(x.params), url = this.made.get(k);
+      const k = key(x.params), url = this.hit(k);
       if (url) x.done(url);
       else this.queue.push({ key: k, params: x.params, done: x.done });
     }
@@ -64,15 +87,28 @@ export class Previews {
     this.busy = true;
     try {
       for (let job = this.queue.shift(); job; job = this.queue.shift()) {
-        const made = this.made.get(job.key);
+        // The stage's character first, and a frame for the stage between pictures.
+        const asked = this.queue;
+        await this.idle();
+        await nextFrame();
+        // Asked again meanwhile: the new list says what's wanted (this one is in it if it still is).
+        if (asked !== this.queue) continue;
+        const made = this.hit(job.key);
         if (made) { job.done(made); continue; }
         try {
+          await this.idle();
           const ch = await this.engine.build(job.params);
+          await nextFrame();
           this.viewer.show(ch);
+          await nextFrame();
+          await this.viewer.prepare();
           const blob = await this.viewer.still(this.pose(), 1.2, this.span);
+          // The picture is all that's wanted of it: the character's data goes until the next one.
+          this.viewer.clear();
+          this.viewer.dropTextures(KEEP_TEXTURES_FOR);
           if (!blob) continue;
           const url = URL.createObjectURL(blob);
-          this.made.set(job.key, url);
+          this.keep(job.key, url);
           job.done(url);
         } catch {
           /* a picture that can't be made is left out */

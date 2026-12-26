@@ -257,6 +257,31 @@ export class Viewer {
     }
   }
 
+  /**
+   * Takes the character away, letting its data go (for a viewer that only makes pictures, between them). Its materials
+   * are kept until the next character is drawn, so the shader programs they use are kept for it.
+   */
+  clear() {
+    this.bleed?.dispose();
+    this.bleed = null;
+    if (this.mesh) {
+      this.scene.remove(this.mesh);
+      this.mesh.geometry.dispose();
+      if (this.mesh instanceof THREE.SkinnedMesh) this.mesh.skeleton.dispose();
+      this.release();
+      this.retired = this.mesh.material as THREE.Material[];
+      this.mesh = null;
+    }
+    this.skirtLegs?.dispose();
+    this.skirtLegs = undefined;
+    this.bones = [];
+    this.animator = null;
+    this.touchFit = { at: 0, n: 0, verts: null };
+    this.drawSkeleton();
+    // The renderer's lists of what it drew last would otherwise hold on to the character until the next frame.
+    this.renderer.renderLists.dispose();
+  }
+
   /** Lets the materials of the character replaced go, once its successor has been drawn. */
   private release() {
     for (const m of this.retired) m.dispose();
@@ -283,6 +308,7 @@ export class Viewer {
     if (this.mesh) {
       this.scene.remove(this.mesh);
       this.mesh.geometry.dispose();
+      if (this.mesh instanceof THREE.SkinnedMesh) this.mesh.skeleton.dispose();
       // Two characters shown without a frame between: the first one's materials go now (the second's keep the programs).
       this.release();
       this.retired = this.mesh.material as THREE.Material[];
@@ -863,6 +889,24 @@ export class Viewer {
   /** Resolves once every texture asked for so far has loaded (or failed). */
   async texturesReady(): Promise<void> {
     while (this.pendingTextures > 0) await new Promise((r) => setTimeout(r, 40));
+  }
+
+  /**
+   * Readies the shown character for drawing a little at a time, letting the page draw between: its textures loaded and
+   * sent to the graphics card one by one, then its shaders compiled (without holding up the page, where the browser
+   * can). For a viewer making pictures beside another that should keep moving.
+   */
+  async prepare(): Promise<void> {
+    await this.texturesReady();
+    const textures = new Set<THREE.Texture>();
+    for (const m of (this.mesh?.material ?? []) as THREE.MeshStandardMaterial[])
+      for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap]) if (t?.image) textures.add(t);
+    for (const t of textures) {
+      const t0 = performance.now();
+      this.renderer.initTexture(t);
+      if (performance.now() - t0 > 8) await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+    }
+    await this.renderer.compileAsync(this.scene, this.camera);
   }
 
   /**

@@ -26,12 +26,14 @@ viewer.straightOn = true;
 viewer.limitOrbit(0.6);
 // Its own character, so trying muses and looks here leaves the builder's alone.
 const store = new Store('ara.style.human');
+// Trying look after look, the stage keeps only the textures of the outfits shown lately.
+store.on('character', () => viewer.dropTextures(24));
 const base = { lib, cat: lib.catalog, viewer, engine, store };
 const gen = generation(base);
 const wardrobe = await loadWardrobe(assetsUrl, lib.catalog);
 // Ara's belts and bags come as packs beside the wardrobe; where they aren't served, the rows have only the built-in pieces.
 await Promise.all(['ara-belts', 'ara-bags'].map((n) => loadPack(`${assetsUrl}style/${n}.ara-pack.json`, { replace: true }).catch(() => undefined)));
-const previews = new Previews(lib, assetsUrl, () => clipById.get('idle') ?? null);
+const previews = new Previews(lib, engine, gen.whenIdle, () => clipById.get('idle') ?? null);
 lookbook({ ...base, whenIdle: gen.whenIdle, playClip: () => {} }, wardrobe, history(store), previews);
 openPicture({ lib, engine, whenIdle: gen.whenIdle });
 store.emit('sync');
