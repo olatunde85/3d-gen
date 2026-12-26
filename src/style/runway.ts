@@ -2,7 +2,7 @@
  * The runway: one to five saved looks walk the runway show one after another (out from the lit doorway; at the end a
  * pose, for women, and a turn; back), then all come out again and stand side by side at the runway's end. The show
  * plays in the dialog; Save video makes it an MP4 at full size, with music from the Ara music library if one is chosen. Each model
- * has a walk and a pose; the order is the order they walk in. The choices are kept for next time.
+ * walks the normal walk and has a pose; the order is the order they walk in. The choices are kept for next time.
  */
 import { $, el } from '../app/ui/dom';
 import type { Engine } from '../app/engine';
@@ -13,15 +13,16 @@ import type { RunwayStage, Walker } from './runway-scene';
 import { RUNWAY_MUSIC, isTrack, soundtrack } from './runway-music';
 
 const MAX = 5;
-const WALKS: [string, string][] = [['walk', 'Normal walk'], ['walk_brisk', 'Brisk'], ['walk_relaxed', 'Relaxed'], ['walk_swagger', 'Swagger'], ['walk_hip_wiggle', 'Hip sway']];
+/** Every model walks the normal walk. */
+const WALK = 'walk';
 /** Poses: women's (at the runway's end and in the line) and men's (in the line; men turn at the end without posing). */
 const WOMEN_POSES: [string, string][] = [['pose_hand_on_hip', 'Hand on hip'], ['stand_tall', 'Relaxed stand'], ['pose_contrapposto', 'One leg forward']];
 const MEN_POSES: [string, string][] = [['stand_tall', 'Relaxed stand'], ['pose_contrapposto', 'One leg forward']];
 const FRAMES = [{ id: '16x9', label: '16:9', w: 1920, h: 1080, about: 'Widescreen' }, { id: '9x16', label: '9:16', w: 1080, h: 1920, about: 'Story or reel' }];
 
-interface Kept { looks: string[]; walks: Record<string, string>; poses: Record<string, string>; frame: string; music: string }
+interface Kept { looks: string[]; poses: Record<string, string>; frame: string; music: string }
 const KEY = 'ara.style.runway';
-const DEFAULT: Kept = { looks: [], walks: {}, poses: {}, frame: '16x9', music: 'none' };
+const DEFAULT: Kept = { looks: [], poses: {}, frame: '16x9', music: 'none' };
 
 export interface RunwayHost { lib: AssetLibrary; engine: Engine; whenIdle: () => Promise<void> }
 
@@ -83,7 +84,7 @@ export function runwayMode(host: RunwayHost) {
       const woman = isWoman(look), poses = posesOf(look), k = woman ? seen.women++ : seen.men++;
       return {
         look, woman,
-        walk: WALKS.some(([id]) => id === kept.walks[look.id]) ? kept.walks[look.id] : 'walk',
+        walk: WALK,
         pose: poses.some(([id]) => id === kept.poses[look.id]) ? kept.poses[look.id] : poses[k % poses.length][0],
       };
     });
@@ -172,7 +173,7 @@ export function runwayMode(host: RunwayHost) {
       list.append(el('div', { className: 'pic-model run-model' },
         w.look.picture ? el('img', { src: w.look.picture, alt: '' }) : el('span', { className: 'pic-look-blank' }),
         el('div', { className: 'pic-model-text' }, el('b', { textContent: w.look.name }), el('span', { className: 'muted', textContent: `Walks ${['first', 'second', 'third', 'fourth', 'fifth'][i]}` })),
-        el('div', { className: 'run-picks' }, pick(WALKS, w.walk, 'walk', kept.walks), pick(posesOf(w.look), w.pose, w.woman ? 'pose' : 'pose in the line', kept.poses)),
+        el('div', { className: 'run-picks' }, pick(posesOf(w.look), w.pose, w.woman ? 'pose' : 'pose in the line', kept.poses)),
         move(-1, 'Walk sooner', '↑'), move(1, 'Walk later', '↓')));
     });
     const frames = el('div', { className: 'seg pic-sizes', role: 'group', ariaLabel: 'Frame' }, ...FRAMES.map((f) => {
