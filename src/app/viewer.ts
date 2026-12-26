@@ -517,16 +517,22 @@ export class Viewer {
 
   /** The lowest points of the made figure (soles, or bare feet): checked each frame by keepOnFloor. */
   private soles: number[] = [];
+  private floorTick = 0;
   private findSoles() {
     this.soles = [];
     const pos = this.mesh?.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
     if (!pos) return;
     let lo = Infinity;
     for (let i = 0; i < pos.count; i++) lo = Math.min(lo, pos.getY(i));
-    const low: number[] = [];
-    for (let i = 0; i < pos.count; i++) if (pos.getY(i) < lo + 0.008) low.push(i);
-    const step = Math.max(1, Math.ceil(low.length / 1500));
-    for (let i = 0; i < low.length; i += step) this.soles.push(low[i]);
+    // The lowest point in each centimetre of the plan, within 8 mm of the bottom: the whole of each sole's outline, where
+    // a turning sole dips, in a few hundred points.
+    const cell = new Map<string, number>();
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i); if (y > lo + 0.008) continue;
+      const k = `${Math.round(pos.getX(i) * 100)},${Math.round(pos.getZ(i) * 100)}`, j = cell.get(k);
+      if (j === undefined || y < pos.getY(j)) cell.set(k, i);
+    }
+    this.soles = [...cell.values()];
   }
   /**
    * Posed, a figure's lowest points can dip below where they were made: a sole turns with the foot, its heel and toe
@@ -535,7 +541,7 @@ export class Viewer {
    */
   private keepOnFloor() {
     const m = this.mesh;
-    if (!m || !(m instanceof THREE.SkinnedMesh) || !this.soles.length) return;
+    if (!m || !(m instanceof THREE.SkinnedMesh) || !this.soles.length || (this.floorTick = (this.floorTick + 1) % 2)) return;
     if (this.clip?.category === 'Swimming' || this.ride) { m.position.y = 0; return; }
     m.updateMatrixWorld(true);
     const v = new THREE.Vector3();
