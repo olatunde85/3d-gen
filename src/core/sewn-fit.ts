@@ -600,11 +600,12 @@ export function intoWaistband(P: Float32Array, bottom: Float32Array, over: Float
   }
   if (!out.every((v) => round(v, 2)) || !own.every((v) => round(v, 1))) return;
   const shift = T.map((_, k) => { const v = new Float64Array(A); for (let a = 0; a < A; a++) v[a] = out[k][a] + gap - own[k][a]; round(v, 1); return v; });
-  // A top hanging over the bottom across the belt's height: the belt stays under it.
+  // A top hanging over the bottom across the belt's height: the belt stays under it. It is told by its cloth outside
+  // the belt's lower part, as a top tucked in bulges only over the waistband's top edge.
   const hang = new Float64Array(A).fill(Infinity);
   for (const Q of over) for (let i = 0; i < Q.length; i += 3) {
     const a = bin(Q[i], Q[i + 2]);
-    if (!(Q[i + 1] > lo[a] - 0.05 && Q[i + 1] < hi[a] + 0.05)) continue;
+    if (!(Q[i + 1] > lo[a] - 0.05 && Q[i + 1] < lo[a] + 0.4 * (hi[a] - lo[a]))) continue;
     const d = Math.hypot(Q[i] - cx, Q[i + 2] - cz);
     if (d > Math.max(out[0][a], out[1][a], out[2][a]) + 0.02) hang[a] = Math.min(hang[a], d);
   }
