@@ -730,6 +730,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     if (again.length === (parts[bodyAt + 1]?.[1].name === 'Mouth' ? 2 : 1)) again.forEach((e, k) => (parts[bodyAt + k] = e));
   }
   // A pack's glasses, belt or bag worn on the body (one carried in the hand is held once the rig is built).
+  let trunkSkin: Float32Array | undefined;
   for (const id of p.accessories) {
     const slot = id.includes('/') ? packSlot(id) : undefined;
     if (slot !== 'glasses' && slot !== 'belt' && slot !== 'bag') continue;
@@ -743,12 +744,18 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       // moves with the trunk.
       const P = m.positions, near = new Int32Array(P.length / 3), grid = frame().grid;
       const skinOff = (i: number) => grid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.d ?? 0;
-      const bag = slot === 'bag' ? { at: bagPieces(m, skinOff), rest: sewnRest(px, lib) } : undefined;
-      // Its straps move as their neighbours do, as sewn cloth does, so a strap's two edges stay together over a curve.
-      if (bag && bag.rest.length === P.length) smoothFit(m, bag.rest, 16);
+      const bag = slot === 'bag' ? { ...bagPieces(m, skinOff), rest: sewnRest(px, lib) } : undefined;
+      // Its straps are pulled taut, so a strap crosses a hollow (between the breasts) instead of dipping into it; the
+      // skin and clothes then lift it.
+      if (bag && bag.rest.length === P.length) {
+        const N = frame().normals;
+        tautStraps(P, bag.rest, bag.at, bag.piece, (i) => { const v = grid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v ?? 0; return [N[v * 3], N[v * 3 + 1], N[v * 3 + 2]]; });
+      }
       const firstStiff = bag && keepShape(m, bag.rest, bag.at, skinOff);
       for (let i = 0; i < near.length; i++) near[i] = grid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v ?? -1;
       const cloth = [...dressed, ...gparts.filter((g) => g.top || g.bottom).map((g) => g.mesh.positions), ...(slot === 'bag' && cover ? [cover.outer.positions] : [])];
+      // A bag's straps lie on the trunk's skin too, where nothing covers it.
+      if (slot === 'bag') cloth.push(trunkSkin ??= Float32Array.from([...Array(coords.length / 3).keys()].filter((v) => TRUNK.includes(regions[v])).flatMap((v) => [coords[v * 3], coords[v * 3 + 1], coords[v * 3 + 2]])));
       const bottom = underMesh ?? gparts.filter((g) => g.bottom).map(gpartMesh)[0];
       // A belt over a bottom sits in its waistband, under a top worn out over it; otherwise it goes over the cloth.
       if (slot === 'belt' && bottom) intoWaistband(P, bottom.positions, cloth.filter((c) => c !== bottom.positions && c !== under));
@@ -1245,7 +1252,7 @@ function neighbours(m: PolyMesh): { deg: Uint32Array; nb: Uint32Array } {
  * A bag worn on the body: which of its points are on its pieces standing off the body (the bag itself, a pocket, a grab
  * handle; most of their points over `far`, decimetres, from the skin), not on pieces lying on it (straps).
  */
-function bagPieces(m: PolyMesh, off: (i: number) => number, far = 0.3): Uint8Array {
+function bagPieces(m: PolyMesh, off: (i: number) => number, far = 0.3): { at: Uint8Array; piece: Int32Array } {
   const n = m.positions.length / 3, par = Int32Array.from({ length: n }, (_, i) => i), out = new Uint8Array(n);
   const find = (x: number): number => (par[x] === x ? x : (par[x] = find(par[x])));
   for (let f = 0, c = 0; f < m.faceSizes.length; c += m.faceSizes[f], f++)
@@ -1256,7 +1263,42 @@ function bagPieces(m: PolyMesh, off: (i: number) => number, far = 0.3): Uint8Arr
     const d = vs.map(off).sort((a, b) => a - b);
     if (d[d.length >> 1] > far) for (const v of vs) out[v] = 1;
   }
-  return out;
+  return { at: out, piece: Int32Array.from({ length: n }, (_, i) => find(i)) };
+}
+
+const TRUNK: readonly number[] = [REGION.neck, REGION.torso, REGION.hips];
+
+/**
+ * A worn bag's straps (points not on `bag`) pulled taut: over `rounds`, each point moves towards where the average move
+ * of its strap's points within `r` (decimetres) of it as made would take it, but never in towards the body (`normalAt`
+ * a point: the outward normal of the skin under it). A strap so lifts out of a hollow onto the chord across it, and its
+ * sideways wanders straighten, while it still rests on what stands out under it.
+ */
+function tautStraps(P: Float32Array, rest: Float32Array, bag: Uint8Array, piece: Int32Array, normalAt: (i: number) => number[], r = 2.5, rounds = 10) {
+  const n = P.length / 3, byPiece = new Map<number, number[]>();
+  for (let i = 0; i < n; i++) if (!bag[i]) (byPiece.get(piece[i]) ?? byPiece.set(piece[i], []).get(piece[i])!).push(i);
+  for (const vs of byPiece.values()) {
+    // Each point's neighbours along its strap as made, with their weights.
+    const nb = vs.map((i) => {
+      const js: number[] = [], ws: number[] = [];
+      for (const j of vs) {
+        const d = Math.hypot(rest[j * 3] - rest[i * 3], rest[j * 3 + 1] - rest[i * 3 + 1], rest[j * 3 + 2] - rest[i * 3 + 2]);
+        if (d < r) { js.push(j); ws.push((1 - d / r) ** 2); }
+      }
+      return { js, ws, sum: ws.reduce((a, b) => a + b, 0) };
+    });
+    for (let round = 0; round < rounds; round++) {
+      const next = new Float32Array(vs.length * 3);
+      vs.forEach((i, a) => {
+        const { js, ws, sum } = nb[a], step = [0, 0, 0];
+        for (let t = 0; t < js.length; t++) for (let k = 0; k < 3; k++) step[k] += (P[js[t] * 3 + k] - rest[js[t] * 3 + k]) * ws[t] / sum;
+        for (let k = 0; k < 3; k++) step[k] += rest[i * 3 + k] - P[i * 3 + k];
+        const N = normalAt(i), inward = step[0] * N[0] + step[1] * N[1] + step[2] * N[2];
+        for (let k = 0; k < 3; k++) next[a * 3 + k] = P[i * 3 + k] + step[k] - Math.min(0, inward) * N[k];
+      });
+      vs.forEach((i, a) => { for (let k = 0; k < 3; k++) P[i * 3 + k] = next[a * 3 + k]; });
+    }
+  }
 }
 
 /**
