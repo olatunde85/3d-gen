@@ -534,16 +534,17 @@ export function tuckInto(P: Float32Array, near: Int32Array, bottom: Float32Array
  * belt is raised or lowered so its top edge lies `inset` below the waistband's top, and it is laid round the bottom's
  * outline at its new height `gap` out (its own relief, a buckle or a keeper, kept on top). Where a top hangs over the
  * bottom there (worn out, or the right side of a half tuck; `over`, its points), the belt stays under it; a tucked top
- * lies inside the bottom and the belt goes over both.
+ * lies inside the bottom and the belt goes over both. Its belt loops (`loops`, from the piece) move out over the belt; true
+ * when they did.
  */
-export function intoWaistband(P: Float32Array, bottom: Float32Array, over: Float32Array[] = [], inset = 0.05, gap = 0.03) {
+export function intoWaistband(P: Float32Array, bottom: Float32Array, over: Float32Array[] = [], loops?: Uint8Array, inset = 0.05, gap = 0.03): boolean {
   const A = 48, n = P.length / 3;
   let top = -Infinity;
   for (let i = 1; i < bottom.length; i += 3) top = Math.max(top, bottom[i]);
   // The waist's centre, from the bottom's top 1.5 dm.
   let cx = 0, cz = 0, c = 0;
   for (let i = 0; i < bottom.length; i += 3) if (bottom[i + 1] > top - 1.5) { cx += bottom[i]; cz += bottom[i + 2]; c++; }
-  if (!c || !n) return;
+  if (!c || !n) return false;
   cx /= c; cz /= c;
   const angle = (x: number, z: number) => (((Math.atan2(x - cx, z - cz) / (2 * Math.PI)) * A) % A + A) % A;
   const bin = (x: number, z: number) => Math.round(angle(x, z)) % A;
@@ -565,7 +566,7 @@ export function intoWaistband(P: Float32Array, bottom: Float32Array, over: Float
   for (let i = 0; i < bottom.length; i += 3) { const a = bin(bottom[i], bottom[i + 2]); band[a] = Math.max(band[a], bottom[i + 1]); }
   for (let i = 0; i < n; i++) { const a = bin(P[i * 3], P[i * 3 + 2]); belt[a] = Math.max(belt[a], P[i * 3 + 1]); }
   for (const v of [band, belt]) for (let a = 0; a < A; a++) if (v[a] === -Infinity) v[a] = NaN;
-  if (!round(band, 3) || !round(belt, 2)) return;
+  if (!round(band, 3) || !round(belt, 2)) return false;
   const lift = new Float64Array(A);
   for (let a = 0; a < A; a++) lift[a] = Math.max(-2, Math.min(2, band[a] - inset - belt[a]));
   for (let i = 0; i < n; i++) P[i * 3 + 1] += at(lift, P[i * 3], P[i * 3 + 2]);
@@ -573,21 +574,16 @@ export function intoWaistband(P: Float32Array, bottom: Float32Array, over: Float
   const lo = new Float64Array(A).fill(Infinity), hi = new Float64Array(A).fill(-Infinity);
   for (let i = 0; i < n; i++) { const a = bin(P[i * 3], P[i * 3 + 2]), y = P[i * 3 + 1]; lo[a] = Math.min(lo[a], y); hi[a] = Math.max(hi[a], y); }
   for (let a = 0; a < A; a++) { if (lo[a] === Infinity) lo[a] = NaN; if (hi[a] === -Infinity) hi[a] = NaN; }
-  if (!round(lo, 0) || !round(hi, 0)) return;
+  if (!round(lo, 0) || !round(hi, 0)) return false;
   // At three heights across the belt (its bottom edge, middle and top), per angle: the bottom's outline there and the
   // belt's own innermost point, so the belt follows the waistband's taper and keeps its relief.
   const T = [0, 0.5, 1], H = 0.1, out = T.map(() => new Float64Array(A).fill(NaN)), own = T.map(() => new Float64Array(A).fill(Infinity));
   // Across the belt, read between angles (not by the nearest one), or the belt steps where its height range changes,
   // as beside a buckle taller than the strap.
   const level = (y: number, x: number, z: number) => { const l = at(lo, x, z), h = at(hi, x, z); return h > l ? Math.min(1, Math.max(0, (y - l) / (h - l))) : 0.5; };
-  // Belt loops: the bottom's cloth across the belt's height standing over 1.2 mm out from the band round it (the most
-  // usual of the outermost cloth in the fine directions near it). The belt lies on the band, under them.
-  const F = 144, fine = (x: number, z: number) => Math.round((angle(x, z) / A) * F) % F, across = (i: number) => { const a = bin(bottom[i], bottom[i + 2]); return bottom[i + 1] > lo[a] - 0.1 && bottom[i + 1] < hi[a] + 0.1; };
-  const reach = new Float64Array(F).fill(-Infinity);
-  for (let i = 0; i < bottom.length; i += 3) if (across(i)) { const f = fine(bottom[i], bottom[i + 2]); reach[f] = Math.max(reach[f], Math.hypot(bottom[i] - cx, bottom[i + 2] - cz)); }
-  const usual = Float64Array.from(reach, (_, f) => { const w: number[] = []; for (let d = -4; d <= 4; d++) { const r = reach[(f + d + F) % F]; if (Number.isFinite(r)) w.push(r); } w.sort((x, y) => x - y); return w.length ? w[w.length >> 1] : Infinity; });
-  const loop = new Uint8Array(bottom.length / 3);
-  for (let i = 0; i < bottom.length; i += 3) if (across(i) && Math.hypot(bottom[i] - cx, bottom[i + 2] - cz) > usual[fine(bottom[i], bottom[i + 2])] + 0.012) loop[i / 3] = 1;
+  // Belt loops (`loops`, each point's share of standing off the band, as sewn): the belt lies on the band, under them.
+  const F = 144, fine = (x: number, z: number) => Math.round((angle(x, z) / A) * F) % F;
+  const loop = loops?.length === bottom.length / 3 ? loops : new Uint8Array(bottom.length / 3);
   for (let i = 0; i < bottom.length; i += 3) {
     if (loop[i / 3]) continue;
     const a = bin(bottom[i], bottom[i + 2]), d = Math.hypot(bottom[i] - cx, bottom[i + 2] - cz);
@@ -610,7 +606,7 @@ export function intoWaistband(P: Float32Array, bottom: Float32Array, over: Float
   // A pocket's lip or a seam standing out in a direction or two would put a kink in the belt: the outline is the middle
   // of the five directions round each.
   for (const v of out) { const w = Float64Array.from(v); for (let a = 0; a < A; a++) { const r = [-2, -1, 0, 1, 2].map((d) => w[(a + d + A) % A]).filter(Number.isFinite).sort((x, y) => x - y); if (r.length) v[a] = r[r.length >> 1]; } }
-  if (!out.every((v) => round(v, 2)) || !own.every((v) => round(v, 1))) return;
+  if (!out.every((v) => round(v, 2)) || !own.every((v) => round(v, 1))) return false;
   const shift = T.map((_, k) => { const v = new Float64Array(A); for (let a = 0; a < A; a++) v[a] = out[k][a] + gap - own[k][a]; round(v, 3); return v; });
   // A top hanging over the bottom across the belt's height: the belt stays under it. It is told by its cloth outside
   // the belt's lower part, as a top tucked in bulges only over the waistband's top edge.
@@ -633,7 +629,8 @@ export function intoWaistband(P: Float32Array, bottom: Float32Array, over: Float
   // The loops go over the belt: across its height each loop point moves out to 1.5 mm past the belt's outer face there
   // (the strap's, not a buckle's: the most usual of the belt's outermost in the directions round it). Their ends, sewn
   // to the band above and below the belt, stay, so each loop bridges the belt.
-  if (!loop.some(Boolean)) return;
+  if (!loop.some(Boolean)) return false;
+  let moved = false;
   const face = new Float64Array(F).fill(-Infinity);
   for (let i = 0; i < n; i++) { const f = fine(P[i * 3], P[i * 3 + 2]); face[f] = Math.max(face[f], Math.hypot(P[i * 3] - cx, P[i * 3 + 2] - cz)); }
   const strap = Float64Array.from(face, (_, f) => { const w: number[] = []; for (let d = -6; d <= 6; d++) { const r = face[(f + d + F) % F]; if (Number.isFinite(r)) w.push(r); } w.sort((x, y) => x - y); return w.length ? w[w.length >> 1] : NaN; });
@@ -641,8 +638,11 @@ export function intoWaistband(P: Float32Array, bottom: Float32Array, over: Float
     if (!loop[i / 3]) continue;
     const x = bottom[i], z = bottom[i + 2], d = Math.hypot(x - cx, z - cz), a = bin(x, z), want = strap[fine(x, z)] + 0.015;
     if (!(want > d) || bottom[i + 1] < lo[a] - 0.02 || bottom[i + 1] > hi[a] + 0.02) continue;
-    bottom[i] = cx + ((x - cx) * want) / d; bottom[i + 2] = cz + ((z - cz) * want) / d;
+    // standing full across the middle, easing down to its sewn ends
+    const r = d + (want - d) * Math.min(1, loop[i / 3] / 160);
+    bottom[i] = cx + ((x - cx) * r) / d; bottom[i + 2] = cz + ((z - cz) * r) / d; moved = true;
   }
+  return moved;
 }
 
 /**

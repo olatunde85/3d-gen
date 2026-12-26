@@ -556,6 +556,8 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   const outfitMeshes: PolyMesh[] = [];
   let under: Float32Array | undefined;  // a sewn bottom's points (decimetres), once dressed
   let underMesh: PolyMesh | undefined;  // and the bottom itself, skinned
+  let bottomAt = -1;  // its entry in `parts`
+  let bottomLoops: Uint8Array | undefined;  // and its belt loops
   // Cloth dressed so far (points in decimetres), which an outer layer goes over; and which of `parts` are tops.
   const dressed: Float32Array[] = [], dressedParts: number[] = [];
   let cover: { outer: PolyMesh; at: ReturnType<typeof outerCover> } | undefined;
@@ -699,6 +701,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     const pieceId = slot === 'bottom' ? p.bottom : slot === 'outer' ? p.jacket : slot ? p.top : undefined;
     const dyeTo = pieceId && pOutfit.meta.sewn ? pieces.styles[pieceId]?.color : undefined;
     const dyed = dyeTo && am.dye && am.dye !== am.diffuse ? { map: am.dye, color: dyeTo } : {};
+    if (slot === 'bottom') { bottomAt = parts.length; bottomLoops = pOutfit.arrays.loops as Uint8Array | undefined; }
     parts.push([outfitMesh, slot ? { ...mat, name: SLOT_NAMES[slot], ...inside, ...dyed } : { ...mat, name: 'Outfit', ...look, ...inside }]);
   }
   // Under an outer layer: the top it covers is hidden, and what is left (round its open edges) moves with it. A bottom
@@ -758,7 +761,14 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       if (slot === 'bag') cloth.push(trunkSkin ??= Float32Array.from([...Array(coords.length / 3).keys()].filter((v) => TRUNK.includes(regions[v])).flatMap((v) => [coords[v * 3], coords[v * 3 + 1], coords[v * 3 + 2]])));
       const bottom = underMesh ?? gparts.filter((g) => g.bottom).map(gpartMesh)[0];
       // A belt over a bottom sits in its waistband, under a top worn out over it; otherwise it goes over the cloth.
-      if (slot === 'belt' && bottom) intoWaistband(P, bottom.positions, cloth.filter((c) => c !== bottom.positions && c !== under));
+      if (slot === 'belt' && bottom) {
+        // Its loops moved out over the belt: a smoothed copy of the bottom, made before, is made again from them.
+        if (intoWaistband(P, bottom.positions, cloth.filter((c) => c !== bottom.positions && c !== under), bottom === underMesh ? bottomLoops : undefined) && hd && bottom === underMesh && bottomAt >= 0) {
+          const at = outfitMeshes.indexOf(parts[bottomAt][0]);
+          parts[bottomAt] = [subdivide(bottom), parts[bottomAt][1]];
+          if (at >= 0) outfitMeshes[at] = parts[bottomAt][0];
+        }
+      }
       // A bag's straps go over loose cloth too, standing well off the body, each across its width as one.
       else if (cloth.length) overInner(P, near, cloth, frame(), 0.06, ...(slot === 'bag' ? [1.5, 1.5, 0.45] : []));
       // Over the clothes each point moved out on its own; the bag's own pieces then move out as one again (its straps
