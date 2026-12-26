@@ -61,6 +61,14 @@ export class Viewer {
   onTick?: (clip: Clip | null, t: number) => void;
   private loader = new THREE.TextureLoader();
   private texCache = new Map<string, THREE.Texture>();
+  /** For each cached texture, the count of characters shown when it was last used (see dropTextures). */
+  private texUsed = new Map<string, number>();
+  private shown = 0;
+  /**
+   * The last character's materials, kept until the next one has been drawn: their shader programs then stay in use,
+   * so a character shown in place of a like one isn't held up compiling them all again.
+   */
+  private retired: THREE.Material[] = [];
   private pendingTextures = 0;
   private framedHeight = 0;
   /** The shown character's height (the close-up always follows it). */
@@ -163,6 +171,7 @@ export class Viewer {
     this.tick();
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
+    this.release();
   }
 
   /**
@@ -231,7 +240,27 @@ export class Viewer {
       t.wrapS = t.wrapT = THREE.RepeatWrapping; // procedural fabrics tile beyond 0..1
       this.texCache.set(key, t);
     }
+    this.texUsed.set(key, this.shown);
     return t;
+  }
+
+  /**
+   * Frees the textures no character among the last `keep` shown has used (the cache otherwise keeps every texture
+   * ever shown, on the graphics card too). One asked for again later loads again.
+   */
+  dropTextures(keep: number) {
+    for (const [key, at] of this.texUsed) {
+      if (this.shown - at < keep) continue;
+      this.texCache.get(key)?.dispose();
+      this.texCache.delete(key);
+      this.texUsed.delete(key);
+    }
+  }
+
+  /** Lets the materials of the character replaced go, once its successor has been drawn. */
+  private release() {
+    for (const m of this.retired) m.dispose();
+    this.retired = [];
   }
 
   /** Keeps the shown character's skirt off its legs. */
@@ -250,10 +279,13 @@ export class Viewer {
     const { mesh: m } = ch;
     this.bleed?.dispose();
     this.bleed = null;
+    this.shown++;
     if (this.mesh) {
       this.scene.remove(this.mesh);
       this.mesh.geometry.dispose();
-      (this.mesh.material as THREE.Material[]).forEach((x) => x.dispose());
+      // Two characters shown without a frame between: the first one's materials go now (the second's keep the programs).
+      this.release();
+      this.retired = this.mesh.material as THREE.Material[];
     }
     this.skirtLegs?.dispose();
     this.skirtLegs = undefined;
@@ -338,6 +370,7 @@ export class Viewer {
     this.mesh.castShadow = true;
     this.mesh.receiveShadow = true;
     this.scene.add(this.mesh);
+    this.findSoles();
     this.drawSkeleton();
     this.animator = ch.rig && this.bones.length ? new Animator(ch.rig, ch.face) : null;
     this.touchFit = { at: this.ms() / 1000 + 0.6, n: 0, verts: null };
@@ -439,6 +472,7 @@ export class Viewer {
     frame.rot.forEach((q, i) => {this.bones[i].quaternion.set(q[0], q[1], q[2], q[3]);this.bones[i].scale.set(...(frame.scale?.get(i)??[1,1,1]));});
     for (const [i, p] of frame.rootPos) this.bones[i].position.set(p[0], p[1], p[2]);
     this.fitTouch(now);
+    this.keepOnFloor();
     const inf = this.mesh?.morphTargetInfluences;
     if (inf) {
       // Face: the clip's weights, or the resting expression in the bind pose; crossfaded like the bones.
@@ -455,6 +489,34 @@ export class Viewer {
     this.onTick?.(this.clip, t);
   }
 
+  /** The lowest points of the made figure (soles, or bare feet): checked each frame by keepOnFloor. */
+  private soles: number[] = [];
+  private findSoles() {
+    this.soles = [];
+    const pos = this.mesh?.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
+    if (!pos) return;
+    let lo = Infinity;
+    for (let i = 0; i < pos.count; i++) lo = Math.min(lo, pos.getY(i));
+    const low: number[] = [];
+    for (let i = 0; i < pos.count; i++) if (pos.getY(i) < lo + 0.008) low.push(i);
+    const step = Math.max(1, Math.ceil(low.length / 1500));
+    for (let i = 0; i < low.length; i += step) this.soles.push(low[i]);
+  }
+  /**
+   * Posed, a figure's lowest points can dip below where they were made: a sole turns with the foot, its heel and toe
+   * going down a few millimetres. The figure is lifted by the deepest dip (up to 3 cm), never lowered, so shoes stand on
+   * the floor and a raised foot or a jump is left as it is. Not in the water or on a vehicle.
+   */
+  private keepOnFloor() {
+    const m = this.mesh;
+    if (!m || !(m instanceof THREE.SkinnedMesh) || !this.soles.length) return;
+    if (this.clip?.category === 'Swimming' || this.ride) { m.position.y = 0; return; }
+    m.updateMatrixWorld(true);
+    const v = new THREE.Vector3();
+    let lo = Infinity;
+    for (const i of this.soles) { this.vertexPosition(i, v); lo = Math.min(lo, v.y); }
+    if (Number.isFinite(lo)) m.position.y = Math.min(0.03, Math.max(0, -lo));   // posed points are in the figure's own space
+  }
   private updateVehicle(frame:Frame,time:number){
     const id=this.clip&&vehicleFor(this.vehicle,this.clip.id),key=id?`${id}:${this.clip!.id}`:'';
     if(!id){if(this.ride){this.dropVehicle();if(!this.faceMode)this.frame();}return;}
@@ -820,7 +882,10 @@ export class Viewer {
     await this.texturesReady();
     if (this.mesh) this.mesh.rotation.y = (this.facing * Math.PI) / 180;
     this.tick();
+    // Shaders not made yet compile without holding up the page (where the browser can), before the frame is drawn.
+    await this.renderer.compileAsync(this.scene, this.camera);
     this.renderer.render(this.scene, this.camera);
+    this.release();
     return new Promise((res) => this.canvas.toBlob(res, 'image/jpeg', 0.86));
   }
 

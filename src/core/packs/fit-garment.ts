@@ -407,6 +407,33 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
     toes++; if (roofed(p)) roofedToes++;
   }
   const openToed = toes > 0 && roofedToes < 0.3 * toes;
+  // An open-toed shoe's straps and buckles follow the skin under them instead of the foot's frame: a frame drawn on three
+  // points keeps the made foot's width and the shape of its instep, and on a narrower foot or a lower instep the straps
+  // stand off it. A strap is a piece clear of the bottom of the sole by 1.5 cm whose every point lies within 2.5 cm of the top or sides of the
+  // foot (a footbed lies on its sole and stays with the frame).
+  if (slot === 'feet' && openToed) {
+    const footX = [0, 1].map((sd) => { let s = 0, c = 0; for (let v = 0; v < onBody.length; v++) if (onBody[v] && regions[v] !== 255 && coarse(regions[v]) === FOOT && (V[v * 3] > 0 ? 0 : 1) === sd) { s += V[v * 3]; c++; } return c ? s / c : 0; });
+    const downward = (t: number) => {
+      const [a, b, c] = tris[t].map(vtx), m: Vec = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
+      const e1 = sub(b, a), e2 = sub(c, a);
+      let nrm: Vec = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      if (dot(nrm, [m[0] - footX[m[0] > 0 ? 0 : 1], m[1] - (floor + 0.3), 0]) < 0) nrm = [-nrm[0], -nrm[1], -nrm[2]];
+      return nrm[1] < -0.6 * Math.hypot(...nrm);
+    };
+    let shoeLow = Infinity; for (let i = 0; i < n; i++) shoeLow = Math.min(shoeLow, P[i * 3 + 1]);
+    const members = new Map<number, number[]>();
+    for (let i = 0; i < n; i++) { const l = members.get(piece[i]); if (l) l.push(i); else members.set(piece[i], [i]); }
+    for (const ids of members.values()) {
+      if (Math.min(...ids.map((i) => P[i * 3 + 1])) < shoeLow + 0.15) continue;
+      const hits = ids.map((i) => nearestTri(at(i), allow[i]));
+      if (hits.some((h) => h.d > 0.25 * 0.25) || hits.filter((h) => downward(h.t)).length > 0.2 * ids.length) continue;
+      ids.forEach((i, k) => {
+        const t = tris[hits[k].t], w = hits[k].w, [a, bb, cc] = t.map(vtx);
+        for (let j = 0; j < 3; j++) { refs[i * 3 + j] = t[j]; weights[i * 3 + j] = w[j]; }
+        for (let d = 0; d < 3; d++) offsets[i * 3 + d] = P[i * 3 + d] - (w[0] * a[d] + w[1] * bb[d] + w[2] * cc[d]);
+      });
+    }
+  }
   for (let v = 0; v < onBody.length; v++) {
     if (!onBody[v] || regions[v] === 255) continue;
     const part = coarse(regions[v]);
