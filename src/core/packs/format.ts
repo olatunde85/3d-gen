@@ -29,6 +29,7 @@ export const MAX_PACK_GARMENTS = 40;
 export const MAX_PACK_HEADS = 8;
 /** Per body variant, including hair and accessories. */
 export const MAX_HEAD_PARTS = 16;
+export const MAX_HEAD_SHAPES = 32;
 export const MAX_HEAD_TRIANGLES = 20_000;
 export const MAX_HEAD_TEXTURE_SIDE = 2048;
 export const HEAD_BODIES = ['female', 'male'] as const;
@@ -114,11 +115,23 @@ export interface HeadPart {
   morphs?: Record<string, number[]>;
 }
 
+/** A user adjustment on a body variant, separate from animated expressions. */
+export interface HeadShape {
+  id: string;
+  name: string;
+  min: number;
+  max: number;
+  default: number;
+  /** One sparse [vertex, dx, dy, dz, ...] list per part, empty for unaffected parts. */
+  deltas: number[][];
+}
+
 export interface HeadVariant {
   parts: HeadPart[];
   texture?: string;
   unlit?: boolean;
   skinColor?: string;
+  shapes?: HeadShape[];
 }
 
 export interface PackHead {
@@ -340,6 +353,26 @@ function headDeltas(v: unknown, count: number, where: string): number[] {
   return out;
 }
 
+function headShapes(v: unknown, parts: HeadPart[], where: string): HeadShape[] {
+  if (!Array.isArray(v) || v.length > MAX_HEAD_SHAPES) return fail(`${where} shapes must be a list of up to ${MAX_HEAD_SHAPES} controls.`);
+  const seen = new Set<string>();
+  return Array.from(v, (shape: unknown, i) => {
+    const at = `${where} shape ${i + 1}`;
+    if (!isRecord(shape)) return fail(`${at} must be an object.`);
+    const id = text(shape.id, `${at} id`, 48, true)!;
+    if (!ITEM_ID.test(id) || id === 'constructor') fail(`${at} has an invalid id "${id}".`);
+    if (seen.has(id)) fail(`${where} has two shapes with the id "${id}".`);
+    seen.add(id);
+    const min = finite(shape.min, `${at} min`, -4, 4), max = finite(shape.max, `${at} max`, -4, 4);
+    if (min >= max) fail(`${at} min must be less than max.`);
+    const value = finite(shape.default, `${at} default`, min, max);
+    if (!Array.isArray(shape.deltas) || shape.deltas.length !== parts.length) return fail(`${at} needs one delta list for each of the ${parts.length} parts.`);
+    const deltas = Array.from(shape.deltas, (list, j) => headDeltas(list, parts[j].positions.length / 3, `${at} part ${j + 1}`));
+    if (!deltas.some((list) => list.some((d, k) => k % 4 !== 0 && d !== 0))) fail(`${at} must move at least one vertex.`);
+    return { id, name: text(shape.name, `${at} name`, 60, true)!, min, max, default: value, deltas };
+  });
+}
+
 function parseHeadVariant(v: unknown, where: string): HeadVariant {
   if (!isRecord(v) || !Array.isArray(v.parts) || !v.parts.length || v.parts.length > MAX_HEAD_PARTS) return fail(`${where} needs 1 to ${MAX_HEAD_PARTS} parts.`);
   const variant: HeadVariant = { parts: [] };
@@ -377,6 +410,7 @@ function parseHeadVariant(v: unknown, where: string): HeadVariant {
     }
     variant.parts.push(part);
   }
+  if (v.shapes !== undefined) variant.shapes = headShapes(v.shapes, variant.parts, where);
   return variant;
 }
 

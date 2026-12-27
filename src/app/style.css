@@ -47,6 +47,10 @@ details > div { padding: 0 14px 12px; display: grid; gap: 8px; }
 .ctl[hidden] { display: none; }
 .ctl > * { min-width: 0; }
 .ctl input[type=number] { width: 100%; }
+#head-styles:not([hidden]) { display: grid; gap: 4px; }
+#head-styles .hint:empty { display: none; }
+#head-shapes { display: contents; }
+#head-styles .hint, #head-shapes { overflow-wrap: anywhere; }
 
 label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); }
 input[type='text'], input[type='number'], select {

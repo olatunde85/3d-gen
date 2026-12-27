@@ -6,7 +6,7 @@ import { MOCAP_BONES } from '../anim/mocap';
 import { FACE_SHAPE_NAMES } from '../face';
 import {
   BAG_HOLDS, GARMENT_SLOTS, HEEL_RANGE, GARMENT_TAGS, ITEM_ID, MAX_ANIMATION_SECONDS, MAX_PACK_ANIMATIONS, MAX_PACK_GARMENTS,
-  HEAD_COLOR, MAX_HEAD_PARTS, MAX_HEAD_TRIANGLES, MAX_HEAD_TEXTURE_SIDE, MAX_PACK_HEADS, MAX_GARMENT_BYTES,
+  HEAD_COLOR, MAX_HEAD_PARTS, MAX_HEAD_SHAPES, MAX_HEAD_TRIANGLES, MAX_HEAD_TEXTURE_SIDE, MAX_PACK_HEADS, MAX_GARMENT_BYTES,
   PACK_CATEGORIES, PACK_ID, PACK_KIND, PACK_VERSION,
 } from './format';
 
@@ -33,6 +33,7 @@ function headSchema() {
     type: 'array', maxItems: vertexLimit * 4, items: { type: 'number', minimum: -4, maximum: vertexLimit - 1 },
     description: 'Sparse groups of four numbers [vertex, dx, dy, dz], once per moved vertex. Offsets range from −4 to 4.',
   };
+  const sliderValue = { type: 'number', minimum: -4, maximum: 4 };
   const variant = {
     type: 'object', additionalProperties: false, required: ['parts'],
     description: `One model for this body, including hair. Up to ${MAX_HEAD_TRIANGLES} triangles in total.`,
@@ -40,6 +41,13 @@ function headSchema() {
       texture: { type: 'string', contentEncoding: 'base64', contentMediaType: 'image/png', maxLength: 4 * Math.ceil(MAX_GARMENT_BYTES / 3),
         description: `Shared PNG atlas up to ${MAX_HEAD_TEXTURE_SIDE} pixels on either side.` },
       unlit: { type: 'boolean' }, skinColor: color,
+      shapes: { type: 'array', maxItems: MAX_HEAD_SHAPES, items: {
+        type: 'object', additionalProperties: false, required: ['id', 'name', 'min', 'max', 'default', 'deltas'],
+        properties: {
+          id: { type: 'string', pattern: ITEM_ID.source, not: { const: 'constructor' } }, name,
+          min: sliderValue, max: sliderValue, default: sliderValue,
+          deltas: { type: 'array', minItems: 1, maxItems: MAX_HEAD_PARTS, items: deltas, description: 'One sparse list per part, empty for unaffected parts.' },
+        } } },
       parts: { type: 'array', minItems: 1, maxItems: MAX_HEAD_PARTS, items: {
         type: 'object', additionalProperties: false, required: ['name', 'color', 'positions', 'indices'],
         properties: {

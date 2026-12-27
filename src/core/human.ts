@@ -512,7 +512,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   // Shaved brows: slits cut through them, or none at all (their stubble is painted on the skin).
   if (pBrows && brows && p.browShave !== 'shaved' && !greyBrows(p)) { const m = proxyMesh(pBrows, coords, bskin, faceD), keep = browSlitFaces(m, p.browShave ?? 'none');parts.push([p.browShave === 'slit' || p.browShave === 'double-slit' ? compact(m, keep) : m, { ...toMaterial(brows.material!), name: 'Eyebrows', alpha: 'blend', opacity: 0.9 }]); }
   if (pLashes && lashes) parts.push([proxyMesh(pLashes, coords, bskin, faceD), { ...toMaterial(lashes.material!), name: 'Eyelashes', alpha: 'blend' }]);
-  const packedHead = style && fitHead(lib, style, bodyType, bodyJoint, headBone, shapeNames, exprWeights, p.faceShapes);
+  const packedHead = style && fitHead(lib, style, bodyType, bodyJoint, headBone, shapeNames, exprWeights, p.faceShapes, p.headShapes);
   if (packedHead) parts.push(...packedHead.parts);
   // Mouth interior: hidden behind the lips until the mouth opens.
   let jawInfo: { pivot: Vec3; chin: Vec3; chinDeltas: Vec3[] } | undefined;

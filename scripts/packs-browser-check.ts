@@ -252,6 +252,7 @@ await step('Builder: a head pack adds a style only after import and keeps the hu
   const file = join(downloads, 'portraits.ara-pack.json');
   const female = {
     parts: [{ name: 'Test', color: '#e3aa91', positions: [-.45, 0, 0, .45, 0, 0, 0, -1, 0], indices: [0, 1, 2] }],
+    shapes: [{ id: 'wide', name: 'Width', min: -1, max: 1, default: 0.25, deltas: [[0, -.05, 0, 0, 1, .05, 0, 0]] }],
   };
   writeFileSync(file, JSON.stringify({ kind: 'ara-pack', version: 1, id: 'portraits', name: 'Portraits', license: 'MIT',
     heads: [{ id: 'small', name: 'Small', variants: { female } }] }));
@@ -269,10 +270,19 @@ await step('Builder: a head pack adds a style only after import and keeps the hu
   await e('ara.store.set({gender:1})');
   await choose('portraits/small');
   assert(await e<boolean>('/Using Human/.test(document.querySelector("#head-styles .hint").textContent)'), 'unsupported body');
+  assert(await e<boolean>('!document.querySelector("#head-shapes input")'), 'no sliders for unsupported bodies');
   await e('ara.store.set({gender:0})');
   await w('ara.store.current.params.gender===0 && ara.store.current.params.headStyle==="portraits/small"', 'the matching variant');
   assert(await e<boolean>('document.getElementById("head-style").value==="portraits/small"'), 'selection follows the body');
+  const range = 'document.querySelector("#head-shapes input")';
+  assert(await e<boolean>(`${range}.closest("details").querySelector("summary").textContent==="Face details"`), 'existing face controls');
+  assert(await e<boolean>(`${range}.min==="-1" && ${range}.max==="1" && ${range}.valueAsNumber===0.25`), 'shape range and default');
+  await e(`${range}.closest("details").open=true; ${range}.value="0.75"; ${range}.dispatchEvent(new Event("input"))`);
+  await w('ara.store.current.params.headShapes?.wide===0.75', 'the worker used the new shape value');
+  await e(`${range}.dispatchEvent(new MouseEvent("dblclick"))`);
+  assert(await e<boolean>('ara.store.params.headShapes.wide===0.25'), 'double click resets to the pack default');
   await choose('');
+  assert(await e<boolean>('!ara.store.params.headShapes && !document.querySelector("#head-shapes input")'), 'shapes cleared');
   await w('!ara.store.current.params.headStyle', 'the human head restored');
   assert(await e<string>('ara.store.params.hair') === hair, 'original hair preserved');
 });

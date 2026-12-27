@@ -15,15 +15,22 @@ export function section(title: string, open: boolean, ...kids: Node[]) {
   return d;
 }
 
-export function slider(ctx: Ctx, label: string, get: () => number, put: (v: number) => void, min = 0, max = 1, step = 0.01, fmt = (v: number) => v.toFixed(2)) {
-  const input = el('input', { type: 'range', min: String(min), max: String(max), step: String(step) });
+/** A slider without a store subscription, for controls that can be replaced during editing. */
+export function sliderControl(label: string, get: () => number, put: (v: number) => void, min = 0, max = 1,
+  step: number | 'any' = 0.01, fmt = (v: number) => v.toFixed(2), reset = min < 0 ? 0 : (min + max) / 2) {
+  const input = el('input', { type: 'range', ariaLabel: label, min: String(min), max: String(max), step: String(step) });
   const out = el('output');
   const show = () => { input.value = String(get()); out.textContent = fmt(get()); };
   input.addEventListener('input', () => { put(Number(input.value)); out.textContent = fmt(Number(input.value)); });
-  input.addEventListener('dblclick', () => { put(min < 0 ? 0 : (min + max) / 2); show(); });
-  ctx.store.on('sync', show);
+  input.addEventListener('dblclick', () => { put(reset); show(); });
   show();
-  return el('div', { className: 'ctl' }, el('span', { textContent: label }), input, out);
+  return { row: el('div', { className: 'ctl' }, el('span', { textContent: label }), input, out), show };
+}
+
+export function slider(ctx: Ctx, ...args: Parameters<typeof sliderControl>) {
+  const { row, show } = sliderControl(...args);
+  ctx.store.on('sync', show);
+  return row;
 }
 
 /** Slider for a 0..1 parameter. */

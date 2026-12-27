@@ -5,7 +5,7 @@ import { smoothstep, type Vec3 } from '../math';
 import { encodePNG } from '../garments/textures';
 import type { Material } from '../mesh';
 import { fromBase64, type HeadVariant } from './format';
-import type { LoadedHead } from './heads';
+import { headShapeValue, type LoadedHead } from './heads';
 
 type Joint = (key: string) => Vec3;
 type Part = [PolyMesh, Material];
@@ -135,16 +135,25 @@ export function fitNeck(lib: AssetLibrary, body: PolyMesh, variant: HeadVariant,
   return [mesh, material];
 }
 
+function applyOffsets(dest: Float32Array, changes: number[], scale: number) {
+  for (let i = 0; i < changes.length; i += 4)
+    for (let k = 0; k < 3; k++) dest[changes[i] * 3 + k] += changes[i + k + 1] * scale;
+}
+
 export function fitHead(lib: AssetLibrary, style: LoadedHead, body: 'male' | 'female', joint: Joint, bone: number,
-  names: string[], weights: number[], animate: boolean) {
+  names: string[], weights: number[], animate: boolean, values?: Record<string, number>) {
   const variant: HeadVariant = style.head.variants[body]!;
   const anchor = joint('head____head'), top = joint('head____tail');
   const origin = [anchor[0], top[1], anchor[2]], unit = top[1] - joint('jaw____tail')[1];
   const atlas = `packs/head_${style.pack.serial}_${style.id.replace('/', '_')}_${body}.png`;
   if (variant.texture && !lib.hasTexture(atlas)) lib.registerTexture(atlas, fromBase64(variant.texture));
   let crown = top[1];
-  const parts = variant.parts.map((part): Part => {
+  const parts = variant.parts.map((part, index): Part => {
     const positions = Float32Array.from(part.positions, (v, i) => origin[i % 3] + unit * v);
+    for (const shape of variant.shapes ?? []) {
+      const value = headShapeValue(shape, values);
+      if (value) applyOffsets(positions, shape.deltas[index], value * unit);
+    }
     const count = positions.length / 3;
     for (let i = 1; i < positions.length; i += 3) crown = Math.max(crown, positions[i]);
     const skin = bone < 0 ? undefined : { j: new Uint16Array(4 * count), w: new Float32Array(4 * count) };
@@ -154,8 +163,7 @@ export function fitHead(lib: AssetLibrary, style: LoadedHead, body: 'male' | 'fe
       const s = names.indexOf(name);
       if (s < 0 || (!animate && !weights[s])) continue;
       const dest = morphs ? morphs[s] : positions, scale = unit * (animate ? 1 : weights[s]);
-      for (let i = 0; i < changes.length; i += 4)
-        for (let k = 0; k < 3; k++) dest[changes[i] * 3 + k] += changes[i + k + 1] * scale;
+      applyOffsets(dest, changes, scale);
     }
     const faceVerts = Uint32Array.from(part.indices);
     const mesh: PolyMesh = {

@@ -15,9 +15,10 @@ export function sidebar(ctx: Ctx): void {
   const { store, cat } = ctx;
   const p = () => store.params;
   const controls = $('#controls');
+  const head = packHeadPanel(ctx);
   controls.append(
     section('Body', true,
-      packHeadPanel(ctx),
+      head.box,
       slider(ctx, 'Gender', () => p().gender, (v) => store.set({ gender: v }), 0, 1, 0.01, (v) => (v < 0.35 ? 'female' : v > 0.65 ? 'male' : 'mixed')),
       slider(ctx, 'Age', () => ageToYears(p().age), (v) => store.set({ age: yearsToAge(v) }), 12, 90, 1, (v) => `${v.toFixed(0)} y`),
       macro(ctx, 'Muscle', 'muscle'), macro(ctx, 'Weight', 'weight'), macro(ctx, 'Height', 'height'), macro(ctx, 'Proportions', 'proportions'), macro(ctx, 'Attractiveness', 'attractiveness'),
@@ -71,11 +72,12 @@ export function sidebar(ctx: Ctx): void {
       list.push(slider(ctx, s.label, () => p().modifiers[s.id] ?? 0, (v) => store.set({ modifiers: { ...p().modifiers, [s.id]: v } }), s.bipolar ? -1 : 0, 1));
     categories.set(g.category, list);
   }
+  categories.get('Face')?.unshift(head.shapes);
   for (const [name, kids] of categories) controls.append(section(`${name} details`, false, ...kids));
 
   // Output: mesh detail level and resetting the detail sliders.
   const reset = el('button', { textContent: 'Reset detail sliders' });
-  reset.addEventListener('click', () => store.replaceAll({ ...p(), modifiers: {} }));
+  reset.addEventListener('click', () => store.replaceAll({ ...p(), modifiers: {}, headShapes: undefined }));
   const detail = el('select');
   for (const d of DETAILS) detail.append(new Option({ low: 'Low (game LOD, ~5k tris)', medium: 'Medium (~30k tris)', high: 'High / HD (~120k tris, subdivided)' }[d], d));
   detail.addEventListener('change', () => store.set({ detail: detail.value as HumanParams['detail'] }));

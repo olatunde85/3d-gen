@@ -1,5 +1,5 @@
 import type { Catalog } from './assets';
-import { PACK_ITEM_ID } from './packs/format';
+import { ITEM_ID, MAX_HEAD_SHAPES, PACK_ITEM_ID } from './packs/format';
 import { rng } from './math';
 import type { RigType } from './rig/skeletons';
 import { CARRIED, type CarryId } from './props/carry';
@@ -23,6 +23,8 @@ export interface HumanParams {
   seed: number;
   /** A full pack item ID. Missing styles and unsupported bodies use the human head. */
   headStyle?: string;
+  /** Per-style customization, separate from animated expressions and human modifiers. */
+  headShapes?: Record<string, number>;
   // Macro body controls, 0..1 (MakeHuman conventions)
   gender: number; // 0 female .. 1 male
   age: number; // 0.1875 = 11y, 0.5 = 25y, 1 = 90y
@@ -925,6 +927,11 @@ export function sanitizeParams(raw: unknown, base: HumanParams = DEFAULT_PARAMS)
   out.age = num(src.age, yearsToAge(12), 1, base.age);
   if (typeof src.headStyle === 'string' && PACK_ITEM_ID.test(src.headStyle)) out.headStyle = src.headStyle;
   else if ('headStyle' in src) delete out.headStyle;
+  if (!out.headStyle || out.headStyle !== base.headStyle || 'headShapes' in src) delete out.headShapes;
+  if (out.headStyle && src.headShapes && typeof src.headShapes === 'object' && !Array.isArray(src.headShapes)) {
+    const entries = Object.entries(src.headShapes).filter(([id, value]) => ITEM_ID.test(id) && typeof value === 'number' && Number.isFinite(value));
+    if (entries.length) out.headShapes = Object.fromEntries(entries.slice(0, MAX_HEAD_SHAPES).map(([id, value]) => [id, num(value, -4, 4, 0)]));
+  }
   out.seed = Math.round(num(src.seed, 0, 1e9, base.seed));
   for (const k of ['name', 'skin', 'eyes', 'eyebrows', 'eyelashes', 'hair', 'outfit', 'top', 'jacket', 'bottom', 'shoes', 'hat'] as const) out[k] = str(src[k], base[k]);
   for (const k of ['skinTint', 'hairTint', 'outfitTint', 'hairColor', 'beardColor', 'tattooInk'] as const) out[k] = color(src[k], base[k]);
