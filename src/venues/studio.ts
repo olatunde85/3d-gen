@@ -152,6 +152,8 @@ function stand(b: VenueBuilder, x: number, z: number, h: number, head: () => voi
 // ——— The runway ———
 
 const RZ0 = -11.6, RZ1 = 13.4, RL = RZ1 - RZ0, RC = (RZ0 + RZ1) / 2;
+/** The runway's half width: wide enough for five models side by side at its end, clear of the benches. */
+const RW = 1.85;
 const RH = 7;
 const HALL: Look = { surface: 'brick', color: '#4a3d36', rough: .95 };
 const STEEL: Look = { color: '#2b2e33', rough: .45, metal: .6 };
@@ -160,9 +162,9 @@ const WARM: Look = { color: '#fff1da', emissive: '#ffe6bf', glow: 1.4 };
 function runway(b: VenueBuilder) {
   b.section('floor', 'static', () => {
     b.box([16.4, .05, 27.4], [0, -.025, 1.5], { surface: 'concrete', color: '#25272b', rough: .45 }, { cast: false });
-    b.box([1.65, .012, RL], [0, .006, RC], { color: '#2d3035', rough: .18, metal: .2 }, { cast: false });
-    for (const x of [-.85, .85]) b.box([.03, .014, RL], [x, .008, RC], WARM, { cast: false });
-    b.box([1.7, .014, .04], [0, .008, RZ1], WARM, { cast: false });
+    b.box([RW * 2 - .05, .012, RL], [0, .006, RC], { color: '#2d3035', rough: .18, metal: .2 }, { cast: false });
+    for (const x of [-RW, RW]) b.box([.03, .014, RL], [x, .008, RC], WARM, { cast: false });
+    b.box([RW * 2 + .03, .014, .04], [0, .008, RZ1], WARM, { cast: false });
   });
   wallRun(b, 'wall-back', [16.4, RH, .3], [0, RH / 2, -12.15], { color: '#121317', rough: .6 }, () => {
     // The lit doorway the models step out of, the show's name above it, light bars either side.
@@ -184,7 +186,7 @@ function runway(b: VenueBuilder) {
     air(b.box([16.4, .2, 27.4], [0, RH + .1, 1.5], { color: '#16171a', rough: .9 }, { cast: false }));
     for (let z = -10; z <= 14; z += 4) air(b.box([16, .4, .2], [0, RH - .2, z], STEEL, { cast: false }));
     // Lighting trusses along the runway, spotlights hanging under them.
-    for (const x of [-1.8, 1.8]) {
+    for (const x of [-RW - .55, RW + .55]) {
       for (const dy of [0, .5]) for (const dx of [-.22, .22]) air(b.box([.05, .05, RL], [x + dx, 5.6 + dy, RC], STEEL, { cast: false }));
       for (let z = RZ0; z <= RZ1; z += 1) air(b.box([.04, .5, .04], [x, 5.85, z], STEEL, { cast: false }));
       for (let z = RZ0 + 1.2; z < RZ1; z += 2.5) {
@@ -192,11 +194,11 @@ function runway(b: VenueBuilder) {
         air(b.cylinder(.1, .1, .02, [x - Math.sign(x) * .23, 5.17, z], WARM, { rz: Math.sign(x) * .5, seg: 12, cast: false }));
       }
     }
-    for (const z of [-10, 4]) for (const x of [-1.8, 1.8]) air(b.box([.06, RH - 5.6, .06], [x, 5.6 + (RH - 5.6) / 2, z], STEEL, { cast: false }));
+    for (const z of [-10, 4]) for (const x of [-RW - .55, RW + .55]) air(b.box([.06, RH - 5.6, .06], [x, 5.6 + (RH - 5.6) / 2, z], STEEL, { cast: false }));
   });
   b.section('audience', 'static', () => {
     // Two rows of benches each side, facing the runway, with aisles between blocks.
-    for (const s of [-1, 1]) for (const x of [2, 3]) for (const z0 of [-9.6, -4.2, 1.2, 6.6]) {
+    for (const s of [-1, 1]) for (const x of [RW + .9, RW + 1.9]) for (const z0 of [-9.6, -4.2, 1.2, 6.6]) {
       const n = 7, pitch = .62, len = n * pitch, cz = z0 + len / 2;
       b.box([.5, .1, len], [s * x, .44, cz], { surface: 'velvet', color: '#2b2c33', rough: .9 }, { round: .03 });
       for (const dz of [-len / 2 + .2, len / 2 - .2]) b.box([.42, .4, .05], [s * x, .2, cz + dz], STEEL);
@@ -208,10 +210,10 @@ function runway(b: VenueBuilder) {
       b.solid(s * x, cz, .5, len, .55, { id: 'bench' });
     }
     // Floor lights at the runway's end.
-    for (const x of [-1.3, 1.3]) { b.cylinder(.16, .2, .3, [x, .15, RZ1 + .4], BLACK, { seg: 14 });b.cylinder(.13, .13, .02, [x, .31, RZ1 + .4], WARM, { seg: 14, cast: false });b.solid(x, RZ1 + .4, .4, .4, .32, { id: 'floor-light' }); }
+    for (const x of [-RW - .45, RW + .45]) { b.cylinder(.16, .2, .3, [x, .15, RZ1 + .4], BLACK, { seg: 14 });b.cylinder(.13, .13, .02, [x, .31, RZ1 + .4], WARM, { seg: 14, cast: false });b.solid(x, RZ1 + .4, .4, .4, .32, { id: 'floor-light' }); }
   });
   b.regions.push(
-    { id: 'runway', kind: 'walkway', bounds: [-.8, RZ0 + .2, .8, RZ1], y: 0 },
+    { id: 'runway', kind: 'walkway', bounds: [-RW + .05, RZ0 + .2, RW - .05, RZ1], y: 0 },
   );
 }
 

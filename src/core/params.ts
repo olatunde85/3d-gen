@@ -820,6 +820,9 @@ export function randomParams(seed: number, cat: Catalog, base: HumanParams = DEF
     modifiers[s.id] = s.bipolar ? Math.max(-1, Math.min(1, bell(0.55))) : range(0, 0.5);
   }
   const outfits = ids(cat.outfits.filter((o) => !o.slot), female ? 'female' : 'male');
+  // Ara Style's pieces and shoes (served with the site, not in the library's data) stay out, so a seed makes the same
+  // character everywhere.
+  const shoes = cat.shoes.filter((s) => !s.id.startsWith('ara_'));
   return {
     ...base,
     seed,
@@ -853,7 +856,7 @@ export function randomParams(seed: number, cat: Catalog, base: HumanParams = DEF
     earrings: r() < (female ? 0.5 : 0.12) ? pick(r, ['studs', 'small_hoops', 'big_hoops'] as const) : 'none',
     earringMetal: r() < 0.6 ? 'gold' : 'silver',
     outfit: outfits.length ? pick(r, outfits) : 'none',
-    shoes: pick(r, cat.shoes).id,
+    shoes: pick(r, shoes.length ? shoes : cat.shoes).id,
     hat: r() < 0.15 && cat.hats.length ? pick(r, cat.hats).id : 'none',
     outfitTint: '#ffffff',
   };

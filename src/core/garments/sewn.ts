@@ -26,15 +26,16 @@ export type SewnSlot = 'top' | 'bottom' | 'outer' | 'dress';
 
 /**
  * How a piece can be worn: `tucked` (a top inside the bottom) and `halfTucked` (only the wearer's left front tail inside
- * it), one or the other, are done by the fitting; the others pick a variant.
+ * it), one or the other, are done by the fitting; the others pick a variant. A polo made with its top button undone
+ * has a `buttoned` version, one made buttoned up an `unbuttoned` one.
  */
-export const WEAR_STATES = ['tucked', 'halfTucked', 'open', 'long', 'rolled', 'cuffed'] as const;
+export const WEAR_STATES = ['tucked', 'halfTucked', 'open', 'long', 'rolled', 'cuffed', 'buttoned', 'unbuttoned'] as const;
 export type WearState = (typeof WEAR_STATES)[number];
 export type SewnStates = Partial<Record<WearState, string>>;
 /** What each wear state is called in the apps. */
-export const WEAR_LABELS: Record<WearState, string> = { tucked: 'Tucked in', halfTucked: 'Half tucked', open: 'Open', long: 'Longer sleeves', rolled: 'Rolled sleeves', cuffed: 'Cuffed' };
+export const WEAR_LABELS: Record<WearState, string> = { tucked: 'Tucked in', halfTucked: 'Half tucked', open: 'Open', long: 'Longer sleeves', rolled: 'Rolled sleeves', cuffed: 'Cuffed', buttoned: 'Buttoned up', unbuttoned: 'Unbuttoned' };
 /** Wear states of which a piece is worn in one at most. */
-export const WEAR_EXCLUSIVE: readonly (readonly WearState[])[] = [['tucked', 'halfTucked']];
+export const WEAR_EXCLUSIVE: readonly (readonly WearState[])[] = [['tucked', 'halfTucked'], ['buttoned', 'unbuttoned']];
 /** The states of `wear`, in the order of WEAR_STATES, without any another state before it rules out (tucked over half tucked). */
 export const wearStates = (wear: readonly string[]): WearState[] => {
   const on = WEAR_STATES.filter((w) => wear.includes(w));
@@ -63,14 +64,14 @@ export const sewnSlot = (id: string): SewnSlot | undefined => piece(id)?.slot;
 
 /**
  * The piece worn for `id` with the given states on: for each state in the order of WEAR_STATES, a variant the piece
- * (or the variant reached so far) has for it is worn instead. A variant not in the catalog, or in another slot, is
- * passed over.
+ * (or the variant reached so far) has for it is worn instead. A variant not in the catalog, or in a slot other than
+ * `slot` (where the piece is worn: its own slot unless given), is passed over.
  */
-export function sewnVariant(id: string, wear: readonly string[] = []): string {
+export function sewnVariant(id: string, wear: readonly string[] = [], slot = sewnSlot(id)): string {
   let at = id;
   for (const s of WEAR_STATES) {
     const next = wear.includes(s) ? pieces.get(at)?.states?.[s] : undefined;
-    if (next && sewnSlot(next) === sewnSlot(id)) at = next;
+    if (next && sewnSlot(next) === slot) at = next;
   }
   return at;
 }

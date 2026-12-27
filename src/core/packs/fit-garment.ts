@@ -95,6 +95,20 @@ const coarse = (r: number) => r === REGION.upperarm || r === REGION.lowerarm || 
   : r === REGION.upperleg || r === REGION.lowerleg ? LEG : r === REGION.foot ? FOOT
   : r === REGION.torso || r === REGION.hips ? TORSO : r === REGION.neck ? NECK : HEAD;
 
+/** The convex hull of points in a plane, anticlockwise. */
+function hull2(pts: [number, number][]): [number, number][] {
+  pts = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o: number[], a: number[], b: number[]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo: [number, number][] = [], hi: [number, number][] = [];
+  for (const p of pts) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (const p of pts.reverse()) { while (hi.length >= 2 && cross(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
+  return lo.slice(0, -1).concat(hi.slice(0, -1));
+}
+const insideHull = (h: [number, number][], x: number, z: number) => h.length > 2 && h.every((a, i) => {
+  const b = h[(i + 1) % h.length];
+  return (b[0] - a[0]) * (z - a[1]) - (b[1] - a[1]) * (x - a[0]) >= 0;
+});
+
 /** Which connected piece of cloth each point belongs to. */
 function pieces(n: number, faceSizes: Uint8Array, faceVerts: Uint32Array): Uint32Array {
   const up = Uint32Array.from({ length: n }, (_, i) => i);
@@ -107,8 +121,48 @@ function pieces(n: number, faceSizes: Uint8Array, faceVerts: Uint32Array): Uint3
 /** MakeHuman's scale references (as its own clothes use them): hip width, torso height and depth. */
 const SCALE_REFS: [number, number, 0 | 1 | 2][] = [[5399, 11998, 0], [791, 881, 1], [962, 5320, 2]];
 
+/**
+ * How shoes follow the feet: every point of a shoe follows the same three points of its foot's skin (the back of the
+ * heel, the tip of the toes and the top of the instep), so the whole shoe stretches as one piece to the foot's length and height,
+ * and its width keeps the foot's width (see the scale points). Following the skin nearest each point, points a little
+ * apart follow the sole, the sides or the toes, and on a foot of another shape the shoe crumples. Also the points that
+ * measure a foot (its width across the ball, its height and its length) for scaling.
+ */
+function footFrame(V: ArrayLike<number>, foot: number[]) {
+  const at = (v: number): Vec => [V[v * 3], V[v * 3 + 1], V[v * 3 + 2]];
+  const sides = [1, -1].map((s) => {
+    const vs = foot.filter((v) => V[v * 3] * s > 0);
+    const z = (v: number) => V[v * 3 + 2];
+    const heel = vs.reduce((m, v) => (z(v) < z(m) ? v : m)), toe = vs.reduce((m, v) => (z(v) > z(m) ? v : m));
+    const z0 = z(heel), L = z(toe) - z0;
+    const mid = vs.filter((v) => z(v) > z0 + 0.45 * L && z(v) < z0 + 0.6 * L);
+    const instep = mid.reduce((m, v) => (V[v * 3 + 1] > V[m * 3 + 1] ? v : m));
+    // The shoe pivots on the back of the heel at the ground (up to 7 mm up), not at its fullest point higher up: a
+    // woman's heel is rounder and fuller low down than a man's and her instep lower, and held at the top the shoe's
+    // heel cup would sit inside her heel and its sole above the bottom of it.
+    const y0 = Math.min(...vs.map((v) => V[v * 3 + 1]));
+    const lowBack = vs.filter((v) => V[v * 3 + 1] > y0 + 0.02 && V[v * 3 + 1] < y0 + 0.07 && z(v) < z0 + 0.15 * L);
+    const back = lowBack.length ? lowBack.reduce((m, v) => (z(v) < z(m) ? v : m)) : heel;
+    return { vs, heel, toe, z0, L, frame: [back, toe, instep] as [number, number, number] };
+  });
+  /** The weights of p's foot frame at the point of its plane nearest p (they may lie outside 0 to 1). */
+  const bind = (p: Vec) => {
+    const f = sides[p[0] >= 0 ? 0 : 1], [a, b, c] = f.frame.map(at);
+    const e1 = sub(b, a), e2 = sub(c, a), ap = sub(p, a);
+    const d11 = dot(e1, e1), d12 = dot(e1, e2), d22 = dot(e2, e2), d1 = dot(ap, e1), d2 = dot(ap, e2), den = d11 * d22 - d12 * d12;
+    const v = (d22 * d1 - d12 * d2) / den, w = (d11 * d2 - d12 * d1) / den;
+    return { v: f.frame, w: [1 - v - w, v, w] as Vec };
+  };
+  const l = sides[0], z = (v: number) => V[v * 3 + 2];
+  const ball = l.vs.filter((v) => z(v) > l.z0 + 0.62 * l.L && z(v) < l.z0 + 0.78 * l.L);
+  const wide = ball.reduce((m, v) => (V[v * 3] > V[m * 3] ? v : m)), narrow = ball.reduce((m, v) => (V[v * 3] < V[m * 3] ? v : m));
+  const low = l.vs.reduce((m, v) => (V[v * 3 + 1] < V[m * 3 + 1] ? v : m)), high = l.vs.reduce((m, v) => (V[v * 3 + 1] > V[m * 3 + 1] ? v : m));
+  const refs: [number, number, 0 | 1 | 2][] = [[narrow, wide, 0], [low, high, 1], [l.heel, l.toe, 2]];
+  return { bind, refs };
+}
+
 /** The reference body in decimetres (Ara's unit) and the height of its feet; `heel`, its feet arched to stand on one. */
-function referenceBody(lib: AssetLibrary, body: 'male' | 'female' = 'male', heel?: number) {
+export function referenceBody(lib: AssetLibrary, body: 'male' | 'female' = 'male', heel?: number) {
   const sliders = new Map(lib.catalog.sliders.flatMap((g) => g.sliders.map((s) => [s.id, s] as const)));
   const V = applyTargets(lib, targetWeights({ ...DEFAULT_PARAMS, gender: body === 'female' ? 0 : 1 }, sliders));
   if (heel) archFeet(V, lib.base.arrays.regions as Uint8Array, lib.base.meta.joints, heel);
@@ -233,9 +287,25 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   const LR = 0.12, cloth = new Cells(LR);
   for (let i = 0; i < n; i++) cloth.add(i, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
   const refs = new Uint32Array(n * 3), weights = new Float32Array(n * 3), offsets = new Float32Array(n * 3);
+  const feet = slot === 'feet' ? footFrame(V, [...onBody.keys()].filter((v) => onBody[v] && regions[v] !== 255 && coarse(regions[v]) === FOOT)) : undefined;
   let reach = 0;
+  // A boot's shaft (a shoe reaching 14 cm up the leg): its points above 8.5 cm follow the shin as cloth does, so the
+  // shaft bends with the ankle instead of standing rigid on the foot (where the shin would come through it).
+  let top = -Infinity;
+  if (feet) for (let i = 0; i < n; i++) top = Math.max(top, P[i * 3 + 1]);
+  const shaft = feet && top > floor + 1.4 ? floor + 0.85 : Infinity;
   for (let i = 0; i < n; i++) {
     const p = at(i);
+    // A shoe follows its foot's frame (see footFrame).
+    const hit = p[1] < shaft ? feet?.bind(p) : undefined;
+    if (p[1] >= shaft) allow[i] = (t) => triPart[t] === LEG;
+    if (hit) {
+      const [a, bb, cc] = hit.v.map(vtx);
+      for (let k = 0; k < 3; k++) { refs[i * 3 + k] = hit.v[k]; weights[i * 3 + k] = hit.w[k]; }
+      for (let d = 0; d < 3; d++) offsets[i * 3 + d] = p[d] - (hit.w[0] * a[d] + hit.w[1] * bb[d] + hit.w[2] * cc[d]);
+      reach = Math.max(reach, Math.sqrt(nearestTri(p, allow[i]).d));
+      continue;
+    }
     let sx = 0, sy = 0, sz = 0, c = 0;
     cloth.near(p[0], p[1], p[2], 1, (j) => {
       if (Math.hypot(P[j * 3] - p[0], P[j * 3 + 1] - p[1], P[j * 3 + 2] - p[2]) > LR) return;
@@ -260,6 +330,8 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   }
   const open = new Uint8Array(n);
   for (const [e, c] of edges) if (c === 1) for (const v of e.split(',')) open[+v] = 1;
+  // A shoe's edges in its sole (the upper's, stitched in) are no openings: the skin over them is covered.
+  if (slot === 'feet') for (let i = 0; i < n; i++) if (P[i * 3 + 1] < floor + 0.4) open[i] = 0;
   const N = new Float64Array(n * 3);
   for (let f = 0, c = 0; f < mesh.faceSizes.length; c += mesh.faceSizes[f], f++) {
     const s = mesh.faceSizes[f], a = at(mesh.faceVerts[c]);
@@ -285,7 +357,89 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   const coarseCloth = new Cells(0.3);
   for (let i = 0; i < n; i++) coarseCloth.add(i, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
   const hidden: number[] = [];
+  // A shoe hides only skin 1.5 cm or more below its own top there (seen from above, within a centimetre): the shin over
+  // the collar stays, though the shoe lies in front of it along its normal, and so does the ankle seen in the opening.
+  // Behind the front half of the shoe it hides skin only from 4.5 cm below the top: Ara hides the skin a little past
+  // what a shoe hides, and the ankle seen down the gap inside the collar stays whole.
+  // The top is the uppers' (pieces of a tenth of the shoe or more), not a tongue or laces standing up in front of the shin.
+  const column = (p: Vec) => `${Math.round(p[0] / 0.1)},${Math.round(p[2] / 0.1)}`, shoeTop = new Map<string, number>();
+  const big = (i: number) => size.get(piece[i])! >= 0.1 * n, anyBig = [...size.values()].some((c) => c >= 0.1 * n);
+  if (slot === 'feet') for (let i = 0; i < n; i++) {
+    if (anyBig && !big(i)) continue;
+    const cx = Math.round(P[i * 3] / 0.1), cz = Math.round(P[i * 3 + 2] / 0.1);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const k = `${cx + a},${cz + b}`; shoeTop.set(k, Math.max(shoeTop.get(k) ?? -Infinity, P[i * 3 + 1])); }
+  }
+  // Each shoe's length (from its uppers), to tell its front half from the back
+  const zLo = [Infinity, Infinity], zHi = [-Infinity, -Infinity];
+  if (slot === 'feet') for (let i = 0; i < n; i++) {
+    if (anyBig && !big(i)) continue;
+    const sd = P[i * 3] > 0 ? 0 : 1;
+    zLo[sd] = Math.min(zLo[sd], P[i * 3 + 2]); zHi[sd] = Math.max(zHi[sd], P[i * 3 + 2]);
+  }
+  // Where each shoe stands, its outline in plan: skin low down inside it is in the sole, however far from its surface.
+  const outline = [0, 1].map((sd) => slot === 'feet' ? hull2([...Array(n).keys()].filter((i) => (P[i * 3] > 0 ? 0 : 1) === sd).map((i) => [P[i * 3], P[i * 3 + 2]] as [number, number])) : []);
+  const inOutline = (p: Vec) => insideHull(outline[p[0] > 0 ? 0 : 1], p[0], p[2]);
+  // Whether any of the shoe lies straight above a point: skin with nothing over it is seen from above, down the mouth
+  // of a slip-on or between a sandal's straps, though the shoe is all round it.
+  const roofCells = new Map<string, number[]>(), ROOF = 0.2, rkey = (x: number, z: number) => `${Math.floor(x / ROOF)},${Math.floor(z / ROOF)}`;
+  if (slot === 'feet') for (let f = 0, c = 0; f < mesh.faceSizes.length; c += mesh.faceSizes[f], f++) for (let k = 1; k + 1 < mesh.faceSizes[f]; k++) {
+    const t = [mesh.faceVerts[c], mesh.faceVerts[c + k], mesh.faceVerts[c + k + 1]];
+    const xs = t.map((i) => P[i * 3]), zs = t.map((i) => P[i * 3 + 2]);
+    for (let gx = Math.floor(Math.min(...xs) / ROOF); gx <= Math.floor(Math.max(...xs) / ROOF); gx++)
+      for (let gz = Math.floor(Math.min(...zs) / ROOF); gz <= Math.floor(Math.max(...zs) / ROOF); gz++) {
+        const key = `${gx},${gz}`; if (!roofCells.has(key)) roofCells.set(key, []); roofCells.get(key)!.push(...t);
+      }
+  }
+  const roofed = (p: Vec) => {
+    const t = roofCells.get(rkey(p[0], p[2])) ?? [];
+    for (let j = 0; j < t.length; j += 3) {
+      const [a, b, c] = [t[j], t[j + 1], t[j + 2]];
+      const ax = P[a * 3], az = P[a * 3 + 2], bx = P[b * 3] - ax, bz = P[b * 3 + 2] - az, cx = P[c * 3] - ax, cz = P[c * 3 + 2] - az;
+      const det = bx * cz - bz * cx; if (Math.abs(det) < 1e-12) continue;
+      const px = p[0] - ax, pz = p[2] - az, u = (px * cz - pz * cx) / det, w = (bx * pz - bz * px) / det;
+      if (u < 0 || w < 0 || u + w > 1) continue;
+      if (P[a * 3 + 1] + u * (P[b * 3 + 1] - P[a * 3 + 1]) + w * (P[c * 3 + 1] - P[a * 3 + 1]) > p[1] + 0.02) return true;
+    }
+    return false;
+  };
   const hides = slot === 'feet' ? [LEG, FOOT] : CLOTH.includes(slot) ? [TORSO, ARM, LEG, NECK] : [];
+  // An open-toed shoe (a sandal, a slide): most of the skin at the front of the foot has none of the shoe over it. Its
+  // foot stands on the sole rather than in it, so low skin inside its outline isn't taken for skin in the sole.
+  let toes = 0, roofedToes = 0;
+  if (slot === 'feet') for (let v = 0; v < onBody.length; v++) {
+    if (!onBody[v] || regions[v] === 255 || coarse(regions[v]) !== FOOT) continue;
+    const p = vtx(v), sd = p[0] > 0 ? 0 : 1;
+    if (p[1] >= floor + 0.4 || !inOutline(p) || (p[2] - zLo[sd]) / Math.max(1e-6, zHi[sd] - zLo[sd]) < 0.85) continue;
+    toes++; if (roofed(p)) roofedToes++;
+  }
+  const openToed = toes > 0 && roofedToes < 0.3 * toes;
+  // An open-toed shoe's straps and buckles follow the skin under them instead of the foot's frame: a frame drawn on three
+  // points keeps the made foot's width and the shape of its instep, and on a narrower foot or a lower instep the straps
+  // stand off it. A strap is a piece clear of the bottom of the sole by 1.5 cm whose every point lies within 2.5 cm of the top or sides of the
+  // foot (a footbed lies on its sole and stays with the frame).
+  if (slot === 'feet' && openToed) {
+    const footX = [0, 1].map((sd) => { let s = 0, c = 0; for (let v = 0; v < onBody.length; v++) if (onBody[v] && regions[v] !== 255 && coarse(regions[v]) === FOOT && (V[v * 3] > 0 ? 0 : 1) === sd) { s += V[v * 3]; c++; } return c ? s / c : 0; });
+    const downward = (t: number) => {
+      const [a, b, c] = tris[t].map(vtx), m: Vec = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
+      const e1 = sub(b, a), e2 = sub(c, a);
+      let nrm: Vec = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      if (dot(nrm, [m[0] - footX[m[0] > 0 ? 0 : 1], m[1] - (floor + 0.3), 0]) < 0) nrm = [-nrm[0], -nrm[1], -nrm[2]];
+      return nrm[1] < -0.6 * Math.hypot(...nrm);
+    };
+    let shoeLow = Infinity; for (let i = 0; i < n; i++) shoeLow = Math.min(shoeLow, P[i * 3 + 1]);
+    const members = new Map<number, number[]>();
+    for (let i = 0; i < n; i++) { const l = members.get(piece[i]); if (l) l.push(i); else members.set(piece[i], [i]); }
+    for (const ids of members.values()) {
+      if (Math.min(...ids.map((i) => P[i * 3 + 1])) < shoeLow + 0.15) continue;
+      const hits = ids.map((i) => nearestTri(at(i), allow[i]));
+      if (hits.some((h) => h.d > 0.25 * 0.25) || hits.filter((h) => downward(h.t)).length > 0.2 * ids.length) continue;
+      ids.forEach((i, k) => {
+        const t = tris[hits[k].t], w = hits[k].w, [a, bb, cc] = t.map(vtx);
+        for (let j = 0; j < 3; j++) { refs[i * 3 + j] = t[j]; weights[i * 3 + j] = w[j]; }
+        for (let d = 0; d < 3; d++) offsets[i * 3 + d] = P[i * 3 + d] - (w[0] * a[d] + w[1] * bb[d] + w[2] * cc[d]);
+      });
+    }
+  }
   for (let v = 0; v < onBody.length; v++) {
     if (!onBody[v] || regions[v] === 255) continue;
     const part = coarse(regions[v]);
@@ -297,7 +451,7 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
       if (d < bd) { bd = d; best = i; }
       if (open[i] && d < 0.9) edge = Math.min(edge, d);
     });
-    if (best < 0 || bd > FAR || edge <= OPEN) continue;
+    if (best < 0 || bd > FAR || (edge <= OPEN && !(slot === 'feet' && p[1] < floor + 0.4))) continue;
     let covered = bd <= NEAR && dot(sub(p, at(best)), [N[best * 3], N[best * 3 + 1], N[best * 3 + 2]]) < 0;
     if (!covered) {
       const l = Math.hypot(SN[v * 3], SN[v * 3 + 1], SN[v * 3 + 2]) || 1, sn: Vec = [SN[v * 3] / l, SN[v * 3 + 1] / l, SN[v * 3 + 2] / l];
@@ -307,18 +461,38 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
         if (along > 0 && along <= FAR && Math.hypot(d[0] - along * sn[0], d[1] - along * sn[1], d[2] - along * sn[2]) < 0.12 + 0.1 * along) covered = true;
       });
     }
-    if (covered && bd > CLEAR && edge < DEEP) covered = false;
+    const inSole = slot === 'feet' && !openToed && p[1] < floor + 0.4 && inOutline(p);
+    if (inSole) covered = true;
+    else if (covered && bd > CLEAR && edge < DEEP) covered = false;
     if (covered && p[1] > COLLAR && bd > SNUG) covered = false;
+    if (covered && slot === 'feet') {
+      const top = shoeTop.get(column(p)) ?? -Infinity;
+      const sd = p[0] > 0 ? 0 : 1, front = (p[2] - zLo[sd]) / Math.max(1e-6, zHi[sd] - zLo[sd]) > 0.55;
+      if (!(p[1] < top - (front ? 0.15 : 0.45))) covered = false;
+      // Ara hides the skin a ring or two past what it's told, so skin within about a centimetre of open sky in the shoe
+      // stays too (beyond the shoe's outline is no opening)
+      // (an open-toed shoe's straps are seen under from the side too: within 2.5 cm)
+      const sky = openToed ? [[0, 0], [0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12], [0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25], [0.18, 0.18], [-0.18, 0.18], [0.18, -0.18], [-0.18, -0.18]]
+        : [[0, 0], [0.12, 0], [-0.12, 0], [0, 0.12], [0, -0.12]];
+      if (covered && !inSole && sky.some(([dx, dz]) => {
+        const q: Vec = [p[0] + dx, p[1], p[2] + dz];
+        return inOutline(q) && !roofed(q);
+      })) covered = false;
+    }
     if (covered) hidden.push(v);
   }
 
-  const scale = SCALE_REFS.map(([a, b, d]) => [a, b, Math.abs(V[a * 3 + d] - V[b * 3 + d])] as [number, number, number]);
+  // Shoes keep their size by the foot's (its width, height and length), as MakeHuman's own shoes do; cloth by the hips
+  // and torso.
+  const scale = (feet?.refs ?? SCALE_REFS).map(([a, b, d]) => [a, b, Math.abs(V[a * 3 + d] - V[b * 3 + d])] as [number, number, number]);
   return {
-    meta: { kind: slot === 'feet' ? 'shoes' : slot === 'hat' ? 'hat' : 'outfit', zDepth: 50, scale, vertexCount: n, ...(options.legs && CLOTH.includes(slot) ? { legs: true } : {}), ...(CLOTH.includes(slot) ? { sewn: true } : {}) },
+    meta: { kind: slot === 'feet' ? 'shoes' : slot === 'hat' ? 'hat' : 'outfit', zDepth: 50, scale, vertexCount: n, ...(shaft < Infinity ? { shaft: { line: shaft - floor, body: options.body ?? 'male', ...(options.heel ? { heel: options.heel } : {}) } } : {}), ...(options.legs && CLOTH.includes(slot) ? { legs: true } : {}), ...(CLOTH.includes(slot) ? { sewn: true } : {}) },
     arrays: {
       refs, weights, offsets,
       faceSizes: mesh.faceSizes, faceVerts: mesh.faceVerts, faceUVs: mesh.faceUVs, uvs: mesh.uvs,
       deleteVerts: Uint32Array.from(hidden),
+      // A bag worn on the body keeps its shape on every body: its points as made (decimetres, on the reference body).
+      ...(slot === 'bag' ? { rest: Float32Array.from(P) } : {}),
     },
     hidden: hidden.length,
     reach: reach * 10,

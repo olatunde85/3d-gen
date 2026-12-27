@@ -29,7 +29,7 @@ import {sceneTime} from './time-of-day';
 import {doorOpenAt,boardProgress} from '../core/props/vehicle-actions';
 import {ridingClip,boardingScale} from '../core/props/vehicle-actions';
 import type { Seat } from './sets/builder';
-import { hipsAt, isSeated, nearestSeat, seatedAt, SEAT_REACH, type Sitter } from './seating';
+import { hipsAt, isSeated, nearestSeat, seatedAt, SEAT_REACH, SEATED_POSES, type Sitter } from './seating';
 import { BOARD_CLIPS } from '../core/anim/clips/teaching';
 import { boardFocus, boardPen, boardSurface, boardWorld, DEFAULT_INK, ERASER, type Board } from './board';
 
@@ -52,7 +52,8 @@ export class StudioActor {
   private eraser?: THREE.Group;
   /** Which way the right palm faces from its bones (learnt at the board, where it faces the board). */
   private palmSign = 1;
-  private sittingHips?: [number, number, number];
+  /** Where the hips sit in each seated pose, by clip (see sitterFor). */
+  private sittingHips = new Map<string, [number, number, number]>();
   private rides=new Map<string,Vehicle>();
   private base={position:new THREE.Vector3(),yaw:0};
   private jet?:JetAttitude;
@@ -374,18 +375,22 @@ export class StudioActor {
     if(this.character.params.carry==='parachute'&&track.beats[at.index].clip.startsWith('parachute_')){const canopy=this.bones.find(b=>b.name==='ParachuteCanopy');if(canopy&&canopy.scale.x>1){const open=canopy.scale.x*.002,centre=canopy.getWorldPosition(new THREE.Vector3()),r=Math.max(.35,2.9*open)*this.scale;if(open<.2)centre.lerp(this.group.position,1-open/.2);this.framingBounds=new THREE.Box3(new THREE.Vector3(centre.x-r,this.group.position.y,centre.z-1.1*this.scale),new THREE.Vector3(centre.x+r,Math.max(centre.y+.8*this.scale*open,this.group.position.y+this.height),centre.z+1.1*this.scale*open));}}
     this.group.updateMatrixWorld(true);
   }
-  /** The scale and sitting-hip position the seating needs. */
-  get sitter(): Sitter {
-    if (!this.sittingHips) {
-      const rig = this.character.rig!, hips = rig.bones.findIndex(b => b.name === boneFor(rig.type, 'Hips'));
-      this.sittingHips = [...this.animator.positions(this.animator.frame(clipById.get('sit_idle')!, 0))[Math.max(0, hips)]] as [number, number, number];
+  /** The scale and sitting-hip position the seating needs, for a seated clip (a seated pose of its own, or sit_idle's). */
+  sitterFor(clip = 'sit_idle'): Sitter {
+    const id = SEATED_POSES.includes(clip) ? clip : 'sit_idle';
+    let hips = this.sittingHips.get(id);
+    if (!hips) {
+      const rig = this.character.rig!, bone = rig.bones.findIndex(b => b.name === boneFor(rig.type, 'Hips'));
+      hips = [...this.animator.positions(this.animator.frame(clipById.get(id)!, 0))[Math.max(0, bone)]] as [number, number, number];
+      this.sittingHips.set(id, hips);
     }
-    return { scale: this.scale, hips: this.sittingHips };
+    return { scale: this.scale, hips };
   }
+  get sitter(): Sitter { return this.sitterFor(); }
   /** Raises or lowers the sitting pose to the seat's height, easing in while sitting down and out while standing up. */
   private seatLift(project: StudioProject, track: ActorTrack, seats: readonly Seat[], clip: string, phase: number) {
     if (!isSeated(clip) || !seats.length) return 0;
-    const at = seatedAt(project, track)!, sitter = this.sitter, hips = hipsAt(track, at, sitter), found = nearestSeat(seats, hips.x, hips.z);
+    const at = seatedAt(project, track)!, sitter = this.sitterFor(track.beats[at.index].clip), hips = hipsAt(track, at, sitter), found = nearestSeat(seats, hips.x, hips.z);
     if (!found || found.distance > SEAT_REACH) return 0;
     const duration = clipById.get(clip)!.duration, t = Math.min(1, phase / duration);
     const weight = clip === 'sit_down' ? t : clip === 'stand_up' ? 1 - t : 1;

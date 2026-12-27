@@ -5,7 +5,7 @@
  */
 import type { PolyMesh } from '../geometry';
 import type { Vec3 } from '../math';
-import { cm, REGION } from './body';
+import { cm, REGION, type VInfo } from './body';
 import { cloth, isTrunk, mat, overWorn, points, shell, shellPart, STEEL, type GarmentDef, type GarmentStyle, type GCtx, type GPart } from './kit';
 import { dressPts, knee, looseSkin } from './drape';
 import { Caster } from './project';
@@ -322,6 +322,42 @@ function sportSocks(g: GCtx, st: GarmentStyle): GPart[] {
   ];
 }
 
+/** Socks over the whole foot up to `top` of the lower leg (0 the knee, 1 the ankle), with a rib cuff at the top. */
+function shortSocks(top: number) {
+  return (g: GCtx, st: GarmentStyle): GPart[] => {
+    // The top is cut level all round, through the skin's faces, at the height the leg's axis reaches `top` (the back of
+    // the calf has tall faces: cut along them, the edge would step down there). The skin the shoes hide stays out.
+    const b = g.body, ys: number[] = [];
+    for (let v = 0; v < b.regions.length; v++) if (b.regions[v] === REGION.lowerleg && Math.abs(b.info[v].t - top) < 0.03) ys.push(b.p(v)[1]);
+    const yTop = ys.length ? ys.reduce((s, y) => s + y, 0) / ys.length : -Infinity, sk = g.underShoes;
+    const leg = (v: VInfo, i: number) => (v.region === REGION.foot || v.region === REGION.lowerleg) && !sk?.[i];
+    // The ribs run straight down from the top, round each leg's own upright axis (through the middle of its top ring), on
+    // over the ankle and foot: the foot's own axis would fan them out at the ankle.
+    const ring = new Map<number, number[]>();
+    for (let v = 0; v < b.regions.length; v++) if (b.regions[v] === REGION.lowerleg && Math.abs(b.info[v].t - top) < 0.03) (ring.get(b.info[v].side) ?? ring.set(b.info[v].side, []).get(b.info[v].side)!).push(v);
+    const axis = new Map([...ring].map(([side, vs]) => {
+      const c = vs.reduce((a, v) => [a[0] + b.p(v)[0] / vs.length, a[1] + b.p(v)[2] / vs.length], [0, 0]);
+      const r = vs.reduce((a, v) => a + Math.hypot(b.p(v)[0] - c[0], b.p(v)[2] - c[1]) / vs.length, 0);
+      return [side, { c, reps: Math.max(1, Math.round((2 * Math.PI * r * 0.1) / 0.2)) }];
+    }));
+    const uv = (v: number): [number, number] => {
+      const a = axis.get(b.info[v].side), p = b.p(v);
+      if (!a) return [0, 0];
+      return [((Math.atan2(p[0] - a.c[0], p[2] - a.c[1]) / (2 * Math.PI) + 0.5) % 1) * a.reps, (-p[1] * 0.1) / 0.2];
+    };
+    // close on the foot (thinner there than up the leg), so a shoe's upper stays outside them; and up the leg, closer
+    // where a shoe comes near it (a boot's shaft, a high collar), so the shoe stays over them
+    const gap = g.shoeGap, sockOff = (v: VInfo, i: number) =>
+      v.region === REGION.foot ? cm(0.05) : Math.min(cm(0.7), Math.max(cm(0.05), (gap?.[i] ?? Infinity) - cm(0.35)));
+    const sock = cutShell(b, g.faceVerts, { field: (v, p, i) => (leg(v, i) ? (v.region === REGION.foot ? 1 : yTop - p[1]) : -1), offset: (v, _p, i) => sockOff(v, i), tile: 0.2, uv, edgeSmooth: 6, hideCorners: 3 });
+    const cuff = cutShell(b, g.faceVerts, { field: (v, p, i) => (leg(v, i) && v.region === REGION.lowerleg ? Math.min(yTop - p[1], p[1] - (yTop - cm(3.5))) : -1), offset: (v, _p, i) => sockOff(v, i) + cm(0.15), tile: 0.2, uv, edgeSmooth: 6 });
+    return [
+      // on the ground: barefoot, the feet they hide would otherwise leave the ankles to stand on
+      ...(sock ? [{ mesh: sock.mesh, material: cloth(g, 'Socks', st), hides: sock.covered, smooth: true, ground: true }] : []),
+      ...(cuff ? [{ mesh: cuff.mesh, material: cloth(g, 'Sock cuffs', { ...st, pattern: 'rib', color: st.color2 }), smooth: true }] : []),
+    ];
+  };
+}
 
 // --- Jerseys -----------------------------------------------------------------------------------
 
@@ -449,5 +485,7 @@ export const TRADES: GarmentDef[] = [
   { id: 'apron', label: 'Bib apron', slot: 'acc', patterns: ['pinstripe', 'solid', 'linen'], color: '#17181b', color2: '#e9e9e6', colorLabels: ['Fabric', 'Stripes and ties'], build: apron },
   { id: 'headphones', label: 'Over-ear headphones', slot: 'acc', patterns: ['solid'], color: '#17181b', color2: '#2b2d31', colorLabels: ['Shell and band', 'Cushions'], build: headphones },
   { id: 'camera', label: 'Camera on a neck strap', slot: 'acc', patterns: ['solid'], color: '#1b1c1f', color2: '#2a2522', colorLabels: ['Camera', 'Strap'], build: camera },
+  { id: 'ankle_socks', label: 'Ankle socks', slot: 'acc', patterns: ['rib', 'solid'], color: '#f2f2ef', color2: '#f2f2ef', colorLabels: ['Socks', 'Cuff'], build: shortSocks(0.9) },
+  { id: 'crew_socks', label: 'Crew socks (mid-calf)', slot: 'acc', patterns: ['rib', 'solid'], color: '#f2f2ef', color2: '#f2f2ef', colorLabels: ['Socks', 'Cuff'], build: shortSocks(0.55) },
   { id: 'sport_socks', label: 'Sports socks (knee-high)', slot: 'acc', patterns: ['rib', 'solid'], color: '#f2f2ef', color2: '#c7262f', colorLabels: ['Socks', 'Top band'], build: sportSocks },
 ];
