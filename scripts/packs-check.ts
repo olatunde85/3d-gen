@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { AnimationClip, Object3D, Texture, TextureLoader, type KeyframeTrack } from 'three';
-import { BUILT_IN_CLIPS, CLIPS, clipById, onClipsChange } from '../src/core/anim/clips';
+import { BUILT_IN_CLIPS, CLIPS, addClips, clipById, onClipsChange, removeClips } from '../src/core/anim/clips';
 import { animationGroup } from '../src/core/anim/groups';
 import { Animator } from '../src/core/anim/evaluate';
 import { bvhTake, CMU_MAP, groundLine, parseBvh, stillFingers, uprightTake, type Take } from '../src/core/anim/mocap';
@@ -19,7 +19,7 @@ import { buildHuman } from '../src/core/human';
 import { DEFAULT_PARAMS, PRESETS, type HumanParams } from '../src/core/params';
 import { animationNames, buildPack, cleanName, guessCategory, guessSlot, idFrom, parsePackSource, importAnimations, packAnimation, readAnimationFile, restLead, type AnimationFile } from '../src/three/packs/build';
 import { parsePack, PACK_CATEGORIES, type Pack } from '../src/core/packs/format';
-import { ensurePacks, loadedPacks, missingPackMessage, packRefsFor, readPackRefs, registerPack, syncPacks, unregisterPack } from '../src/core/packs';
+import { ensurePacks, loadedPacks, missingPackMessage, onPacksChange, packRefsFor, readPackRefs, registerPack, syncPacks, unregisterPack, type LoadedPack } from '../src/core/packs';
 import { DEFAULT_EXPORT, exportClipName, planExport, runExport } from '../src/export';
 import { filmJson, parseFilm } from '../src/studio/film';
 import { presetCode } from '../src/studio/project';
@@ -30,6 +30,7 @@ import { REGION } from '../src/core/garments/body';
 import { PLAIN_BOTTOM, PLAIN_BOTTOM_STYLE, PLAIN_TOP, wearSeparates } from '../src/core/garments/sets';
 import { WEAR_STATES } from '../src/core/garments/sewn';
 import { packOutfits, packSlot, wearPackGarment } from '../src/core/packs/garments';
+import { packHead, packHeads, setPackHeads } from '../src/core/packs/heads';
 import { readGarmentFile, readObj } from '../src/three/packs/garment-file';
 import { decodePack, encodePack } from '../src/core/pack';
 import { fromBase64, GARMENT_SLOTS, toBase64 } from '../src/core/packs/format';
@@ -285,6 +286,44 @@ await check('FBX files with a footer of another length still read', async () => 
 });
 
 console.log('Loading packs');
+// Seed the internal catalog directly. The file format doesn't have head styles yet.
+function addHead({ pack, label, serial }: LoadedPack, body: 'female' | 'male' = 'female') {
+  setPackHeads(pack.id, [{ id: `${pack.id}/classic`, name: 'Classic', bodies: [body], pack: { id: pack.id, name: label, serial } }]);
+}
+await check('head styles are optional, scoped to a pack and specific to a body', () => {
+  assert.deepEqual(packHeads(), []);
+  const first = registerPack(good), second = registerPack({ ...good, id: 'other-pack' });
+  assert.deepEqual(packHeads(), [], 'animation packs add no heads');
+  addHead(first);
+  addHead(second, 'male');
+  assert.equal(packHead(undefined, 'female'), undefined);
+  assert.equal(packHead('test-pack/classic', 'female')?.pack.serial, first.serial);
+  assert.equal(packHead('other-pack/classic', 'male')?.pack.serial, second.serial);
+  assert.equal(packHead('test-pack/classic', 'male'), undefined);
+  assert.equal(packHead('test-pack/missing', 'female'), undefined);
+  unregisterPack('other-pack');
+  assert.deepEqual(packHeads().map((h) => h.id), ['test-pack/classic']);
+  unregisterPack('test-pack');
+  assert.deepEqual(packHeads(), []);
+});
+await check('head styles survive reloading the same pack or a failed replacement', () => {
+  const first = registerPack(good);
+  addHead(first);
+  const clash = { ...wave, id: 'taken' };
+  addClips([{ ...clipById.get('test-pack/wave')!, id: 'test-pack/taken' }]);
+  const seen: number[] = [];
+  const observe = () => seen.push(packHeads().length);
+  const stopPacks = onPacksChange(observe), stopClips = onClipsChange(observe);
+  registerPack(good);
+  assert.equal(packHead('test-pack/classic', 'female')?.pack.serial, first.serial);
+  throws(() => registerPack(packOf([clash]), { replace: true }), /already an animation/, 'clip conflict');
+  assert.equal(packHead('test-pack/classic', 'female')?.pack.serial, first.serial);
+  registerPack({ ...good, name: 'Newer' }, { replace: true });
+  stopPacks();stopClips();
+  assert.deepEqual(seen, [0, 0], 'clip and pack listeners see the new pack without stale styles');
+  removeClips(['test-pack/taken']);
+  unregisterPack('test-pack');
+});
 await check('clashing names are told apart: a pack named like an Ara group, an animation named like another', () => {
   const sports = registerPack(JSON.stringify({ ...good, id: 'sports-pack', name: 'Sports' }));
   assert.equal(sports.label, 'Sports (import)');
@@ -312,9 +351,11 @@ await check('a pack\'s animations join Ara\'s lists, grouped under the pack, and
 await check('workers follow their page\'s packs, new versions included', () => {
   syncPacks([{ text: JSON.stringify(good) }]);
   assert.ok(clipById.has('test-pack/wave'));
+  addHead(loadedPacks()[0]);
   const renamed = JSON.stringify({ ...good, name: 'Renamed' });
   syncPacks([{ text: renamed }]);
   assert.equal(loadedPacks()[0].pack.name, 'Renamed');
+  assert.deepEqual(packHeads(), []);
   syncPacks([]);
   assert.equal(loadedPacks().length, 0);
 });
@@ -433,6 +474,7 @@ await check('garments are built into packs, read back and listed as outfits', ()
   registerPack(JSON.stringify(garmentPack), { url: 'https://example.com/test-garments.ara-pack.json' });
   assert.deepEqual(packOutfits().map((o) => [o.id, o.name, o.pack.id]), [['test-garments/vest', 'Vest', 'test-garments']]);
   assert.equal(missingPackMessage('test-garments/vest'), undefined);
+  assert.deepEqual(packHeads(), [], 'garment packs add no heads');
 });
 await check('characters wear pack garments, on any body', async () => {
   for (const preset of ['The Adventurer', 'The Female Executive']) {

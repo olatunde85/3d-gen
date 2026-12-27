@@ -7,6 +7,7 @@ import { BUILT_IN_CLIPS, CLIPS, removeClips, replaceClips, type Clip } from '../
 import { clipFromMocap, type MocapData } from '../anim/mocap';
 import { parsePack, splitItemId, type Pack } from './format';
 import { setPackGarments } from './garments';
+import { setPackHeads } from './heads';
 
 export interface LoadedPack {
   pack: Pack;
@@ -67,7 +68,13 @@ export function registerPack(source: string | Pack, options: { url?: string; rep
   const entry: LoadedPack = { pack, ...(options.url ? { url: options.url } : {}), text, animations: clips.map((c) => c.id), garments: (pack.garments ?? []).map((g) => `${pack.id}/${g.id}`), label, serial: ++serials };
   // Listed before its clips are added, so anything that redraws on the new clips sees the pack too.
   loaded.set(pack.id, entry);
-  try { replaceClips(replaced, clips); } catch (error) { loaded.delete(pack.id);if (before) loaded.set(pack.id, before);throw error; }
+  const previousHeads = setPackHeads(pack.id, []);
+  try { replaceClips(replaced, clips); } catch (error) {
+    loaded.delete(pack.id);
+    if (before) loaded.set(pack.id, before);
+    setPackHeads(pack.id, previousHeads);
+    throw error;
+  }
   setPackGarments(pack.id, (pack.garments ?? []).map((garment) => ({ id: `${pack.id}/${garment.id}`, garment, pack: { id: pack.id, name: label, serial: entry.serial } })));
   for (const fn of listeners) fn();
   return entry;
@@ -78,6 +85,7 @@ export function unregisterPack(id: string) {
   const entry = loaded.get(id);
   if (!entry) return;
   loaded.delete(id);
+  setPackHeads(id, []);
   removeClips(entry.animations);
   setPackGarments(id, []);
   for (const fn of listeners) fn();
