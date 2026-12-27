@@ -17,7 +17,7 @@ A variant contains up to 16 `parts` and 20,000 triangles **in total**, including
 
 Use +Y up and +Z forward. The origin is the skull joint's X and Z at the height of the top of the head (`head____tail`). One unit is the vertical distance from `jaw____tail` to `head____tail`. The head follows the skull bone. The builder extends the exposed body rim into the skull, so the mesh must enclose the upper neck. The two surfaces overlap at the neck. Check profiles, animation and low detail for each new model.
 
-Use `unlit: true` for painted colour in the viewer and GLB. Optional `skinColor` sets a matching solid body colour. Parts can carry `morphs` keyed by Ara expression channels such as `jawOpen`. Offsets are flat groups of `[vertex, dx, dy, dz]` in the same coordinates. A vertex may appear only once per channel.
+Use `unlit: true` for painted colour in the viewer and GLB. Optional `skinColor` tints the body while keeping it lit. With both options enabled, only the added neck band shares the painted head’s unlit finish. Parts can carry `morphs` keyed by Ara expression channels such as `jawOpen`. Offsets are flat groups of `[vertex, dx, dy, dz]` in the same coordinates. A vertex may appear only once per channel.
 
 Run `npm run test:packs` to check the reader and `npm run test:heads` for the rig, variants, fallback and export. Run `npm run test:character-assist` to verify saved character settings. The small fixtures in the tests illustrate the file layout.
 

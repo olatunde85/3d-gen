@@ -1,6 +1,6 @@
 /** Attach a data-only head in the same model space as the morphed body, before posing and export. */
 import type { AssetLibrary } from '../assets';
-import type { PolyMesh } from '../geometry';
+import { compact, type PolyMesh } from '../geometry';
 import { smoothstep, type Vec3 } from '../math';
 import { encodePNG } from '../garments/textures';
 import type { Material } from '../mesh';
@@ -109,30 +109,33 @@ function extendNeck(m: PolyMesh, joint: Joint, bone: number, taper: boolean): Po
 
 /** Keep the ordinary skin and its UVs unless the style supplies a matching skin colour.
  * A small ramp adds contact shade under the jaw even when scene lighting is disabled. */
-export function fitNeck(lib: AssetLibrary, body: PolyMesh, variant: HeadVariant, joint: Joint, bone: number, skin: Material): Part {
+export function fitNeck(lib: AssetLibrary, body: PolyMesh, variant: HeadVariant, joint: Joint, bone: number, skin: Material): Part[] {
   const mesh = extendNeck(body, joint, bone, !!variant.unlit);
-  if (!variant.skinColor) return [mesh, skin];
+  if (!variant.skinColor) return [[mesh, skin]];
   const material: Material = {
-    name: 'Skin', color: variant.skinColor, roughness: 1, metalness: 0, alpha: 'opaque', doubleSided: false, unlit: variant.unlit,
+    name: 'Skin', color: variant.skinColor, roughness: 1, metalness: 0, alpha: 'opaque', doubleSided: false,
   };
-  if (variant.unlit) {
-    const ramp = 'packs/neck-shade.png';
-    if (!lib.hasTexture(ramp)) {
-      const rgba = Uint8Array.from({ length: 64 * 4 }, (_, i) => 255 - Math.round([34, 73, 82, 0][i % 4] * Math.floor(i / 4) / 63));
-      lib.registerTexture(ramp, encodePNG(64, 1, rgba, false));
-    }
-    material.map = ramp;
-    const anchor = joint('head____head'), jaw = joint('jaw____tail');
-    const size = joint('head____tail')[1] - jaw[1];
-    mesh.uvs = new Float32Array(mesh.positions.length / 3 * 2);
-    mesh.faceUVs = mesh.faceVerts;
-    for (let i = 0, j = 0; i < mesh.positions.length; i += 3, j += 2) {
-      const y = mesh.positions[i + 1] - jaw[1] - 0.45 * Math.abs(mesh.positions[i] - anchor[0]);
-      mesh.uvs[j] = (0.5 + 63 * smoothstep(-0.23 * size, 0, y)) / 64;
-      mesh.uvs[j + 1] = 0.5;
-    }
+  const split = body.faceSizes.length;
+  if (!variant.unlit || mesh.faceSizes.length === split) return [[mesh, material]];
+
+  // The extension appends quads. Share the tapered rim positions but keep the body's UVs and weights.
+  const torso = { ...body, positions: mesh.positions.subarray(0, body.positions.length) };
+  const band = compact(mesh, (face) => face >= split);
+  const ramp = 'packs/neck-shade.png';
+  if (!lib.hasTexture(ramp)) {
+    const rgba = Uint8Array.from({ length: 64 * 4 }, (_, i) => 255 - Math.round([34, 73, 82, 0][i % 4] * Math.floor(i / 4) / 63));
+    lib.registerTexture(ramp, encodePNG(64, 1, rgba, false));
   }
-  return [mesh, material];
+  const anchor = joint('head____head'), jaw = joint('jaw____tail');
+  const size = joint('head____tail')[1] - jaw[1];
+  band.uvs = new Float32Array(band.positions.length / 3 * 2);
+  band.faceUVs = band.faceVerts;
+  for (let i = 0, j = 0; i < band.positions.length; i += 3, j += 2) {
+    const y = band.positions[i + 1] - jaw[1] - 0.45 * Math.abs(band.positions[i] - anchor[0]);
+    band.uvs[j] = (0.5 + 63 * smoothstep(-0.23 * size, 0, y)) / 64;
+    band.uvs[j + 1] = 0.5;
+  }
+  return [[torso, material], [band, { ...material, name: 'Neck', unlit: true, map: ramp }]];
 }
 
 function applyOffsets(dest: Float32Array, changes: number[], scale: number) {
