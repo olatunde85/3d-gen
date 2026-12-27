@@ -57,8 +57,12 @@ export interface HandTarget {
    * 'floor': pos is in the character's floor space (metres at 1.8 m height, from the floor under
    * the character, +Z forward) and the directions are too, so the hand stays put while the chest
    * moves: hands on handlebars and other fixed things.
+   * 'hips': pos is from the hips joint, with axes and directions following the pelvis (metres at 1.8 m), so a hand
+   * resting on the hip or the thigh stays on it as the pelvis tilts and shifts under the chest.
    */
-  space?: 'floor';
+  space?: 'floor' | 'hips';
+  /** The palm rests on the body (a hand on the hip): a viewer that knows the body's surface closes any gap (Animator.touch). */
+  touch?: boolean;
 }
 
 /** Ankle target in floor space; `rise` (0..1) is how much of a Root.reach lift it follows (feet braced on a wall rise with the body, feet on a ledge stay). */
@@ -112,7 +116,7 @@ export interface Sample {
  * spreading under that bone once the body is down.
  */
 export interface Wound { t: number; bone: 'Head' | 'Spine2' | 'Spine' | 'LeftUpLeg' | 'RightArm'; dir: [number, number, number]; pool?: number }
-export type ClipCategory = 'Aerial' | 'Idle & stance' | 'Locomotion' | 'Turns' | 'Actions' | 'Emotes' | 'Shooter' | 'Vehicles' | 'Reactions' | 'Sitting & lying' | 'Interaction' | 'Swimming' | 'Everyday' | 'Climbing' | 'Combat' | 'Sports' | 'Fitness';
+export type ClipCategory = 'Aerial' | 'Idle & stance' | 'Poses' | 'Locomotion' | 'Turns' | 'Actions' | 'Emotes' | 'Shooter' | 'Vehicles' | 'Reactions' | 'Sitting & lying' | 'Interaction' | 'Swimming' | 'Everyday' | 'Climbing' | 'Combat' | 'Sports' | 'Fitness';
 
 export interface Clip {
   id: string;

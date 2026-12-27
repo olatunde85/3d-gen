@@ -47,7 +47,7 @@ import { setupActions, clipMeta } from './action-ui';
 import { useCapableModels } from '../app/keys/providers';
 import type { BuildProgress } from '../app/assist/panel';
 import { setupStudioTour } from './tour';
-import { seatCast } from './seating';
+import { seatCast, seatedAt } from './seating';
 import { addCastActor, addHandshake, arrangeCast, castArrangement, ARRANGEMENTS, ARRANGEMENT_LABELS, type Arrangement } from './staging';
 import { MUSIC_TRACKS } from './audio/tracks';
 import { SESSION_KEY, readEditorSession, type EditorState } from './session';
@@ -483,7 +483,7 @@ async function syncActors() {
 }
 /** Characters who sit use the set's furniture: move them onto the nearest free seat (part of the same edit). */
 function seatCharacters(announce:boolean){
-  const moved=seatCast(project,scene.seatsFor(project),new Map([...scene.actors].map(([id,a])=>[id,a.sitter])));
+  const moved=seatCast(project,scene.seatsFor(project),new Map([...scene.actors].map(([id,a])=>{const track=project.actors.find(t=>t.id===id),at=track&&seatedAt(project,track);return [id,a.sitterFor(at?track.beats[at.index].clip:undefined)];})));
   if(!moved.length)return;
   project=parseProject(JSON.stringify(project));
   if(announce)notify(`${moved.map(id=>actorName(project.actors.find(a=>a.id===id)!)).join(' and ')} ${moved.length>1?'take':'takes'} the nearest seat in the set.`);

@@ -208,36 +208,77 @@ export function baseSkin(lib: AssetLibrary, defs: BoneDef[]): Skin {
 
 /** Uniform grid over body vertices for nearest-vertex weight transfer. */
 export class VertexGrid {
-  private cells = new Map<string, number[]>();
+  // Cells by a number made of their three indices (each within ±1024 cells), which is far quicker to look up than text.
+  private cells = new Map<number, number[]>();
   constructor(private pts: Float32Array, mask: (v: number) => boolean, private cell = 0.3) {
     for (let v = 0; v < pts.length / 3; v++) {
       if (!mask(v)) continue;
-      const k = this.key(pts[v * 3], pts[v * 3 + 1], pts[v * 3 + 2]);
+      const k = this.key(Math.floor(pts[v * 3] / cell), Math.floor(pts[v * 3 + 1] / cell), Math.floor(pts[v * 3 + 2] / cell));
       const l = this.cells.get(k);
       if (l) l.push(v);
       else this.cells.set(k, [v]);
     }
   }
   private key(x: number, y: number, z: number) {
-    return `${Math.floor(x / this.cell)},${Math.floor(y / this.cell)},${Math.floor(z / this.cell)}`;
+    return ((x + 1024) * 2048 + (y + 1024)) * 2048 + (z + 1024);
   }
   /** k nearest vertices (searching outward ring by ring). */
   nearest(p: Vec3, k: number): { v: number; d: number }[] {
     const cx = Math.floor(p[0] / this.cell), cy = Math.floor(p[1] / this.cell), cz = Math.floor(p[2] / this.cell);
-    const found: { v: number; d: number }[] = [];
+    // the k nearest of the points in the rings searched, kept in order as they come (a later point only displaces a
+    // farther one, so ties keep the order they were found in)
+    const bv = new Int32Array(k), bd = new Float64Array(k);
+    let n = 0, seen = 0;
+    const pts = this.pts;
     for (let r = 0; r < 40; r++) {
       for (let x = cx - r; x <= cx + r; x++)
-        for (let y = cy - r; y <= cy + r; y++)
-          for (let z = cz - r; z <= cz + r; z++) {
-            if (Math.max(Math.abs(x - cx), Math.abs(y - cy), Math.abs(z - cz)) !== r) continue;
-            for (const v of this.cells.get(`${x},${y},${z}`) ?? []) {
-              const d = Math.hypot(this.pts[v * 3] - p[0], this.pts[v * 3 + 1] - p[1], this.pts[v * 3 + 2] - p[2]);
-              found.push({ v, d });
+        for (let y = cy - r; y <= cy + r; y++) {
+          // on the shell of the cube: every z where x or y is on it, else only its two faces in z
+          const edge = Math.abs(x - cx) === r || Math.abs(y - cy) === r;
+          for (let z = cz - r; z <= cz + r; z += edge || r === 0 ? 1 : 2 * r) {
+            const l = this.cells.get(this.key(x, y, z));
+            if (!l) continue;
+            seen += l.length;
+            for (const v of l) {
+              const dx = pts[v * 3] - p[0], dy = pts[v * 3 + 1] - p[1], dz = pts[v * 3 + 2] - p[2];
+              const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+              if (n === k && d >= bd[k - 1]) continue;
+              let j = n < k ? n++ : k - 1;
+              while (j > 0 && bd[j - 1] > d) { bd[j] = bd[j - 1]; bv[j] = bv[j - 1]; j--; }
+              bd[j] = d; bv[j] = v;
             }
           }
-      if (found.length >= k && r >= 1) break;
+        }
+      if (seen >= k && r >= 1) break;
     }
-    return found.sort((a, b) => a.d - b.d).slice(0, k);
+    const out: { v: number; d: number }[] = [];
+    for (let j = 0; j < n; j++) out.push({ v: bv[j], d: bd[j] });
+    return out;
+  }
+  /** The nearest vertex, exactly (rings are searched until none further out could be nearer), within `maxD` if given. */
+  closest(x: number, y: number, z: number, maxD = Infinity): { v: number; d: number } | undefined {
+    const cx = Math.floor(x / this.cell), cy = Math.floor(y / this.cell), cz = Math.floor(z / this.cell);
+    const pts = this.pts;
+    let bv = -1, bd = Infinity;
+    for (let r = 0; r < 40; r++) {
+      // everything outside the rings searched so far is at least r cells away
+      if (bv >= 0 && Math.sqrt(bd) <= r * this.cell) break;
+      if (r * this.cell > maxD + this.cell) break;
+      for (let i = cx - r; i <= cx + r; i++)
+        for (let j = cy - r; j <= cy + r; j++) {
+          const edge = Math.abs(i - cx) === r || Math.abs(j - cy) === r;
+          for (let k = cz - r; k <= cz + r; k += edge || r === 0 ? 1 : 2 * r) {
+            const l = this.cells.get(this.key(i, j, k));
+            if (!l) continue;
+            for (const v of l) {
+              const dx = pts[v * 3] - x, dy = pts[v * 3 + 1] - y, dz = pts[v * 3 + 2] - z, d = dx * dx + dy * dy + dz * dz;
+              if (d < bd) { bd = d; bv = v; }
+            }
+          }
+        }
+    }
+    const d = Math.sqrt(bd);
+    return bv >= 0 && d <= maxD ? { v: bv, d } : undefined;
   }
 }
 

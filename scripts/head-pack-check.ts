@@ -1,11 +1,12 @@
 /** Build imported heads through Ara's regular rig, recipe and export paths. Run with npm run test:heads. */
 import assert from 'node:assert/strict';
+import { strFromU8, unzipSync } from 'fflate';
 import { decodeCharacter, encodeCharacter } from '../src/app/share';
 import { buildHuman } from '../src/core/human';
 import { DEFAULT_PARAMS, sanitizeParams, type HumanParams } from '../src/core/params';
 import { setHeadShape } from '../src/core/packs/heads';
 import { MAX_HEAD_SHAPES, registerPack, syncPacks, unregisterPack, type HeadVariant, type Pack } from '../src/core/packs';
-import { exportCharacter } from '../src/export';
+import { DEFAULT_EXPORT, exportCharacter, planExport, runExport } from '../src/export';
 import { nodeLibrary } from './node-assets';
 
 const lib = await nodeLibrary();
@@ -66,6 +67,17 @@ for (const [detail, rig] of [['low', 'game_lite'], ['medium', 'game'], ['high', 
     const doc = JSON.parse(new TextDecoder().decode(data.subarray(20, 20 + length)));
     assert.ok(doc.extensionsUsed.includes('KHR_materials_unlit'));
     assert.ok(doc.materials.find((a: { name: string }) => a.name === 'Head · Mask').extensions.KHR_materials_unlit);
+    // Each export credits the head alongside the source of the selected motion.
+    for (const clip of ['walk', 'walk_relaxed']) {
+      const plan = planExport(ch, { ...DEFAULT_EXPORT, format: 'glb', packaging: 'separate', clips: [clip] });
+      const zip = unzipSync((await runExport(lib, ch, plan)).data, { filter: (f) => f.name.endsWith('/LICENSE.txt') });
+      const [licence] = Object.values(zip);
+      assert.ok(licence, 'missing LICENSE.txt');
+      const text = strFromU8(licence);
+      assert.match(text, /Head from Faces\. Licence: MIT/);
+      assert.equal(text.includes('100STYLE'), clip === 'walk_relaxed', clip);
+      assert.equal(text.includes('CMU Graphics Lab'), clip === 'walk', clip);
+    }
   }
   console.log('OK', detail, rig, 'head binding, facial morphs and finite geometry');
 }

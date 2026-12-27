@@ -14,13 +14,20 @@ dress01 and hair01), also released under CC0 1.0, by Margaret Toigo, Elvaerwyn,
 culturalibre, RehmanPolanski, aethelraed, mindfront and wdg
 (http://static.makehumancommunity.org/assets/assetpacks.html).
 
-Motion capture: the Walk, Slouch walk, Run, Strafe left/right, Jump, Low punch,
-Cry and the chair (sit down, sit idle, stand up) animations are retargeted from
+Motion capture: the Walk, Slouch walk, Proud walk, Cool walk, Hip-sway walk,
+Sultry walk, Strut, Run, Strafe left/right, turns, Jump, Low punch, Cry and the
+chair (sit down, sit idle, stand up) animations are retargeted from
 the CMU Graphics Lab Motion Capture Database (http://mocap.cs.cmu.edu), using
 cgspeed's BVH conversion. CMU's terms: the data is free to use, including in
 commercially sold products, but may not be resold directly, even in converted
 form. Acknowledgement: "The data used in this project was obtained from
 mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217."
+
+The Relaxed walk, Brisk walk, Swagger, Cross-step walk, Hip-wiggle walk, Stand
+at ease, Stand tall, Hands on hips, Arms folded, Hands in pockets and Spin
+left/right animations are retargeted from 100STYLE by Ian Mason, Sebastian
+Starke and Taku Komura (https://zenodo.org/records/8127870), licensed under
+CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
 
 Characters exported by Ara 3D Gen may be used in commercial and non-commercial
 projects without attribution.
