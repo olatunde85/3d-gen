@@ -877,6 +877,8 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   let underMesh: PolyMesh | undefined;  // and the bottom itself, skinned
   let bottomAt = -1;  // its entry in `parts`
   let bottomLoops: Uint8Array | undefined;  // and its belt loops
+  let dressMesh: PolyMesh | undefined;  // a dress, skinned (a belt over it goes round its waist)
+  let dressAt = -1;  // its entry in `parts`
   // Cloth dressed so far (points in decimetres), which an outer layer goes over; and which of `parts` are tops.
   const dressed: Float32Array[] = [], dressedParts: number[] = [];
   let cover: { outer: PolyMesh; at: ReturnType<typeof outerCover> } | undefined;
@@ -1028,6 +1030,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     const dyeTo = pieceId && pOutfit.meta.sewn ? pieces.styles[pieceId]?.color : undefined;
     const dyed = dyeTo && am.dye && am.dye !== am.diffuse ? { map: am.dye, color: dyeTo } : {};
     if (slot === 'bottom') { bottomAt = parts.length; bottomLoops = pOutfit.arrays.loops as Uint8Array | undefined; }
+    if (slot === 'dress') { dressMesh = m; dressAt = parts.length; }
     parts.push([outfitMesh, slot ? { ...mat, name: SLOT_NAMES[slot], ...inside, ...dyed } : { ...mat, name: 'Outfit', ...look, ...inside }]);
   }
   // Under an outer layer: the top it covers is hidden, and what is left (round its open edges) moves with it. A bottom
@@ -1085,7 +1088,20 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       const cloth = [...dressed, ...gparts.filter((g) => g.top || g.bottom).map((g) => g.mesh.positions), ...(slot === 'bag' && cover ? [cover.outer.positions] : [])];
       // A bag's straps lie on the trunk's skin too, where nothing covers it.
       if (slot === 'bag') cloth.push(trunkSkin ??= Float32Array.from([...Array(coords.length / 3).keys()].filter((v) => TRUNK.includes(regions[v])).flatMap((v) => [coords[v * 3], coords[v * 3 + 1], coords[v * 3 + 2]])));
-      const bottom = underMesh ?? gparts.filter((g) => g.bottom).map(gpartMesh)[0];
+      // A belt over a dress goes round the dress at the natural waist, where a dress is belted, not low on the hips in
+      // the waistband of whatever is worn under it.
+      const onDress = slot === 'belt' && dressMesh;
+      const bottom = onDress ? undefined : underMesh ?? gparts.filter((g) => g.bottom).map(gpartMesh)[0];
+      if (onDress && dressMesh) {
+        toWaist(P, coords, regions);
+        // The belt draws the dress in to it: the cloth round it (and fading out above and below) no further out than
+        // the belt's inside, never in onto the skin.
+        if (cinch(dressMesh.positions, P, coords, regions) && hd && dressAt >= 0) {
+          const at = outfitMeshes.indexOf(parts[dressAt][0]);
+          parts[dressAt] = [subdivide(dressMesh), parts[dressAt][1]];
+          if (at >= 0) outfitMeshes[at] = parts[dressAt][0];
+        }
+      }
       // A belt over a bottom sits in its waistband, under a top worn out over it; otherwise it goes over the cloth.
       if (slot === 'belt' && bottom) {
         // Its loops moved out over the belt: a smoothed copy of the bottom, made before, is made again from them.
@@ -1096,11 +1112,15 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
         }
       }
       // A bag's straps go over loose cloth too, standing well off the body, each across its width as one.
-      else if (cloth.length) overInner(P, near, cloth, frame(), 0.06, ...(slot === 'bag' ? [1.5, 1.5, 0.45] : []));
+      else if (cloth.length) {
+        if (onDress) for (let i = 0; i < near.length; i++) near[i] = grid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v ?? -1;
+        overInner(P, near, cloth, frame(), 0.06, ...(slot === 'bag' ? [1.5, 1.5, 0.45] : onDress ? [0.6] : []));
+      }
       // Over the clothes each point moved out on its own; the bag's own pieces then move out as one again (its straps
       // stay over the clothes).
       const stiff = bag && cloth.length ? keepShape(m, bag.rest, bag.at, skinOff, false) : firstStiff;
       if (slot === 'belt' && m.skin && bottom?.skin) m = { ...m, skin: followLayer(m, m.skin, { positions: bottom.positions, skin: bottom.skin }) };
+      else if (onDress && m.skin && dressMesh?.skin) m = { ...m, skin: followLayer(m, m.skin, { positions: dressMesh.positions, skin: dressMesh.skin }) };
       else if (slot === 'bag') {
         // The bag moves with the trunk as one; its straps bend with the body under them, easing into the bag's move
         // where they join it.
@@ -1615,6 +1635,81 @@ function bagPieces(m: PolyMesh, off: (i: number) => number, far = 0.3): { at: Ui
 }
 
 const TRUNK: readonly number[] = [REGION.neck, REGION.torso, REGION.hips];
+
+/** A belt (points B) drawing cloth (points Q, decimetres) in to it: round the belt's band each cloth point lies no
+ * further out from the trunk's middle than the belt's inside in its direction (less a little for the cloth), never
+ * nearer the trunk than its own outline plus a little, fading out over 2 cm above and below the band. Returns whether
+ * any point moved. */
+function cinch(Q: Float32Array, B: Float32Array, coords: Float32Array, regions: Uint8Array) {
+  const N = 48, n = B.length / 3;
+  let y0 = Infinity, y1 = -Infinity, cx = 0, cz = 0;
+  for (let i = 0; i < n; i++) { y0 = Math.min(y0, B[i * 3 + 1]); y1 = Math.max(y1, B[i * 3 + 1]); cx += B[i * 3] / n; cz += B[i * 3 + 2] / n; }
+  const bin = (x: number, z: number) => Math.floor((((Math.atan2(x - cx, z - cz) / (2 * Math.PI)) % 1) + 1) % 1 * N) % N;
+  const inner = new Float32Array(N).fill(Infinity), body = new Float32Array(N);
+  for (let i = 0; i < n; i++) { const k = bin(B[i * 3], B[i * 3 + 2]); inner[k] = Math.min(inner[k], Math.hypot(B[i * 3] - cx, B[i * 3 + 2] - cz)); }
+  for (let v = 0; v < regions.length; v++) {
+    if ((regions[v] !== REGION.torso && regions[v] !== REGION.hips) || coords[v * 3 + 1] < y0 - 0.2 || coords[v * 3 + 1] > y1 + 0.2) continue;
+    const k = bin(coords[v * 3], coords[v * 3 + 2]); body[k] = Math.max(body[k], Math.hypot(coords[v * 3] - cx, coords[v * 3 + 2] - cz));
+  }
+  for (let k = 0; k < N; k++) if (inner[k] === Infinity) inner[k] = Math.min(inner[(k + N - 1) % N], inner[(k + 1) % N]);
+  const fade = 0.2, sm = (t: number) => t * t * (3 - 2 * t);
+  let moved = false;
+  for (let i = 0; i < Q.length / 3; i++) {
+    const y = Q[i * 3 + 1], t = y < y0 ? 1 - (y0 - y) / fade : y > y1 ? 1 - (y - y1) / fade : 1;
+    if (t <= 0) continue;
+    const dx = Q[i * 3] - cx, dz = Q[i * 3 + 2] - cz, r = Math.hypot(dx, dz), k = bin(Q[i * 3], Q[i * 3 + 2]);
+    if (inner[k] === Infinity || !r) continue;
+    const want = Math.max(inner[k] - 0.02, body[k] + 0.03);
+    if (r <= want) continue;
+    const nr = r - (r - want) * sm(t);
+    Q[i * 3] = cx + (dx * nr) / r; Q[i * 3 + 2] = cz + (dz * nr) / r; moved = true;
+  }
+  return moved;
+}
+
+/** Moves a belt (points P, decimetres) up or down to the body's natural waist: the narrowest height of the trunk
+ * between the hips and the ribs. Each point keeps its distance out from the trunk, round the trunk's own outline at
+ * either height (in 48 directions round its middle). */
+function toWaist(P: Float32Array, coords: Float32Array, regions: Uint8Array) {
+  const trunk: number[] = [];
+  for (let v = 0; v < regions.length; v++) if (regions[v] === REGION.torso || regions[v] === REGION.hips) trunk.push(v);
+  const N = 48, slab = 0.12;
+  const ring = (y: number) => {
+    let cx = 0, cz = 0, n = 0;
+    for (const v of trunk) if (Math.abs(coords[v * 3 + 1] - y) < slab) { cx += coords[v * 3]; cz += coords[v * 3 + 2]; n++; }
+    if (!n) return undefined;
+    cx /= n; cz /= n;
+    const r = new Float32Array(N);
+    for (const v of trunk) {
+      if (Math.abs(coords[v * 3 + 1] - y) >= slab) continue;
+      const dx = coords[v * 3] - cx, dz = coords[v * 3 + 2] - cz, k = Math.floor((((Math.atan2(dx, dz) / (2 * Math.PI)) % 1) + 1) % 1 * N) % N;
+      r[k] = Math.max(r[k], Math.hypot(dx, dz));
+    }
+    // Gaps (between the legs low on the hips) filled from either side, however wide.
+    for (let pass = 0; pass < N && r.some((x) => !x); pass++) for (let k = 0; k < N; k++) if (!r[k]) r[k] = Math.max(r[(k + N - 1) % N], r[(k + 1) % N]);
+    let girth = 0;
+    for (let k = 0; k < N; k++) girth += r[k];
+    return { cx, cz, r, girth };
+  };
+  let lo = Infinity, hi = -Infinity, yb = 0;
+  for (const v of trunk) { const y = coords[v * 3 + 1]; if (regions[v] === REGION.hips) lo = Math.min(lo, y); if (regions[v] === REGION.torso) hi = Math.max(hi, y); }
+  const n = P.length / 3;
+  for (let i = 0; i < n; i++) yb += P[i * 3 + 1] / n;
+  // The narrowest ring from a fifth to half the way from the bottom of the hips to the top of the torso.
+  let yw = yb, best = Infinity;
+  for (let t = 0.2; t <= 0.5; t += 0.01) {
+    const y = lo + t * (hi - lo), r = ring(y);
+    if (r && r.girth < best) { best = r.girth; yw = y; }
+  }
+  const a = ring(yb), b = ring(yw);
+  if (!a || !b || Math.abs(yw - yb) < 0.05) return;
+  const at = (r: Float32Array, th: number) => { const f = ((((th / (2 * Math.PI)) % 1) + 1) % 1) * N, k = Math.floor(f) % N, u = f - Math.floor(f); return r[k] * (1 - u) + r[(k + 1) % N] * u; };
+  for (let i = 0; i < n; i++) {
+    const dx = P[i * 3] - a.cx, dz = P[i * 3 + 2] - a.cz, th = Math.atan2(dx, dz), d = Math.hypot(dx, dz);
+    const rr = Math.max(0, d - at(a.r, th) + at(b.r, th));
+    P[i * 3] = b.cx + Math.sin(th) * rr; P[i * 3 + 2] = b.cz + Math.cos(th) * rr; P[i * 3 + 1] += yw - yb;
+  }
+}
 
 /**
  * A worn bag's straps (points not on `bag`) pulled taut: over `rounds`, each point moves towards where the average move
