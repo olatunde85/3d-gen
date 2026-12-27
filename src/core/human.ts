@@ -633,6 +633,54 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     await lib.loadTargets(neededTargets(lib, { ...DEFAULT_PARAMS, gender: pShoes.meta.shaft.body === 'female' ? 0 : 1 }));
     blendShaft(shoeFit, pShoes, lib);
   }
+  if (shoeFit) {
+    // Round the shin, from 5 cm up (in full from 7 cm), a shoe keeps 4 mm off the skin (a boot's shaft, a high collar):
+    // fitted to another body's leg it could lie on this one's (a fuller Achilles), and the leg or a sock would come
+    // through it.
+    const P = shoeFit.positions, R = lib.base.arrays.regions as Uint8Array;
+    const legs = new VertexGrid(coords, (v) => R[v] === REGION.lowerleg || R[v] === REGION.foot), fade = new Float32Array(P.length / 3);
+    let floor = Infinity;
+    for (let i = 1; i < P.length; i += 3) floor = Math.min(floor, P[i]);
+    // The push is shared by the shoe's points within 1.5 cm of each other (the most any of them needs, then evened out
+    // over the mesh), so its layers over a spot (its outside, its lining, a tongue and its laces) move together.
+    const m = P.length / 3, at = new Int32Array(m).fill(-1), need = new Float32Array(m);
+    for (let i = 0; i < m; i++) {
+      if (P[i * 3 + 1] < floor + 0.5) continue;
+      const v = legs.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v;
+      if (v === undefined) continue;
+      at[i] = v;
+      const t = Math.min(1, (P[i * 3 + 1] - floor - 0.5) / 0.2);
+      fade[i] = t * t * (3 - 2 * t);
+      if (R[v] !== REGION.lowerleg) continue;
+      const off = (P[i * 3] - coords[v * 3]) * bodyNormals[v * 3] + (P[i * 3 + 1] - coords[v * 3 + 1]) * bodyNormals[v * 3 + 1] + (P[i * 3 + 2] - coords[v * 3 + 2]) * bodyNormals[v * 3 + 2];
+      need[i] = Math.max(0, 0.04 - off);
+    }
+    if (need.some((x) => x > 0)) {
+      const C = 0.15, cells = new Map<number, number>(), key = (x: number, y: number, z: number) => ((x + 256) * 512 + (y + 256)) * 512 + (z + 256);
+      const cellOf = (i: number) => [Math.floor(P[i * 3] / C), Math.floor(P[i * 3 + 1] / C), Math.floor(P[i * 3 + 2] / C)];
+      for (let i = 0; i < m; i++) if (need[i] > 0) { const [x, y, z] = cellOf(i), k = key(x, y, z); cells.set(k, Math.max(cells.get(k) ?? 0, need[i])); }
+      const shared = new Float32Array(m);
+      for (let i = 0; i < m; i++) {
+        if (at[i] < 0) continue;
+        const [x, y, z] = cellOf(i);
+        let top = 0;
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) top = Math.max(top, cells.get(key(x + a, y + b, z + c)) ?? 0);
+        shared[i] = top;
+      }
+      const nb: number[][] = Array.from({ length: m }, () => []);
+      for (let f = 0, o = 0; f < shoeFit.faceSizes.length; o += shoeFit.faceSizes[f++])
+        for (let k = 0; k < shoeFit.faceSizes[f]; k++) { const p = shoeFit.faceVerts[o + k], q = shoeFit.faceVerts[o + ((k + 1) % shoeFit.faceSizes[f])]; if (p !== q) { nb[p].push(q); nb[q].push(p); } }
+      for (let round = 0; round < 6; round++) {
+        const next = Float32Array.from(shared);
+        for (let i = 0; i < m; i++) if (at[i] >= 0 && nb[i].length) { let t = shared[i]; for (const j of nb[i]) t += shared[j]; next[i] = Math.max(need[i], t / (nb[i].length + 1)); }
+        shared.set(next);
+      }
+      for (let i = 0; i < m; i++) {
+        const v = at[i];
+        if (v >= 0 && shared[i] > 0) for (let k = 0; k < 3; k++) P[i * 3 + k] += bodyNormals[v * 3 + k] * shared[i] * fade[i];
+      }
+    }
+  }
   if (shoeFit && bskin) bendShaft(shoeFit, bskin, coords, lib.base.arrays.regions as Uint8Array);
   let shoeGap: Float32Array | undefined;
   if (shoeFit) {
