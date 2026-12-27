@@ -4,6 +4,8 @@
  */
 import type { AssetLibrary, AssetMaterial, CatalogItem, ProxyMeta, Slider } from './assets';
 import { blendInfluences, compact, subdivide, vertexNormals, type PolyMesh } from './geometry';
+import { packHead } from './packs/heads';
+import { fitNeck, fitHead, humanHeadwear } from './packs/fit-head';
 import { packGarment, packHandBag, packOutfit, packSlot } from './packs/garments';
 import { browSlitFaces, greyBrows } from './looks/brows';
 import { archFeet, buildGarments, dressing, outfitHang, outfitSkirt, outfitsUsed, sewnSlot, skirtBridge } from './garments';
@@ -32,7 +34,9 @@ export interface Character {
   rig?: Rig;
   /** Held weapon: its parts in the weapon frame and the weapon -> WeaponR socket rotation. */
   weapon?: { id: WeaponId; rot: Q; parts: WeaponPart[] };
-  /** Standing height in metres (body, without hair/hat). */
+  /** The source of a resolved external head, retained for licence notices after the pack is removed. */
+  headSource?: { name: string; author?: string; license?: string };
+  /** Standing height in metres (body, without hair/hat, or including the packed head). */
   height: number;
   /** Facial blend shapes in the mesh (names and the expression's resting weights), if exported. */
   face?: { names: string[]; defaults: number[] };
@@ -501,15 +505,17 @@ export interface BuildOptions {
 export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildOptions = {}): Promise<Character> {
   const stage = opts.onStage ?? (() => {});
   const cat = lib.catalog;
+  const bodyType = p.gender >= 0.5 ? 'male' : 'female';
+  const style = packHead(p.headStyle, bodyType), variant = style?.head.variants[bodyType];
   const find = (items: CatalogItem[], id: string) => (id === 'none' ? undefined : items.find((i) => i.id === id));
   // An outfit ID with a slash names a content pack's garment ("street/tee").
   const outfit = find(cat.outfits, p.outfit) ?? (p.outfit.includes('/') ? packOutfit(lib, p.outfit, 'outfit') : undefined);
   // Pack shoes, hats and sewn pieces stand where Ara's own would.
   const packed = (id: string, slot: Parameters<typeof packOutfit>[2]) => (id.includes('/') ? packOutfit(lib, id, slot) : undefined);
-  const hat = find(cat.hats, p.hat) ?? packed(p.hat, 'hat');
-  const hair = find(cat.hair, p.hair);
-  const brows = find(cat.eyebrows, p.eyebrows);
-  const lashes = find(cat.eyelashes, p.eyelashes);
+  const hat = style ? undefined : find(cat.hats, p.hat) ?? packed(p.hat, 'hat');
+  const hair = style ? undefined : find(cat.hair, p.hair);
+  const brows = style ? undefined : find(cat.eyebrows, p.eyebrows);
+  const lashes = style ? undefined : find(cat.eyelashes, p.eyelashes);
   // Dark and black-brown are built with the assets; older asset builds fall back to brown.
   const eyeMat = find(cat.eyes, p.eyes) ?? (/^(dark|black)brown$/.test(p.eyes) ? find(cat.eyes, 'brown') : undefined) ?? cat.eyes[0];
   const skin = p.skin === 'auto' ? autoSkin(p, cat.skins) : find(cat.skins, p.skin) ?? autoSkin(p, cat.skins);
@@ -518,18 +524,18 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   // Procedural footwear: combat boots reuse the boots asset plus generated shafts; cowboy boots use
   // their procedural upper together with the same source boot sole/foot base.
   const shoesItem = p.shoes === 'combat_boots' ? find(cat.shoes, 'shoes03') : find(cat.shoes, p.shoes) ?? packed(p.shoes, 'feet');
-  const pieces = dressing(p);
+  const pieces = dressing(style ? { ...p, hat: 'none', accessories: p.accessories.filter((id) => !humanHeadwear.has(id)) } : p);
 
   stage('Loading assets');
   const load = (item?: CatalogItem) => (item?.file ? lib.proxy(item.file) : Promise.resolve(undefined));
-  const teethItem = find(cat.teeth ?? [], p.teeth ?? 'teeth_base');
+  const teethItem = style ? undefined : find(cat.teeth ?? [], p.teeth ?? 'teeth_base');
   const tongueItem = p.tongue !== false && teethItem ? cat.tongue : undefined;
   // Sewn pieces worn as a separate top (or a dress), bottom and outer layer (each a catalog outfit with a slot).
   const piece = (id?: string) => (id ? find(cat.outfits, id) ?? packed(id, sewnSlot(id)) : undefined);
   const sewnBottomItem = piece(pieces.sewnBottom), sewnTopItem = piece(pieces.sewnTop), sewnOuterItem = piece(pieces.sewnOuter);
   const [pOutfit, pShoes, pHat, pHair, pBrows, pLashes, pEyes, pBody, pTeeth, pTongue, pSewnBottom, pSewnTop, pSewnOuter] = await Promise.all([
     load(outfit), load(shoesItem), load(hat), load(hair), load(brows), load(lashes),
-    lib.proxy(low ? cat.eyeMesh.replace('high-poly', 'low-poly') : cat.eyeMesh), load(bodyLod), load(teethItem), load(tongueItem),
+    style ? undefined : lib.proxy(low ? cat.eyeMesh.replace('high-poly', 'low-poly') : cat.eyeMesh), load(bodyLod), load(teethItem), load(tongueItem),
     load(sewnBottomItem), load(sewnTopItem), load(sewnOuterItem),
   ]);
   // What is worn as fitted cloth, inner first: a full outfit, or a sewn bottom with a sewn top (or a dress) over it,
@@ -562,8 +568,8 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   // Facial blend shapes (base-mesh offsets). Without them, the expression is baked into the face.
   const shapeNames = faceShapeNames(p.speechShapes !== false);
   const exprWeights = weightsArray(EXPRESSION_WEIGHTS[p.expression] ?? {}, shapeNames);
-  let faceD: Float32Array[] | undefined = p.faceShapes || exprWeights.some((w) => w) ? faceDeltas(lib, p, shapeNames) : undefined;
-  if (faceD) {
+  let faceD: Float32Array[] | undefined = !style && (p.faceShapes || exprWeights.some((w) => w)) ? faceDeltas(lib, p, shapeNames) : undefined;
+  if (faceD && pEyes) {
     const ea = pEyes.arrays as Record<string, Uint8Array & Uint32Array>;
     calibrateBlinks(faceD, coords, lib.base.arrays.faceVerts as Uint32Array, { positions: fit(pEyes, coords), faceSizes: ea.faceSizes, faceVerts: ea.faceVerts });
   }
@@ -718,6 +724,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   // vertices only count where all their neighbours are deleted too, since outfits often delete a ring beyond their
   // edge (a neckline, a hem), which would leave a hole in the skin there. Fitted garments hide faces they fully cover.
   const assetDel = new Uint8Array(lib.base.meta.vertexCount);
+  if (style) for (let v = 0; v < regions.length; v++) if (regions[v] === REGION.head) assetDel[v] = 1;
   // Under an outer layer, the skin the tops under it hide is kept apart: where the outer hides those tops (a collar
   // inside a hood), it shows again.
   const outerOn = worn.some((w) => w.slot === 'outer'), topDel = new Uint8Array(outerOn ? assetDel.length : 0);
@@ -758,7 +765,8 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     underHat = new Uint8Array(hiddenFaces.length);
     for (const g of hats) for (let f = 0; f < underHat.length; f++) underHat[f] |= g.over![f];
   }
-  const looks = await buildLooks(lib, { p: looksP, coords, normals: bodyNormals, fullBody, hidden: hiddenFaces, underHat, neckY, low, onStage: stage });
+  const looks = style ? { hair: [], beard: [], jewelry: [], overlay: undefined }
+    : await buildLooks(lib, { p: looksP, coords, normals: bodyNormals, fullBody, hidden: hiddenFaces, underHat, neckY, low, onStage: stage });
   // Hair and earrings follow the skull only; beards also the jaw and neck.
   const skinTo = (m: PolyMesh, mask: (v: number) => boolean): PolyMesh =>
     bskin ? { ...m, skin: skinPart(m, bskin, new VertexGrid(coords, mask), 4) } : m;
@@ -782,22 +790,32 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   const skinBase = skin.material!.color.toLowerCase() === '#808080' ? '#ffffff' : skin.material!.color;
   // The skin cut and the short cuts show the scalp's own skin: the texture without the short hair painted on it.
   const skinMat = showsScalp(p.hair) && skin.material!.bare ? { ...skin.material!, diffuse: skin.material!.bare } : skin.material!;
-  const skinMaterial: Material = { ...toMaterial(skinMat), name: 'Skin', color: tint(skinBase, p.skinTint), roughness: 0.66, roughnessMap: skinRoughness(lib) };
+  /** A joint of the body (decimetres). */
+  const bodyJoint = (name: string): Vec3 => {
+    const idx = lib.base.meta.joints[name];
+    const s: Vec3 = [0, 0, 0];
+    for (const v of idx) for (let k = 0; k < 3; k++) s[k] += coords[v * 3 + k] / idx.length;
+    return s;
+  };
+  const headBone = defs.findIndex((d) => d.name === 'Head' || d.name === 'head');
+  const skinMaterial: Material = { ...toMaterial(skinMat), name: 'Skin', color: tint(skinBase, p.skinTint), roughness: 0.66, roughnessMap: variant?.skinColor ? undefined : skinRoughness(lib) };
   // Inside the mouth: the texture paints it an even red, lit like the face, which shows as red walls in the corners
   // of an open mouth. Real mouths are in shadow past the lips, so the inner part of that patch gets a darker copy of
   // the skin material; its outer ring (the inside of the lips) stays as painted.
   const skinParts = (m: PolyMesh): [PolyMesh, Material][] => {
+    if (variant) return fitNeck(lib, m, variant, bodyJoint, headBone, skinMaterial);
     const deep = mouthInside(m);
     return deep.some(Boolean)
       ? [[compact(m, (f) => !deep[f]), skinMaterial], [compact(m, (f) => deep[f]), { ...skinMaterial, name: 'Mouth', color: tint(skinMaterial.color, '#5c4646'), roughness: 0.5 }]]
       : [[m, skinMaterial]];
   };
   const bodyAt = parts.length;
-  parts.push(...skinParts(body));
+  const initialSkin = skinParts(body);
+  parts.push(...initialSkin);
   if (looks.overlay) parts.push([hd ? subdivide(looks.overlay[0]) : looks.overlay[0], looks.overlay[1]]);
   // Eyes: the textures' sclera is near pure white; real sclera is off-white and in the lids' shade,
   // so the eye is toned down (the iris stays readable) and a little less glossy.
-  {
+  if (pEyes) {
     // The eye mesh has a cornea layer, mapped to a fully transparent disc in the texture's corner:
     // it is left out (as a tinted transparent layer it dims the whole eye), and the eyeball itself
     // is glossy for the wet look.
@@ -817,14 +835,9 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   // Shaved brows: slits cut through them, or none at all (their stubble is painted on the skin).
   if (pBrows && brows && p.browShave !== 'shaved' && !greyBrows(p)) { const m = proxyMesh(pBrows, coords, bskin, faceD), keep = browSlitFaces(m, p.browShave ?? 'none');parts.push([p.browShave === 'slit' || p.browShave === 'double-slit' ? compact(m, keep) : m, { ...toMaterial(brows.material!), name: 'Eyebrows', alpha: 'blend', opacity: 0.9 }]); }
   if (pLashes && lashes) parts.push([proxyMesh(pLashes, coords, bskin, faceD), { ...toMaterial(lashes.material!), name: 'Eyelashes', alpha: 'blend' }]);
+  const packedHead = style && fitHead(lib, style, bodyType, bodyJoint, headBone, shapeNames, exprWeights, p.faceShapes);
+  if (packedHead) parts.push(...packedHead.parts);
   // Mouth interior: hidden behind the lips until the mouth opens.
-  /** A joint of the body (decimetres). */
-  const bodyJoint = (name: string): Vec3 => {
-    const idx = lib.base.meta.joints[name];
-    const s: Vec3 = [0, 0, 0];
-    for (const v of idx) for (let k = 0; k < 3; k++) s[k] += coords[v * 3 + k] / idx.length;
-    return s;
-  };
   let jawInfo: { pivot: Vec3; chin: Vec3; chinDeltas: Vec3[] } | undefined;
   if (faceD) {
     const chinIdx = lib.base.meta.joints['jaw____tail'];
@@ -835,7 +848,6 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     });
     jawInfo = { pivot: bodyJoint('jaw____head'), chin: bodyJoint('jaw____tail'), chinDeltas };
   }
-  const headBone = defs.findIndex((d) => d.name === 'Head' || d.name === 'head');
   const jawBone = defs.findIndex((d) => d.name === 'Jaw' || d.name === 'jaw');
   const mouthBones = rigged && headBone >= 0 ? { head: headBone, jaw: jawBone >= 0 ? jawBone : headBone } : undefined;
   if (pTeeth && teethItem)
@@ -1059,12 +1071,13 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     body = bodyMesh(shown);
     if (hd) body = subdivide(body);
     const again = skinParts(body);
-    if (again.length === (parts[bodyAt + 1]?.[1].name === 'Mouth' ? 2 : 1)) again.forEach((e, k) => (parts[bodyAt + k] = e));
+    if (again.length === initialSkin.length) again.forEach((e, k) => (parts[bodyAt + k] = e));
   }
   // A pack's glasses, belt or bag worn on the body (one carried in the hand is held once the rig is built).
   let trunkSkin: Float32Array | undefined;
   for (const id of p.accessories) {
     const slot = id.includes('/') ? packSlot(id) : undefined;
+    if (style && slot === 'glasses') continue;
     if (slot !== 'glasses' && slot !== 'belt' && slot !== 'bag') continue;
     const item = packOutfit(lib, id, slot);
     const px = item?.file ? await lib.proxy(item.file) : undefined;
@@ -1177,6 +1190,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   let minY = Infinity, maxBodyY = -Infinity;
   for (const m of [body, ...groundParts]) for (let i = 1; i < m.positions.length; i += 3) minY = Math.min(minY, m.positions[i]);
   for (let i = 1; i < body.positions.length; i += 3) maxBodyY = Math.max(maxBodyY, body.positions[i]);
+  if (packedHead) maxBodyY = Math.max(maxBodyY, packedHead.crown);
   // A floor-length outfit (a gown's train, a robe's hem) that reaches below the feet lies on the floor instead.
   for (const outfitMesh of outfitMeshes) for (let i = 1; i < outfitMesh.positions.length; i += 3) outfitMesh.positions[i] = Math.max(outfitMesh.positions[i], minY + 0.002);
   const xf = (src: Float32Array) => {
@@ -1260,12 +1274,12 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
 
   if(rig)rig.weapon=p.weapon;
   stage('Assembling mesh');
-  const faceInfo = faceD ? { names: shapeNames, defaults: exprWeights } : undefined;
+  const faceInfo = faceD || (packedHead && p.faceShapes) ? { names: shapeNames, defaults: exprWeights } : undefined;
   const asm = new MeshAssembler(faceInfo);
   for (const [m, mat] of out) asm.add(m, mat);
   const mesh = asm.build();
   const legs = rig && mesh.hang ? legRadii(coords, regions, bodyJoint) : undefined;
-  return { params: p, mesh, rig, weapon, height: (maxBodyY - minY) * DM, face: faceInfo, ...(legs ? { legs, ...(drape ? { drape } : {}) } : {}) };
+  return { params: p, mesh, rig, weapon, ...(style ? { headSource: style.pack } : {}), height: (maxBodyY - minY) * DM, face: faceInfo, ...(legs ? { legs, ...(drape ? { drape } : {}) } : {}) };
 }
 
 /** Material names of sewn pieces, by slot. */

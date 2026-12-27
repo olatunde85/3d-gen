@@ -453,6 +453,7 @@ export async function importAnimations(files: readonly ImportFile[], options: { 
   const name = (options.into?.name ?? options.name?.trim()) || 'My animations';
   const pack: Pack = options.into ? structuredClone(options.into) : { kind: PACK_KIND, version: PACK_VERSION, id: options.id ?? idFrom(name, options.takenIds ?? [], 'pack'), name: name.slice(0, 60), animations: [] };
   const animations = pack.animations ??= [], added: PackAnimation[] = [], skipped: ImportResult['skipped'] = [], seen = new Map<string, string>();
+  const taken = [...(pack.garments ?? []), ...(pack.heads ?? []), ...animations].map((a) => a.id);
   const usable = files.filter((f) => (ANIMATION_FILE_TYPES as readonly string[]).includes(f.name.split('.').pop()!.toLowerCase())).sort((a, b) => order(a.name, b.name));
   for (const f of files) if (!usable.includes(f)) skipped.push({ file: f.name, reason: 'not an animation file (FBX, GLB, glTF or BVH)' });
   for (const [i, f] of usable.entries()) {
@@ -468,12 +469,12 @@ export async function importAnimations(files: readonly ImportFile[], options: { 
     for (const take of takes) {
       // Mixamo calls every animation "mixamo.com": the file's name says more.
       const title = cleanName(takes.length === 1 || /^mixamo\.com$/i.test(take) ? label : take);
-      const id = idFrom(title, animations.map((a) => a.id), 'item');
+      const id = idFrom(title, taken, 'item');
       let shown = title;
       for (let n = 2; animations.some((a) => a.name === shown); n++) shown = `${title.slice(0, 56)} ${n}`;
       try {
         const anim = packAnimation(file, label, { file: label, ...('bvh' in file ? {} : { clip: take }), id, name: shown, category: guessCategory(title) });
-        animations.push(anim);added.push(anim);
+        animations.push(anim);added.push(anim);taken.push(id);
       } catch (error) { skipped.push({ file: label, reason: (error as Error).message }); }
     }
   }

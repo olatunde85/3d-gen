@@ -344,7 +344,10 @@ export class Viewer {
     }
     geo.setIndex(new THREE.BufferAttribute(index, 1));
     const mats = m.materials.map((mt) => {
-      const mat = new THREE.MeshStandardMaterial({
+      const mat = mt.unlit ? new THREE.MeshBasicMaterial({
+        name: mt.name, color: mt.color, map: mt.map ? this.texture(mt.map, true) : null,
+        side: mt.doubleSided ? THREE.DoubleSide : THREE.FrontSide, wireframe: this.wireframe, toneMapped: false,
+      }) : new THREE.MeshStandardMaterial({
         name: mt.name,
         color: new THREE.Color(mt.color),
         roughness: mt.roughnessMap ? 1 : mt.roughness,
@@ -360,7 +363,7 @@ export class Viewer {
       });
       // Double-sided cloth would otherwise shadow itself (acne).
       if (mt.doubleSided) mat.shadowSide = THREE.FrontSide;
-      if (mt.doubleSided && mt.inside !== undefined) shadeInside(mat, mt.inside);
+      if (mt.doubleSided && mt.inside !== undefined && mat instanceof THREE.MeshStandardMaterial) shadeInside(mat, mt.inside);
       if (mt.alpha === 'mask') {
         mat.alphaTest = 0.5;
         mat.alphaToCoverage = true;

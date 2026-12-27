@@ -11,6 +11,7 @@
  */
 import type { ClipCategory } from '../anim/clips/types';
 import type { ProxyMeta } from '../assets';
+import { FACE_SHAPE_NAMES } from '../face';
 import { decodePack, type Pack as AssetPack } from '../pack';
 import { MOCAP_BONES, REQUIRED_MOCAP_BONES } from '../anim/mocap-bones';
 import type { MocapData } from '../anim/mocap';
@@ -25,6 +26,13 @@ export const MAX_PACK_ANIMATIONS = 400;
 /** Longest animation, in seconds. */
 export const MAX_ANIMATION_SECONDS = 120;
 export const MAX_PACK_GARMENTS = 40;
+export const MAX_PACK_HEADS = 8;
+/** Per body variant, including hair and accessories. */
+export const MAX_HEAD_PARTS = 16;
+export const MAX_HEAD_TRIANGLES = 20_000;
+export const MAX_HEAD_TEXTURE_SIDE = 2048;
+export const HEAD_BODIES = ['female', 'male'] as const;
+export const HEAD_COLOR = /^#[a-fA-F0-9]{6}$/;
 /** Largest garment mesh and texture, in bytes. */
 export const MAX_GARMENT_BYTES = 12_000_000;
 /** Most points in a garment. */
@@ -95,6 +103,30 @@ export interface PackGarment {
   normal?: string;
 }
 
+/** A triangle mesh in normalized head coordinates. UVs sample the variant's shared atlas. */
+export interface HeadPart {
+  name: string;
+  color: string;
+  positions: number[];
+  indices: number[];
+  uvs?: number[];
+  /** Ara facial morphs as flat [vertex, dx, dy, dz, ...] lists. */
+  morphs?: Record<string, number[]>;
+}
+
+export interface HeadVariant {
+  parts: HeadPart[];
+  texture?: string;
+  unlit?: boolean;
+  skinColor?: string;
+}
+
+export interface PackHead {
+  id: string;
+  name: string;
+  variants: Partial<Record<(typeof HEAD_BODIES)[number], HeadVariant>>;
+}
+
 export interface Pack {
   kind: typeof PACK_KIND;
   version: typeof PACK_VERSION;
@@ -108,11 +140,19 @@ export interface Pack {
   description?: string;
   animations?: PackAnimation[];
   garments?: PackGarment[];
+  heads?: PackHead[];
 }
 
 /** The pack garments a character wears (its outfit, pieces, shoes, hat and accessories that name one). */
 export function packGarmentsWorn(p: { outfit: string; top: string; jacket: string; bottom: string; shoes: string; hat: string; accessories: readonly string[] }): string[] {
   return [p.outfit, p.top, p.jacket, p.bottom, p.shoes, p.hat, ...p.accessories].filter((id) => PACK_ITEM_ID.test(id));
+}
+
+/** Pack items needed to rebuild a character in another worker or scene. */
+export function packCharacterItems(p: Parameters<typeof packGarmentsWorn>[0] & { headStyle?: string }): string[] {
+  const items = packGarmentsWorn(p);
+  if (p.headStyle && PACK_ITEM_ID.test(p.headStyle)) items.push(p.headStyle);
+  return items;
 }
 
 /** The pack and item of a full item ID ("salsa/basic"), or undefined for Ara's own items. */
@@ -256,6 +296,102 @@ function garmentMeshText(v: unknown, where: string): string {
   return v as string;
 }
 
+function headColor(v: unknown, where: string): string {
+  if (typeof v !== 'string' || !HEAD_COLOR.test(v)) return fail(`${where} must be a colour like #ffa873.`);
+  return v;
+}
+
+/** Limit both the encoded file and the decoded surface before a renderer sees the atlas. */
+function headTexture(v: unknown, where: string): string {
+  const png = imageText(v, where);
+  const bytes = fromBase64(png);
+  if (bytes.length < 58 || ![137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82].every((b, i) => b === bytes[i])) {
+    return fail(`${where} must be a PNG with an IHDR header.`);
+  }
+  const view = new DataView(bytes.buffer), width = view.getUint32(16), height = view.getUint32(20);
+  if (!width || !height || Math.max(width, height) > MAX_HEAD_TEXTURE_SIDE) fail(`${where} must be 1 to ${MAX_HEAD_TEXTURE_SIDE} pixels on each side.`);
+  // Walk the chunk boundaries without inflating the image. The renderer decodes the pixels.
+  let data = false;
+  for (let at = 33; at + 12 <= bytes.length;) {
+    const size = view.getUint32(at), type = String.fromCharCode(...bytes.subarray(at + 4, at + 8));
+    at += size + 12;
+    if (type === 'IDAT' && size) data = true;
+    if (type === 'IEND' && !size && data && at === bytes.length) return png;
+    if (type === 'IEND' || type === 'IHDR') break;
+  }
+  return fail(`${where} needs complete PNG image data.`);
+}
+
+function headIndex(v: unknown, count: number, where: string): number {
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v >= count) return fail(`${where} needs a vertex index from 0 to ${count - 1}.`);
+  return v;
+}
+
+function headDeltas(v: unknown, count: number, where: string): number[] {
+  if (!Array.isArray(v) || v.length % 4 || v.length > count * 4) return fail(`${where} must list [vertex, dx, dy, dz] groups, at most one per vertex.`);
+  const seen = new Set<number>(), out: number[] = [];
+  for (let i = 0; i < v.length; i += 4) {
+    const index = headIndex(v[i], count, where);
+    if (seen.has(index)) fail(`${where} moves vertex ${index} twice.`);
+    seen.add(index);
+    out.push(index);
+    for (let j = 1; j < 4; j++) out.push(finite(v[i + j], where, -4, 4));
+  }
+  return out;
+}
+
+function parseHeadVariant(v: unknown, where: string): HeadVariant {
+  if (!isRecord(v) || !Array.isArray(v.parts) || !v.parts.length || v.parts.length > MAX_HEAD_PARTS) return fail(`${where} needs 1 to ${MAX_HEAD_PARTS} parts.`);
+  const variant: HeadVariant = { parts: [] };
+  if (v.texture !== undefined) variant.texture = headTexture(v.texture, `${where} texture`);
+  if (v.skinColor !== undefined) variant.skinColor = headColor(v.skinColor, `${where} skinColor`);
+  if (v.unlit !== undefined) {
+    if (typeof v.unlit !== 'boolean') return fail(`${where} unlit must be true or false.`);
+    variant.unlit = v.unlit;
+  }
+  let vertices = 0, triangles = 0;
+  for (const p of v.parts) {
+    const at = `${where} part ${variant.parts.length + 1}`;
+    if (!isRecord(p) || !Array.isArray(p.positions) || p.positions.length < 9 || p.positions.length % 3) return fail(`${at} needs at least three XYZ positions.`);
+    if (!Array.isArray(p.indices) || !p.indices.length || p.indices.length % 3) return fail(`${at} needs triangle indices in groups of three.`);
+    const n = p.positions.length / 3;
+    vertices += n;
+    triangles += p.indices.length / 3;
+    if (triangles > MAX_HEAD_TRIANGLES || vertices > MAX_HEAD_TRIANGLES * 3) fail(`${where} exceeds ${MAX_HEAD_TRIANGLES} triangles or ${MAX_HEAD_TRIANGLES * 3} vertices across its parts.`);
+    const part: HeadPart = {
+      name: text(p.name, `${at} name`, 60, true)!, color: headColor(p.color, `${at} color`),
+      positions: Array.from(p.positions, (x) => finite(x, `${at} positions`, -4, 4)),
+      indices: Array.from(p.indices, (i) => headIndex(i, n, at)),
+    };
+    if (p.uvs !== undefined) {
+      if (!variant.texture || !Array.isArray(p.uvs) || p.uvs.length !== n * 2) return fail(`${at} needs a texture and one UV pair per vertex.`);
+      part.uvs = Array.from(p.uvs, (x) => finite(x, `${at} uvs`, 0, 1));
+    }
+    if (p.morphs !== undefined) {
+      if (!isRecord(p.morphs)) return fail(`${at} morphs must be an object.`);
+      part.morphs = {};
+      for (const [key, deltas] of Object.entries(p.morphs)) {
+        if (!FACE_SHAPE_NAMES.includes(key)) fail(`${at} has an unknown facial morph "${key}".`);
+        part.morphs[key] = headDeltas(deltas, n, `${at} ${key}`);
+      }
+    }
+    variant.parts.push(part);
+  }
+  return variant;
+}
+
+function parseHead(v: unknown, where: string): PackHead {
+  if (!isRecord(v) || !isRecord(v.variants) || !Object.keys(v.variants).length) return fail(`${where} needs a female or male variant.`);
+  const id = text(v.id, `${where} id`, 48, true)!;
+  if (!ITEM_ID.test(id)) fail(`${where}: the id "${id}" must be lower-case letters, digits and underscores.`);
+  const variants: PackHead['variants'] = {};
+  for (const [body, variant] of Object.entries(v.variants)) {
+    if (body !== 'female' && body !== 'male') return fail(`${where} (${id}): unknown body "${body}".`);
+    variants[body] = parseHeadVariant(variant, `${where} (${id}) ${body}`);
+  }
+  return { id, name: text(v.name, `${where} name`, 60, true)!, variants };
+}
+
 /** Checks a pack file and returns the pack, or throws an error that says what to fix. */
 export function parsePack(source: string | unknown): Pack {
   try {
@@ -326,7 +462,17 @@ export function parsePack(source: string | unknown): Pack {
         return out;
       });
     }
-    if (!pack.animations?.length && !pack.garments?.length) fail('The pack has nothing in it: add animations or garments.');
+    if (raw.heads !== undefined) {
+      if (!Array.isArray(raw.heads) || !raw.heads.length || raw.heads.length > MAX_PACK_HEADS) return fail(`heads must be a list of 1 to ${MAX_PACK_HEADS} styles.`);
+      const seen = new Set([...(pack.animations ?? []), ...(pack.garments ?? [])].map((item) => item.id));
+      pack.heads = Array.from(raw.heads, (v, i) => {
+        const head = parseHead(v, `Head ${i + 1}`);
+        if (seen.has(head.id)) fail(`The head id "${head.id}" is already in use in this pack.`);
+        seen.add(head.id);
+        return head;
+      });
+    }
+    if (!pack.animations?.length && !pack.garments?.length && !pack.heads?.length) fail('The pack has nothing in it: add animations, garments or heads.');
     const both = pack.garments?.find((g) => pack.animations?.some((a) => a.id === g.id));
     if (both) fail(`An animation and a garment both have the id "${both.id}": give one of them another.`);
     return pack;

@@ -4,6 +4,8 @@ import { hexToRgb, rgbToHex, srgbToLinear, type Vec3 } from './math';
 
 export interface Material {
   name: string;
+  /** Use the painted colour directly in viewers and glTF. */
+  unlit?: boolean;
   /** sRGB hex colour; multiplies the texture when there is one. */
   color: string;
   roughness: number;

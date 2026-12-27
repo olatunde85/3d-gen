@@ -202,6 +202,8 @@ export async function characterFromModel(root: Object3D, options: ModelOptions):
       // A flat glow over a textured surface is an exporter's leftover (it washes the texture out); a glow with its own
       // texture, or on an untextured surface, is meant.
       ...(s.emissive && s.emissive.r + s.emissive.g + s.emissive.b > 0.02 && (!s.map || glow.emissiveMap) ? { emissive: hex(s.emissive) } : {}),
+      // GLTFLoader decodes KHR_materials_unlit as a basic material.
+      ...('isMeshBasicMaterial' in m && m.isMeshBasicMaterial ? { unlit: true } : {}),
       ...(m.transparent && m.opacity < 1 ? { opacity: m.opacity } : {}),
     };
     // A texture keeps a colour tint, as three.js shows it; a light grey one is a default left over (FBX's 0.8 grey),

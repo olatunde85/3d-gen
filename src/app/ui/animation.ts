@@ -120,7 +120,7 @@ function animationBrowser(animBar: HTMLElement, browseBtn: HTMLButtonElement, ac
   pop.setAttribute('aria-hidden', 'true');
   const search = el('input', { type: 'search', placeholder: `Search ${CLIPS.length} animations…`, className: 'anim-search' });
   const close = el('button', { className: 'anim-close', textContent: '×', title: 'Close' });
-  const packs = el('button', { className: 'anim-packs', textContent: 'Add animations…', title: 'Add animations from content packs' });
+  const packs = el('button', { className: 'anim-packs', textContent: 'Add animations…', title: 'Import animation files or a pack with animations, outfits or head styles' });
   packs.addEventListener('click', () => openPacks());
   const tabs = el('div', { className: 'anim-tabs', role: 'tablist' });
   const grid = el('div', { className: 'anim-grid' });

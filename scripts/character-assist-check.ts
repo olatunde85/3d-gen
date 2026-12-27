@@ -61,6 +61,20 @@ assert.equal(parseCharacterInput(JSON.stringify({vehicle:'suv'}),cat,{...DEFAULT
 
 for(const preset of Object.keys(PRESETS)){const p=parseCharacterInput(JSON.stringify({kind:'ara-character',version:1,preset}),cat);assert.deepEqual(readCharacterSettings(characterSettings(p),cat),p);}
 console.log('Saved character settings: all presets round-trip with complete editable body, appearance and equipment settings.');
+{
+ const saved={...p,headStyle:'missing-pack/portrait'};
+ assert.deepEqual(readCharacterSettings(characterSettings(saved),cat),saved,'a missing pack keeps its head ID in versioned settings');
+ assert.deepEqual(readCharacterSettings(JSON.stringify(saved),cat),saved,'plain params keep the head ID');
+ const rule=schema.properties.params.properties.headStyle as {type:string;pattern:string;description:string};
+ assert.equal(rule.type,'string');
+ assert.match(saved.headStyle,new RegExp(rule.pattern));
+ assert.ok(guide.includes(rule.description));
+ for(const headStyle of ['../portrait','portrait','pack/face/extra','pack/Bad',42,null]){
+  if(typeof headStyle==='string')assert.doesNotMatch(headStyle,new RegExp(rule.pattern));
+  for(const value of [{headStyle},{kind:'ara-character',version:1,params:{headStyle}}])
+   assert.throws(()=>readCharacterSettings(JSON.stringify(value),cat),/headStyle: use a pack\/item ID/);
+ }
+}
 {const fem=(params:object)=>parseCharacterInput(JSON.stringify({kind:'ara-character',version:1,preset:'Detective',params}),cat).facialHair;
  assert.equal(fem({gender:0}),'none','a male preset turned female drops its facial hair');assert.equal(fem({gender:0,facialHair:'stubble'}),'stubble','an explicit choice is kept');assert.equal(fem({}),PRESETS.Detective.facialHair,'male presets keep theirs');
  console.log('Female characters made from male presets lose the preset facial hair unless asked for.');}

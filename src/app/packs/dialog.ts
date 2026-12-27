@@ -1,11 +1,11 @@
 /**
  * The Packs window: import animation files (FBX, GLB, glTF, BVH) or whole folders straight into a pack, add a pack by
- * its address or file (animations and outfits), rename and regroup imported animations, download a pack to share it, and remove packs. One
+ * its address or file (animations, outfits and head styles), rename and regroup imported animations, download a pack to share it, and remove packs. One
  * window for the builder, Studio and Play, styled like Keys.
  */
 import '../keys/keys.css';
 import './packs.css';
-import { loadedPack, loadedPacks, onPacksChange, PACK_CATEGORIES, PACK_EXTENSION } from '../../core/packs';
+import { loadedPack, loadedPacks, onPacksChange, PACK_CATEGORIES, PACK_EXTENSION, type LoadedPack } from '../../core/packs';
 import type { ImportFile } from '../../three/packs/build';
 import { addPack, editablePack, editPack, importFiles, packFile, removePack, restorePacks, unusablePacks } from './store';
 import { droppedFiles } from '../files';
@@ -39,14 +39,20 @@ export function openPacks(options: OpenPacks = {}) {
 }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
-/** What packs add: "14 animations · 2 outfits" (an empty part is left out, unless all are). */
-const contents = (animations: number, garments: number) => [animations || !garments ? plural(animations, 'animation') : '', garments ? plural(garments, 'outfit') : ''].filter(Boolean).join(' · ');
+/** Count styles, not their body variants. Omit any empty categories. */
+function contents(...packs: LoadedPack[]) {
+  const count = (key: 'animations' | 'garments' | 'heads', label: string) => {
+    const n = packs.reduce((sum, p) => sum + p[key].length, 0);
+    return n ? plural(n, label) : '';
+  };
+  return [count('animations', 'animation'), count('garments', 'outfit'), count('heads', 'head style')].filter(Boolean).join(' · ');
+}
 
 /** A short count of what the loaded packs add, for the buttons that open this window ("2 packs · 14 animations"). */
 export function packSummary(): string {
   const packs = loadedPacks();
   if (!packs.length) return '';
-  return `${plural(packs.length, 'pack')} · ${contents(packs.reduce((s, p) => s + p.animations.length, 0), packs.reduce((s, p) => s + p.garments.length, 0))}`;
+  return `${plural(packs.length, 'pack')} · ${contents(...packs)}`;
 }
 
 function create() {
@@ -54,12 +60,12 @@ function create() {
   d.className = 'ak-keys ak-packs'; d.id = 'packs-dialog'; d.setAttribute('aria-labelledby', 'packs-title');
   d.innerHTML = `
     <div class="ak-top"><span class="ak-eyebrow">PACKS</span><button class="ak-icon" data-r="close" aria-label="Close Packs">✕</button></div>
-    <h2 id="packs-title">Add animations</h2>
-    <p class="ak-muted">Bring animations from Mixamo, Blender or motion capture. Ara fits them to every character, and they work in the builder, Studio and Play. Packs made with <code>ara3d pack</code> can bring outfits too.</p>
+    <h2 id="packs-title">Add animations and packs</h2>
+    <p class="ak-muted">Bring animations from Mixamo, Blender or motion capture. Ara fits them to every character, and they work in the builder, Studio and Play. Packs can also add outfits and head styles. In the builder, choose a head under Detailed → Body.</p>
     <section class="ak-add pk-import" aria-labelledby="packs-import">
       <h3 id="packs-import" class="sr-only">Import animations</h3>
       <div class="pk-drop" data-r="drop">
-        <strong>Drop animation files or a folder here</strong>
+        <strong>Drop animation files, a folder or a pack here</strong>
         <span class="ak-muted ak-small">FBX (such as Mixamo downloads), GLB, glTF or BVH. Names and groups are filled in for you.</span>
         <button class="ak-btn ak-primary" data-r="choose">Choose files…</button>
       </div>
@@ -87,7 +93,7 @@ function create() {
   let busy = false;
   const say = (text: string, kind: '' | 'ok' | 'bad' | 'busy' = '') => { $('status').textContent = text;$('status').className = `ak-detect ${kind}`; };
   const lock = (on: boolean) => { busy = on;d.classList.toggle('pk-busy', on);for (const r of ['add', 'choose']) $<HTMLButtonElement>(r).disabled = on; };
-  const count = (n: number) => plural(n, 'animation'), holds = (p: { animations: string[]; garments: string[] }) => contents(p.animations.length, p.garments.length);
+  const count = (n: number) => plural(n, 'animation');
 
   /** Animation files become a pack (or join one); pack files are added as they are. */
   async function take(files: File[], folder?: string) {
@@ -95,7 +101,7 @@ function create() {
     lock(true);
     try {
       const packs = files.filter((f) => /\.json$/i.test(f.name)), anims = files.filter((f) => ANIMATION_FILE.test(f.name));
-      for (const p of packs) { const added = await addPack({ text: await p.text() });say(`Added ${added.pack.name}: ${holds(added)}.`, 'ok'); }
+      for (const p of packs) { const added = await addPack({ text: await p.text() });say(`Added ${added.pack.name}: ${contents(added)}.`, 'ok'); }
       if (!anims.length) { if (!packs.length) say('Choose FBX, GLB, glTF or BVH animation files, or a pack file.', 'bad');return; }
       const into = $<HTMLSelectElement>('into').value;
       say(`Reading ${anims.length} file${anims.length === 1 ? '' : 's'}…`, 'busy');
@@ -126,7 +132,7 @@ function create() {
     if (!v) return url.focus();
     if (busy) return;
     lock(true);say('Adding the pack…', 'busy');
-    try { const p = await addPack({ url: v });url.value = '';say(`Added ${p.pack.name}: ${holds(p)}.`, 'ok'); }
+    try { const p = await addPack({ url: v });url.value = '';say(`Added ${p.pack.name}: ${contents(p)}.`, 'ok'); }
     catch (error) { say((error as Error).message, 'bad'); }
     finally { lock(false);render(); }
   });
@@ -145,7 +151,7 @@ function create() {
     }
     if (el.dataset.act === 'drop-anim') {
       const pack = loadedPack(id)!;
-      if (pack.pack.animations!.length === 1 && !pack.garments.length) { el.closest('li')?.querySelector<HTMLElement>('[data-act="remove"]')?.click();return; }
+      if (pack.animations.length === 1 && !pack.garments.length && !pack.heads.length) { el.closest('li')?.querySelector<HTMLElement>('[data-act="remove"]')?.click();return; }
       editPack(id, (p) => { p.animations = p.animations!.filter((a) => a.id !== el.dataset.anim);if (!p.animations.length) delete p.animations; });
       render();return;
     }
@@ -194,10 +200,11 @@ function render() {
   into.replaceChildren(new Option('A new pack', ''), ...editable.map((p) => new Option(p.label, p.pack.id)));
   into.value = editable.some((p) => p.pack.id === chosen) ? chosen : '';
   $('summary').textContent = packSummary();
-  const rows = packs.map(({ pack, url, animations, garments, label }) => {
+  const rows = packs.map((entry) => {
+    const { pack, url, label } = entry;
     const mine = !url, open = mine && editing === pack.id, inFilm = used.has(pack.id);
     const about = [pack.author && `by ${pack.author}`, pack.license].filter(Boolean).join(' · ');
-    const remove = inFilm ? `<span class="ak-tag" title="Your Studio film uses it: take its animations and outfits out of the film to remove it">In use</span>` : `<button class="ak-link" data-act="remove" data-id="${html(pack.id)}" aria-label="Remove ${html(label)}">Remove</button>`;
+    const remove = inFilm ? `<span class="ak-tag" title="Your Studio film uses it: take its items out of the film to remove it">In use</span>` : `<button class="ak-link" data-act="remove" data-id="${html(pack.id)}" aria-label="Remove ${html(label)}">Remove</button>`;
     const actions = [
       mine ? `<button class="ak-link" data-act="edit" data-id="${html(pack.id)}" aria-expanded="${open}">${open ? 'Close' : 'Edit'}</button>` : '',
       mine ? `<button class="ak-link" data-act="download" data-id="${html(pack.id)}">Download</button>` : '',
@@ -213,7 +220,7 @@ function render() {
         ${inFilm ? '' : `<button class="ak-link" data-act="drop-anim" data-id="${html(pack.id)}" data-anim="${html(a.id)}" aria-label="Remove ${html(a.name)}">✕</button>`}
       </li>`).join('')}</ul></div>`;
     return `<li class="ak-provider on">
-      <span class="ak-name"><span class="ak-dot" aria-hidden="true"></span>${html(label)}<span class="ak-tag">${contents(animations.length, garments.length)}</span></span>
+      <span class="ak-name"><span class="ak-dot" aria-hidden="true"></span>${html(label)}<span class="ak-tag">${contents(entry)}</span></span>
       <span class="ak-actions">${actions}</span>
       <span class="ak-info">${html([about, pack.description, url ? `From ${url}` : 'Imported in this browser'].filter(Boolean).join(' — '))}</span>
       ${editor}
@@ -222,6 +229,6 @@ function render() {
   for (const [id, problem] of unusablePacks) rows.push(`<li class="ak-provider problem"><span class="ak-name"><span class="ak-dot" aria-hidden="true"></span>${html(id)}</span><span class="ak-actions"><button class="ak-link" data-act="remove" data-id="${html(id)}">Remove</button></span><span class="ak-info">${html(problem)}</span></li>`);
   // Keep focus in a field being edited when the list redraws.
   const focused = document.activeElement as HTMLElement | null, key = focused?.dataset.field ? `${focused.dataset.id}|${focused.dataset.anim ?? ''}|${focused.dataset.field}` : '';
-  $('list').innerHTML = rows.join('') || '<li class="ak-provider off"><span class="ak-info">No packs yet. Drop some animation files above.</span></li>';
+  $('list').innerHTML = rows.join('') || '<li class="ak-provider off"><span class="ak-info">No packs yet. Drop a pack or animation files above.</span></li>';
   if (key) dialog.querySelector<HTMLElement>(`[data-field="${key.split('|')[2]}"][data-id="${key.split('|')[0]}"]${key.split('|')[1] ? `[data-anim="${key.split('|')[1]}"]` : ':not([data-anim])'}`)?.focus();
 }
