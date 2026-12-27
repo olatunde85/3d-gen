@@ -192,7 +192,9 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
       if (m) { st.muses[l.wearer] = m.id; Object.assign(patch, bodyOf(m)); }
     }
     save();
+    const was = pictureKey(p());
     change(patch);
+    if (pictureKey(p()) !== was) bringIn();
   };
 
   // ── The Ara mark on tops: shown, or painted out of the textures as they load (see mark.ts) ──
@@ -562,6 +564,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
         if (on) return;
         const was = outfitNow(), from = st.look;
         change(museFor(m));
+        bringIn();
         // Pieces cut for the other wearer give way to a look of the muse's own.
         if (st.look !== from) note(`${m.name} wears ${look()?.name ?? 'a look'} instead: those pieces are cut for ${wearerOf(m) === 'women' ? 'men' : 'women'}.`);
         else tellChanges(was, null);
@@ -720,6 +723,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     store.replaceAll({ ...DEFAULT_PARAMS, ...s.params });
     play(s.motion);
     renderViews();
+    bringIn();
   };
   const saveDialog = $<HTMLDialogElement>('#save-dialog');
   function askName() {
@@ -821,11 +825,15 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   const SPEEDS: [number, string][] = [[0.5, '½×'], [1, '1×'], [1.5, '1½×']];
   const ICONS = { pause: '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><rect x="2" y="1.5" width="2.6" height="9" rx=".6" fill="currentColor"/><rect x="7.4" y="1.5" width="2.6" height="9" rx=".6" fill="currentColor"/></svg>', play: '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M3 1.6v8.8L10.4 6z" fill="currentColor"/></svg>' };
   let paused = false;
+  // While the ways-to-wear pictures are being made the walk and the turn hold still, so the pictures don't make the
+  // stage stutter; they carry on once the last card is in (unless paused meanwhile).
+  let picturing = false;
+  previews.onBusy = (b) => { picturing = b; if (!b && bringing && built) broughtIn(); pace(); };
   /** Sets the stage's clock for the move playing, and shows its controls while it is the walk or the turn. */
   function pace() {
-    const moving = st.motion === 'walk' || st.motion === 'turn';
+    const moving = !bringing && (st.motion === 'walk' || st.motion === 'turn');
     if (!SPEEDS.some(([v]) => v === st.speed)) st.speed = 1;
-    viewer.timeScale = moving ? (paused ? 0 : st.speed) : 1;
+    viewer.timeScale = moving ? (paused || picturing ? 0 : st.speed) : 1;
     paceBox.hidden = !moving;
     if (!moving) return;
     const hold = el('button', { className: `hold${paused ? ' on' : ''}`, innerHTML: paused ? ICONS.play : ICONS.pause, title: paused ? 'Play' : 'Pause', ariaLabel: paused ? 'Play' : 'Pause' });
@@ -836,6 +844,55 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
       return b;
     }));
   }
+
+  // ── Bringing a character in (opening, a look, a muse, a saved look): it stands in the middle at rest under a
+  // spotlight, the set dimmed and the stage's controls off, until its ways to wear are pictured; then the set's light
+  // comes back up and the controls and the move with it ──
+  /** The longest the spotlight waits for the character and its pictures, in ms. */
+  const BRING_IN_MAX_MS = 25000;
+  const controls = ['.stage-top', '.top-nav', '#phone-bar'].map((q) => document.querySelector<HTMLElement>(q)).filter((x): x is HTMLElement => !!x);
+  let bringing = false, built = false, bringTimer = 0;
+  // Under the spotlight, a line says how far it has got: the character, then its ways to wear pictured.
+  const bringBox = $('#bring'), bringText = bringBox.querySelector<HTMLElement>('.bring-text')!, bringLine = bringBox.querySelector<HTMLElement>('.bring-line i')!;
+  const showProgress = () => {
+    if (!bringing) return;
+    const pics = [...document.querySelectorAll('#panel .pic, #sheet .pic')].filter((x) => x.closest('.card'));
+    const left = pics.filter((x) => x.classList.contains('waiting')).length;
+    // before the first character is on the stage, the page's own loading line speaks
+    bringBox.classList.toggle('wait', !store.current);
+    bringText.textContent = !built ? 'Dressing the muse' : pics.length ? `Ways to wear · ${pics.length - left} of ${pics.length}` : 'Ready';
+    bringLine.style.transform = `scaleX(${!built ? 0.08 : pics.length ? 0.15 + (0.85 * (pics.length - left)) / pics.length : 1})`;
+    requestAnimationFrame(showProgress);
+  };
+  function bringIn() {
+    if (!bringing) requestAnimationFrame(showProgress);
+    bringing = true; built = false;
+    document.body.classList.add('bringing');
+    for (const c of controls) c.inert = true;
+    viewer.spot = 1;
+    viewer.route = null;
+    viewer.turnSpeed = 0;
+    viewer.mirror = false;
+    viewer.play(clipById.get('idle') ?? null);
+    pace();
+    clearTimeout(bringTimer);
+    bringTimer = window.setTimeout(broughtIn, BRING_IN_MAX_MS);
+  }
+  function broughtIn() {
+    if (!bringing) return;
+    bringing = false;
+    clearTimeout(bringTimer);
+    document.body.classList.remove('bringing');
+    for (const c of controls) c.inert = false;
+    viewer.spot = 0;
+    play(st.motion);
+  }
+  // Built as now asked for (not a build begun before), with no pictures to wait for: the character is in.
+  store.on('character', (_ch: unknown, q: HumanParams) => {
+    if (!bringing || pictureKey(q) !== pictureKey(p())) return;
+    built = true;
+    setTimeout(() => { if (bringing && built && !previews.working) broughtIn(); }, 0);
+  });
 
   const undo = $<HTMLButtonElement>('#undo'), redo = $<HTMLButtonElement>('#redo');
   undo.addEventListener('click', () => hist.undo());
@@ -951,6 +1008,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   frameAs(st.framing);
   viewer.facing = st.view;
   play(st.motion);
+  bringIn();
   const first = look();
   if (first && firstVisit) wearLook(first);
   renderAll();

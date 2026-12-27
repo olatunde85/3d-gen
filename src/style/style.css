@@ -358,3 +358,15 @@ body.capturing .panel, body.capturing .lineup, body.capturing header.top { point
 .pic-flash { position: absolute; inset: 0; background: #fff; pointer-events: none; opacity: 0; }
 .pic-print { position: absolute; z-index: 4; box-sizing: border-box; padding: 1.6% 1.6% 5%; background: #fbfaf7; border-radius: 6px; box-shadow: 0 18px 50px rgba(0, 0, 0, .5), 0 2px 8px rgba(0, 0, 0, .35); transform-origin: center; pointer-events: none; }
 .pic-print img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 2px; }
+
+/* Bringing a character in: the stage's controls rest dimmed (and inert) under the spotlight, and come back with the light. */
+.stage-top, .top-nav, .phone-bar, .labels { transition: opacity 0.6s ease; }
+body.bringing .stage-top, body.bringing .top-nav, body.bringing .phone-bar { opacity: 0.32; }
+body.bringing .labels { opacity: 0; }
+.bring { position: absolute; left: 50%; bottom: 26px; transform: translate(-50%, 6px); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; opacity: 0; transition: opacity 0.6s ease, transform 0.6s ease; z-index: 2; }
+body.bringing .bring { opacity: 1; transform: translate(-50%, 0); }
+body.bringing .bring.wait { opacity: 0; }
+.bring-text { font-size: 10.5px; letter-spacing: 0.22em; text-transform: uppercase; color: rgba(255, 246, 236, 0.82); white-space: nowrap; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); }
+.bring-line { width: 120px; height: 1px; background: rgba(255, 246, 236, 0.18); overflow: hidden; }
+.bring-line i { display: block; height: 100%; background: rgba(255, 246, 236, 0.85); transform-origin: left; transform: scaleX(0); transition: transform 0.5s ease; }
+@media (max-width: 760px) { .bring { bottom: 34px; } body.bringing .phone-bar { opacity: 0; } }

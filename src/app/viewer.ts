@@ -18,6 +18,11 @@ type Shot = [az: number, span: number];
 export interface Route { from: number; to: number; walk: Clip; turn: Clip; turnBack: Clip; hold?: Clip; holdFor?: number }
 import { localTransform, quatOf } from '../core/rig/rig';
 
+/** The spotlight (see Viewer.spot): how much the set's own light dims at full spot, and how fast the stage eases (per second). */
+const SPOT_DIM = 0.82, SPOT_RATE = 3.2;
+/** The spotlight's strength at full spot. */
+const SPOT_POWER = 3.4;
+
 /** three.js viewport that displays a generated Character. */
 export class Viewer {
   readonly renderer: THREE.WebGLRenderer;
@@ -170,6 +175,7 @@ export class Viewer {
     this.walk();
     this.tick();
     this.controls.update();
+    this.lightSpot();
     this.renderer.render(this.scene, this.camera);
     this.release();
   }
@@ -667,6 +673,7 @@ export class Viewer {
    * the character standing at its origin.
    */
   setStage(stage: 'floor' | 'wall' | 'white' | 'clear' | { group: THREE.Group; background: string; key: string; fill: string; exposure: number }) {
+    this.undim();
     const kind = typeof stage === 'string' ? stage : 'venue';
     if (this.venue) { this.scene.remove(this.venue); this.venue = null; }
     this.stage = kind;
@@ -710,6 +717,71 @@ export class Viewer {
     rim.intensity = venue ? 1.8 : wall ? 0.5 : studio ? 0.8 : 1.2;
     this.scene.environmentIntensity = venue ? 0.5 : wall ? 0.7 : studio ? 0.75 : 0.55;
   }
+  /**
+   * The spotlight (Ara Style, while a look comes in): at 1 the set's own lights, its glow and its backdrop are dimmed
+   * (SPOT_DIM) and one light from above, on the camera's side, falls on the character, with a pool of light round its
+   * feet; at 0 the set is lit as usual. The stage eases from one to the other (SPOT_RATE), on the clock of the page, so
+   * it eases while moves are held still too.
+   */
+  spot = 0;
+  private spotNow = 0;
+  private spotAt = 0;
+  private spotLight: THREE.SpotLight | null = null;
+  /** The set's lights, glow and backdrop as they were before the spotlight dimmed them. */
+  private lit = { lights: new Map<THREE.Light, number>(), glow: -1, backdrop: null as THREE.Color | null };
+
+  private lightSpot() {
+    const t = performance.now(), dt = this.spotAt ? Math.min(0.1, (t - this.spotAt) / 1000) : 0;
+    this.spotAt = t;
+    if (!this.spot && !this.spotNow) return;
+    this.spotNow += (this.spot - this.spotNow) * (1 - Math.exp(-dt * SPOT_RATE));
+    if (Math.abs(this.spot - this.spotNow) < 0.003) this.spotNow = this.spot;
+    if (!this.spotNow) { this.undim(); if (this.spotLight) this.spotLight.visible = false; return; }
+    const a = this.spotNow * this.spotNow * (3 - 2 * this.spotNow), dim = 1 - SPOT_DIM * a;
+    let light = this.spotLight;
+    if (!light) {
+      light = this.spotLight = new THREE.SpotLight('#fff3e6', 0, 0, 0.36, 0.75, 0);
+      light.castShadow = true;
+      light.shadow.mapSize.set(1024, 1024);
+      light.shadow.bias = -0.0004;
+      light.shadow.normalBias = 0.02;
+      this.scene.add(light, light.target);
+    }
+    light.visible = true;
+    light.intensity = SPOT_POWER * a;
+    // From above, on the camera's side of the character, aimed at its middle.
+    const h = this.height || 1.7, at = new THREE.Vector3(this.walked.x, h * 0.5, this.walked.z);
+    const side = this.camera.position.clone().sub(at).setY(0);
+    if (side.lengthSq() < 1e-6) side.set(0, 0, 1);
+    light.position.copy(at).addScaledVector(side.normalize(), 1.4).add(new THREE.Vector3(0, h * 1.55, 0));
+    light.target.position.copy(at);
+    light.target.updateMatrixWorld();
+    const lit = this.lit;
+    this.scene.traverse((o) => {
+      const l = o as THREE.Light;
+      if (!l.isLight || l === light) return;
+      if (!lit.lights.has(l)) lit.lights.set(l, l.intensity);
+      l.intensity = lit.lights.get(l)! * dim;
+    });
+    if (lit.glow < 0) lit.glow = this.scene.environmentIntensity;
+    this.scene.environmentIntensity = lit.glow * dim;
+    if (this.scene.background instanceof THREE.Color) {
+      lit.backdrop ??= this.scene.background.clone();
+      this.scene.background.copy(lit.backdrop).multiplyScalar(dim);
+    }
+  }
+
+  /** The set's lights, glow and backdrop as they were before the spotlight. */
+  private undim() {
+    const lit = this.lit;
+    for (const [l, v] of lit.lights) l.intensity = v;
+    lit.lights.clear();
+    if (lit.glow >= 0) this.scene.environmentIntensity = lit.glow;
+    lit.glow = -1;
+    if (lit.backdrop && this.scene.background instanceof THREE.Color) this.scene.background.copy(lit.backdrop);
+    lit.backdrop = null;
+  }
+
   /** The floor that shows only shadows, on the clear stage. */
   private shadowFloor: THREE.Mesh | null = null;
 

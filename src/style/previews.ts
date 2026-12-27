@@ -30,7 +30,11 @@ export class Previews {
   private made = new Map<string, string>();
   private queue: Job[] = [];
   private busy = false;
+  /** Whether pictures are being made (or waiting to be). */
+  get working() { return this.busy; }
   private lastInput = performance.now();
+  /** Called with true when pictures start being made and false once none are waiting (the stage holds its walk meanwhile). */
+  onBusy?: (busy: boolean) => void;
 
   /** `engine` builds the characters (the stage's own, so one copy of the data serves both); `idle` resolves once the stage's character is built. */
   constructor(lib: AssetLibrary, private engine: Engine, private idle: () => Promise<void>, private pose: () => Clip | null, private span = 0.8) {
@@ -101,7 +105,9 @@ export class Previews {
 
   private async run() {
     if (this.busy) return;
+    if (!this.queue.length) return;
     this.busy = true;
+    this.onBusy?.(true);
     try {
       for (let job = this.queue.shift(); job; job = this.queue.shift()) {
         // The stage's character first, and a frame for the stage between pictures.
@@ -133,6 +139,7 @@ export class Previews {
       }
     } finally {
       this.busy = false;
+      this.onBusy?.(false);
     }
   }
 }
