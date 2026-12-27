@@ -47,6 +47,12 @@ for (const [detail, rig] of [['low', 'game_lite'], ['medium', 'game'], ['high', 
   const ch = await buildHuman(lib, { ...params, detail, rig, faceShapes: true });
   const m = ch.mesh, group = m.groups.find((g) => m.materials[g.material].name === 'Head · Mask')!;
   assert.equal(group.indices.length, 12);
+  const skin = m.materials.find((a) => a.name === 'Skin')!;
+  assert.equal(skin.color, variant.skinColor);
+  assert.ok(!skin.unlit && !skin.map);
+  const neck = m.groups.find((g) => m.materials[g.material].name === 'Neck')!;
+  assert.ok(neck.indices.length > 0 && m.materials[neck.material].unlit);
+  assert.equal(m.materials[neck.material].map, 'packs/neck-shade.png');
   assert.equal(ch.headSource?.license, 'MIT');
   assert.ok(!m.materials.some((a) => ['Eyes', 'Hair', 'Eyelashes', 'Teeth'].includes(a.name)));
   assert.ok(m.positions.every(Number.isFinite) && m.normals.every(Number.isFinite) && m.uvs.every(Number.isFinite));
@@ -67,6 +73,9 @@ for (const [detail, rig] of [['low', 'game_lite'], ['medium', 'game'], ['high', 
     const doc = JSON.parse(new TextDecoder().decode(data.subarray(20, 20 + length)));
     assert.ok(doc.extensionsUsed.includes('KHR_materials_unlit'));
     assert.ok(doc.materials.find((a: { name: string }) => a.name === 'Head · Mask').extensions.KHR_materials_unlit);
+    const material = (name: string) => doc.materials.find((a: { name: string }) => a.name === name);
+    assert.ok(!material('Skin').extensions?.KHR_materials_unlit);
+    assert.ok(material('Neck').extensions.KHR_materials_unlit);
     // Each export credits the head alongside the source of the selected motion.
     for (const clip of ['walk', 'walk_relaxed']) {
       const plan = planExport(ch, { ...DEFAULT_EXPORT, format: 'glb', packaging: 'separate', clips: [clip] });
