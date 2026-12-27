@@ -163,7 +163,7 @@ function hairOverCloth(m: PolyMesh, cloth: Float32Array[], coords: Float32Array,
     return d;
   };
   for (const P of cloth) for (let i = 0; i < P.length / 3; i++) {
-    const v = grid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v;
+    const v = grid.closest(P[i * 3], P[i * 3 + 1], P[i * 3 + 2])?.v;
     if (v !== undefined) depth[v] = Math.max(depth[v], off(P, i, v));
   }
   // over a body face, the cloth's depth is that of its most covered corner (the cloth's points are sparser than the skin's)
@@ -174,7 +174,7 @@ function hairOverCloth(m: PolyMesh, cloth: Float32Array[], coords: Float32Array,
   }
   const P = m.positions, n = P.length / 3, need = new Float32Array(n), dir = new Int32Array(n).fill(-1);
   for (let i = 0; i < n; i++) {
-    const v = grid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v;
+    const v = grid.closest(P[i * 3], P[i * 3 + 1], P[i * 3 + 2])?.v;
     if (v === undefined || !Number.isFinite(depth[v])) continue;
     dir[i] = v; need[i] = Math.max(0, depth[v] + gap - off(P, i, v));
   }
@@ -199,7 +199,7 @@ function hairOverCloth(m: PolyMesh, cloth: Float32Array[], coords: Float32Array,
   }
   for (let i = 0; i < n; i++) {
     if (push[i] <= 0) continue;
-    const v = dir[i] >= 0 ? dir[i] : grid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v;
+    const v = dir[i] >= 0 ? dir[i] : grid.closest(P[i * 3], P[i * 3 + 1], P[i * 3 + 2])?.v;
     if (v === undefined) continue;
     for (let k = 0; k < 3; k++) P[i * 3 + k] += push[i] * normals[v * 3 + k];
   }
@@ -1707,8 +1707,8 @@ function layerSkin(m: PolyMesh, skin: Skin, R = 0.25): Skin {
  * move worked out for one layer of cloth so carries the layers lying on it.
  */
 function spreadMax(P: Float32Array, val: Float32Array, r0 = 0.06, R = 0.15): Float32Array {
-  const n = val.length, cells = new Map<string, number[]>(), out = new Float32Array(n);
-  const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
+  const n = val.length, cells = new Map<number, number[]>(), out = new Float32Array(n);
+  const key = (x: number, y: number, z: number) => ((x + 1024) * 2048 + (y + 1024)) * 2048 + (z + 1024);
   for (let i = 0; i < n; i++) {
     if (val[i] <= 0) continue;
     const k = key(Math.floor(P[i * 3] / R), Math.floor(P[i * 3 + 1] / R), Math.floor(P[i * 3 + 2] / R));
@@ -1726,7 +1726,7 @@ function spreadMax(P: Float32Array, val: Float32Array, r0 = 0.06, R = 0.15): Flo
       if (!list) continue;
       for (const j of list) {
         if (val[j] <= best) continue;
-        const d = Math.hypot(P[j * 3] - x, P[j * 3 + 1] - y, P[j * 3 + 2] - z);
+        const dx = P[j * 3] - x, dy = P[j * 3 + 1] - y, dz = P[j * 3 + 2] - z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
         const w = d <= r0 ? 1 : d >= R ? 0 : 1 - (d - r0) / (R - r0);
         best = Math.max(best, val[j] * w);
       }
@@ -1752,16 +1752,18 @@ function hugSkin(P: Float32Array, near: Int32Array, coords: Float32Array, normal
     off[i] = d;
   }
   // The least offset within 6 mm: the innermost layer there.
-  const cells = new Map<string, number[]>(), R = 0.06, key = (x: number, y: number, z: number) => `${Math.floor(x / R)},${Math.floor(y / R)},${Math.floor(z / R)}`;
+  const R = 0.06, cells = new Map<number, number[]>(), cellKey = (x: number, y: number, z: number) => ((x + 1024) * 2048 + (y + 1024)) * 2048 + (z + 1024);
+  const key = (x: number, y: number, z: number) => cellKey(Math.floor(x / R), Math.floor(y / R), Math.floor(z / R));
   for (let i = 0; i < n; i++) if (Number.isFinite(off[i])) { const k = key(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); let c = cells.get(k); if (!c) cells.set(k, (c = [])); c.push(i); }
   const inner = Float32Array.from(off);
   for (let i = 0; i < n; i++) {
     if (!Number.isFinite(off[i])) continue;
     const cx = Math.floor(P[i * 3] / R), cy = Math.floor(P[i * 3 + 1] / R), cz = Math.floor(P[i * 3 + 2] / R);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
-      for (const j of cells.get(`${cx + a},${cy + b},${cz + c}`) ?? []) {
+      for (const j of cells.get(cellKey(cx + a, cy + b, cz + c)) ?? []) {
         if (off[j] >= inner[i]) continue;
-        if (Math.hypot(P[j * 3] - P[i * 3], P[j * 3 + 1] - P[i * 3 + 1], P[j * 3 + 2] - P[i * 3 + 2]) <= R) inner[i] = off[j];
+        const dx = P[j * 3] - P[i * 3], dy = P[j * 3 + 1] - P[i * 3 + 1], dz = P[j * 3 + 2] - P[i * 3 + 2];
+        if (dx * dx + dy * dy + dz * dz <= R * R) inner[i] = off[j];
       }
     }
   }
@@ -1847,15 +1849,14 @@ function followShoes(m: PolyMesh, shoe: PolyMesh) {
   let top = -Infinity;
   for (let i = 1; i < S.length; i += 3) top = Math.max(top, S[i]);
   const acc = new Map<number, number>();
+  let grid: VertexGrid | undefined;
   for (let i = 0; i < P.length / 3; i++) {
     const y = P[i * 3 + 1];
     if (y > top + fade) continue;
-    let best = -1, bd = Infinity;
-    for (let v = 0; v < S.length / 3; v++) {
-      const d = (S[v * 3] - P[i * 3]) ** 2 + (S[v * 3 + 1] - y) ** 2 + (S[v * 3 + 2] - P[i * 3 + 2]) ** 2;
-      if (d < bd) { bd = d; best = v; }
-    }
-    if (best < 0 || bd > 1) continue;  // more than 1 dm from the shoe
+    grid ??= new VertexGrid(S, () => true);
+    const near = grid.closest(P[i * 3], y, P[i * 3 + 2], 1);  // none more than 1 dm from the shoe
+    if (!near) continue;
+    const best = near.v;
     const f = Math.min(1, Math.max(0, (top + fade - y) / fade));
     acc.clear();
     for (let q = 0; q < 4; q++) {

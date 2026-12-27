@@ -97,7 +97,11 @@ export class MeshAssembler {
     if (!part.skin) this.skinned = false;
     if (part.hang) this.hangs = true;
     const base = this.pos.length / 3;
-    const key = new Map<number, number>(); // (vertex, uv) -> output index
+    // (vertex, uv) -> output index: most vertices have one uv, kept in arrays; a vertex's other uvs (at seams) in a map
+    const nV = part.positions.length / 3;
+    const firstUV = new Int32Array(nV).fill(-1), firstOut = new Int32Array(nV);
+    const key = new Map<number, number>();
+    let made = 0;
     const src = this.morphs && part.morphs?.some(Boolean) ? [] as number[] : undefined;
     if (src) this.morphParts.push({ at: base, src, deltas: this.morphs!.names.map((_, s) => part.morphs?.[s]) });
     const nUV = part.uvs.length / 2;
@@ -108,11 +112,12 @@ export class MeshAssembler {
       const out: number[] = [];
       for (let k = 0; k < n; k++) {
         const v = part.faceVerts[c + k], t = part.faceUVs[c + k];
-        const id = v * nUV + t;
-        let o = key.get(id);
+        let o: number | undefined;
+        if (firstUV[v] === t) o = firstOut[v];
+        else if (firstUV[v] >= 0) o = key.get(v * nUV + t);
         if (o === undefined) {
-          o = base + key.size;
-          key.set(id, o);
+          o = base + made++;
+          if (firstUV[v] < 0) { firstUV[v] = t; firstOut[v] = o; } else key.set(v * nUV + t, o);
           this.pos.push(part.positions[v * 3], part.positions[v * 3 + 1], part.positions[v * 3 + 2]);
           this.nrm.push(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]);
           this.uv.push(part.uvs[t * 2], part.uvs[t * 2 + 1]);
