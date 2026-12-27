@@ -45,6 +45,9 @@ export interface Character {
 
 /** MakeHuman units are decimetres. */
 const DM = 0.1;
+/** A sewn piece's cloth below the hips is pushed fully off the legs from this far (metres) below the hip joints. */
+const SEWN_PUSH_IN = 0.08;
+const smooth = (t: number) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
 
 const sliderCache = new WeakMap<AssetLibrary, Map<string, Slider>>();
 /** Lips sealed so far: how far the upper lip came down, by face shape and teeth (see sealLips). */
@@ -825,9 +828,15 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       if (skirtArray && !mix && skirtArray.length === hang.length) hang.forEach((x, i) => (hang[i] = x * (skirtArray[i] / 255)));
       if (pOutfit.meta.sewn) {
         // A sewn piece drapes with the pose (three/skirt-legs.ts) all the way round below the hips, its edges that keep
-        // their own skin too (a slit's), so the drape doesn't tear it from them.
+        // their own skin too (a slit's), so the drape doesn't tear it from them. The legs push all of it off them as they
+        // move, coming in over a few centimetres below the hip joints: where it keeps some of its own skin (a narrow
+        // skirt held to the leg in front of it, a slit's edges) a thigh stepping forward would otherwise come through it
+        // by the share it keeps. The push only acts where a leg reaches the cloth, so at rest nothing moves.
         const hipY = bodyJoint('upperleg01.L____head')[1];
-        for (let i = 0; i < hang.length; i++) if (m.positions[i * 3 + 1] < hipY) hang[i] = Math.max(hang[i], 0.002);
+        for (let i = 0; i < hang.length; i++) {
+          const y = m.positions[i * 3 + 1];
+          if (y < hipY) hang[i] = Math.max(hang[i], 0.002, smooth((hipY - y) / SEWN_PUSH_IN));
+        }
         drape = true;
       }
       m = { ...m, hang };
