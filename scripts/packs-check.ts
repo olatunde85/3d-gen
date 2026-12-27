@@ -759,8 +759,9 @@ await check('pack shoes, a hat and glasses are worn, the hat and glasses rigid o
   for (const n of ['Hat', 'Glasses']) assert.ok(partBones(ch, n).share(/^Head$/) > 0.95, `${n} follows the head: ${[...partBones(ch, n).bones.keys()].join(', ')}`);
   assert.ok(partBones(ch, 'Shoes').share(/Foot|Toe/) > 0.6, 'the shoes follow the feet');
   const bare = await buildHuman(lib, { ...adventurer, shoes: 'none', hat: 'none' });
-  const hairTop = (c: typeof ch) => { const p = partBones(c, 'Hair').points; let hi = -Infinity; for (const v of p) hi = Math.max(hi, c.mesh.positions[v * 3 + 1]); return hi; };
-  if (bare.mesh.materials.some((m) => m.name === 'Hair')) assert.ok(hairTop(ch) < hairTop(bare), 'hair under the hat is trimmed');
+  const top = (c: typeof ch, part: string) => { let hi = -Infinity; for (const v of partBones(c, part).points) hi = Math.max(hi, c.mesh.positions[v * 3 + 1]); return hi; };
+  // Hair is tucked inside a hat rather than cut at its brim, so it still shows below the brim.
+  if (bare.mesh.materials.some((m) => m.name === 'Hair')) assert.ok(top(ch, 'Hair') < top(ch, 'Hat'), `the hair stays inside the hat: hair to ${top(ch, 'Hair').toFixed(3)} m, hat to ${top(ch, 'Hat').toFixed(3)} m`);
 });
 await check('pack shoes keep their shape on a foot of another size, and hold the whole foot', async () => {
   type Built = Awaited<ReturnType<typeof buildHuman>>;
