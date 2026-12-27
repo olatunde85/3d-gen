@@ -12,6 +12,7 @@ export const MUSIC_TRACKS=[
   {id:'happy-education',name:'Happy Education',artist:'331Music',category:'Education',duration:138.057,file:'happy-education-591970.mp3',source:'331music-happy-education-591970.mp3',description:'Bright, happy background music for lessons and explainers'},
   {id:'playful-learning',name:'Classroom Education · Playful Learning',artist:'AlexRockBeat',category:'Education',duration:124.473,file:'playful-learning-623790.mp3',source:'alexrockbeat-classroom-education-playful-learning-whimsical-school-kids-background-623790.mp3',description:'Playful, whimsical classroom music for lessons for children'},
   {id:'old-school-salsa',name:'Old School Salsa 02',artist:'VJGalaxy',category:'Latin',duration:129.864,file:'old-school-salsa-499571.mp3',source:'vjgalaxy-old-school-salsa-02-499571.mp3',description:'Old-school salsa for dancing and lively social scenes'},
+  {id:'cafe-waltz',name:'French Paris Café Waltz · Le Bal du Café',artist:'OpenMindAudio',category:'Waltz',duration:184.66,file:'cafe-waltz-632152.mp3',source:'openmindaudio-french-paris-cafe-waltz-le-bal-du-cafe-632152.mp3',description:'Light French café waltz for fashion, strolls and charming scenes'},
 ] as const;
 export type MusicId=typeof MUSIC_TRACKS[number]['id'];
 const LEGACY_MUSIC:Record<string,MusicId>={ambient:'tropical-pop',cinematic:'adventure-trailer',suspense:'spy-mission',lofi:'hip-hop-story',playful:'old-school-salsa',uplifting:'afrobeat-alone'};

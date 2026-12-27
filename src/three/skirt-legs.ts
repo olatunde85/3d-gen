@@ -6,8 +6,6 @@ import { boneFor } from '../core/rig/poses';
 const MARGIN = 0.012;
 /** The push eases in over this distance inside that line (metres), so the cloth bends round the leg smoothly. */
 const SOFT = 0.006;
-/** Points per row of the data texture. */
-const ROW = 1024;
 /**
  * Sewn cloth's drape (see SkirtLegs): of the legs' opposite swing in a stride, the share the cloth keeps (the rest it
  * takes from both legs alike), coming in as the thighs' pitches part by APART_FROM to APART_TO (radians).
@@ -55,10 +53,10 @@ function legFrame(ch: Character): LegFrame | undefined {
  * thigh, where the bent knee's skin stands out (behind it when sitting, in front of it as a running leg kicks back).
  * At rest nothing moves.
  *
- * The cloth's normals follow its moved surface: skinned as the points are, a skirt shared between the hips and the
- * legs would keep facing as it did at rest where it is drawn out over a stepping leg, and catch the light as a pale
- * sheen. Each point's normal is turned as a face beside it turns, that face's other corners skinned and pushed in the
- * shader too (their rest points and skin read from a small data texture).
+ * The cloth's normals turn with its drape: skinned as the points are, a skirt drawn out over a stepping leg would
+ * keep facing as it did at rest and catch the light as a pale sheen, so each normal is turned by the same draped bones
+ * that move its point. (Turned with the posed cloth's own faces instead, they would shade in facets: the cloth's points
+ * as fitted to a body, before its shape keys, and as pushed off a leg, are uneven from point to point.)
  *
  * A sewn piece's cloth also drapes with the pose. In a stride, the hem hangs from the hips rather than going each way
  * with its own leg: of the legs' opposite swing it keeps APART_KEEP, the rest taken from both legs alike, so the legs'
@@ -69,59 +67,24 @@ function legFrame(ch: Character): LegFrame | undefined {
  * hips (its edges that keep their own skin too, see buildHuman), so it never tears from them.
  */
 export class SkirtLegs {
-  private constructor(private legs: LegFrame, private data: THREE.DataTexture, private near: Float32Array, private materials: number[]) {}
+  private constructor(private legs: LegFrame, private materials: number[]) {}
 
   /** For a rigged character wearing hanging cloth, or undefined. */
   static for(ch: Character): SkirtLegs | undefined {
     const m = ch.mesh, hang = m.hang, legs = legFrame(ch);
     if (!hang || !legs || !m.joints || !m.weights) return undefined;
-    const n = hang.length;
-    // A face beside each hanging point (the largest), and every point those faces use, numbered for the texture.
-    const best = new Float32Array(n), near = new Float32Array(n * 2).fill(-1), slot = new Int32Array(n).fill(-1);
-    const P = m.positions;
-    const area = (a: number, b: number, c: number) => {
-      const u = [P[b * 3] - P[a * 3], P[b * 3 + 1] - P[a * 3 + 1], P[b * 3 + 2] - P[a * 3 + 2]];
-      const v = [P[c * 3] - P[a * 3], P[c * 3 + 1] - P[a * 3 + 1], P[c * 3 + 2] - P[a * 3 + 2]];
-      return Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]);
-    };
+    // The materials that draw it.
     const materials = new Set<number>();
     for (const g of m.groups) {
       const I = g.indices;
-      for (let t = 0; t < I.length; t += 3) {
-        const c = [I[t], I[t + 1], I[t + 2]];
-        if (!c.some((v) => hang[v] > 0)) continue;
-        materials.add(g.material);
-        const a = area(c[0], c[1], c[2]);
-        for (let k = 0; k < 3; k++) {
-          const v = c[k];
-          if (hang[v] <= 0 || a <= best[v]) continue;
-          best[v] = a;
-          near[v * 2] = c[(k + 1) % 3];
-          near[v * 2 + 1] = c[(k + 2) % 3];
-        }
-      }
+      for (let t = 0; t < I.length; t++) if (hang[I[t]] > 0) { materials.add(g.material); break; }
     }
-    let count = 0;
-    for (let v = 0; v < n; v++) if (hang[v] > 0) for (const u of [v, near[v * 2], near[v * 2 + 1]]) if (u >= 0 && slot[u] < 0) slot[u] = count++;
-    // Three texels a point: its rest point and hang, its joints, its weights.
-    const rows = Math.max(1, Math.ceil(count / ROW)), tex = new Float32Array(ROW * 3 * rows * 4);
-    for (let v = 0; v < n; v++) {
-      const s = slot[v];
-      if (s < 0) continue;
-      const o = ((s % ROW) * 3 + Math.floor(s / ROW) * ROW * 3) * 4;
-      tex.set([P[v * 3], P[v * 3 + 1], P[v * 3 + 2], hang[v]], o);
-      for (let k = 0; k < 4; k++) { tex[o + 4 + k] = m.joints[v * 4 + k]; tex[o + 8 + k] = m.weights[v * 4 + k]; }
-    }
-    for (let i = 0; i < near.length; i++) if (near[i] >= 0) near[i] = slot[near[i]];
-    const data = new THREE.DataTexture(tex, ROW * 3, rows, THREE.RGBAFormat, THREE.FloatType);
-    data.needsUpdate = true;
-    return new SkirtLegs(legs, data, near, [...materials]);
+    return new SkirtLegs(legs, [...materials]);
   }
 
   /** Sets up a character's geometry and materials (indexed as the mesh's) to keep its hanging cloth off the legs. */
   dress(geometry: THREE.BufferGeometry, hang: Float32Array, materials: THREE.Material[]) {
     geometry.setAttribute('hang', new THREE.BufferAttribute(hang, 1));
-    geometry.setAttribute('hangNear', new THREE.BufferAttribute(this.near, 2));
     for (const i of this.materials) if (materials[i]) this.shade(materials[i]);
   }
 
@@ -242,25 +205,21 @@ export class SkirtLegs {
   }
 
   dispose() {
-    this.data.dispose();
     this.shadowMaterials.forEach((m) => m.dispose());
   }
 
   /** Pushes the cloth off the legs in a material's skinning; `depth`: a shadow's depth material (points only). */
   private shade(material: THREE.Material, depth = false) {
-    const legs = this.legs, data = this.data;
+    const legs = this.legs;
     const before = material.onBeforeCompile.bind(material), key = material.customProgramCacheKey.bind(material);
     const f = (x: number) => x.toFixed(5);
     const vec = (p: number[]) => `vec3(${p.map(f).join(', ')})`;
     material.onBeforeCompile = (shader, renderer) => {
       before(shader, renderer);
-      shader.uniforms.hangData = { value: data };
       shader.vertexShader = shader.vertexShader
         .replace('#include <skinning_pars_vertex>', `#include <skinning_pars_vertex>
 #ifdef USE_SKINNING
 attribute float hang;
-attribute vec2 hangNear;
-uniform highp sampler2D hangData;
 const vec3 legJoint[6] = vec3[6](${legs.joints.map(vec).join(', ')});
 const float legRadius[14] = float[14](${legs.radius.map(f).join(', ')});
 const float legBone[4] = float[4](${legs.bones.map((b) => b.toFixed(1)).join(', ')});
@@ -336,37 +295,33 @@ ${legs.drape ? `  vec4 s = bindMatrix * vec4(p, 1.0), o = vec4(0.0);
   }
   return (bindMatrixInverse * o).xyz;` : '  return skinPoint(p, joints, weights);'}
 }
-// A hanging point skinned with the drape and pushed off the legs by its hang.
+${legs.drape ? `// A normal turned as drapePoint moves its point: by the same draped bones.
+vec3 drapeNormal(vec3 n, vec4 joints, vec4 weights, vec3 st) {
+  vec3 s = mat3(bindMatrix) * n, o = vec3(0.0);
+  float a = 1.0 - st.x * ${f(1 - APART_KEEP)};
+  for (int c = 0; c < 4; c++) {
+    float j = joints[c], w = weights[c];
+    if (w <= 0.0) continue;
+    mat4 M = getBoneMatrix(j);
+    for (int k = 0; k < 4; k++) if (abs(j - legBone[k]) < 0.5) M = kickedBone(k, st) * ((1.0 + a) * 0.5) + kickedBone((k + 2) % 4, st) * ((1.0 - a) * 0.5);
+    o += mat3(M) * s * w;
+  }
+  return mat3(bindMatrixInverse) * o;
+}
+` : ''}// A hanging point skinned with the drape and pushed off the legs by its hang.
 vec3 hangSkin(vec3 p, vec4 joints, vec4 weights, float h, vec3 st) {
   vec3 q = drapePoint(p, joints, weights, st);
   return q + offLegs(p, q, st) * h;
 }
-// A point of the data texture, skinned, draped and pushed off the legs; its rest point in \`rest\`.
-vec3 hangPoint(float slot, vec3 st, out vec3 rest) {
-  int i = int(slot), x = (i % ${ROW}) * 3, y = i / ${ROW};
-  vec4 a = texelFetch(hangData, ivec2(x, y), 0);
-  rest = a.xyz;
-  return hangSkin(a.xyz, texelFetch(hangData, ivec2(x + 1, y), 0), texelFetch(hangData, ivec2(x + 2, y), 0), a.w, st);
-}
 #endif`)
-        .replace('#include <skinnormal_vertex>', depth ? '#include <skinnormal_vertex>' : `#include <skinnormal_vertex>
+        .replace('#include <skinnormal_vertex>', depth ? '#include <skinnormal_vertex>' : `vec3 restNormal = objectNormal;
+#include <skinnormal_vertex>
 #ifdef USE_SKINNING
   vec3 legOffset = vec3(0.0);
   if (hang > 0.001) {
     vec3 st = drapeState(), here = hangSkin(position, skinIndex, skinWeight, hang, st);
     legOffset = here - skinPoint(position, skinIndex, skinWeight);
-    if (hangNear.x >= 0.0) {
-      vec3 ra, rb;
-      vec3 pa = hangPoint(hangNear.x, st, ra), pb = hangPoint(hangNear.y, st, rb);
-      vec3 f0 = cross(ra - position, rb - position), f1 = cross(pa - here, pb - here);
-      if (dot(f0, f0) > 1e-14 && dot(f1, f1) > 1e-14) {
-        // The rest normal, turned as the face turned.
-        vec3 u = normalize(f0), v = normalize(f1), axis = cross(u, v);
-        float c = dot(u, v);
-        if (c > -0.95) objectNormal = normal * c + cross(axis, normal) + axis * (dot(axis, normal) / (1.0 + c));
-      }
-    }
-  }
+${legs.drape ? '    objectNormal = normalize(drapeNormal(restNormal, skinIndex, skinWeight, st));\n' : ''}  }
 #endif`)
         .replace('#include <skinning_vertex>', depth ? `#include <skinning_vertex>
 #ifdef USE_SKINNING

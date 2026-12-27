@@ -10,7 +10,7 @@ import { boneFor } from '../src/core/rig/poses';
 import { qaxis,qmul,qrot, type Q } from '../src/core/anim/quat';
 const lib=await nodeLibrary();
 const distance=(a:number[],b:number[])=>Math.hypot(...a.map((x,i)=>x-b[i]));
-const affected=['walk_back','strafe_left','strafe_right','jump','jump_running','punch_low','laugh','wave','put_down',...CLIPS.filter(c=>c.category==='Turns'||/^pistol_|^rifle_/.test(c.id)).map(c=>c.id)];
+const affected=['walk_back','walk_proud','walk_cool','walk_hip_sway','walk_sultry','walk_strut','walk_relaxed','walk_brisk','walk_swagger','walk_cross_step','walk_hip_wiggle','stand_easy','stand_tall','pose_hands_on_hips','pose_arms_folded','pose_hands_in_pockets','strafe_left','strafe_right','jump','jump_running','punch_low','laugh','wave','put_down',...CLIPS.filter(c=>c.category==='Turns'||/^pistol_|^rifle_/.test(c.id)).map(c=>c.id)];
 let checks=0;
 for(const rig of ['game','game_lite','full']as const)for(const restPose of ['A','T']as const)for(const [name,body]of [['average',{}],['short female',{gender:0,height:.15,weight:.3,proportions:.2}],['tall broad',{gender:1,height:.9,weight:.85,muscle:.9}]]as const){
  const ch=await buildHuman(lib,{...DEFAULT_PARAMS,...body,rig,restPose,detail:'low',outfit:'none',hair:'none',faceShapes:false,carry:'parcel',weapon:'pistol'});
@@ -42,7 +42,7 @@ for(const rig of ['game','game_lite','full']as const)for(const restPose of ['A',
   }
   for(let d=0;d<3;d++)assert.ok(Math.abs(c.travel![d]*c.duration-b.travel![d]*b.duration)<.0001,label+' stride distance '+armed);
  }
- for(const [id,angle]of [['turn_left_45',45],['turn_right_45',-45],['turn_left_90',90],['turn_right_90',-90],['turn_360',360]]as const){
+ for(const [id,angle]of [['turn_left_45',45],['turn_right_45',-45],['turn_left_90',90],['turn_right_90',-90],['turn_left_180',180],['turn_right_180',-180],['turn_360',360]]as const){
   const c=clipById.get(id)!,end=pos(id,c.duration),rest=pos('idle',0),root=rest[idx('Hips')];
   // The turn finishes in the same standing pose, rotated through the requested angle.
   for(const bone of ['Head','LeftHand','RightHand','LeftFoot','RightFoot']){

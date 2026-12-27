@@ -37,7 +37,7 @@
 
 ### The character builder
 
-Shape a body, dress it, give it hair, tattoos and a weapon, pick from **261 animations** and export **GLB, FBX, OBJ or a ZIP bundle** for Unity, Unreal, Godot, Blender or the web. Start from 78 ready-made characters, or open your own.
+Shape a body, dress it, give it hair, tattoos and a weapon, pick from **283 animations** and export **GLB, FBX, OBJ or a ZIP bundle** for Unity, Unreal, Godot, Blender or the web. Start from 78 ready-made characters, or open your own.
 
 <p align="center"><img src="docs/media/demo.gif" alt="Ara 3D Gen characters: a motion-captured walk and run, the Covert Spy smiling, looking surprised and talking, then the Clown on a motorcycle that turns into an SUV and then a jet" width="560"></p>
 
@@ -77,7 +77,7 @@ Each runs in your browser, and your files stay on your computer. Those with a co
 | Tool | What it does | Command line |
 | --- | --- | --- |
 | [**Rig your character**](https://ara3dgen.com/tools/rig-a-character/) | Gives a humanlike model without a skeleton Ara's: mark eight points, and Ara places its skeleton inside and copies its body's skin weights across. | `ara3d rig model.glb` |
-| [**Animate your character**](https://ara3dgen.com/tools/animate-your-character/) | Plays Ara's 261 animations and props on your rigged character, and downloads it as GLB or FBX for Unity, Unreal, Godot or Blender. | `ara3d export --model hero.fbx` |
+| [**Animate your character**](https://ara3dgen.com/tools/animate-your-character/) | Plays Ara's 283 animations and props on your rigged character, and downloads it as GLB or FBX for Unity, Unreal, Godot or Blender. | `ara3d export --model hero.fbx` |
 | [**Code animations**](https://ara3dgen.com/tools/code-animations/) | Code that types itself out, with lines highlighted, a bug fixed, changes and terminal output; or handwriting, maths and diagrams that change step by step on a whiteboard. An MP4 or GIF for tutorials, YouTube, Shorts or posts, in a dark or light editor, or a transparent WebM or PNG frames to lay over other footage. | `ara3d clip app.py` |
 | [**GLB ↔ FBX**](https://ara3dgen.com/tools/convert-glb-fbx/) | Turns your rigged character from GLB into FBX, or FBX into GLB, with its skin, face shapes and its own animations. | `ara3d convert hero.glb` |
 | [**Retarget animations**](https://ara3dgen.com/tools/retarget-animations/) | Puts Mixamo, motion capture and glTF animations on your own rigged character or one of Ara's. | `ara3d retarget` |
@@ -144,7 +144,7 @@ Online character generators are convenient, but you rent them. Ara 3D Gen is you
 </details>
 
 <details>
-<summary><strong>261 animations</strong></summary>
+<summary><strong>283 animations</strong></summary>
 
 Motion-captured walks, a catwalk, runs and turns; jumps; unarmed and sword fighting; football (shots, passes, slide tackles, goalkeeping, throw-ins and the Siu celebration); gunshot reactions; a shooter set with cover, rifle hits and deaths; reactions and get-ups; picking up, pressing, opening doors, pushing and carrying (in the hands or on the head); everyday actions (talking, phone calls, texting, leaning, sweeping); emotes and dances; sitting and lying; swimming and diving; ladders, vaults and ledges; rolls and dodges; parachuting; and riding all fourteen vehicles. Optional root motion, and what you see in the preview is what you export. [Animations](docs/animations.md).
 
@@ -195,11 +195,11 @@ Works on **Windows, macOS and Linux**, with **Node 20+** and **git**.
 git clone --depth 1 https://github.com/olatunde85/3d-gen.git
 cd 3d-gen
 npm install
-npm run setup-assets   # one-time: downloads CC0 MakeHuman data (~420 MB), builds public/assets (~50 MB) and fetches the site videos
+npm run setup-assets   # one-time: downloads CC0 MakeHuman data (~420 MB), builds public/assets (~50 MB), fetches Ara Style's wardrobe (~360 MB) and the site videos
 npm run dev            # open http://localhost:5173 (landing page; the app is at /app/)
 ```
 
-`--depth 1` downloads only the current files (about 50 MB) instead of the full history. To update, run `git pull`, `npm install`, then `npm run setup-assets` (about a minute; it reuses your downloads). Building, deploying and testing are covered in [Self-hosting](docs/self-hosting.md): `npm test` builds 515 characters and checks every export format.
+`--depth 1` downloads only the current files (about 50 MB) instead of the full history. `npm run setup-assets -- --no-style` leaves out Ara Style's wardrobe; the builder then lists only the other clothes, and `npm run style:fetch` adds it later. To update, run `git pull`, `npm install`, then `npm run setup-assets` (about a minute; it reuses your downloads). Building, deploying and testing are covered in [Self-hosting](docs/self-hosting.md): `npm test` builds 515 characters and checks every export format.
 
 ## Documentation
 
@@ -218,7 +218,8 @@ Questions and showcases: [Discussions](https://github.com/olatunde85/3d-gen/disc
 - **Code:** [MIT](LICENSE).
 - **Export for Ara Studio (the Blender add-on):** GPL-3.0, as Blender add-ons are; see [studio-sets/ara_set_export/LICENSE](studio-sets/ara_set_export/LICENSE). The set files you make with it are yours.
 - **Character data:** MakeHuman assets, CC0 1.0 (public domain); see [scripts/ASSETS_LICENSE.txt](scripts/ASSETS_LICENSE.txt). They are downloaded by `setup-assets`, not stored in this repository.
-- **Motion capture:** the captured clips come from the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu): free to use, including in commercial products, but the data may not be resold on its own. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. The retargeted clips are baked into `src/core/anim/clips/mocap-data.ts` by `npm run build-mocap` (takes are listed in `scripts/mocap-takes.ts`).
+- **Ara Style wardrobe:** the clothes, shoes, belts, bags and looks of Ara Style, CC BY 4.0; see `LICENSE.txt` in `vendor/style/`. They are downloaded by `setup-assets`, not stored in this repository.
+- **Motion capture:** the captured clips come from the [CMU Graphics Lab Motion Capture Database](http://mocap.cs.cmu.edu): free to use, including in commercial products, but the data may not be resold on its own. The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217. The styled walks, stands, held poses and spins listed in [docs/animations.md](docs/animations.md#motion-capture) come from [100STYLE](https://zenodo.org/records/8127870) by Ian Mason, Sebastian Starke and Taku Komura, under CC BY 4.0. The retargeted clips are baked into `src/core/anim/clips/mocap-data.ts` by `npm run build-mocap` (takes are listed in `scripts/mocap-takes.ts`).
 - **Studio music:** eleven recorded tracks supplied for Ara (Studio films and Educate lessons), compressed and loudness-matched with FFmpeg. Credits ship in `media/music/CREDITS.txt`; the music keeps its own rights and is not covered by the code licence.
 - **Studio speech tools:** optional local Supertonic 3 voices use separately downloaded OpenRAIL-M model files (Ara's half-precision copy); ONNX Runtime Web is MIT. Notices ship in `third-party/speech/`; see the [Studio guide](docs/studio.md#assets-and-licences).
 - **Studio video tools:** Mediabunny is MPL 2.0. Static builds include its licence and original source in `third-party/mediabunny/`.

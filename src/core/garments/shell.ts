@@ -27,6 +27,8 @@ export interface ShellSpec {
   noRim?: boolean;
   /** Return the smoothed boundary contours for fitted cuffs or waistbands. */
   edgeLoops?: boolean;
+  /** Body points the cloth leaves out: a face touching one is dropped (socks inside a shoe, where the skin is hidden too). */
+  skip?: Uint8Array;
 }
 
 /** Collects face-varying UVs with value de-duplication. */
@@ -133,7 +135,9 @@ export function buildShell(body: Body, faceVerts: Uint32Array, spec: ShellSpec):
     if (body.regions[v] !== 255 && spec.covers(body.info[v], body.p(v))) vcov[v] = 1;
   const covered = selectFaces(faceVerts, vcov, n);
   const faces: number[] = [];
-  for (let f = 0; f < covered.length; f++) if (covered[f]) faces.push(f * 4);
+  const sk = spec.skip;
+  for (let f = 0; f < covered.length; f++)
+    if (covered[f] && !(sk && (sk[faceVerts[f * 4]] | sk[faceVerts[f * 4 + 1]] | sk[faceVerts[f * 4 + 2]] | sk[faceVerts[f * 4 + 3]]))) faces.push(f * 4);
   if (!faces.length) return null;
 
   const tile = spec.tile ?? 0.25;
@@ -335,17 +339,22 @@ export interface CutSpec {
    * Where the cloth goes, as a smooth value per body vertex: positive inside, negative outside. The edge runs where it
    * crosses zero, through the faces, so it is a clean line whatever the size of the faces.
    */
-  field: (v: VInfo, p: [number, number, number]) => number;
-  /** Offset from the skin in decimetres (may vary per vertex). */
-  offset: number | ((v: VInfo, p: [number, number, number]) => number);
+  field: (v: VInfo, p: [number, number, number], index: number) => number;
+  /** Offset from the skin in decimetres (may vary per vertex; `index` is the body vertex). */
+  offset: number | ((v: VInfo, p: [number, number, number], index: number) => number);
   /** Texture tile size in metres. */
   tile?: number;
+  /** Texture coordinates of a body vertex, in place of its own (bodyUV): for cloth running across regions in one direction. */
+  uv?: (v: number) => [number, number];
   /** Laplacian relaxation passes: cloth bridges over small skin detail. */
   relax?: number;
   /** Return the outer cut contours before sewing their narrow inner rims. */
   edgeLoops?: boolean;
   /** Smooth the cutline along its closed contours before adding rims. */
   edgeSmooth?: number;
+  /** How many of a face's corners inside the line hide its skin (default 4; 3: a face mostly under the cloth, where the
+   * skin's own surface would show through near the edge). */
+  hideCorners?: number;
 }
 
 /**
@@ -355,15 +364,15 @@ export interface CutSpec {
  */
 export function cutShell(body: Body, faceVerts: Uint32Array, spec: CutSpec): ShellResult | null {
   const n = body.regions.length, N = body.normals, C = body.coords, tile = spec.tile ?? 0.25;
-  const offsetOf = (v: number) => (typeof spec.offset === 'number' ? spec.offset : spec.offset(body.info[v], body.p(v)));
+  const offsetOf = (v: number) => (typeof spec.offset === 'number' ? spec.offset : spec.offset(body.info[v], body.p(v), v));
   const value = new Float32Array(n).fill(-1);
-  for (let v = 0; v < n; v++) if (body.regions[v] !== 255) value[v] = spec.field(body.info[v], body.p(v));
+  for (let v = 0; v < n; v++) if (body.regions[v] !== 255) value[v] = spec.field(body.info[v], body.p(v), v);
   const nf = faceVerts.length / 4, covered = new Uint8Array(nf), faces: number[] = [];
   for (let f = 0; f < nf; f++) {
     const q = [0, 1, 2, 3].map((k) => faceVerts[f * 4 + k]);
     if (q.some((v) => body.regions[v] === 255)) continue;
     if (q.some((v) => value[v] > 0)) faces.push(f);
-    if (q.every((v) => value[v] > 0)) covered[f] = 1;
+    if (q.filter((v) => value[v] > 0).length >= (spec.hideCorners ?? 4)) covered[f] = 1;
   }
   if (!faces.length) return null;
 
@@ -422,7 +431,7 @@ export function cutShell(body: Body, faceVerts: Uint32Array, spec: CutSpec): She
   };
   for (const f of faces) {
     const q = [0, 1, 2, 3].map((k) => faceVerts[f * 4 + k]);
-    const uv = q.map((v) => bodyUV(body, v, tile));
+    const uv = q.map((v) => (spec.uv ? spec.uv(v) : bodyUV(body, v, tile)));
     const reps = Math.max(...uv.map((x) => Math.ceil(x[0])));
     if (Math.max(...uv.map((x) => x[0])) - Math.min(...uv.map((x) => x[0])) > reps / 2) for (const x of uv) if (x[0] < reps / 2) x[0] += reps;
     const crossing = (k: number) => {

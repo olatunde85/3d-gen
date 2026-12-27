@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Ara Style | Ara 3D Gen</title>
+    <meta name="description" content="Try complete looks on your 3D character, change any piece and how it is worn, and see it live on a studio set." />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#09090b" />
+    <link rel="preload" href="/assets/catalog.json" as="fetch" crossorigin />
+    <link rel="preload" href="/assets/base.pack" as="fetch" crossorigin />
+    <link rel="stylesheet" href="/src/style/style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="../" title="Ara 3D Gen home">Ara <em>Style</em></a>
+      <span class="kicker" id="collection">Collection 01</span>
+      <nav class="top-nav" aria-label="Ara Style">
+        <a href="../app/" id="to-builder">Builder</a>
+        <button id="save-look" class="pill">Save look</button>
+        <button id="capture" class="pill">Capture</button>
+        <button id="picture" class="pill">Picture mode</button>
+        <button id="runway" class="pill">Runway</button>
+        <button id="fit-check" class="pill">Fit check</button>
+        <button id="to-studio" class="pill solid">Open in Studio</button>
+      </nav>
+    </header>
+
+    <main class="stage" id="stage">
+      <canvas id="viewport"></canvas>
+      <div id="labels" class="labels" aria-hidden="true"></div>
+      <div class="stage-top">
+        <div class="seg" id="views" role="group" aria-label="View"></div>
+        <div class="seg moves" id="moves" role="group" aria-label="Move"></div>
+        <div class="seg pace" id="pace" role="group" aria-label="Pause and speed" hidden></div>
+        <div class="seg framing" id="framing" role="group" aria-label="Framing"></div>
+        <div class="undo"><button id="undo" title="Undo (Ctrl+Z)">↶ Undo</button><button id="redo" title="Redo (Shift+Ctrl+Z)">↷</button></div>
+      </div>
+      <div class="phone-bar" id="phone-bar"></div>
+      <div id="swap-note" class="swap-note" role="status" aria-live="polite"></div>
+      <div id="bring" class="bring" aria-live="polite"><span class="bring-text"></span><span class="bring-line"><i></i></span></div>
+      <div id="loading"><span class="spin"></span><span id="loading-text">Loading the wardrobe…</span></div>
+      <div id="busy-bar"></div>
+      <div id="status" aria-live="polite"><span class="spin"></span><span id="status-text"></span></div>
+      <div id="stats" hidden></div>
+    </main>
+
+    <aside class="panel" id="panel" aria-label="The look"></aside>
+
+    <section class="lineup" aria-label="The lineup">
+      <div class="lineup-head"><span class="kicker">The lineup</span><span class="muted" id="lineup-count"></span><div class="filters" id="filters" role="group" aria-label="Show"></div></div>
+      <div class="strip" id="strip"></div>
+    </section>
+
+    <div class="sheet" id="sheet" hidden></div>
+    <dialog id="poster-dialog" class="poster-dialog"></dialog>
+    <dialog id="save-dialog" class="save-dialog"></dialog>
+    <script>globalThis.__araDeferMocap = true;</script>
+    <script type="module" src="/src/style/main.ts"></script>
+  </body>
+</html>
