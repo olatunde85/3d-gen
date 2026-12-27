@@ -84,13 +84,13 @@ export class MeshAssembler {
   private hangs = false;
   private skinned = true;
   private groups: MeshGroup[] = [];
-  private morph: number[][];
+  /** Parts with blend-shape offsets: their offsets and, in output order, the source vertex of each output vertex from
+   * `at` on. The rest (clothes, hair: most of the mesh) stay zero, so their offsets aren't written one by one. */
+  private morphParts: { at: number; src: number[]; deltas: (Float32Array | undefined)[] }[] = [];
   readonly materials: Material[] = [];
 
   /** `morphs`: blend-shape names and resting weights; parts without offsets get zeros. */
-  constructor(private morphs?: { names: string[]; defaults: number[] }) {
-    this.morph = (morphs?.names ?? []).map(() => []);
-  }
+  constructor(private morphs?: { names: string[]; defaults: number[] }) {}
 
   add(part: PolyMesh, material: Material): void {
     const N = vertexNormals(part);
@@ -98,6 +98,8 @@ export class MeshAssembler {
     if (part.hang) this.hangs = true;
     const base = this.pos.length / 3;
     const key = new Map<number, number>(); // (vertex, uv) -> output index
+    const src = this.morphs && part.morphs?.some(Boolean) ? [] as number[] : undefined;
+    if (src) this.morphParts.push({ at: base, src, deltas: this.morphs!.names.map((_, s) => part.morphs?.[s]) });
     const nUV = part.uvs.length / 2;
     const polyIdx: number[] = [];
     const tris: number[] = [];
@@ -115,11 +117,7 @@ export class MeshAssembler {
           this.nrm.push(N[v * 3], N[v * 3 + 1], N[v * 3 + 2]);
           this.uv.push(part.uvs[t * 2], part.uvs[t * 2 + 1]);
           this.hang.push(part.hang ? part.hang[v] : 0);
-          this.morph.forEach((arr, s) => {
-            const d = part.morphs?.[s];
-            if (d) arr.push(d[v * 3], d[v * 3 + 1], d[v * 3 + 2]);
-            else arr.push(0, 0, 0);
-          });
+          if (src) src.push(v);
           if (part.skin) for (let k = 0; k < 4; k++) {
             this.jnt.push(part.skin.j[v * 4 + k]);
             this.wgt.push(part.skin.w[v * 4 + k]);
@@ -140,6 +138,22 @@ export class MeshAssembler {
     });
   }
 
+  private morphDeltas(): Float32Array[] {
+    const n = this.pos.length;
+    return this.morphs!.names.map((_, s) => {
+      const out = new Float32Array(n);
+      for (const { at, src, deltas } of this.morphParts) {
+        const d = deltas[s];
+        if (!d) continue;
+        for (let i = 0; i < src.length; i++) {
+          const o = (at + i) * 3, v = src[i] * 3;
+          out[o] = d[v]; out[o + 1] = d[v + 1]; out[o + 2] = d[v + 2];
+        }
+      }
+      return out;
+    });
+  }
+
   build(): MeshData {
     return {
       positions: Float32Array.from(this.pos),
@@ -148,7 +162,7 @@ export class MeshAssembler {
       groups: this.groups,
       materials: this.materials,
       ...(this.skinned && this.jnt.length ? { joints: Uint16Array.from(this.jnt), weights: Float32Array.from(this.wgt) } : {}),
-      ...(this.morphs ? { morphs: { names: this.morphs.names, defaults: this.morphs.defaults, deltas: this.morph.map((a) => Float32Array.from(a)) } } : {}),
+      ...(this.morphs ? { morphs: { names: this.morphs.names, defaults: this.morphs.defaults, deltas: this.morphDeltas() } } : {}),
       ...(this.hangs ? { hang: Float32Array.from(this.hang) } : {}),
     };
   }

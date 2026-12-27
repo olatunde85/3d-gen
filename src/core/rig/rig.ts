@@ -208,33 +208,36 @@ export function baseSkin(lib: AssetLibrary, defs: BoneDef[]): Skin {
 
 /** Uniform grid over body vertices for nearest-vertex weight transfer. */
 export class VertexGrid {
-  private cells = new Map<string, number[]>();
+  // Cells by a number made of their three indices (each within ±1024 cells), which is far quicker to look up than text.
+  private cells = new Map<number, number[]>();
   constructor(private pts: Float32Array, mask: (v: number) => boolean, private cell = 0.3) {
     for (let v = 0; v < pts.length / 3; v++) {
       if (!mask(v)) continue;
-      const k = this.key(pts[v * 3], pts[v * 3 + 1], pts[v * 3 + 2]);
+      const k = this.key(Math.floor(pts[v * 3] / cell), Math.floor(pts[v * 3 + 1] / cell), Math.floor(pts[v * 3 + 2] / cell));
       const l = this.cells.get(k);
       if (l) l.push(v);
       else this.cells.set(k, [v]);
     }
   }
   private key(x: number, y: number, z: number) {
-    return `${Math.floor(x / this.cell)},${Math.floor(y / this.cell)},${Math.floor(z / this.cell)}`;
+    return ((x + 1024) * 2048 + (y + 1024)) * 2048 + (z + 1024);
   }
   /** k nearest vertices (searching outward ring by ring). */
   nearest(p: Vec3, k: number): { v: number; d: number }[] {
     const cx = Math.floor(p[0] / this.cell), cy = Math.floor(p[1] / this.cell), cz = Math.floor(p[2] / this.cell);
     const found: { v: number; d: number }[] = [];
+    const pts = this.pts;
     for (let r = 0; r < 40; r++) {
       for (let x = cx - r; x <= cx + r; x++)
-        for (let y = cy - r; y <= cy + r; y++)
-          for (let z = cz - r; z <= cz + r; z++) {
-            if (Math.max(Math.abs(x - cx), Math.abs(y - cy), Math.abs(z - cz)) !== r) continue;
-            for (const v of this.cells.get(`${x},${y},${z}`) ?? []) {
-              const d = Math.hypot(this.pts[v * 3] - p[0], this.pts[v * 3 + 1] - p[1], this.pts[v * 3 + 2] - p[2]);
-              found.push({ v, d });
-            }
+        for (let y = cy - r; y <= cy + r; y++) {
+          // on the shell of the cube: every z where x or y is on it, else only its two faces in z
+          const edge = Math.abs(x - cx) === r || Math.abs(y - cy) === r;
+          for (let z = cz - r; z <= cz + r; z += edge || r === 0 ? 1 : 2 * r) {
+            const l = this.cells.get(this.key(x, y, z));
+            if (!l) continue;
+            for (const v of l) found.push({ v, d: Math.hypot(pts[v * 3] - p[0], pts[v * 3 + 1] - p[1], pts[v * 3 + 2] - p[2]) });
           }
+        }
       if (found.length >= k && r >= 1) break;
     }
     return found.sort((a, b) => a.d - b.d).slice(0, k);

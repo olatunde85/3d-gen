@@ -3,7 +3,8 @@
  * in the background so the cards beside the stage show the user's own character, not a stock photo.
  *
  * The stage's build worker and a viewer on a canvas off the page make them one at a time, each once the character on
- * the stage has been built and with a frame drawn between them, so the stage keeps moving while they come. Asking again
+ * the stage has been built and the user has paused (no click or key for a moment), with a frame drawn between them, so
+ * a change the user asks for doesn't wait behind a picture and the stage keeps moving while they come. Asking again
  * replaces the queue (pictures already made are kept, the most recently used of them), so changing the outfit never
  * waits behind pictures of the last one.
  */
@@ -19,13 +20,17 @@ interface Job { key: string; params: HumanParams; done: (url: string) => void }
 const KEEP_PICTURES = 160;
 /** Textures the picture viewer keeps: those used by the last this many pictures (one outfit's ways, and the next). */
 const KEEP_TEXTURES_FOR = 12;
+/** How long the user has to pause (no click or key) before a picture is made, in ms. */
+const QUIET_MS = 1200;
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export class Previews {
   private viewer: Viewer;
   private made = new Map<string, string>();
   private queue: Job[] = [];
   private busy = false;
+  private lastInput = performance.now();
 
   /** `engine` builds the characters (the stage's own, so one copy of the data serves both); `idle` resolves once the stage's character is built. */
   constructor(lib: AssetLibrary, private engine: Engine, private idle: () => Promise<void>, private pose: () => Clip | null, private span = 0.8) {
@@ -37,6 +42,18 @@ export class Previews {
     this.viewer = new Viewer(canvas, (f) => lib.textureUrl(f));
     this.viewer.paused = true;
     this.viewer.setStage('wall');
+    const touch = () => { this.lastInput = performance.now(); };
+    for (const t of ['pointerdown', 'keydown'] as const) addEventListener(t, touch, { capture: true, passive: true });
+  }
+
+  /** Once the stage's character is built and the user has paused. */
+  private async quiet() {
+    for (;;) {
+      await this.idle();
+      const wait = this.lastInput + QUIET_MS - performance.now();
+      if (wait <= 0) return;
+      await sleep(wait);
+    }
   }
 
   /** Changes textures as they load, as the stage does (see Viewer.textureHook). */
@@ -89,14 +106,14 @@ export class Previews {
       for (let job = this.queue.shift(); job; job = this.queue.shift()) {
         // The stage's character first, and a frame for the stage between pictures.
         const asked = this.queue;
-        await this.idle();
+        await this.quiet();
         await nextFrame();
         // Asked again meanwhile: the new list says what's wanted (this one is in it if it still is).
         if (asked !== this.queue) continue;
         const made = this.hit(job.key);
         if (made) { job.done(made); continue; }
         try {
-          await this.idle();
+          await this.quiet();
           const ch = await this.engine.build(job.params);
           await nextFrame();
           this.viewer.show(ch);

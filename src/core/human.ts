@@ -47,6 +47,15 @@ export interface Character {
 const DM = 0.1;
 
 const sliderCache = new WeakMap<AssetLibrary, Map<string, Slider>>();
+/** Lips sealed so far: how far the upper lip came down, by face shape and teeth (see sealLips). */
+const sealCache = new Map<string, number>();
+/** Fingerprint of a morphed body's points. */
+function shapeKey(c: Float32Array): string {
+  const u = new Uint32Array(c.buffer, c.byteOffset, c.length);
+  let h = 2166136261;
+  for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619);
+  return (h >>> 0).toString(36) + c.length;
+}
 function slidersOf(lib: AssetLibrary) {
   let m = sliderCache.get(lib);
   if (!m) sliderCache.set(lib, (m = new Map(lib.catalog.sliders.flatMap((g) => g.sliders.map((s) => [s.id, s] as const)))));
@@ -473,7 +482,16 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     const tris: number[] = [];
     for (let f = 0, c = 0; f < ta.faceSizes.length; c += ta.faceSizes[f], f++)
       for (let k = 1; k < ta.faceSizes[f] - 1; k++) tris.push(ta.faceVerts[c], ta.faceVerts[c + k], ta.faceVerts[c + k + 1]);
-    sealLips(coords, () => faceShapeDelta(lib, p, 'mouthUpperUp'), (c) => fit(pTeeth, c), Uint32Array.from(tris), lib.base.arrays.faceVerts as Uint32Array);
+    // The amount depends only on the face and the teeth: a change of clothes reuses it (the search is costly).
+    const sealKey = `${shapeKey(coords)}|${teethItem?.file}`;
+    const known = sealCache.get(sealKey);
+    if (known === undefined) {
+      sealCache.set(sealKey, sealLips(coords, () => faceShapeDelta(lib, p, 'mouthUpperUp'), (c) => fit(pTeeth, c), Uint32Array.from(tris), lib.base.arrays.faceVerts as Uint32Array));
+      if (sealCache.size > 64) sealCache.delete(sealCache.keys().next().value!);
+    } else if (known) {
+      const up = faceShapeDelta(lib, p, 'mouthUpperUp');
+      for (let i = 0; i < coords.length; i++) coords[i] -= up[i] * known;
+    }
   }
   // Facial blend shapes (base-mesh offsets). Without them, the expression is baked into the face.
   const shapeNames = faceShapeNames(p.speechShapes !== false);
