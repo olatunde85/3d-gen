@@ -17,7 +17,7 @@ import { Previews } from './previews';
 import { clipById } from '../core/anim/clips';
 import { openPicture } from './picture';
 import { openRunway } from './runway';
-import { loadPack } from '../core/packs';
+import { loadPack, packGarmentsWorn } from '../core/packs';
 
 const assetsUrl = new URL(`${import.meta.env.BASE_URL}assets/`, location.href).href;
 const lib = await new AssetLibrary(fetchSource(assetsUrl)).initCatalog();
@@ -32,14 +32,18 @@ store.on('character', () => viewer.dropTextures(24));
 const base = { lib, cat: lib.catalog, viewer, engine, store };
 const gen = generation(base);
 const wardrobe = await loadWardrobe(assetsUrl, lib.catalog);
-// Ara's belts and bags come as packs beside the wardrobe; where they aren't served, the rows have only the built-in pieces.
-await Promise.all(['ara-belts', 'ara-bags', 'ara-hats'].map((n) => loadPack(`${assetsUrl}style/${n}.ara-pack.json`, { replace: true }).catch(() => undefined)));
+// Ara's belts, bags and hats come as packs beside the wardrobe (about 30 MB). They load once the first look is shown, so
+// they don't hold it up: the rows list them as they arrive, and a character already wearing one is built again with it.
+// Where they aren't served, the rows have only the built-in pieces.
+const loadAccessories = () => Promise.all(['ara-belts', 'ara-bags', 'ara-hats'].map((n) => loadPack(`${assetsUrl}style/${n}.ara-pack.json`, { replace: true }).catch(() => undefined)))
+  .then(() => { if (packGarmentsWorn(store.params).length) gen.regenerate(); });
 const previews = new Previews(lib, engine, gen.whenIdle, () => clipById.get('idle') ?? null);
 lookbook({ ...base, whenIdle: gen.whenIdle, playClip: () => {} }, wardrobe, history(store), previews);
 openPicture({ lib, engine, whenIdle: gen.whenIdle });
 openRunway({ lib, engine, whenIdle: gen.whenIdle });
 store.emit('sync');
 gen.regenerate();
+void gen.whenIdle().then(loadAccessories);
 
 $('#to-studio').addEventListener('click', async () => {
   await gen.whenIdle();
