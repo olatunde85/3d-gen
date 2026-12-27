@@ -16,9 +16,10 @@ import type { WeaponId, WeaponPart } from './props/weapons';
 import { qrot, type Q } from './anim/quat';
 import type { Skin } from './geometry';
 import { MeshAssembler, pickGroups, type Material, type MeshData } from './mesh';
-import { applyTargets, targetWeights } from './morph';
+import { applyTargets, neededTargets, targetWeights } from './morph';
+import { referenceBody } from './packs/fit-garment';
 import type { Pack } from './pack';
-import { ageToYears, type HumanParams } from './params';
+import { ageToYears, DEFAULT_PARAMS, type HumanParams } from './params';
 import { buildLooks, showsScalp } from './looks';
 import { skinRoughness } from './skin-rough';
 import { calibrateBlinks, EXPRESSION_WEIGHTS, faceDeltas, faceShapeDelta, faceShapeNames, sealLips, weightsArray } from './face';
@@ -45,8 +46,20 @@ export interface Character {
 
 /** MakeHuman units are decimetres. */
 const DM = 0.1;
+/** A sewn piece's cloth below the hips is pushed fully off the legs from this far (metres) below the hip joints. */
+const SEWN_PUSH_IN = 0.08;
+const smooth = (t: number) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
 
 const sliderCache = new WeakMap<AssetLibrary, Map<string, Slider>>();
+/** Lips sealed so far: how far the upper lip came down, by face shape and teeth (see sealLips). */
+const sealCache = new Map<string, number>();
+/** Fingerprint of a morphed body's points. */
+function shapeKey(c: Float32Array): string {
+  const u = new Uint32Array(c.buffer, c.byteOffset, c.length);
+  let h = 2166136261;
+  for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619);
+  return (h >>> 0).toString(36) + c.length;
+}
 function slidersOf(lib: AssetLibrary) {
   let m = sliderCache.get(lib);
   if (!m) sliderCache.set(lib, (m = new Map(lib.catalog.sliders.flatMap((g) => g.sliders.map((s) => [s.id, s] as const)))));
@@ -128,6 +141,218 @@ function lowBody(mesh: PolyMesh, proxy: Pack<ProxyMeta>, baseFaces: Uint32Array,
     if (share >= 0.5) visible[i] = 1;
   }
   return compact(mesh, (_f, corners) => corners.some((v) => visible[v]));
+}
+
+/**
+ * Hair under a hat. Hair within 12 cm above the brim stays (trimming whole cards that start on the crown left
+ * long hair as a cut ledge with a gap above it). The hat's edge is followed round the head (a beanie sits lower at
+ * the back than over the brow): above the edge in its direction the hair's points are drawn inside the hat (no
+ * further from the head's middle, in each direction, than the hat less 6 mm), where the hat hides them; below it they
+ * are drawn in round the hat's middle to its band just above the edge there (less 4 mm, opening out 4 mm for each cm
+ * down), wholly at the edge and less and less down to 15 cm below, so the hair falls from under the hat. A wide brim
+ * draws nothing in.
+ */
+/**
+ * Long hair over sewn cloth (a jacket, a top): hair hanging behind the shoulders and back can sit at the cloth's depth
+ * and cut through it in jagged patches. Each hair point is measured off the skin (along the normal of the body point
+ * nearest it) against the outermost cloth over that body point; one inside it, or within `gap` of it, is set `gap`
+ * outside. The push is spread along the hair's own faces, so the strands rise smoothly from the neck instead of
+ * stepping out where the cloth starts.
+ */
+function hairOverCloth(m: PolyMesh, cloth: Float32Array[], coords: Float32Array, normals: Float32Array, fv: Uint32Array, grid: VertexGrid, gap: number) {
+  const nb = coords.length / 3, depth = new Float32Array(nb).fill(-Infinity);
+  const off = (P: Float32Array, i: number, v: number) => {
+    let d = 0;
+    for (let k = 0; k < 3; k++) d += (P[i * 3 + k] - coords[v * 3 + k]) * normals[v * 3 + k];
+    return d;
+  };
+  for (const P of cloth) for (let i = 0; i < P.length / 3; i++) {
+    const v = grid.closest(P[i * 3], P[i * 3 + 1], P[i * 3 + 2])?.v;
+    if (v !== undefined) depth[v] = Math.max(depth[v], off(P, i, v));
+  }
+  // over a body face, the cloth's depth is that of its most covered corner (the cloth's points are sparser than the skin's)
+  const was = Float32Array.from(depth);
+  for (let f = 0; f < fv.length / 4; f++) {
+    const c = fv.subarray(f * 4, f * 4 + 4), most = Math.max(was[c[0]], was[c[1]], was[c[2]], was[c[3]]);
+    for (const v of c) depth[v] = Math.max(depth[v], most);
+  }
+  const P = m.positions, n = P.length / 3, need = new Float32Array(n), dir = new Int32Array(n).fill(-1);
+  for (let i = 0; i < n; i++) {
+    const v = grid.closest(P[i * 3], P[i * 3 + 1], P[i * 3 + 2])?.v;
+    if (v === undefined || !Number.isFinite(depth[v])) continue;
+    dir[i] = v; need[i] = Math.max(0, depth[v] + gap - off(P, i, v));
+  }
+  // spread along the hair: each pass a point takes at least the mean of its face neighbours' push
+  const nbr: number[][] = Array.from({ length: n }, () => []);
+  let at = 0;
+  for (let f = 0; f < m.faceSizes.length; f++) {
+    const k = m.faceSizes[f];
+    for (let j = 0; j < k; j++) { const a = m.faceVerts[at + j], b = m.faceVerts[at + (j + 1) % k]; nbr[a].push(b); nbr[b].push(a); }
+    at += k;
+  }
+  let push = Float32Array.from(need);
+  for (let pass = 0; pass < 12; pass++) {
+    const next = Float32Array.from(push);
+    for (let i = 0; i < n; i++) {
+      if (!nbr[i].length) continue;
+      let s = 0;
+      for (const j of nbr[i]) s += push[j];
+      next[i] = Math.max(need[i], (push[i] + s / nbr[i].length) / 2);
+    }
+    push = next;
+  }
+  for (let i = 0; i < n; i++) {
+    if (push[i] <= 0) continue;
+    const v = dir[i] >= 0 ? dir[i] : grid.closest(P[i * 3], P[i * 3 + 1], P[i * 3 + 2])?.v;
+    if (v === undefined) continue;
+    for (let k = 0; k < 3; k++) P[i * 3 + k] += push[i] * normals[v * 3 + k];
+  }
+}
+
+function tuckUnder(m: PolyMesh, covers: PolyMesh[], brim: number): PolyMesh {
+  const A = 48, band = new Float32Array(A), edge = new Float32Array(A).fill(Infinity), FADE = 0.15 / DM, AZ = 32, EL = 16, shell = new Float32Array(AZ * EL), hit = new Uint8Array(AZ * EL);
+  let cx = 0, cz = 0, n = 0;
+  for (const c of covers) for (let i = 0; i < c.positions.length; i += 3) { cx += c.positions[i]; cz += c.positions[i + 2]; n++; }
+  if (!n) return m;
+  cx /= n; cz /= n;
+  const cy = brim + 0.05 / DM;
+  const bin = (dx: number, dz: number) => ((Math.atan2(dz, dx) / (2 * Math.PI)) * A + A) % A;
+  const cell = (dx: number, dy: number, dz: number) => {
+    const az = Math.floor(((Math.atan2(dz, dx) / (2 * Math.PI)) * AZ + AZ) % AZ) % AZ;
+    const el = Math.min(EL - 1, Math.max(0, Math.floor(((Math.atan2(dy, Math.hypot(dx, dz)) / Math.PI) + 0.5) * EL)));
+    return el * AZ + az;
+  };
+  for (const c of covers) for (let i = 0; i < c.positions.length; i += 3) {
+    const dx = c.positions[i] - cx, dy = c.positions[i + 1] - cy, dz = c.positions[i + 2] - cz;
+    const k = cell(dx, dy, dz);
+    shell[k] = Math.max(shell[k], Math.hypot(dx, dy, dz)); hit[k] = 1;
+    const b = Math.floor(bin(dx, dz)) % A;
+    edge[b] = Math.min(edge[b], c.positions[i + 1]);
+  }
+  if (!edge.some((y) => y < Infinity)) return m;
+  for (let pass = 0; pass < A && edge.some((y) => y === Infinity); pass++) {
+    const was = edge.slice();
+    for (let k = 0; k < A; k++) if (was[k] === Infinity) edge[k] = Math.min(was[(k + A - 1) % A], was[(k + 1) % A]);
+  }
+  // The edge's height between bins, and the band just above it.
+  const edgeAt = (ex: number, ez: number) => {
+    const f = bin(ex, ez), k0 = Math.floor(f) % A, w = f - Math.floor(f);
+    return edge[k0] * (1 - w) + edge[(k0 + 1) % A] * w;
+  };
+  for (const c of covers) for (let i = 0; i < c.positions.length; i += 3) {
+    const dx = c.positions[i] - cx, dz = c.positions[i + 2] - cz, b = Math.floor(bin(dx, dz)) % A;
+    if (c.positions[i + 1] <= edge[b] + 0.03 / DM) band[b] = Math.max(band[b], Math.hypot(dx, dz));
+  }
+  if (!band.some((r) => r > 0)) return m;
+  // Bins the hat's points missed take their neighbours' radius.
+  for (let pass = 0; pass < A && band.some((r) => r === 0); pass++) {
+    const was = band.slice();
+    for (let k = 0; k < A; k++) if (!was[k]) band[k] = Math.max(was[(k + A - 1) % A], was[(k + 1) % A]);
+  }
+  for (let pass = 0; pass < AZ && shell.some((r) => r === 0); pass++) {
+    const was = shell.slice();
+    for (let k = 0; k < shell.length; k++) if (!was[k]) {
+      const az = k % AZ, el = (k - az) / AZ;
+      shell[k] = Math.max(was[el * AZ + (az + 1) % AZ], was[el * AZ + (az + AZ - 1) % AZ], el > 0 ? was[k - AZ] : 0, el < EL - 1 ? was[k + AZ] : 0);
+    }
+  }
+  // Each cell's reach is the least of it and its neighbours': within a cell the hat's surface dips below its farthest
+  // point, and hair drawn only that far in would show through.
+  const reach = shell.map((r, k) => {
+    const az = k % AZ, el = (k - az) / AZ;
+    return Math.min(r, shell[el * AZ + (az + 1) % AZ], shell[el * AZ + (az + AZ - 1) % AZ], el > 0 ? shell[k - AZ] : r, el < EL - 1 ? shell[k + AZ] : r);
+  });
+  // A cell neither the hat nor any cell beside it reaches is an opening in it (a cap's strap at the back): the hair
+  // there shows through it as it is.
+  const open = (k: number) => {
+    const az = k % AZ, el = (k - az) / AZ;
+    return !hit[k] && !hit[el * AZ + (az + 1) % AZ] && !hit[el * AZ + (az + AZ - 1) % AZ] && !(el > 0 && hit[k - AZ]) && !(el < EL - 1 && hit[k + AZ]);
+  };
+  const P = Float32Array.from(m.positions);
+  for (let i = 0; i < P.length; i += 3) {
+    const dx = P[i] - cx, dz = P[i + 2] - cz, ey = edgeAt(dx, dz);
+    if (P[i + 1] >= ey) {
+      const dy = P[i + 1] - cy, d = Math.hypot(dx, dy, dz), k = cell(dx, dy, dz), allow = reach[k] - 0.006 / DM;
+      if (open(k)) continue;
+      if (d > allow && d > 1e-6) { const s = Math.max(0, allow) / d; P[i] = cx + dx * s; P[i + 1] = cy + dy * s; P[i + 2] = cz + dz * s; }
+      // Still outside the brim's band (a shell cell low on the side): drawn in to it as below.
+    }
+    const below = edgeAt(P[i] - cx, P[i + 2] - cz) - P[i + 1];
+    let t = 1 - below / FADE;
+    if (t <= 0) continue;
+    t = Math.min(1, t); t = t * t * (3 - 2 * t);
+    const ex = P[i] - cx, ez = P[i + 2] - cz, r = Math.hypot(ex, ez);
+    const f = bin(ex, ez), k0 = Math.floor(f) % A, w = f - Math.floor(f);
+    // the allowance opens out below the edge (the hair falls from under it in a slight flare), so where the head
+    // widens under a close hat (the cheekbones, above the ears) the hair isn't drawn into it
+    const allow = band[k0] * (1 - w) + band[(k0 + 1) % A] * w - 0.004 / DM + 0.4 * Math.max(0, below);
+    if (r <= allow || r < 1e-6) continue;
+    const s = 1 - t * (1 - allow / r);
+    P[i] = cx + ex * s; P[i + 2] = cz + ez * s;
+  }
+  return { ...m, positions: P };
+}
+
+/** Reference bodies shoes were made on (packs/fit-garment.ts), by library and body. */
+const refBodies = new WeakMap<AssetLibrary, Map<string, Float32Array>>();
+/**
+ * A boot's shaft follows the shin above its line and the foot below it (ProxyMeta.shaft). On a body unlike the one it
+ * was made on the two move apart there, which leaves a step with torn faces across the line; across a band 3 cm each
+ * way of it, the move from that body is evened out over the mesh, so the shaft passes from the foot's fit to the shin's
+ * smoothly.
+ */
+function blendShaft(m: PolyMesh, proxy: Pack<ProxyMeta>, lib: AssetLibrary): void {
+  const sh = proxy.meta.shaft;
+  if (!sh) return;
+  const key = `${sh.body}:${sh.heel ?? 0}`, cache = refBodies.get(lib) ?? refBodies.set(lib, new Map()).get(lib)!;
+  let ref = cache.get(key);
+  if (!ref) { ref = referenceBody(lib, sh.body, sh.heel).V; cache.set(key, ref); }
+  const at = fit(proxy, ref), n = at.length / 3;
+  let floor = Infinity;
+  for (let i = 0; i < n; i++) floor = Math.min(floor, at[i * 3 + 1]);
+  const line = floor + sh.line, free = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (Math.abs(at[i * 3 + 1] - line) < 0.3) free[i] = 1;
+  const nb: number[][] = Array.from({ length: n }, () => []);
+  for (let f = 0, o = 0; f < m.faceSizes.length; o += m.faceSizes[f++])
+    for (let k = 0; k < m.faceSizes[f]; k++) {
+      const a = m.faceVerts[o + k], b = m.faceVerts[o + ((k + 1) % m.faceSizes[f])];
+      if (a !== b && free[a] | free[b]) { nb[a].push(b); nb[b].push(a); }
+    }
+  const ids = [...free.keys()].filter((i) => free[i] && nb[i].length);
+  const P = m.positions, d = new Float32Array(n * 3);
+  for (let i = 0; i < n * 3; i++) d[i] = P[i] - at[i];
+  for (let it = 0; it < 400; it++)
+    for (const i of ids) {
+      let x = 0, y = 0, z = 0;
+      for (const j of nb[i]) { x += d[j * 3]; y += d[j * 3 + 1]; z += d[j * 3 + 2]; }
+      const c = nb[i].length;
+      d[i * 3] = x / c; d[i * 3 + 1] = y / c; d[i * 3 + 2] = z / c;
+    }
+  for (const i of ids) for (let k = 0; k < 3; k++) P[i * 3 + k] = at[i * 3 + k] + d[i * 3 + k];
+}
+
+/**
+ * A boot's shaft (a shoe reaching 14 cm up the leg) follows the shin above 8.5 cm and the foot below it
+ * (packs/fit-garment.ts). Its skin passes from the foot's to the shin's from 6 to 11 cm up, so it bends with the ankle
+ * smoothly, without a step at that line.
+ */
+function bendShaft(m: PolyMesh, bskin: Skin, coords: Float32Array, regions: Uint8Array): void {
+  const P = m.positions, n = P.length / 3;
+  let floor = Infinity, top = -Infinity;
+  for (let i = 0; i < n; i++) { floor = Math.min(floor, P[i * 3 + 1]); top = Math.max(top, P[i * 3 + 1]); }
+  if (top <= floor + 1.4 || !m.skin) return;
+  const shin = new VertexGrid(coords, (v) => regions[v] === REGION.lowerleg), foot = new VertexGrid(coords, (v) => regions[v] === REGION.foot);
+  const { j: J, w: W } = m.skin, acc = new Map<number, number>();
+  const add = (v: number | undefined, k: number) => { if (v !== undefined && k > 0) for (let q = 0; q < 4; q++) if (bskin.w[v * 4 + q]) acc.set(bskin.j[v * 4 + q], (acc.get(bskin.j[v * 4 + q]) ?? 0) + bskin.w[v * 4 + q] * k); };
+  for (let i = 0; i < n; i++) {
+    const y = P[i * 3 + 1] - floor;
+    if (y < 0.6 || y > 1.1) continue;
+    const t = (y - 0.6) / 0.5, k = t * t * (3 - 2 * t), p: [number, number, number] = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
+    acc.clear();
+    add(foot.nearest(p, 1)[0]?.v, 1 - k);
+    add(shin.nearest(p, 1)[0]?.v, k);
+    if (acc.size) blendInfluences(acc, J, W, i * 4);
+  }
 }
 
 function proxyMesh(proxy: Pack<ProxyMeta>, coords: Float32Array, skin?: Skin, deltas?: Float32Array[]): PolyMesh {
@@ -323,7 +548,16 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     const tris: number[] = [];
     for (let f = 0, c = 0; f < ta.faceSizes.length; c += ta.faceSizes[f], f++)
       for (let k = 1; k < ta.faceSizes[f] - 1; k++) tris.push(ta.faceVerts[c], ta.faceVerts[c + k], ta.faceVerts[c + k + 1]);
-    sealLips(coords, () => faceShapeDelta(lib, p, 'mouthUpperUp'), (c) => fit(pTeeth, c), Uint32Array.from(tris), lib.base.arrays.faceVerts as Uint32Array);
+    // The amount depends only on the face and the teeth: a change of clothes reuses it (the search is costly).
+    const sealKey = `${shapeKey(coords)}|${teethItem?.file}`;
+    const known = sealCache.get(sealKey);
+    if (known === undefined) {
+      sealCache.set(sealKey, sealLips(coords, () => faceShapeDelta(lib, p, 'mouthUpperUp'), (c) => fit(pTeeth, c), Uint32Array.from(tris), lib.base.arrays.faceVerts as Uint32Array));
+      if (sealCache.size > 64) sealCache.delete(sealCache.keys().next().value!);
+    } else if (known) {
+      const up = faceShapeDelta(lib, p, 'mouthUpperUp');
+      for (let i = 0; i < coords.length; i++) coords[i] -= up[i] * known;
+    }
   }
   // Facial blend shapes (base-mesh offsets). Without them, the expression is baked into the face.
   const shapeNames = faceShapeNames(p.speechShapes !== false);
@@ -390,7 +624,94 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     return m;
   };
   const sewnTopMesh = sewnFit(pSewnTop), sewnOuterMesh = sewnFit(pSewnOuter);
-  const gparts = buildGarments(lib, coords, bodyNormals, fv, pieces, fitted, sewnTopMesh?.positions, sewnOuterMesh?.positions);
+  // The skin the shoes hide: socks leave it out too, so they never show through a shoe's low sides.
+  // How close the shoes come to the feet and lower legs: socks lie closer there, so a boot's shaft or a collar fitted
+  // near the leg stays over them.
+  const shoeFit = pShoes && shoesItem ? proxyMesh(pShoes, coords, bskin, faceD) : undefined;
+  if (shoeFit && pShoes?.meta.shaft) {
+    // the body the boot was made on, measured with its own body shapes (on the web they load as needed)
+    await lib.loadTargets(neededTargets(lib, { ...DEFAULT_PARAMS, gender: pShoes.meta.shaft.body === 'female' ? 0 : 1 }));
+    blendShaft(shoeFit, pShoes, lib);
+  }
+  if (shoeFit) {
+    // Round the shin, from 5 cm up (in full from 7 cm), a shoe keeps 4 mm off the skin (a boot's shaft, a high collar):
+    // fitted to another body's leg it could lie on this one's (a fuller Achilles), and the leg or a sock would come
+    // through it.
+    const P = shoeFit.positions, R = lib.base.arrays.regions as Uint8Array;
+    const legs = new VertexGrid(coords, (v) => R[v] === REGION.lowerleg || R[v] === REGION.foot), fade = new Float32Array(P.length / 3);
+    let floor = Infinity;
+    for (let i = 1; i < P.length; i += 3) floor = Math.min(floor, P[i]);
+    // The push is shared by the shoe's points within 1.5 cm of each other (the most any of them needs, then evened out
+    // over the mesh), so its layers over a spot (its outside, its lining, a tongue and its laces) move together.
+    const m = P.length / 3, at = new Int32Array(m).fill(-1), need = new Float32Array(m);
+    for (let i = 0; i < m; i++) {
+      if (P[i * 3 + 1] < floor + 0.5) continue;
+      const v = legs.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v;
+      if (v === undefined) continue;
+      at[i] = v;
+      const t = Math.min(1, (P[i * 3 + 1] - floor - 0.5) / 0.2);
+      fade[i] = t * t * (3 - 2 * t);
+      if (R[v] !== REGION.lowerleg) continue;
+      const off = (P[i * 3] - coords[v * 3]) * bodyNormals[v * 3] + (P[i * 3 + 1] - coords[v * 3 + 1]) * bodyNormals[v * 3 + 1] + (P[i * 3 + 2] - coords[v * 3 + 2]) * bodyNormals[v * 3 + 2];
+      need[i] = Math.max(0, 0.04 - off);
+    }
+    if (need.some((x) => x > 0)) {
+      const C = 0.15, cells = new Map<number, number>(), key = (x: number, y: number, z: number) => ((x + 256) * 512 + (y + 256)) * 512 + (z + 256);
+      const cellOf = (i: number) => [Math.floor(P[i * 3] / C), Math.floor(P[i * 3 + 1] / C), Math.floor(P[i * 3 + 2] / C)];
+      for (let i = 0; i < m; i++) if (need[i] > 0) { const [x, y, z] = cellOf(i), k = key(x, y, z); cells.set(k, Math.max(cells.get(k) ?? 0, need[i])); }
+      const shared = new Float32Array(m);
+      for (let i = 0; i < m; i++) {
+        if (at[i] < 0) continue;
+        const [x, y, z] = cellOf(i);
+        let top = 0;
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) top = Math.max(top, cells.get(key(x + a, y + b, z + c)) ?? 0);
+        shared[i] = top;
+      }
+      const nb: number[][] = Array.from({ length: m }, () => []);
+      for (let f = 0, o = 0; f < shoeFit.faceSizes.length; o += shoeFit.faceSizes[f++])
+        for (let k = 0; k < shoeFit.faceSizes[f]; k++) { const p = shoeFit.faceVerts[o + k], q = shoeFit.faceVerts[o + ((k + 1) % shoeFit.faceSizes[f])]; if (p !== q) { nb[p].push(q); nb[q].push(p); } }
+      for (let round = 0; round < 6; round++) {
+        const next = Float32Array.from(shared);
+        for (let i = 0; i < m; i++) if (at[i] >= 0 && nb[i].length) { let t = shared[i]; for (const j of nb[i]) t += shared[j]; next[i] = Math.max(need[i], t / (nb[i].length + 1)); }
+        shared.set(next);
+      }
+      for (let i = 0; i < m; i++) {
+        const v = at[i];
+        if (v >= 0 && shared[i] > 0) for (let k = 0; k < 3; k++) P[i * 3 + k] += bodyNormals[v * 3 + k] * shared[i] * fade[i];
+      }
+    }
+  }
+  if (shoeFit && bskin) bendShaft(shoeFit, bskin, coords, lib.base.arrays.regions as Uint8Array);
+  let shoeGap: Float32Array | undefined;
+  if (shoeFit) {
+    const sg = new VertexGrid(shoeFit.positions, () => true, 0.2), R = lib.base.arrays.regions as Uint8Array;
+    shoeGap = new Float32Array(lib.base.meta.vertexCount).fill(Infinity);
+    for (let v = 0; v < shoeGap.length; v++)
+      if (R[v] === REGION.foot || R[v] === REGION.lowerleg) shoeGap[v] = sg.nearest([coords[v * 3], coords[v * 3 + 1], coords[v * 3 + 2]], 1)[0]?.d ?? Infinity;
+  }
+  // The skin the shoes hide. A closed shoe (one hiding most of the foot) also hides the foot's skin deep inside it, on
+  // this body: a heel rounder than the one the shoe was made on would come through its heel cup.
+  let underShoes: Uint8Array | undefined;
+  if (pShoes) {
+    underShoes = new Uint8Array(lib.base.meta.vertexCount);
+    for (const v of pShoes.arrays.deleteVerts as Uint32Array) underShoes[v] = 1;
+    const R = lib.base.arrays.regions as Uint8Array;
+    let foot = 0, hid = 0;
+    for (let v = 0; v < underShoes.length; v++) if (R[v] === REGION.foot) { foot++; hid += underShoes[v]; }
+    if (shoeFit && foot && hid / foot > 0.8) {
+      const C = 0.1, top = new Map<number, number>(), S = shoeFit.positions, cell = (x: number, z: number) => (Math.floor(x / C) + 512) * 1024 + Math.floor(z / C) + 512;
+      for (let i = 0; i < S.length; i += 3) { const k = cell(S[i], S[i + 2]); top.set(k, Math.max(top.get(k) ?? -Infinity, S[i + 1])); }
+      for (let v = 0; v < underShoes.length; v++) {
+        if (R[v] !== REGION.foot || underShoes[v]) continue;
+        const x = coords[v * 3], y = coords[v * 3 + 1], z = coords[v * 3 + 2];
+        // the shoe beside or over it reaches 2 cm higher: deep in the shoe, out of sight through its opening
+        let high = -Infinity;
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) high = Math.max(high, top.get(cell(x + a * C, z + b * C)) ?? -Infinity);
+        if (high > y + 0.2) underShoes[v] = 1;
+      }
+    }
+  }
+  const gparts = buildGarments(lib, coords, bodyNormals, fv, pieces, fitted, sewnTopMesh?.positions, sewnOuterMesh?.positions, underShoes, shoeGap);
 
   // --- Body (hide skin that clothes cover, to avoid poke-through) ---
   // Asset proxies hide any face touching one of their deleted vertices (MakeHuman behaviour); an outfit's deleted
@@ -400,7 +721,8 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   // Under an outer layer, the skin the tops under it hide is kept apart: where the outer hides those tops (a collar
   // inside a hood), it shows again.
   const outerOn = worn.some((w) => w.slot === 'outer'), topDel = new Uint8Array(outerOn ? assetDel.length : 0);
-  for (const px of [pShoes, pHat]) if (px) for (const v of px.arrays.deleteVerts as Uint32Array) assetDel[v] = 1;
+  if (underShoes) for (let v = 0; v < underShoes.length; v++) if (underShoes[v]) assetDel[v] = 1;
+  if (pHat) for (const v of pHat.arrays.deleteVerts as Uint32Array) assetDel[v] = 1;
   for (const { px, slot } of worn) {
     const del = new Uint8Array(assetDel.length), edge = new Uint8Array(assetDel.length), into = outerOn && (slot === 'top' || slot === 'dress') ? topDel : assetDel;
     for (const v of px.arrays.deleteVerts as Uint32Array) del[v] = 1;
@@ -522,8 +844,8 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     parts.push([mouthPart(pTongue, coords, 'tongue', jawInfo, mouthBones), { ...toMaterial(tongueItem.material!), name: 'Tongue', roughness: 0.4, alpha: 'opaque' }]);
   const groundParts: PolyMesh[] = [];
   let shoeMesh: PolyMesh | undefined;
-  if (pShoes && shoesItem) {
-    const m = proxyMesh(pShoes, coords, bskin, faceD);
+  if (shoeFit && shoesItem) {
+    const m = shoeFit;
     shoeMesh = m;
     parts.push([hd ? subdivide(m) : m, { ...toMaterial(shoesItem.material!), name: 'Shoes' }]);
     groundParts.push(m);
@@ -553,6 +875,10 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   const outfitMeshes: PolyMesh[] = [];
   let under: Float32Array | undefined;  // a sewn bottom's points (decimetres), once dressed
   let underMesh: PolyMesh | undefined;  // and the bottom itself, skinned
+  let bottomAt = -1;  // its entry in `parts`
+  let bottomLoops: Uint8Array | undefined;  // and its belt loops
+  let dressMesh: PolyMesh | undefined;  // a dress, skinned (a belt over it goes round its waist)
+  let dressAt = -1;  // its entry in `parts`
   // Cloth dressed so far (points in decimetres), which an outer layer goes over; and which of `parts` are tops.
   const dressed: Float32Array[] = [], dressedParts: number[] = [];
   let cover: { outer: PolyMesh; at: ReturnType<typeof outerCover> } | undefined;
@@ -561,9 +887,9 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     const pre = slot === 'top' || slot === 'dress' ? sewnTopMesh : slot === 'outer' ? sewnOuterMesh : undefined;
     let m = pre ?? proxyMesh(pOutfit, coords, bskin, faceD);
     if (pOutfit.meta.sewn && !pre) smoothFit(m, sewnRest(pOutfit, lib));
-    // Cloth fitted closer to the skin than a few millimetres (or inside it, over a full bust or broad shoulders) lets
-    // the skin show through, worse as the body moves: it is lifted off the skin's surface.
-    const P = m.positions, grid = new VertexGrid(coords, (v) => regions[v] !== 255), clear = 0.06;
+    // Cloth fitted closer to the skin than a few millimetres (the piece's liftClear where it has one; or inside it, over a
+    // full bust or broad shoulders) lets the skin show through, worse as the body moves: it is lifted off the skin's surface.
+    const P = m.positions, grid = new VertexGrid(coords, (v) => regions[v] !== 255), clear = (pOutfit.meta.sewn ? pOutfit.meta.liftClear : undefined) ?? 0.06;
     const near = new Int32Array(P.length / 3).fill(-1);
     const short = new Float32Array(P.length / 3);
     for (let i = 0; i < P.length; i += 3) {
@@ -574,14 +900,18 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       for (let k = 0; k < 3; k++) d += (P[i + k] - coords[v * 3 + k]) * bodyNormals[v * 3 + k];
       short[i / 3] = Math.max(0, clear - d);
     }
-    liftLayers(P, short, near, bodyNormals);
+    // Close-fitting underwear (its hug, decimetres): drawn in to that far off this body's skin, so it fits every body as
+    // it fits the one it was sewn on.
+    if (pOutfit.meta.sewn && pOutfit.meta.hug) hugSkin(P, near, coords, bodyNormals, m, pOutfit.meta.hug, short, clear);
+    liftLayers(P, short, near, bodyNormals, m, pOutfit.meta.sewn ? pOutfit.meta.liftSmooth ?? 0 : 0);
     // A sewn skirt hangs over the dips round the crotch rather than sinking into them.
     if (pOutfit.meta.sewn && slot !== 'top' && !pOutfit.meta.legs && (outfit.skirt || pOutfit.arrays.skirt)) skirtBridge(lib, coords, bodyNormals, P);
     // A top worn over a separate bottom: where it overlaps the bottom (its hem over the waist), it is set outside it,
     // the hem moving out as one ring. Tucked in, it goes inside the bottom instead; half tucked, it is set outside
     // first, and its left front tail then goes inside.
     if (slot === 'top' && under && (!pieces.tucked || pieces.halfTucked)) overBottom(P, under);
-    const tuck = slot === 'top' && pieces.tucked ? tuckInto(P, near, under ?? concat(gparts.filter((g) => g.bottom).map((g) => g.mesh.positions)), frame(), !!pieces.halfTucked) : undefined;
+    const tuckIn = slot === 'top' && pieces.tucked ? (underMesh ?? concatMesh(gparts.filter((g) => g.bottom).map((g) => g.mesh))) : undefined;
+    const tuck = tuckIn ? tuckInto(P, near, tuckIn.positions, frame(), !!pieces.halfTucked, tuckIn, m) : undefined;
     // An outer layer: outside everything worn under it.
     if (slot === 'outer') overInner(P, near, [...dressed, ...gparts.filter((g) => g.top || g.bottom).map((g) => g.mesh.positions)], frame());
     // A generated bottom under a sewn top or dress (shorts, their drawstring; briefs): where the top covers it, it is
@@ -648,9 +978,15 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       if (skirtArray && !mix && skirtArray.length === hang.length) hang.forEach((x, i) => (hang[i] = x * (skirtArray[i] / 255)));
       if (pOutfit.meta.sewn) {
         // A sewn piece drapes with the pose (three/skirt-legs.ts) all the way round below the hips, its edges that keep
-        // their own skin too (a slit's), so the drape doesn't tear it from them.
+        // their own skin too (a slit's), so the drape doesn't tear it from them. The legs push all of it off them as they
+        // move, coming in over a few centimetres below the hip joints: where it keeps some of its own skin (a narrow
+        // skirt held to the leg in front of it, a slit's edges) a thigh stepping forward would otherwise come through it
+        // by the share it keeps. The push only acts where a leg reaches the cloth, so at rest nothing moves.
         const hipY = bodyJoint('upperleg01.L____head')[1];
-        for (let i = 0; i < hang.length; i++) if (m.positions[i * 3 + 1] < hipY) hang[i] = Math.max(hang[i], 0.002);
+        for (let i = 0; i < hang.length; i++) {
+          const y = m.positions[i * 3 + 1];
+          if (y < hipY) hang[i] = Math.max(hang[i], 0.002, smooth((hipY - y) / SEWN_PUSH_IN));
+        }
         drape = true;
       }
       m = { ...m, hang };
@@ -675,7 +1011,8 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
         for (const g of tops) { g.mesh.positions.set(all.subarray(at, at + g.mesh.positions.length)); at += g.mesh.positions.length; }
       }
     }
-    if (slot === 'outer') cover = { outer: m, at: outerCover(m, frame()) };
+    // An outer layer cut through (an open crochet, its material a mask) hides nothing under it: it shows in the holes.
+    if (slot === 'outer' && outfit.material?.alpha !== 'mask') cover = { outer: m, at: outerCover(m, frame()) };
     else dressed.push(m.positions);
     const outfitMesh = hd ? subdivide(m) : m;
     outfitMeshes.push(outfitMesh);
@@ -688,7 +1025,13 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     if (slot !== 'outer' && slot !== 'bottom') dressedParts.push(parts.length);
     // Sewn cloth's inside (seen through a hem, a cuff or a hood) is in its own shade.
     const inside = pOutfit.meta.sewn && mat.doubleSided ? { inside: INSIDE_SHADE } : {};
-    parts.push([outfitMesh, slot ? { ...mat, name: SLOT_NAMES[slot], ...inside } : { ...mat, name: 'Outfit', ...look, ...inside }]);
+    // A sewn piece in a chosen colour (garmentStyles[<id>].color): its grey copy dyed, as an outfit's is.
+    const pieceId = slot === 'bottom' ? p.bottom : slot === 'outer' ? p.jacket : slot ? p.top : undefined;
+    const dyeTo = pieceId && pOutfit.meta.sewn ? pieces.styles[pieceId]?.color : undefined;
+    const dyed = dyeTo && am.dye && am.dye !== am.diffuse ? { map: am.dye, color: dyeTo } : {};
+    if (slot === 'bottom') { bottomAt = parts.length; bottomLoops = pOutfit.arrays.loops as Uint8Array | undefined; }
+    if (slot === 'dress') { dressMesh = m; dressAt = parts.length; }
+    parts.push([outfitMesh, slot ? { ...mat, name: SLOT_NAMES[slot], ...inside, ...dyed } : { ...mat, name: 'Outfit', ...look, ...inside }]);
   }
   // Under an outer layer: the top it covers is hidden, and what is left (round its open edges) moves with it. A bottom
   // is left whole: it shows in an open front, and round the hips the outer hangs clear of it.
@@ -719,6 +1062,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     if (again.length === (parts[bodyAt + 1]?.[1].name === 'Mouth' ? 2 : 1)) again.forEach((e, k) => (parts[bodyAt + k] = e));
   }
   // A pack's glasses, belt or bag worn on the body (one carried in the hand is held once the rig is built).
+  let trunkSkin: Float32Array | undefined;
   for (const id of p.accessories) {
     const slot = id.includes('/') ? packSlot(id) : undefined;
     if (slot !== 'glasses' && slot !== 'belt' && slot !== 'bag') continue;
@@ -731,14 +1075,67 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       // A belt goes round the bottom's waistband and moves with it; a bag worn on the body goes over everything and
       // moves with the trunk.
       const P = m.positions, near = new Int32Array(P.length / 3), grid = frame().grid;
+      const skinOff = (i: number) => grid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.d ?? 0;
+      const bag = slot === 'bag' ? { ...bagPieces(m, skinOff), rest: sewnRest(px, lib) } : undefined;
+      // Its straps are pulled taut, so a strap crosses a hollow (between the breasts) instead of dipping into it; the
+      // skin and clothes then lift it.
+      if (bag && bag.rest.length === P.length) {
+        const N = frame().normals;
+        tautStraps(P, bag.rest, bag.at, bag.piece, (i) => { const v = grid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v ?? 0; return [N[v * 3], N[v * 3 + 1], N[v * 3 + 2]]; });
+      }
+      const firstStiff = bag && keepShape(m, bag.rest, bag.at, skinOff);
       for (let i = 0; i < near.length; i++) near[i] = grid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v ?? -1;
       const cloth = [...dressed, ...gparts.filter((g) => g.top || g.bottom).map((g) => g.mesh.positions), ...(slot === 'bag' && cover ? [cover.outer.positions] : [])];
-      const bottom = underMesh ?? gparts.filter((g) => g.bottom).map(gpartMesh)[0];
+      // A bag's straps lie on the trunk's skin too, where nothing covers it.
+      if (slot === 'bag') cloth.push(trunkSkin ??= Float32Array.from([...Array(coords.length / 3).keys()].filter((v) => TRUNK.includes(regions[v])).flatMap((v) => [coords[v * 3], coords[v * 3 + 1], coords[v * 3 + 2]])));
+      // A belt over a dress goes round the dress at the natural waist, where a dress is belted, not low on the hips in
+      // the waistband of whatever is worn under it.
+      const onDress = slot === 'belt' && dressMesh;
+      const bottom = onDress ? undefined : underMesh ?? gparts.filter((g) => g.bottom).map(gpartMesh)[0];
+      if (onDress && dressMesh) {
+        toWaist(P, coords, regions);
+        // The belt draws the dress in to it: the cloth round it (and fading out above and below) no further out than
+        // the belt's inside, never in onto the skin.
+        if (cinch(dressMesh.positions, P, coords, regions) && hd && dressAt >= 0) {
+          const at = outfitMeshes.indexOf(parts[dressAt][0]);
+          parts[dressAt] = [subdivide(dressMesh), parts[dressAt][1]];
+          if (at >= 0) outfitMeshes[at] = parts[dressAt][0];
+        }
+      }
       // A belt over a bottom sits in its waistband, under a top worn out over it; otherwise it goes over the cloth.
-      if (slot === 'belt' && bottom) intoWaistband(P, bottom.positions, cloth.filter((c) => c !== bottom.positions && c !== under));
-      else if (cloth.length) overInner(P, near, cloth, frame());
+      if (slot === 'belt' && bottom) {
+        // Its loops moved out over the belt: a smoothed copy of the bottom, made before, is made again from them.
+        if (intoWaistband(P, bottom.positions, cloth.filter((c) => c !== bottom.positions && c !== under), bottom === underMesh ? bottomLoops : undefined) && hd && bottom === underMesh && bottomAt >= 0) {
+          const at = outfitMeshes.indexOf(parts[bottomAt][0]);
+          parts[bottomAt] = [subdivide(bottom), parts[bottomAt][1]];
+          if (at >= 0) outfitMeshes[at] = parts[bottomAt][0];
+        }
+      }
+      // A bag's straps go over loose cloth too, standing well off the body, each across its width as one.
+      else if (cloth.length) {
+        if (onDress) for (let i = 0; i < near.length; i++) near[i] = grid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v ?? -1;
+        overInner(P, near, cloth, frame(), 0.06, ...(slot === 'bag' ? [1.5, 1.5, 0.45] : onDress ? [0.6] : []));
+      }
+      // Over the clothes each point moved out on its own; the bag's own pieces then move out as one again (its straps
+      // stay over the clothes).
+      const stiff = bag && cloth.length ? keepShape(m, bag.rest, bag.at, skinOff, false) : firstStiff;
       if (slot === 'belt' && m.skin && bottom?.skin) m = { ...m, skin: followLayer(m, m.skin, { positions: bottom.positions, skin: bottom.skin }) };
-      else if (slot === 'bag') m = rigidOn(m, (v) => regions[v] === REGION.torso);
+      else if (onDress && m.skin && dressMesh?.skin) m = { ...m, skin: followLayer(m, m.skin, { positions: dressMesh.positions, skin: dressMesh.skin }) };
+      else if (slot === 'bag') {
+        // The bag moves with the trunk as one; its straps bend with the body under them, easing into the bag's move
+        // where they join it.
+        const own = m.skin, held = rigidOn(m, (v) => regions[v] === REGION.torso);
+        m = own && stiff && held.skin ? { ...m, skin: followLayer(m, own, { positions: m.positions, skin: held.skin }, 0.3, stiff) } : held;
+        // Straps over clothes move with the clothes under them, as a belt does with its bottom, so a loose shirt
+        // doesn't swing out over them.
+        const worn = outfitMeshes.filter((o) => o.skin);
+        if (stiff && m.skin && worn.length) {
+          const Q = concat(worn.map((o) => o.positions)), j = new Uint16Array(Q.length / 3 * 4), w = new Float32Array(Q.length / 3 * 4);
+          let at = 0;
+          for (const o of worn) { j.set(o.skin!.j, at * 4); w.set(o.skin!.w, at * 4); at += o.positions.length / 3; }
+          m = { ...m, skin: followLayer(m, m.skin, { positions: Q, skin: { j, w } }, 0.4, stiff.map((x) => 1 - x)) };
+        }
+      }
       if (slot === 'belt') m = underOuter(m);
     }
     parts.push([hd ? subdivide(m) : m, { ...toMaterial(item.material!), name: slot === 'glasses' ? 'Glasses' : slot === 'belt' ? 'Belt' : 'Bag' }]);
@@ -748,15 +1145,18 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   if (hatMesh && hat?.file?.startsWith('packs/')) hatMesh = rigidOn(hatMesh, skull);
   // Lowest point of anything covering the crown: hair above it is trimmed.
   let brim = Infinity;
-  for (const m of [hatMesh, ...gparts.filter((g) => g.headwear).map((g) => g.mesh)])
-    if (m) for (let i = 1; i < m.positions.length; i += 3) brim = Math.min(brim, m.positions[i]);
+  const covers = [hatMesh, ...gparts.filter((g) => g.headwear).map((g) => g.mesh)].filter((m): m is PolyMesh => !!m);
+  for (const m of covers) for (let i = 1; i < m.positions.length; i += 3) brim = Math.min(brim, m.positions[i]);
   if (pHair && hair && !gparts.some((g) => g.hidesHair)) {
     const mat = toMaterial(hair.material!);
     let m = proxyMesh(pHair, coords, bskin, faceD);
     if (brim < Infinity) {
       const P = m.positions;
-      m = compact(m, (_, c) => c.reduce((s, v) => s + P[v * 3 + 1], 0) / c.length < brim + 0.05);
+      m = tuckUnder(compact(m, (_, c) => c.some((v) => P[v * 3 + 1] < brim + 0.12 / DM)), covers, brim);
     }
+    // Long hair lies over a sewn jacket or top rather than through it.
+    const cloth = [sewnOuterMesh, sewnTopMesh].filter((c): c is PolyMesh => !!c).map((c) => c.positions);
+    if (cloth.length) hairOverCloth(m, cloth, coords, bodyNormals, fv, new VertexGrid(coords, (v) => regions[v] !== 255), 0.006 / DM);
     // A chosen colour dyes the hair's grey copy (keeping its strands); white keeps the hair as made.
     const dyed = hair.material?.dye && p.hairTint.toLowerCase() !== '#ffffff';
     parts.push([m, { ...mat, name: 'Hair', ...(dyed ? { map: hair.material!.dye, color: p.hairTint } : { color: tint(mat.color, p.hairTint) }), doubleSided: true }]);
@@ -765,7 +1165,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     let m = hm;
     if (brim < Infinity) {
       const P = m.positions;
-      m = compact(m, (_, c) => c.reduce((s, v) => s + P[v * 3 + 1], 0) / c.length < brim + 0.05);
+      m = tuckUnder(compact(m, (_, c) => c.some((v) => P[v * 3 + 1] < brim + 0.12 / DM)), covers, brim);
     }
     if (m.faceSizes.length) parts.push([skinTo(m, skull), mat]);
   }
@@ -1217,6 +1617,212 @@ function neighbours(m: PolyMesh): { deg: Uint32Array; nb: Uint32Array } {
 }
 
 /**
+ * A bag worn on the body: which of its points are on its pieces standing off the body (the bag itself, a pocket, a grab
+ * handle; most of their points over `far`, decimetres, from the skin), not on pieces lying on it (straps).
+ */
+function bagPieces(m: PolyMesh, off: (i: number) => number, far = 0.3): { at: Uint8Array; piece: Int32Array } {
+  const n = m.positions.length / 3, par = Int32Array.from({ length: n }, (_, i) => i), out = new Uint8Array(n);
+  const find = (x: number): number => (par[x] === x ? x : (par[x] = find(par[x])));
+  for (let f = 0, c = 0; f < m.faceSizes.length; c += m.faceSizes[f], f++)
+    for (let k = 1; k < m.faceSizes[f]; k++) par[find(m.faceVerts[c + k])] = find(m.faceVerts[c]);
+  const parts = new Map<number, number[]>();
+  for (let i = 0; i < n; i++) (parts.get(find(i)) ?? parts.set(find(i), []).get(find(i))!).push(i);
+  for (const vs of parts.values()) {
+    const d = vs.map(off).sort((a, b) => a - b);
+    if (d[d.length >> 1] > far) for (const v of vs) out[v] = 1;
+  }
+  return { at: out, piece: Int32Array.from({ length: n }, (_, i) => find(i)) };
+}
+
+const TRUNK: readonly number[] = [REGION.neck, REGION.torso, REGION.hips];
+
+/** A belt (points B) drawing cloth (points Q, decimetres) in to it: round the belt's band each cloth point lies no
+ * further out from the trunk's middle than the belt's inside in its direction (less a little for the cloth), never
+ * nearer the trunk than its own outline plus a little, fading out over 2 cm above and below the band. Returns whether
+ * any point moved. */
+function cinch(Q: Float32Array, B: Float32Array, coords: Float32Array, regions: Uint8Array) {
+  const N = 48, n = B.length / 3;
+  let y0 = Infinity, y1 = -Infinity, cx = 0, cz = 0;
+  for (let i = 0; i < n; i++) { y0 = Math.min(y0, B[i * 3 + 1]); y1 = Math.max(y1, B[i * 3 + 1]); cx += B[i * 3] / n; cz += B[i * 3 + 2] / n; }
+  const bin = (x: number, z: number) => Math.floor((((Math.atan2(x - cx, z - cz) / (2 * Math.PI)) % 1) + 1) % 1 * N) % N;
+  const inner = new Float32Array(N).fill(Infinity), body = new Float32Array(N);
+  for (let i = 0; i < n; i++) { const k = bin(B[i * 3], B[i * 3 + 2]); inner[k] = Math.min(inner[k], Math.hypot(B[i * 3] - cx, B[i * 3 + 2] - cz)); }
+  for (let v = 0; v < regions.length; v++) {
+    if ((regions[v] !== REGION.torso && regions[v] !== REGION.hips) || coords[v * 3 + 1] < y0 - 0.2 || coords[v * 3 + 1] > y1 + 0.2) continue;
+    const k = bin(coords[v * 3], coords[v * 3 + 2]); body[k] = Math.max(body[k], Math.hypot(coords[v * 3] - cx, coords[v * 3 + 2] - cz));
+  }
+  for (let k = 0; k < N; k++) if (inner[k] === Infinity) inner[k] = Math.min(inner[(k + N - 1) % N], inner[(k + 1) % N]);
+  const fade = 0.2, sm = (t: number) => t * t * (3 - 2 * t);
+  let moved = false;
+  for (let i = 0; i < Q.length / 3; i++) {
+    const y = Q[i * 3 + 1], t = y < y0 ? 1 - (y0 - y) / fade : y > y1 ? 1 - (y - y1) / fade : 1;
+    if (t <= 0) continue;
+    const dx = Q[i * 3] - cx, dz = Q[i * 3 + 2] - cz, r = Math.hypot(dx, dz), k = bin(Q[i * 3], Q[i * 3 + 2]);
+    if (inner[k] === Infinity || !r) continue;
+    const want = Math.max(inner[k] - 0.02, body[k] + 0.03);
+    if (r <= want) continue;
+    const nr = r - (r - want) * sm(t);
+    Q[i * 3] = cx + (dx * nr) / r; Q[i * 3 + 2] = cz + (dz * nr) / r; moved = true;
+  }
+  return moved;
+}
+
+/** Moves a belt (points P, decimetres) up or down to the body's natural waist: the narrowest height of the trunk
+ * between the hips and the ribs. Each point keeps its distance out from the trunk, round the trunk's own outline at
+ * either height (in 48 directions round its middle). */
+function toWaist(P: Float32Array, coords: Float32Array, regions: Uint8Array) {
+  const trunk: number[] = [];
+  for (let v = 0; v < regions.length; v++) if (regions[v] === REGION.torso || regions[v] === REGION.hips) trunk.push(v);
+  const N = 48, slab = 0.12;
+  const ring = (y: number) => {
+    let cx = 0, cz = 0, n = 0;
+    for (const v of trunk) if (Math.abs(coords[v * 3 + 1] - y) < slab) { cx += coords[v * 3]; cz += coords[v * 3 + 2]; n++; }
+    if (!n) return undefined;
+    cx /= n; cz /= n;
+    const r = new Float32Array(N);
+    for (const v of trunk) {
+      if (Math.abs(coords[v * 3 + 1] - y) >= slab) continue;
+      const dx = coords[v * 3] - cx, dz = coords[v * 3 + 2] - cz, k = Math.floor((((Math.atan2(dx, dz) / (2 * Math.PI)) % 1) + 1) % 1 * N) % N;
+      r[k] = Math.max(r[k], Math.hypot(dx, dz));
+    }
+    // Gaps (between the legs low on the hips) filled from either side, however wide.
+    for (let pass = 0; pass < N && r.some((x) => !x); pass++) for (let k = 0; k < N; k++) if (!r[k]) r[k] = Math.max(r[(k + N - 1) % N], r[(k + 1) % N]);
+    let girth = 0;
+    for (let k = 0; k < N; k++) girth += r[k];
+    return { cx, cz, r, girth };
+  };
+  let lo = Infinity, hi = -Infinity, yb = 0;
+  for (const v of trunk) { const y = coords[v * 3 + 1]; if (regions[v] === REGION.hips) lo = Math.min(lo, y); if (regions[v] === REGION.torso) hi = Math.max(hi, y); }
+  const n = P.length / 3;
+  for (let i = 0; i < n; i++) yb += P[i * 3 + 1] / n;
+  // The narrowest ring from a fifth to half the way from the bottom of the hips to the top of the torso.
+  let yw = yb, best = Infinity;
+  for (let t = 0.2; t <= 0.5; t += 0.01) {
+    const y = lo + t * (hi - lo), r = ring(y);
+    if (r && r.girth < best) { best = r.girth; yw = y; }
+  }
+  const a = ring(yb), b = ring(yw);
+  if (!a || !b || Math.abs(yw - yb) < 0.05) return;
+  const at = (r: Float32Array, th: number) => { const f = ((((th / (2 * Math.PI)) % 1) + 1) % 1) * N, k = Math.floor(f) % N, u = f - Math.floor(f); return r[k] * (1 - u) + r[(k + 1) % N] * u; };
+  for (let i = 0; i < n; i++) {
+    const dx = P[i * 3] - a.cx, dz = P[i * 3 + 2] - a.cz, th = Math.atan2(dx, dz), d = Math.hypot(dx, dz);
+    const rr = Math.max(0, d - at(a.r, th) + at(b.r, th));
+    P[i * 3] = b.cx + Math.sin(th) * rr; P[i * 3 + 2] = b.cz + Math.cos(th) * rr; P[i * 3 + 1] += yw - yb;
+  }
+}
+
+/**
+ * A worn bag's straps (points not on `bag`) pulled taut: over `rounds`, each point moves towards where the average move
+ * of its strap's points within `r` (decimetres) of it as made would take it, but never in towards the body (`normalAt`
+ * a point: the outward normal of the skin under it). A strap so lifts out of a hollow onto the chord across it, and its
+ * sideways wanders straighten, while it still rests on what stands out under it.
+ */
+function tautStraps(P: Float32Array, rest: Float32Array, bag: Uint8Array, piece: Int32Array, normalAt: (i: number) => number[], r = 2.5, rounds = 10) {
+  const n = P.length / 3, byPiece = new Map<number, number[]>();
+  for (let i = 0; i < n; i++) if (!bag[i]) (byPiece.get(piece[i]) ?? byPiece.set(piece[i], []).get(piece[i])!).push(i);
+  for (const vs of byPiece.values()) {
+    // Each point's neighbours along its strap as made, with their weights.
+    const nb = vs.map((i) => {
+      const js: number[] = [], ws: number[] = [];
+      for (const j of vs) {
+        const d = Math.hypot(rest[j * 3] - rest[i * 3], rest[j * 3 + 1] - rest[i * 3 + 1], rest[j * 3 + 2] - rest[i * 3 + 2]);
+        if (d < r) { js.push(j); ws.push((1 - d / r) ** 2); }
+      }
+      return { js, ws, sum: ws.reduce((a, b) => a + b, 0) };
+    });
+    for (let round = 0; round < rounds; round++) {
+      const next = new Float32Array(vs.length * 3);
+      vs.forEach((i, a) => {
+        const { js, ws, sum } = nb[a], step = [0, 0, 0];
+        for (let t = 0; t < js.length; t++) for (let k = 0; k < 3; k++) step[k] += (P[js[t] * 3 + k] - rest[js[t] * 3 + k]) * ws[t] / sum;
+        for (let k = 0; k < 3; k++) step[k] += rest[i * 3 + k] - P[i * 3 + k];
+        const N = normalAt(i), inward = step[0] * N[0] + step[1] * N[1] + step[2] * N[2];
+        for (let k = 0; k < 3; k++) next[a * 3 + k] = P[i * 3 + k] + step[k] - Math.min(0, inward) * N[k];
+      });
+      vs.forEach((i, a) => { for (let k = 0; k < 3; k++) P[i * 3 + k] = next[a * 3 + k]; });
+    }
+  }
+}
+
+/**
+ * The turn (a 3x3 matrix, rows) best carrying points `vs` of `a` (about `ca`) onto the same points of `b` (about `cb`),
+ * by Horn's quaternion method, limited to `most` radians.
+ */
+function bestTurn(vs: number[], a: Float32Array, ca: number[], b: Float32Array, cb: number[], most: number): number[] {
+  const S = new Array(9).fill(0);
+  for (const v of vs) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) S[i * 3 + j] += (a[v * 3 + i] - ca[i]) * (b[v * 3 + j] - cb[j]);
+  const [xx, xy, xz, yx, yy, yz, zx, zy, zz] = S;
+  const N = [
+    [xx + yy + zz, yz - zy, zx - xz, xy - yx],
+    [yz - zy, xx - yy - zz, xy + yx, zx + xz],
+    [zx - xz, xy + yx, -xx + yy - zz, yz + zy],
+    [xy - yx, zx + xz, yz + zy, -xx - yy + zz],
+  ];
+  // The largest eigenvector by power iteration, shifted so every eigenvalue is positive.
+  const shift = Math.hypot(...N.flat());
+  let q = [1, 0, 0, 0];
+  for (let it = 0; it < 60; it++) {
+    const r = N.map((row, i) => row.reduce((t, x, j) => t + x * q[j], 0) + shift * q[i]);
+    const l = Math.hypot(...r);
+    if (!l) break;
+    q = r.map((x) => x / l);
+  }
+  if (q[0] < 0) q = q.map((x) => -x);
+  const half = Math.acos(Math.min(1, q[0]));
+  if (half * 2 > most) {
+    const k = Math.sin(most / 2) / (Math.sin(half) || 1);
+    q = [Math.cos(most / 2), q[1] * k, q[2] * k, q[3] * k];
+  }
+  const [w, x, y, z] = q;
+  return [
+    1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y),
+    2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x),
+    2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y),
+  ];
+}
+
+/**
+ * A bag worn on the body keeps its shape: its pieces standing off the body (`bag`, from bagPieces) move as one, to
+ * where the fit to this body takes their points nearest the body, turned and scaled as those turn and spread, instead of bending
+ * with the body under them. Its straps follow the body point by point, except where they join the bag: within `join`
+ * (decimetres) of it as made they move with it, easing into following the body over the next `ease` (unless `straps`
+ * is false: then only the bag moves). Returns how far
+ * each point moves with the bag (1 on it, easing to 0 along a strap).
+ */
+function keepShape(m: PolyMesh, rest: Float32Array, bag: Uint8Array, off: (i: number) => number, straps = true, join = 0.3, ease = 1.5, turn = 0.6): Float32Array | undefined {
+  const P = m.positions, n = P.length / 3;
+  if (rest.length !== P.length) return;
+  const fixed: number[] = [], loose: number[] = [];
+  for (let i = 0; i < n; i++) (bag[i] ? fixed : loose).push(i);
+  if (!fixed.length) return;
+  // The bag's points nearest the body (the quarter of them closest to the skin) place and size it: their fit follows
+  // the body closely, while points far off it drift.
+  const offs = new Map(fixed.map((v) => [v, off(v)]));
+  const lim = [...offs.values()].sort((a, b) => a - b)[Math.max(0, (fixed.length >> 2) - 1)];
+  const near = fixed.filter((v) => offs.get(v)! <= lim), c0 = [0, 0, 0], c1 = [0, 0, 0];
+  for (const v of near) for (let k = 0; k < 3; k++) { c0[k] += rest[v * 3 + k] / near.length; c1[k] += P[v * 3 + k] / near.length; }
+  let s0 = 0, s1 = 0;
+  for (const v of near) for (let k = 0; k < 3; k++) { s0 += (rest[v * 3 + k] - c0[k]) ** 2; s1 += (P[v * 3 + k] - c1[k]) ** 2; }
+  const s = Math.min(1.15, Math.max(0.8, s0 > 0 ? Math.sqrt(s1 / s0) : 1));
+  // It turns as those points turn (as far as `turn`, radians), so it lies on the body under it as it did as made.
+  const R = bestTurn(near, rest, c0, P, c1, turn);
+  const to = (v: number, k: number) => {
+    const a = rest[v * 3] - c0[0], b = rest[v * 3 + 1] - c0[1], c = rest[v * 3 + 2] - c0[2];
+    return c1[k] + (R[k * 3] * a + R[k * 3 + 1] * b + R[k * 3 + 2] * c) * s;
+  };
+  const stiff = new Float32Array(n);
+  for (const v of fixed) { stiff[v] = 1; for (let k = 0; k < 3; k++) P[v * 3 + k] = to(v, k); }
+  for (const i of loose) {
+    let best = Infinity;
+    for (const v of fixed) best = Math.min(best, Math.hypot(rest[v * 3] - rest[i * 3], rest[v * 3 + 1] - rest[i * 3 + 1], rest[v * 3 + 2] - rest[i * 3 + 2]));
+    const w = Math.min(1, Math.max(0, 1 - (best - join) / ease)), e = w * w * (3 - 2 * w);
+    stiff[i] = e;
+    if (straps && e > 0) for (let k = 0; k < 3; k++) P[i * 3 + k] += (to(i, k) - P[i * 3 + k]) * e;
+  }
+  return stiff;
+}
+
+/**
  * A sewn garment's points at rest, which smoothFit measures its fit on this body from: the garment as sewn (its `rest`
  * array, measured on the body it was sewn on), or else as fitted to the base mesh.
  */
@@ -1231,6 +1837,7 @@ function sewnRest(px: Pack<ProxyMeta>, lib: AssetLibrary): Float32Array {
  * seam's front and back over full hips) then stay together, while the garment's own folds, the same on every body,
  * stay as they are.
  */
+
 function smoothFit(m: PolyMesh, rest: Float32Array, rounds = 8) {
   const P = m.positions, n = P.length / 3, { deg, nb } = neighbours(m);
   let D = new Float32Array(P.length);
@@ -1352,8 +1959,8 @@ function layerSkin(m: PolyMesh, skin: Skin, R = 0.25): Skin {
  * move worked out for one layer of cloth so carries the layers lying on it.
  */
 function spreadMax(P: Float32Array, val: Float32Array, r0 = 0.06, R = 0.15): Float32Array {
-  const n = val.length, cells = new Map<string, number[]>(), out = new Float32Array(n);
-  const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
+  const n = val.length, cells = new Map<number, number[]>(), out = new Float32Array(n);
+  const key = (x: number, y: number, z: number) => ((x + 1024) * 2048 + (y + 1024)) * 2048 + (z + 1024);
   for (let i = 0; i < n; i++) {
     if (val[i] <= 0) continue;
     const k = key(Math.floor(P[i * 3] / R), Math.floor(P[i * 3 + 1] / R), Math.floor(P[i * 3 + 2] / R));
@@ -1371,7 +1978,7 @@ function spreadMax(P: Float32Array, val: Float32Array, r0 = 0.06, R = 0.15): Flo
       if (!list) continue;
       for (const j of list) {
         if (val[j] <= best) continue;
-        const d = Math.hypot(P[j * 3] - x, P[j * 3 + 1] - y, P[j * 3 + 2] - z);
+        const dx = P[j * 3] - x, dy = P[j * 3 + 1] - y, dz = P[j * 3 + 2] - z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
         const w = d <= r0 ? 1 : d >= R ? 0 : 1 - (d - r0) / (R - r0);
         best = Math.max(best, val[j] * w);
       }
@@ -1382,17 +1989,107 @@ function spreadMax(P: Float32Array, val: Float32Array, r0 = 0.06, R = 0.15): Flo
 }
 
 /**
+ * Draws close-fitting cloth in to `gap` (decimetres) off the skin: points within 2.5 cm of it (by their nearest skin
+ * point, along its normal), fading out from 1.5 cm. The cloth within 6 mm of a point moves by the same amount, the
+ * closest layer's (a band's facing, under its outside, stays under it), and the moves are averaged along the cloth so
+ * it goes in as one sheet. `short` (the lift's, clearance less the offset) is brought up to date.
+ */
+function hugSkin(P: Float32Array, near: Int32Array, coords: Float32Array, normals: Float32Array, m: PolyMesh, gap: number, short: Float32Array, clear: number) {
+  const n = near.length, reach = 0.25, fade = 0.1, off = new Float32Array(n).fill(Infinity);
+  for (let i = 0; i < n; i++) {
+    const v = near[i];
+    if (v < 0) continue;
+    let d = 0;
+    for (let k = 0; k < 3; k++) d += (P[i * 3 + k] - coords[v * 3 + k]) * normals[v * 3 + k];
+    off[i] = d;
+  }
+  // The least offset within 6 mm: the innermost layer there.
+  const R = 0.06, cells = new Map<number, number[]>(), cellKey = (x: number, y: number, z: number) => ((x + 1024) * 2048 + (y + 1024)) * 2048 + (z + 1024);
+  const key = (x: number, y: number, z: number) => cellKey(Math.floor(x / R), Math.floor(y / R), Math.floor(z / R));
+  for (let i = 0; i < n; i++) if (Number.isFinite(off[i])) { const k = key(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); let c = cells.get(k); if (!c) cells.set(k, (c = [])); c.push(i); }
+  const inner = Float32Array.from(off);
+  for (let i = 0; i < n; i++) {
+    if (!Number.isFinite(off[i])) continue;
+    const cx = Math.floor(P[i * 3] / R), cy = Math.floor(P[i * 3 + 1] / R), cz = Math.floor(P[i * 3 + 2] / R);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
+      for (const j of cells.get(cellKey(cx + a, cy + b, cz + c)) ?? []) {
+        if (off[j] >= inner[i]) continue;
+        const dx = P[j * 3] - P[i * 3], dy = P[j * 3 + 1] - P[i * 3 + 1], dz = P[j * 3 + 2] - P[i * 3 + 2];
+        if (dx * dx + dy * dy + dz * dz <= R * R) inner[i] = off[j];
+      }
+    }
+  }
+  let D = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const v = near[i], d = inner[i];
+    if (v < 0 || !Number.isFinite(d) || d <= gap || d >= reach) continue;
+    const w = Math.min(1, (reach - d) / fade), by = (gap - d) * w * w * (3 - 2 * w);
+    for (let k = 0; k < 3; k++) D[i * 3 + k] = by * normals[v * 3 + k];
+  }
+  const { deg, nb } = neighbours(m);
+  for (let r = 0; r < 8; r++) {
+    const D2 = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const k = deg[i + 1] - deg[i];
+      for (let d = 0; d < 3; d++) {
+        let a = 0;
+        for (let e = deg[i]; e < deg[i + 1]; e++) a += D[nb[e] * 3 + d];
+        D2[i * 3 + d] = k ? D[i * 3 + d] * 0.5 + (a / k) * 0.5 : D[i * 3 + d];
+      }
+    }
+    D = D2;
+  }
+  for (let i = 0; i < n; i++) {
+    const v = near[i];
+    if (v < 0) continue;
+    let along = 0;
+    for (let k = 0; k < 3; k++) { P[i * 3 + k] += D[i * 3 + k]; along += D[i * 3 + k] * normals[v * 3 + k]; }
+    if (Number.isFinite(off[i])) short[i] = Math.max(0, clear - (off[i] + along));
+  }
+}
+
+/**
  * Lifts cloth points that sit closer to the skin than the clearance (`short`, decimetres each) along the body normal,
  * and moves the cloth round them by the same amount (fully within 6 mm, fading out by 15 mm). Layers stay in order: a
- * turned hem's facing, which lies under the outside, never comes up through it.
+ * turned hem's facing, which lies under the outside, never comes up through it. Given the piece's mesh and `rounds`,
+ * the lifts are also averaged along its cloth.
  */
-function liftLayers(P: Float32Array, short: Float32Array, near: Int32Array, normals: Float32Array) {
-  const push = spreadMax(P, short);
-  for (let i = 0; i < push.length; i++) {
+function liftLayers(P: Float32Array, short: Float32Array, near: Int32Array, normals: Float32Array, m?: PolyMesh, rounds = 0) {
+  const push = spreadMax(P, short), n = push.length;
+  let D = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
     const v = near[i];
     if (v < 0 || push[i] <= 0) continue;
-    for (let k = 0; k < 3; k++) P[i * 3 + k] += push[i] * normals[v * 3 + k];
+    for (let k = 0; k < 3; k++) D[i * 3 + k] = push[i] * normals[v * 3 + k];
   }
+  if (m && rounds) {
+    // Each point's own lift goes along its nearest skin point's normal, and neighbours along the cloth take different
+    // skin points: lifted a few millimetres, a band's top edge comes out a millimetre zigzag. The lifts are averaged
+    // along the cloth (`rounds`, the piece's liftSmooth), so it moves off the skin as one sheet; no point ends lifted
+    // less along its own normal than it asked (a tucked top laid under the band would come through it).
+    const { deg, nb } = neighbours(m);
+    for (let r = 0; r < rounds; r++) {
+      const D2 = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        const k = deg[i + 1] - deg[i];
+        for (let d = 0; d < 3; d++) {
+          let a = 0;
+          for (let e = deg[i]; e < deg[i + 1]; e++) a += D[nb[e] * 3 + d];
+          D2[i * 3 + d] = k ? D[i * 3 + d] * 0.5 + (a / k) * 0.5 : D[i * 3 + d];
+        }
+      }
+      D = D2;
+    }
+    for (let i = 0; i < n; i++) {
+      const v = near[i];
+      if (v < 0 || push[i] <= 0) continue;
+      let along = 0;
+      for (let k = 0; k < 3; k++) along += D[i * 3 + k] * normals[v * 3 + k];
+      const need = push[i] - along;
+      if (need > 0) for (let k = 0; k < 3; k++) D[i * 3 + k] += need * normals[v * 3 + k];
+    }
+  }
+  for (let i = 0; i < P.length; i++) P[i] += D[i];
 }
 
 /**
@@ -1404,15 +2101,14 @@ function followShoes(m: PolyMesh, shoe: PolyMesh) {
   let top = -Infinity;
   for (let i = 1; i < S.length; i += 3) top = Math.max(top, S[i]);
   const acc = new Map<number, number>();
+  let grid: VertexGrid | undefined;
   for (let i = 0; i < P.length / 3; i++) {
     const y = P[i * 3 + 1];
     if (y > top + fade) continue;
-    let best = -1, bd = Infinity;
-    for (let v = 0; v < S.length / 3; v++) {
-      const d = (S[v * 3] - P[i * 3]) ** 2 + (S[v * 3 + 1] - y) ** 2 + (S[v * 3 + 2] - P[i * 3 + 2]) ** 2;
-      if (d < bd) { bd = d; best = v; }
-    }
-    if (best < 0 || bd > 1) continue;  // more than 1 dm from the shoe
+    grid ??= new VertexGrid(S, () => true);
+    const near = grid.closest(P[i * 3], y, P[i * 3 + 2], 1);  // none more than 1 dm from the shoe
+    if (!near) continue;
+    const best = near.v;
     const f = Math.min(1, Math.max(0, (top + fade - y) / fade));
     acc.clear();
     for (let q = 0; q < 4; q++) {

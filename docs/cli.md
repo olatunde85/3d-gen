@@ -14,7 +14,7 @@ The first run downloads the character data (about 50 MB) and caches it, so later
 |---|---|
 | `ara3d export [options]` | Builds characters and writes GLB, FBX, OBJ or ZIP files |
 | `ara3d presets` | Lists the preset characters |
-| `ara3d animations [--pack <file\|address>]` | Lists the 261 animation clips by group, and those of any packs given |
+| `ara3d animations [--pack <file\|address>]` | Lists the 283 animation clips by group, and those of any packs given |
 | `ara3d props` | Lists the weapons, carried items and vehicles |
 | `ara3d new <name> [--preset P]` | Writes a starter character file to edit |
 | `ara3d schema [character\|film\|game\|lesson\|clip\|pack\|set]` | Prints a JSON schema, for editors and AI tools |
@@ -49,7 +49,7 @@ The first run downloads the character data (about 50 MB) and caches it, so later
 | `--no-animations` | Rigged, without the animation clips |
 | `--pack <file\|address>` | A [content pack](packs.md) whose animations and garments to add; repeat it for several. Its clips are `<pack>/<clip>`, and the pack's ID in `--animations` takes all of them |
 | `--outfit <id>` | Dresses every character in an outfit or outfit set, or a pack's garment, `<pack>/<garment>` |
-| `--wear <pack/garment>` | Puts a pack's garment on every character in place of what is worn in its slot; repeat it for several. A top, bottom, outer layer or dress is worn with the character's other clothes; shoes, a hat, glasses, a belt or a bag go with them. After a colon, how it is worn: `--wear street/tee:halfTucked` (`tucked`, `halfTucked`, `open`, `long`, `rolled` or `cuffed`, comma-separated; tucked or half tucked, not both) |
+| `--wear <pack/garment>` | Puts a pack's garment on every character in place of what is worn in its slot; repeat it for several. A top, bottom, outer layer or dress is worn with the character's other clothes; shoes, a hat, glasses, a belt or a bag go with them. After a colon, how it is worn: `--wear street/tee:halfTucked` (`tucked`, `halfTucked`, `open`, `long`, `rolled`, `cuffed`, `buttoned` or `unbuttoned`, comma-separated; tucked or half tucked, not both, and buttoned or unbuttoned, not both) |
 | `--root-motion` | Walks, runs and strafes move the character forward instead of playing in place |
 | `--separate-clips` | The model plus one file per clip, in a zip; clip files hold only the skeleton and animation (Unity's `model@clip` convention) |
 | `--weapon <id>` | A weapon in the hand: `rifle`, `pistol`, `sword`, `knife` or `grenade` |
@@ -59,7 +59,7 @@ The first run downloads the character data (about 50 MB) and caches it, so later
 | `--out <dir>` | Output folder; the default is `./ara3d-out` |
 | `--debug` | Adds technical details when something fails |
 
-Characters include all 261 animations unless you choose. Most games need far fewer, and files shrink a lot: the Soldier is about 28 MB as a GLB with every clip, 7 MB with `--animations walk,run,idle`, and 5 MB with `--no-animations`. A group name, such as `locomotion`, `combat`, `shooter`, `vehicles` or `emotes`, takes every clip in it.
+Characters include all 283 animations unless you choose. Most games need far fewer, and files shrink a lot: the Soldier is about 28 MB as a GLB with every clip, 7 MB with `--animations walk,run,idle`, and 5 MB with `--no-animations`. A group name, such as `locomotion`, `combat`, `shooter`, `vehicles` or `emotes`, takes every clip in it.
 
 Prop flags replace only the prop they name, so a character file's other props stay. A character with a vehicle or a separate prop is written as a zip holding the character, a `props/` folder and a README on how to line them up. If you pick a vehicle but none of its riding clips, `ara3d` suggests the clips to add.
 

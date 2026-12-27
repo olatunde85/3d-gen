@@ -278,21 +278,21 @@ export function vertexNormals(m: PolyMesh): Float32Array {
       ny += (P[a + 2] - P[b + 2]) * (P[a] + P[b]);
       nz += (P[a] - P[b]) * (P[a + 1] + P[b + 1]);
     }
-    const l = Math.hypot(nx, ny, nz) || 1;
+    const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
     nx /= l; ny /= l; nz /= l;
     for (let k = 0; k < n; k++) {
       const v = m.faceVerts[c + k] * 3;
       const p = m.faceVerts[c + ((k + n - 1) % n)] * 3, q = m.faceVerts[c + ((k + 1) % n)] * 3;
       const ax = P[p] - P[v], ay = P[p + 1] - P[v + 1], az = P[p + 2] - P[v + 2];
       const bx = P[q] - P[v], by = P[q + 1] - P[v + 1], bz = P[q + 2] - P[v + 2];
-      const cos = (ax * bx + ay * by + az * bz) / (Math.hypot(ax, ay, az) * Math.hypot(bx, by, bz) || 1);
+      const cos = (ax * bx + ay * by + az * bz) / (Math.sqrt((ax * ax + ay * ay + az * az) * (bx * bx + by * by + bz * bz)) || 1);
       const w = Math.acos(Math.max(-1, Math.min(1, cos)));
       N[v] += nx * w; N[v + 1] += ny * w; N[v + 2] += nz * w;
     }
     c += n;
   }
   for (let i = 0; i < N.length; i += 3) {
-    const l = Math.hypot(N[i], N[i + 1], N[i + 2]);
+    const l = Math.sqrt(N[i] * N[i] + N[i + 1] * N[i + 1] + N[i + 2] * N[i + 2]);
     if (l > 1e-12) { N[i] /= l; N[i + 1] /= l; N[i + 2] /= l; } else N[i + 1] = 1;
   }
   return N;

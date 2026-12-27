@@ -83,7 +83,9 @@ export function dressing(p: HumanParams): Dressing {
   const wear = (id: string) => styles[id]?.wear ?? [];
   const sewnTop = pieces && (sewnSlot(topId) === 'top' || dress) ? sewnVariant(topId, wear(topId)) : undefined;
   const sewnBottom = pieces && !dress && sewnSlot(bottomId) === 'bottom' ? sewnVariant(bottomId, wear(bottomId)) : undefined;
-  const sewnOuter = sewnSlot(jacketId) === 'outer' ? sewnVariant(jacketId, wear(jacketId)) : undefined;
+  // A shirt (a top) worn as the outer layer is worn open: its open version, which is an outer piece.
+  const asOuter = sewnSlot(jacketId) === 'top' ? sewnVariant(jacketId, [...wear(jacketId), 'open'], 'outer') : jacketId;
+  const sewnOuter = sewnSlot(asOuter) === 'outer' ? (asOuter === jacketId ? sewnVariant(jacketId, wear(jacketId)) : asOuter) : undefined;
   if (pieces && !bottom && !sewnBottom && underwear && !(top && garmentById.get(top)?.fullLength)) bottom = 'briefs';
   if (pieces && !top && !sewnTop && p.gender < 0.5 && minor) top = 'tank_top';
   const tuckedAs = wearStates(wear(topId)).find((w) => w === 'tucked' || w === 'halfTucked');
@@ -146,7 +148,7 @@ export function genTexture(lib: AssetLibrary, key: string, make: () => TexOut): 
  * `under`: a sewn top already fitted (points in decimetres), which the accessories lie on; `outer`: a sewn outer layer
  * over it, which they lie on as on a jacket.
  */
-export function buildGarments(lib: AssetLibrary, coords: Float32Array, normals: Float32Array, faceVerts: Uint32Array, d: Dressing, outfits: Record<string, FittedOutfit> = {}, under?: Float32Array, outer?: Float32Array): GPart[] {
+export function buildGarments(lib: AssetLibrary, coords: Float32Array, normals: Float32Array, faceVerts: Uint32Array, d: Dressing, outfits: Record<string, FittedOutfit> = {}, under?: Float32Array, outer?: Float32Array, underShoes?: Uint8Array, shoeGap?: Float32Array): GPart[] {
   if (!d.top && !d.jacket && !d.bottom && !d.accessories.length && !d.footwear) return [];
   const body = makeBody(coords, normals, lib.base.arrays.regions as Uint8Array, lib.base.meta.joints);
   const g: GCtx = {
@@ -156,6 +158,8 @@ export function buildGarments(lib: AssetLibrary, coords: Float32Array, normals: 
     underwear: d.underwear,
     texture: (key, make) => genTexture(lib, key, make),
     outfits,
+    underShoes,
+    shoeGap,
   };
   if (under) g.worn = Array.from({ length: under.length / 3 }, (_, i) => [under[i * 3], under[i * 3 + 1], under[i * 3 + 2]] as [number, number, number]);
   if (outer) g.jacket = Array.from({ length: outer.length / 3 }, (_, i) => [outer[i * 3], outer[i * 3 + 1], outer[i * 3 + 2]] as [number, number, number]);

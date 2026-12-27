@@ -1,16 +1,17 @@
 /**
  * One-time setup: downloads the CC0 MakeHuman source data into vendor/ and
  * builds public/assets. Cross-platform (Windows, macOS, Linux): needs only
- * Node 20+ and git.
+ * Node 20+ and git. Then fetches Ara Style's wardrobe into vendor/style and the site videos into public/media.
  *   npm run setup-assets
+ *   npm run setup-assets -- --no-style    without Ara Style's wardrobe (~360 MB)
  */
 import { spawnSync } from 'node:child_process';
-import { closeSync, cpSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, renameSync, rmSync, statSync, writeSync } from 'node:fs';
-import { dirname, join, resolve, sep } from 'node:path';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
-import { Unzip, UnzipInflate } from 'fflate';
-import { MOCAP_FILES, MOCAP_SOURCE, MOCAP_TAKES } from './mocap-takes';
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { inflateRawSync } from 'node:zlib';
+import { download, unzip } from './download';
+import { fetchStyleData } from './style-data';
+import { MOCAP_FILES, MOCAP_SOURCE, MOCAP_TAKES, STYLE100_ZIP } from './mocap-takes';
 import { EXTRA_PACKS, packUrl } from './extra-assets';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -34,59 +35,6 @@ function fetchMakeHumanData() {
   rmSync(dir, { recursive: true, force: true });
   git(['clone', '--depth', '1', '--filter=blob:none', '--sparse', MH_REPO, dir]);
   git(['-C', dir, 'sparse-checkout', 'set', 'makehuman/data']);
-}
-
-/** Download a URL to a file with progress; reuses a complete earlier download. */
-async function download(url: string, file: string) {
-  const head = await fetch(url, { method: 'HEAD' });
-  const size = Number(head.headers.get('content-length') ?? 0);
-  if (existsSync(file) && size && statSync(file).size === size) return log(`${file}: already downloaded`);
-  mkdirSync(dirname(file), { recursive: true });
-  const res = await fetch(url);
-  if (!res.ok || !res.body) throw new Error(`download failed: ${res.status} ${res.statusText} (${url})`);
-  const total = Number(res.headers.get('content-length') ?? size);
-  let got = 0, shown = -1;
-  const body = Readable.fromWeb(res.body as import('node:stream/web').ReadableStream);
-  body.on('data', (c: Buffer) => {
-    got += c.length;
-    const pct = total ? Math.floor((got / total) * 100) : -1;
-    if (pct !== shown && pct % 5 === 0) {
-      shown = pct;
-      process.stdout.write(`\r[setup-assets] downloading ${(got / 1e6).toFixed(0)} / ${(total / 1e6).toFixed(0)} MB (${pct}%)`);
-    }
-  });
-  const part = `${file}.part`;
-  await pipeline(body, createWriteStream(part));
-  process.stdout.write('\n');
-  renameSync(part, file);
-}
-
-/** Stream-unzip `zip` into `dest` (never holds the whole archive in memory). */
-async function unzip(zip: string, dest: string) {
-  const root = resolve(dest);
-  mkdirSync(root, { recursive: true });
-  let files = 0;
-  const unz = new Unzip((entry) => {
-    if (entry.name.endsWith('/')) return;
-    const out = resolve(root, entry.name);
-    // Refuse entries that would escape the destination ("zip slip").
-    if (!out.startsWith(root + sep)) throw new Error(`unsafe path in zip: ${entry.name}`);
-    mkdirSync(dirname(out), { recursive: true });
-    const fd = openSync(out, 'w');
-    entry.ondata = (err, data, final) => {
-      if (err) throw err;
-      writeSync(fd, data);
-      if (final) {
-        closeSync(fd);
-        files++;
-      }
-    };
-    entry.start();
-  });
-  unz.register(UnzipInflate);
-  for await (const chunk of createReadStream(zip, { highWaterMark: 1 << 20 })) unz.push(chunk as Uint8Array);
-  unz.push(new Uint8Array(0), true);
-  log(`unzipped ${files} files into ${dest}`);
 }
 
 /** Skins, hair, clothes, eyes… (MakeHuman system assets, CC0). */
@@ -119,8 +67,9 @@ async function fetchExtraAssets() {
  * `npm run build-mocap`; the baked data is committed, so a failed download isn't fatal.
  */
 async function fetchMocap() {
+  await fetchStyle100();
   const dir = join(VENDOR, 'mocap', 'cmu');
-  const missing = [...new Set(MOCAP_TAKES.map((t) => t.take))].filter((t) => !existsSync(join(dir, `${t}.bvh`)));
+  const missing = [...new Set(MOCAP_TAKES.filter((t) => !t.source).map((t) => t.take))].filter((t) => !existsSync(join(dir, `${t}.bvh`)));
   if (!missing.length) return log('Motion capture: already present');
   try {
     for (const take of missing) {
@@ -133,6 +82,35 @@ async function fetchMocap() {
   }
 }
 
+/**
+ * 100STYLE takes (vendor/mocap/100style): read out of the dataset's 1.4 GB zip with range requests, so only the takes
+ * used are downloaded. Like CMU's, only needed for npm run build-mocap.
+ */
+async function fetchStyle100() {
+  const dir = join(VENDOR, 'mocap', '100style');
+  const missing = new Set(MOCAP_TAKES.filter((t) => t.source === '100style' && !existsSync(join(dir, `${t.take}.bvh`))).map((t) => t.take));
+  if (!missing.size) return;
+  const range = async (r: string) => { const res = await fetch(STYLE100_ZIP, { headers: { Range: `bytes=${r}`, 'User-Agent': 'setup-assets' } }); if (res.status !== 206) throw new Error(`HTTP ${res.status}`); return Buffer.from(await res.arrayBuffer()); };
+  try {
+    // The central directory, from the end record (a zip under 4 GB, so no zip64).
+    const tail = await range('-65536'), end = tail.lastIndexOf(Buffer.from('PK\x05\x06', 'latin1'));
+    const size = tail.readUInt32LE(end + 12), at = tail.readUInt32LE(end + 16), cd = await range(`${at}-${at + size - 1}`);
+    mkdirSync(dir, { recursive: true });
+    for (let p = 0; p + 46 <= cd.length && cd.readUInt32LE(p) === 0x02014b50;) {
+      const method = cd.readUInt16LE(p + 10), packed = cd.readUInt32LE(p + 20), nl = cd.readUInt16LE(p + 28), el = cd.readUInt16LE(p + 30), cl = cd.readUInt16LE(p + 32), off = cd.readUInt32LE(p + 42);
+      const name = cd.subarray(p + 46, p + 46 + nl).toString('utf8'), take = name.match(/^100STYLE\/\w+\/(\w+)\.bvh$/)?.[1];
+      p += 46 + nl + el + cl;
+      if (!take || !missing.has(take)) continue;
+      const head = await range(`${off}-${off + 29}`), start = off + 30 + head.readUInt16LE(26) + head.readUInt16LE(28);
+      const data = await range(`${start}-${start + packed - 1}`);
+      writeFileSync(join(dir, `${take}.bvh`), method === 8 ? inflateRawSync(data) : data);
+    }
+    log(`100STYLE: ${missing.size} takes`);
+  } catch (e) {
+    log(`100STYLE: download failed (${(e as Error).message}); only needed for npm run build-mocap`);
+  }
+}
+
 fetchMakeHumanData();
 await fetchSystemAssets();
 await fetchExtraAssets();
@@ -141,3 +119,6 @@ log('building public/assets…');
 await import('./build-assets');
 log('building the web copy for the library…');
 await import('./build-web-assets');
+await fetchStyleData();
+log('fetching the site videos…');
+await import('./media');

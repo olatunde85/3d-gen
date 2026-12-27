@@ -41,6 +41,38 @@ modal.addEventListener('close', () => {
   for (const reel of reels) if (reel.dataset.visible === 'true' && !still) void reel.play().catch(() => {});
 });
 
+// Style: each look shows in its three poses; the looks take turns while the section is in view, until one is picked.
+const looks = document.querySelector<HTMLElement>('.looks');
+if (looks) {
+  const tabs = [...looks.querySelectorAll<HTMLButtonElement>('.looks-tab')], bar = looks.querySelector<HTMLElement>('.looks-progress')!;
+  const how = looks.querySelector<HTMLElement>('.looks-how p')!, MS = 6000;
+  let at = 0, timer = 0, picked = false, seen = false;
+  const show = (i: number) => {
+    at = i;
+    tabs.forEach((t, k) => {
+      t.setAttribute('aria-selected', String(k === i));t.tabIndex = k === i ? 0 : -1;
+      const pane = document.getElementById(t.getAttribute('aria-controls')!)!;
+      pane.hidden = k !== i;
+      if (k === i) how.textContent = pane.dataset.how ?? '';
+    });
+    bar.classList.remove('run');void bar.offsetWidth;
+    clearTimeout(timer);
+    if (!picked && seen && !still) { bar.style.setProperty('--looks-ms', `${MS}ms`);bar.classList.add('run');timer = window.setTimeout(() => show((at + 1) % tabs.length), MS); }
+  };
+  tabs.forEach((t, i) => {
+    t.addEventListener('click', () => { picked = true;show(i); });
+    t.addEventListener('keydown', (e) => {
+      const d = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
+      if (!d) return;
+      e.preventDefault();picked = true;show((i + d + tabs.length) % tabs.length);tabs[at].focus();
+    });
+  });
+  new IntersectionObserver(([entry]) => {
+    seen = entry.isIntersecting;
+    if (seen) show(at);else { clearTimeout(timer);bar.classList.remove('run'); }
+  }, { threshold: 0.35 }).observe(looks);
+}
+
 // Each reel loads when it comes near the screen and plays muted only while it is visible.
 for (const reel of reels) {
   const src = REELS[reel.dataset.reel ?? 'studio']?.src ?? REELS.studio.src;

@@ -6,7 +6,7 @@ import { playRuntime } from './scripts/build-play-runtime.ts';
 import { eagerMocap } from './scripts/eager-mocap.ts';
 import { catalog } from './packages/cli/catalog-plugin.ts';
 import { setPages } from './scripts/set-pages.ts';
-import { sewnPreview } from './scripts/sewn-preview.ts';
+import { styleAssets } from './scripts/style-assets.ts';
 
 /** /studio goes to /studio/ on the dev and preview servers, as it does on ara3dgen.com, instead of the landing page. */
 function folderSlash(): Plugin {
@@ -39,7 +39,7 @@ export default defineConfig({
   // server never re-bundles mid-session, which would leave open pages with outdated copies ("Importing a module
   // script failed").
   optimizeDeps: { include: ['three/examples/jsm/loaders/FBXLoader.js', 'three/examples/jsm/loaders/GLTFLoader.js'] },
-  plugins: [folderSlash(),studioLicenses(),playRuntime(),catalog(),setPages(),accountTags(),sewnPreview(import.meta.dirname)],
+  plugins: [folderSlash(),studioLicenses(),playRuntime(),catalog(),setPages(),accountTags(),styleAssets(import.meta.dirname)],
   define: { 'import.meta.env.VITE_ARA_ACCOUNTS': JSON.stringify(accounts ? 'on' : '') },
   // Ara accounts: /api/ goes to the account service when it runs on this computer (npm run dev:accounts). Without
   // it, the apps hide their Sign in link.
@@ -55,6 +55,7 @@ export default defineConfig({
         studio: resolve(import.meta.dirname, 'studio/index.html'),
         play: resolve(import.meta.dirname, 'play/index.html'),
         educate: resolve(import.meta.dirname, 'educate/index.html'),
+        style: resolve(import.meta.dirname, 'style/index.html'),
         terms: resolve(import.meta.dirname, 'terms/index.html'),
         privacy: resolve(import.meta.dirname, 'privacy/index.html'),
         developers: resolve(import.meta.dirname, 'developers/index.html'),
