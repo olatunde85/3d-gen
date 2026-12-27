@@ -19,6 +19,10 @@ for (const [body, gender, faceCount, hairCount] of [['female', 0, 7948, 11482], 
   assert.ok(variant, body);
   const params = { ...DEFAULT_PARAMS, gender, headStyle, animations: false, faceShapes: true, speechShapes: true };
   const { mesh } = await buildHuman(lib, params);
+  const skin = mesh.materials.find((m) => m.name === 'Skin')!;
+  const neck = mesh.materials.find((m) => m.name === 'Neck')!;
+  assert.equal(skin.color, variant.skinColor);
+  assert.ok(!skin.unlit && neck.unlit && neck.color === skin.color);
   const group = (name: string) => mesh.groups.find((g) => mesh.materials[g.material].name === 'Head · ' + name)!;
   const face = group('Face').indices, hair = group('Hair').indices;
   assert.equal(face.length / 3, faceCount);
