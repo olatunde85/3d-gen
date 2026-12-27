@@ -466,6 +466,8 @@ figcaption { margin-top: 14px; color: var(--faint); font-size: 13.5px; }
 .hero-controls button { display: inline-flex; align-items: center; gap: 6px; }
 .hero-controls svg { display: none; }
 .hero-controls [data-act="exit"] svg { display: block; width: 16px; height: 16px; }
+/* Narrow laptops: five cards in a row, each text on two lines. */
+@media (min-width: 1101px) and (max-width: 1260px) { .make { padding: 18px 16px 20px; } .make-go { right: 14px; top: 20px; } }
 @media (max-width: 1100px) { .make-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 /* Laptop screens: the words and the five cards fit in one view. */
 @media (min-width: 1101px) and (max-height: 1000px) {
