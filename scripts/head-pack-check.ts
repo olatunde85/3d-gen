@@ -25,6 +25,8 @@ assert.equal(sanitizeParams({ headStyle: '../x' }).headStyle, undefined);
 
 // A variant switch must leave room for a new control even if the previous variant filled the recipe.
 const oldValues = Object.fromEntries(Array.from({ length: MAX_HEAD_SHAPES }, (_, i) => ['old_' + i, 0.5]));
+assert.deepEqual(roundTrip({ ...params, headShapes: { constructor: 0, ...oldValues } }).headShapes, oldValues,
+  'reserved shape names in a link must not displace a valid adjustment');
 const updated = setHeadShape(variant.shapes!, oldValues, 'width', -0.25);
 assert.equal(Object.keys(updated).length, MAX_HEAD_SHAPES);
 assert.equal(roundTrip({ ...params, headShapes: updated }).headShapes?.width, -0.25);
