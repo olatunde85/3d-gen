@@ -803,14 +803,15 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   // of an open mouth. Real mouths are in shadow past the lips, so the inner part of that patch gets a darker copy of
   // the skin material; its outer ring (the inside of the lips) stays as painted.
   const skinParts = (m: PolyMesh): [PolyMesh, Material][] => {
-    if (variant) return [fitNeck(lib, m, variant, bodyJoint, headBone, skinMaterial)];
+    if (variant) return fitNeck(lib, m, variant, bodyJoint, headBone, skinMaterial);
     const deep = mouthInside(m);
     return deep.some(Boolean)
       ? [[compact(m, (f) => !deep[f]), skinMaterial], [compact(m, (f) => deep[f]), { ...skinMaterial, name: 'Mouth', color: tint(skinMaterial.color, '#5c4646'), roughness: 0.5 }]]
       : [[m, skinMaterial]];
   };
   const bodyAt = parts.length;
-  parts.push(...skinParts(body));
+  const initialSkin = skinParts(body);
+  parts.push(...initialSkin);
   if (looks.overlay) parts.push([hd ? subdivide(looks.overlay[0]) : looks.overlay[0], looks.overlay[1]]);
   // Eyes: the textures' sclera is near pure white; real sclera is off-white and in the lids' shade,
   // so the eye is toned down (the iris stays readable) and a little less glossy.
@@ -1070,7 +1071,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     body = bodyMesh(shown);
     if (hd) body = subdivide(body);
     const again = skinParts(body);
-    if (again.length === (parts[bodyAt + 1]?.[1].name === 'Mouth' ? 2 : 1)) again.forEach((e, k) => (parts[bodyAt + k] = e));
+    if (again.length === initialSkin.length) again.forEach((e, k) => (parts[bodyAt + k] = e));
   }
   // A pack's glasses, belt or bag worn on the body (one carried in the hand is held once the rig is built).
   let trunkSkin: Float32Array | undefined;
