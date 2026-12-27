@@ -340,8 +340,8 @@ export interface CutSpec {
    * crosses zero, through the faces, so it is a clean line whatever the size of the faces.
    */
   field: (v: VInfo, p: [number, number, number], index: number) => number;
-  /** Offset from the skin in decimetres (may vary per vertex). */
-  offset: number | ((v: VInfo, p: [number, number, number]) => number);
+  /** Offset from the skin in decimetres (may vary per vertex; `index` is the body vertex). */
+  offset: number | ((v: VInfo, p: [number, number, number], index: number) => number);
   /** Texture tile size in metres. */
   tile?: number;
   /** Texture coordinates of a body vertex, in place of its own (bodyUV): for cloth running across regions in one direction. */
@@ -364,7 +364,7 @@ export interface CutSpec {
  */
 export function cutShell(body: Body, faceVerts: Uint32Array, spec: CutSpec): ShellResult | null {
   const n = body.regions.length, N = body.normals, C = body.coords, tile = spec.tile ?? 0.25;
-  const offsetOf = (v: number) => (typeof spec.offset === 'number' ? spec.offset : spec.offset(body.info[v], body.p(v)));
+  const offsetOf = (v: number) => (typeof spec.offset === 'number' ? spec.offset : spec.offset(body.info[v], body.p(v), v));
   const value = new Float32Array(n).fill(-1);
   for (let v = 0; v < n; v++) if (body.regions[v] !== 255) value[v] = spec.field(body.info[v], body.p(v), v);
   const nf = faceVerts.length / 4, covered = new Uint8Array(nf), faces: number[] = [];

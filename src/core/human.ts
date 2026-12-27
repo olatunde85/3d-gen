@@ -16,9 +16,10 @@ import type { WeaponId, WeaponPart } from './props/weapons';
 import { qrot, type Q } from './anim/quat';
 import type { Skin } from './geometry';
 import { MeshAssembler, pickGroups, type Material, type MeshData } from './mesh';
-import { applyTargets, targetWeights } from './morph';
+import { applyTargets, neededTargets, targetWeights } from './morph';
+import { referenceBody } from './packs/fit-garment';
 import type { Pack } from './pack';
-import { ageToYears, type HumanParams } from './params';
+import { ageToYears, DEFAULT_PARAMS, type HumanParams } from './params';
 import { buildLooks, showsScalp } from './looks';
 import { skinRoughness } from './skin-rough';
 import { calibrateBlinks, EXPRESSION_WEIGHTS, faceDeltas, faceShapeDelta, faceShapeNames, sealLips, weightsArray } from './face';
@@ -292,6 +293,68 @@ function tuckUnder(m: PolyMesh, covers: PolyMesh[], brim: number): PolyMesh {
   return { ...m, positions: P };
 }
 
+/** Reference bodies shoes were made on (packs/fit-garment.ts), by library and body. */
+const refBodies = new WeakMap<AssetLibrary, Map<string, Float32Array>>();
+/**
+ * A boot's shaft follows the shin above its line and the foot below it (ProxyMeta.shaft). On a body unlike the one it
+ * was made on the two move apart there, which leaves a step with torn faces across the line; across a band 3 cm each
+ * way of it, the move from that body is evened out over the mesh, so the shaft passes from the foot's fit to the shin's
+ * smoothly.
+ */
+function blendShaft(m: PolyMesh, proxy: Pack<ProxyMeta>, lib: AssetLibrary): void {
+  const sh = proxy.meta.shaft;
+  if (!sh) return;
+  const key = `${sh.body}:${sh.heel ?? 0}`, cache = refBodies.get(lib) ?? refBodies.set(lib, new Map()).get(lib)!;
+  let ref = cache.get(key);
+  if (!ref) { ref = referenceBody(lib, sh.body, sh.heel).V; cache.set(key, ref); }
+  const at = fit(proxy, ref), n = at.length / 3;
+  let floor = Infinity;
+  for (let i = 0; i < n; i++) floor = Math.min(floor, at[i * 3 + 1]);
+  const line = floor + sh.line, free = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (Math.abs(at[i * 3 + 1] - line) < 0.3) free[i] = 1;
+  const nb: number[][] = Array.from({ length: n }, () => []);
+  for (let f = 0, o = 0; f < m.faceSizes.length; o += m.faceSizes[f++])
+    for (let k = 0; k < m.faceSizes[f]; k++) {
+      const a = m.faceVerts[o + k], b = m.faceVerts[o + ((k + 1) % m.faceSizes[f])];
+      if (a !== b && free[a] | free[b]) { nb[a].push(b); nb[b].push(a); }
+    }
+  const ids = [...free.keys()].filter((i) => free[i] && nb[i].length);
+  const P = m.positions, d = new Float32Array(n * 3);
+  for (let i = 0; i < n * 3; i++) d[i] = P[i] - at[i];
+  for (let it = 0; it < 400; it++)
+    for (const i of ids) {
+      let x = 0, y = 0, z = 0;
+      for (const j of nb[i]) { x += d[j * 3]; y += d[j * 3 + 1]; z += d[j * 3 + 2]; }
+      const c = nb[i].length;
+      d[i * 3] = x / c; d[i * 3 + 1] = y / c; d[i * 3 + 2] = z / c;
+    }
+  for (const i of ids) for (let k = 0; k < 3; k++) P[i * 3 + k] = at[i * 3 + k] + d[i * 3 + k];
+}
+
+/**
+ * A boot's shaft (a shoe reaching 14 cm up the leg) follows the shin above 8.5 cm and the foot below it
+ * (packs/fit-garment.ts). Its skin passes from the foot's to the shin's from 6 to 11 cm up, so it bends with the ankle
+ * smoothly, without a step at that line.
+ */
+function bendShaft(m: PolyMesh, bskin: Skin, coords: Float32Array, regions: Uint8Array): void {
+  const P = m.positions, n = P.length / 3;
+  let floor = Infinity, top = -Infinity;
+  for (let i = 0; i < n; i++) { floor = Math.min(floor, P[i * 3 + 1]); top = Math.max(top, P[i * 3 + 1]); }
+  if (top <= floor + 1.4 || !m.skin) return;
+  const shin = new VertexGrid(coords, (v) => regions[v] === REGION.lowerleg), foot = new VertexGrid(coords, (v) => regions[v] === REGION.foot);
+  const { j: J, w: W } = m.skin, acc = new Map<number, number>();
+  const add = (v: number | undefined, k: number) => { if (v !== undefined && k > 0) for (let q = 0; q < 4; q++) if (bskin.w[v * 4 + q]) acc.set(bskin.j[v * 4 + q], (acc.get(bskin.j[v * 4 + q]) ?? 0) + bskin.w[v * 4 + q] * k); };
+  for (let i = 0; i < n; i++) {
+    const y = P[i * 3 + 1] - floor;
+    if (y < 0.6 || y > 1.1) continue;
+    const t = (y - 0.6) / 0.5, k = t * t * (3 - 2 * t), p: [number, number, number] = [P[i * 3], P[i * 3 + 1], P[i * 3 + 2]];
+    acc.clear();
+    add(foot.nearest(p, 1)[0]?.v, 1 - k);
+    add(shin.nearest(p, 1)[0]?.v, k);
+    if (acc.size) blendInfluences(acc, J, W, i * 4);
+  }
+}
+
 function proxyMesh(proxy: Pack<ProxyMeta>, coords: Float32Array, skin?: Skin, deltas?: Float32Array[]): PolyMesh {
   const a = proxy.arrays as Record<string, Uint8Array & Uint32Array & Float32Array>;
   const positions = fit(proxy, coords);
@@ -562,9 +625,45 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   };
   const sewnTopMesh = sewnFit(pSewnTop), sewnOuterMesh = sewnFit(pSewnOuter);
   // The skin the shoes hide: socks leave it out too, so they never show through a shoe's low sides.
+  // How close the shoes come to the feet and lower legs: socks lie closer there, so a boot's shaft or a collar fitted
+  // near the leg stays over them.
+  const shoeFit = pShoes && shoesItem ? proxyMesh(pShoes, coords, bskin, faceD) : undefined;
+  if (shoeFit && pShoes?.meta.shaft) {
+    // the body the boot was made on, measured with its own body shapes (on the web they load as needed)
+    await lib.loadTargets(neededTargets(lib, { ...DEFAULT_PARAMS, gender: pShoes.meta.shaft.body === 'female' ? 0 : 1 }));
+    blendShaft(shoeFit, pShoes, lib);
+  }
+  if (shoeFit && bskin) bendShaft(shoeFit, bskin, coords, lib.base.arrays.regions as Uint8Array);
+  let shoeGap: Float32Array | undefined;
+  if (shoeFit) {
+    const sg = new VertexGrid(shoeFit.positions, () => true, 0.2), R = lib.base.arrays.regions as Uint8Array;
+    shoeGap = new Float32Array(lib.base.meta.vertexCount).fill(Infinity);
+    for (let v = 0; v < shoeGap.length; v++)
+      if (R[v] === REGION.foot || R[v] === REGION.lowerleg) shoeGap[v] = sg.nearest([coords[v * 3], coords[v * 3 + 1], coords[v * 3 + 2]], 1)[0]?.d ?? Infinity;
+  }
+  // The skin the shoes hide. A closed shoe (one hiding most of the foot) also hides the foot's skin deep inside it, on
+  // this body: a heel rounder than the one the shoe was made on would come through its heel cup.
   let underShoes: Uint8Array | undefined;
-  if (pShoes) { underShoes = new Uint8Array(lib.base.meta.vertexCount); for (const v of pShoes.arrays.deleteVerts as Uint32Array) underShoes[v] = 1; }
-  const gparts = buildGarments(lib, coords, bodyNormals, fv, pieces, fitted, sewnTopMesh?.positions, sewnOuterMesh?.positions, underShoes);
+  if (pShoes) {
+    underShoes = new Uint8Array(lib.base.meta.vertexCount);
+    for (const v of pShoes.arrays.deleteVerts as Uint32Array) underShoes[v] = 1;
+    const R = lib.base.arrays.regions as Uint8Array;
+    let foot = 0, hid = 0;
+    for (let v = 0; v < underShoes.length; v++) if (R[v] === REGION.foot) { foot++; hid += underShoes[v]; }
+    if (shoeFit && foot && hid / foot > 0.8) {
+      const C = 0.1, top = new Map<number, number>(), S = shoeFit.positions, cell = (x: number, z: number) => (Math.floor(x / C) + 512) * 1024 + Math.floor(z / C) + 512;
+      for (let i = 0; i < S.length; i += 3) { const k = cell(S[i], S[i + 2]); top.set(k, Math.max(top.get(k) ?? -Infinity, S[i + 1])); }
+      for (let v = 0; v < underShoes.length; v++) {
+        if (R[v] !== REGION.foot || underShoes[v]) continue;
+        const x = coords[v * 3], y = coords[v * 3 + 1], z = coords[v * 3 + 2];
+        // the shoe beside or over it reaches 2 cm higher: deep in the shoe, out of sight through its opening
+        let high = -Infinity;
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) high = Math.max(high, top.get(cell(x + a * C, z + b * C)) ?? -Infinity);
+        if (high > y + 0.2) underShoes[v] = 1;
+      }
+    }
+  }
+  const gparts = buildGarments(lib, coords, bodyNormals, fv, pieces, fitted, sewnTopMesh?.positions, sewnOuterMesh?.positions, underShoes, shoeGap);
 
   // --- Body (hide skin that clothes cover, to avoid poke-through) ---
   // Asset proxies hide any face touching one of their deleted vertices (MakeHuman behaviour); an outfit's deleted
@@ -574,7 +673,8 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   // Under an outer layer, the skin the tops under it hide is kept apart: where the outer hides those tops (a collar
   // inside a hood), it shows again.
   const outerOn = worn.some((w) => w.slot === 'outer'), topDel = new Uint8Array(outerOn ? assetDel.length : 0);
-  for (const px of [pShoes, pHat]) if (px) for (const v of px.arrays.deleteVerts as Uint32Array) assetDel[v] = 1;
+  if (underShoes) for (let v = 0; v < underShoes.length; v++) if (underShoes[v]) assetDel[v] = 1;
+  if (pHat) for (const v of pHat.arrays.deleteVerts as Uint32Array) assetDel[v] = 1;
   for (const { px, slot } of worn) {
     const del = new Uint8Array(assetDel.length), edge = new Uint8Array(assetDel.length), into = outerOn && (slot === 'top' || slot === 'dress') ? topDel : assetDel;
     for (const v of px.arrays.deleteVerts as Uint32Array) del[v] = 1;
@@ -696,8 +796,8 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     parts.push([mouthPart(pTongue, coords, 'tongue', jawInfo, mouthBones), { ...toMaterial(tongueItem.material!), name: 'Tongue', roughness: 0.4, alpha: 'opaque' }]);
   const groundParts: PolyMesh[] = [];
   let shoeMesh: PolyMesh | undefined;
-  if (pShoes && shoesItem) {
-    const m = proxyMesh(pShoes, coords, bskin, faceD);
+  if (shoeFit && shoesItem) {
+    const m = shoeFit;
     shoeMesh = m;
     parts.push([hd ? subdivide(m) : m, { ...toMaterial(shoesItem.material!), name: 'Shoes' }]);
     groundParts.push(m);

@@ -345,9 +345,12 @@ function shortSocks(top: number) {
       if (!a) return [0, 0];
       return [((Math.atan2(p[0] - a.c[0], p[2] - a.c[1]) / (2 * Math.PI) + 0.5) % 1) * a.reps, (-p[1] * 0.1) / 0.2];
     };
-    // close on the foot (thinner there than up the leg), so a shoe's upper stays outside them
-    const sock = cutShell(b, g.faceVerts, { field: (v, p, i) => (leg(v, i) ? (v.region === REGION.foot ? 1 : yTop - p[1]) : -1), offset: (v) => (v.region === REGION.foot ? cm(0.05) : cm(0.7)), tile: 0.2, uv, edgeSmooth: 6, hideCorners: 3 });
-    const cuff = cutShell(b, g.faceVerts, { field: (v, p, i) => (leg(v, i) && v.region === REGION.lowerleg ? Math.min(yTop - p[1], p[1] - (yTop - cm(3.5))) : -1), offset: cm(0.85), tile: 0.2, uv, edgeSmooth: 6 });
+    // close on the foot (thinner there than up the leg), so a shoe's upper stays outside them; and up the leg, closer
+    // where a shoe comes near it (a boot's shaft, a high collar), so the shoe stays over them
+    const gap = g.shoeGap, sockOff = (v: VInfo, i: number) =>
+      v.region === REGION.foot ? cm(0.05) : Math.min(cm(0.7), Math.max(cm(0.05), (gap?.[i] ?? Infinity) - cm(0.35)));
+    const sock = cutShell(b, g.faceVerts, { field: (v, p, i) => (leg(v, i) ? (v.region === REGION.foot ? 1 : yTop - p[1]) : -1), offset: (v, _p, i) => sockOff(v, i), tile: 0.2, uv, edgeSmooth: 6, hideCorners: 3 });
+    const cuff = cutShell(b, g.faceVerts, { field: (v, p, i) => (leg(v, i) && v.region === REGION.lowerleg ? Math.min(yTop - p[1], p[1] - (yTop - cm(3.5))) : -1), offset: (v, _p, i) => sockOff(v, i) + cm(0.15), tile: 0.2, uv, edgeSmooth: 6 });
     return [
       // on the ground: barefoot, the feet they hide would otherwise leave the ankles to stand on
       ...(sock ? [{ mesh: sock.mesh, material: cloth(g, 'Socks', st), hides: sock.covered, smooth: true, ground: true }] : []),

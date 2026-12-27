@@ -82,6 +82,9 @@ export interface ProxyMeta {
   liftClear?: number;
   /** Close-fitting underwear: drawn in to this far off the skin (decimetres) on any body (see hugSkin). */
   hug?: number;
+  /** A boot whose shaft follows the shin above `line` (decimetres over the floor) and the foot below it, and the body it
+   * was made on (see packs/fit-garment.ts): the builder evens out the move between the two on other bodies. */
+  shaft?: { line: number; body: 'male' | 'female'; heel?: number };
 }
 // arrays: refs (Uint32 N*3), weights (Float32 N*3), offsets (Float32 N*3),
 //         faceSizes (Uint8), faceVerts (Uint32), faceUVs (Uint32), uvs (Float32), deleteVerts (Uint32)

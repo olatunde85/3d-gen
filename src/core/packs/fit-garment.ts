@@ -162,7 +162,7 @@ function footFrame(V: ArrayLike<number>, foot: number[]) {
 }
 
 /** The reference body in decimetres (Ara's unit) and the height of its feet; `heel`, its feet arched to stand on one. */
-function referenceBody(lib: AssetLibrary, body: 'male' | 'female' = 'male', heel?: number) {
+export function referenceBody(lib: AssetLibrary, body: 'male' | 'female' = 'male', heel?: number) {
   const sliders = new Map(lib.catalog.sliders.flatMap((g) => g.sliders.map((s) => [s.id, s] as const)));
   const V = applyTargets(lib, targetWeights({ ...DEFAULT_PARAMS, gender: body === 'female' ? 0 : 1 }, sliders));
   if (heel) archFeet(V, lib.base.arrays.regions as Uint8Array, lib.base.meta.joints, heel);
@@ -486,7 +486,7 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   // and torso.
   const scale = (feet?.refs ?? SCALE_REFS).map(([a, b, d]) => [a, b, Math.abs(V[a * 3 + d] - V[b * 3 + d])] as [number, number, number]);
   return {
-    meta: { kind: slot === 'feet' ? 'shoes' : slot === 'hat' ? 'hat' : 'outfit', zDepth: 50, scale, vertexCount: n, ...(options.legs && CLOTH.includes(slot) ? { legs: true } : {}), ...(CLOTH.includes(slot) ? { sewn: true } : {}) },
+    meta: { kind: slot === 'feet' ? 'shoes' : slot === 'hat' ? 'hat' : 'outfit', zDepth: 50, scale, vertexCount: n, ...(shaft < Infinity ? { shaft: { line: shaft - floor, body: options.body ?? 'male', ...(options.heel ? { heel: options.heel } : {}) } } : {}), ...(options.legs && CLOTH.includes(slot) ? { legs: true } : {}), ...(CLOTH.includes(slot) ? { sewn: true } : {}) },
     arrays: {
       refs, weights, offsets,
       faceSizes: mesh.faceSizes, faceVerts: mesh.faceVerts, faceUVs: mesh.faceUVs, uvs: mesh.uvs,
