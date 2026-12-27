@@ -929,7 +929,7 @@ export function sanitizeParams(raw: unknown, base: HumanParams = DEFAULT_PARAMS)
   else if ('headStyle' in src) delete out.headStyle;
   if (!out.headStyle || out.headStyle !== base.headStyle || 'headShapes' in src) delete out.headShapes;
   if (out.headStyle && src.headShapes && typeof src.headShapes === 'object' && !Array.isArray(src.headShapes)) {
-    const entries = Object.entries(src.headShapes).filter(([id, value]) => ITEM_ID.test(id) && typeof value === 'number' && Number.isFinite(value));
+    const entries = Object.entries(src.headShapes).filter(([id, value]) => id !== 'constructor' && ITEM_ID.test(id) && typeof value === 'number' && Number.isFinite(value));
     if (entries.length) out.headShapes = Object.fromEntries(entries.slice(0, MAX_HEAD_SHAPES).map(([id, value]) => [id, num(value, -4, 4, 0)]));
   }
   out.seed = Math.round(num(src.seed, 0, 1e9, base.seed));
