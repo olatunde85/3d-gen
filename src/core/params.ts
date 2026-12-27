@@ -1,4 +1,5 @@
 import type { Catalog } from './assets';
+import { PACK_ITEM_ID } from './packs/format';
 import { rng } from './math';
 import type { RigType } from './rig/skeletons';
 import { CARRIED, type CarryId } from './props/carry';
@@ -20,6 +21,8 @@ export type Detail = (typeof DETAILS)[number];
 export interface HumanParams {
   name: string;
   seed: number;
+  /** A full pack item ID. Missing styles and unsupported bodies use the human head. */
+  headStyle?: string;
   // Macro body controls, 0..1 (MakeHuman conventions)
   gender: number; // 0 female .. 1 male
   age: number; // 0.1875 = 11y, 0.5 = 25y, 1 = 90y
@@ -920,6 +923,8 @@ export function sanitizeParams(raw: unknown, base: HumanParams = DEFAULT_PARAMS)
     out[k] = num(src[k], 0, 1, base[k]);
   // Same range as the app's age slider (12-90 years).
   out.age = num(src.age, yearsToAge(12), 1, base.age);
+  if (typeof src.headStyle === 'string' && PACK_ITEM_ID.test(src.headStyle)) out.headStyle = src.headStyle;
+  else if ('headStyle' in src) delete out.headStyle;
   out.seed = Math.round(num(src.seed, 0, 1e9, base.seed));
   for (const k of ['name', 'skin', 'eyes', 'eyebrows', 'eyelashes', 'hair', 'outfit', 'top', 'jacket', 'bottom', 'shoes', 'hat'] as const) out[k] = str(src[k], base[k]);
   for (const k of ['skinTint', 'hairTint', 'outfitTint', 'hairColor', 'beardColor', 'tattooInk'] as const) out[k] = color(src[k], base[k]);

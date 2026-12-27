@@ -248,6 +248,35 @@ await step('Studio: a pack the film uses can\'t be removed', async () => {
   await shot('4-in-use');
 });
 
+await step('Builder: a head pack adds a style only after import and keeps the human fallback', async () => {
+  const file = join(downloads, 'portraits.ara-pack.json');
+  const female = {
+    parts: [{ name: 'Test', color: '#e3aa91', positions: [-.45, 0, 0, .45, 0, 0, 0, -1, 0], indices: [0, 1, 2] }],
+  };
+  writeFileSync(file, JSON.stringify({ kind: 'ara-pack', version: 1, id: 'portraits', name: 'Portraits', license: 'MIT',
+    heads: [{ id: 'small', name: 'Small', variants: { female } }] }));
+  await go(`${site}/app/#demo`);await w(builderReady, 'the builder');
+  assert(await e<boolean>('!document.getElementById("head-style")'), 'no selector before import');
+  await e('document.querySelector(".anim-browse").click()');await e('document.querySelector(".anim-packs").click()');
+  const { root } = await send<{ root: { nodeId: number } }>('DOM.getDocument');
+  const { nodeId } = await send<{ nodeId: number }>('DOM.querySelector', { nodeId: root.nodeId, selector: '#packs-dialog [data-r=file]' });
+  await send('DOM.setFileInputFiles', { nodeId, files: [file] });
+  await w('/Added Portraits: 1 head style/.test(document.querySelector("#packs-dialog [data-r=status]").textContent)', 'the style count');
+  await e('document.querySelector("#packs-dialog [data-r=done]").click()');
+  await e('document.querySelectorAll(".mode-switch button")[1].click()');
+  const choose = (value: string) => e(`(()=>{const sel=document.getElementById('head-style');sel.value=${JSON.stringify(value)};sel.dispatchEvent(new Event('change'));})()`);
+  const hair = await e<string>('ara.store.params.hair');
+  await e('ara.store.set({gender:1})');
+  await choose('portraits/small');
+  assert(await e<boolean>('/Using Human/.test(document.querySelector("#head-styles .hint").textContent)'), 'unsupported body');
+  await e('ara.store.set({gender:0})');
+  await w('ara.store.current.params.gender===0 && ara.store.current.params.headStyle==="portraits/small"', 'the matching variant');
+  assert(await e<boolean>('document.getElementById("head-style").value==="portraits/small"'), 'selection follows the body');
+  await choose('');
+  await w('!ara.store.current.params.headStyle', 'the human head restored');
+  assert(await e<string>('ara.store.params.hair') === hair, 'original hair preserved');
+});
+
 const exited = new Promise<void>((r) => chrome.once('exit', () => r()));chrome.kill();server.close();await exited;
 rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 rmSync(downloads, { recursive: true, force: true });

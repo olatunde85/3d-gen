@@ -36,6 +36,7 @@
     "media:fetch": "tsx scripts/media.ts",
     "media:publish": "tsx scripts/media.ts publish",
     "release-cli": "tsx scripts/release-cli.ts",
+    "test:heads": "tsx scripts/head-pack-check.ts",
     "test:packs": "tsx scripts/packs-check.ts",
     "test:sewn": "tsx scripts/sewn-check.ts",
     "test:character-import": "tsx scripts/character-import-check.ts",

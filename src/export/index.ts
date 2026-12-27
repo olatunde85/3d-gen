@@ -43,6 +43,10 @@ function licenseText(ch: Character, plan: ExportPlan) {
   const packs = new Map<string, string>();
   for (const id of used) { const pack = clipById.get(id)?.pack;if (pack) packs.set(pack.id, pack.name); }
   const parts = [ch.imported ? 'The character model comes from the file it was made from and keeps that file\'s licence.' : MAKEHUMAN];
+  if (ch.headSource) {
+    const { name, author, license } = ch.headSource;
+    parts.push(`Head from ${name}${author ? ` by ${author}` : ''}. Licence: ${license ?? 'see the source pack'}.`);
+  }
   if ([...used].some((id) => !clipById.get(id)?.pack)) parts.push(CMU);
   for (const [id, name] of packs) {
     const pack = loadedPack(id)?.pack, by = pack?.author ? ` by ${pack.author}` : '';

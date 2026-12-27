@@ -18,8 +18,8 @@ import { boneMapFor, jointNames, takeFromClip } from '../src/three/anim/take-thr
 import { buildHuman } from '../src/core/human';
 import { DEFAULT_PARAMS, PRESETS, type HumanParams } from '../src/core/params';
 import { animationNames, buildPack, cleanName, guessCategory, guessSlot, idFrom, parsePackSource, importAnimations, packAnimation, readAnimationFile, restLead, type AnimationFile } from '../src/three/packs/build';
-import { parsePack, PACK_CATEGORIES, type Pack } from '../src/core/packs/format';
-import { ensurePacks, loadedPacks, missingPackMessage, onPacksChange, packRefsFor, readPackRefs, registerPack, syncPacks, unregisterPack, type LoadedPack } from '../src/core/packs';
+import { packCharacterItems, parsePack, PACK_CATEGORIES, MAX_HEAD_TRIANGLES, type Pack } from '../src/core/packs/format';
+import { ensurePacks, loadedPacks, missingPackMessage, onPacksChange, packRefsFor, readPackRefs, registerPack, syncPacks, unregisterPack } from '../src/core/packs';
 import { DEFAULT_EXPORT, exportClipName, planExport, runExport } from '../src/export';
 import { filmJson, parseFilm } from '../src/studio/film';
 import { presetCode } from '../src/studio/project';
@@ -30,7 +30,7 @@ import { REGION } from '../src/core/garments/body';
 import { PLAIN_BOTTOM, PLAIN_BOTTOM_STYLE, PLAIN_TOP, wearSeparates } from '../src/core/garments/sets';
 import { WEAR_STATES } from '../src/core/garments/sewn';
 import { packOutfits, packSlot, wearPackGarment } from '../src/core/packs/garments';
-import { packHead, packHeads, setPackHeads } from '../src/core/packs/heads';
+import { packHead, packHeads } from '../src/core/packs/heads';
 import { readGarmentFile, readObj } from '../src/three/packs/garment-file';
 import { decodePack, encodePack } from '../src/core/pack';
 import { fromBase64, GARMENT_SLOTS, toBase64 } from '../src/core/packs/format';
@@ -286,16 +286,45 @@ await check('FBX files with a footer of another length still read', async () => 
 });
 
 console.log('Loading packs');
-// Seed the internal catalog directly. The file format doesn't have head styles yet.
-function addHead({ pack, label, serial }: LoadedPack, body: 'female' | 'male' = 'female') {
-  setPackHeads(pack.id, [{ id: `${pack.id}/classic`, name: 'Classic', bodies: [body], pack: { id: pack.id, name: label, serial } }]);
-}
+const atlas = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
+const headPart = {
+  name: 'Face', color: '#facc88', positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2],
+  uvs: [0, 0, 1, 0, 0, 1], morphs: { jawOpen: [0, 0, -0.1, 0] },
+};
+const variant = { parts: [headPart], texture: atlas, unlit: true, skinColor: '#fedcba' };
+const head = { id: 'classic', name: 'Classic', variants: { female: variant } };
+const headPack: Pack = { ...good, animations: undefined, heads: [head] };
+const mixed = { ...good, heads: [head] };
+await check('head-only packs validate each body, shared texture, mesh and facial offsets', () => {
+  const both = { ...head, variants: { female: variant, male: { parts: [{ ...headPart, uvs: undefined }] } } };
+  assert.deepEqual(parsePack(JSON.stringify({ ...headPack, heads: [both] })).heads, JSON.parse(JSON.stringify([both])));
+  const bad = (fields: object) => parsePack({ ...headPack, heads: [{ ...head, variants: { female: { ...variant, ...fields } } }] });
+  const badPart = (fields: object) => bad({ parts: [{ ...headPart, ...fields }] });
+  throws(() => parsePack({ ...headPack, heads: [{ ...head, variants: {} }] }), /female or male/, 'no variants');
+  throws(() => parsePack({ ...headPack, heads: [head, head] }), /already in use/, 'duplicate style');
+  throws(() => parsePack({ ...good, heads: [{ ...head, id: 'wave' }] }), /already in use/, 'clip id');
+  throws(() => bad({ parts: Array(17).fill(headPart) }), /16 parts/, 'part limit');
+  throws(() => bad({ parts: [headPart, { ...headPart, indices: Array(MAX_HEAD_TRIANGLES).fill([0, 1, 2]).flat() }] }), /triangles/, 'total budget');
+  throws(() => badPart({ positions: [...headPart.positions.slice(0, -1), Infinity] }), /positions/, 'non-finite position');
+  throws(() => badPart({ indices: [0, 1, 3] }), /vertex index/, 'index past end');
+  throws(() => badPart({ indices: [0, 1, 1.5] }), /vertex index/, 'fractional index');
+  throws(() => badPart({ uvs: [0, 0] }), /UV pair/, 'missing UVs');
+  throws(() => badPart({ morphs: { unknown: [] } }), /unknown facial morph/, 'unknown morph');
+  throws(() => badPart({ morphs: { jawOpen: [0, 0, 0, 0, 0, 0, 1, 0] } }), /twice/, 'repeated vertex');
+  const huge = fromBase64(atlas);
+  new DataView(huge.buffer).setUint32(16, 8192);
+  throws(() => bad({ texture: toBase64(huge) }), /pixels/, 'oversized atlas');
+});
 await check('head styles are optional, scoped to a pack and specific to a body', () => {
   assert.deepEqual(packHeads(), []);
-  const first = registerPack(good), second = registerPack({ ...good, id: 'other-pack' });
+  registerPack(good);
   assert.deepEqual(packHeads(), [], 'animation packs add no heads');
-  addHead(first);
-  addHead(second, 'male');
+  const first = registerPack(headPack, { replace: true });
+  const second = registerPack({ ...headPack, id: 'other-pack', heads: [{ ...head, variants: { male: variant } }] });
+  assert.deepEqual(first.heads, ['test-pack/classic']);
+  assert.deepEqual(packHead('test-pack/classic', 'female')?.head, head);
+  assert.equal(missingPackMessage('test-pack/classic'), undefined);
+  assert.deepEqual(packRefsFor(packCharacterItems({ ...DEFAULT_PARAMS, headStyle: 'test-pack/classic' })), [{ id: 'test-pack', name: 'Test pack' }]);
   assert.equal(packHead(undefined, 'female'), undefined);
   assert.equal(packHead('test-pack/classic', 'female')?.pack.serial, first.serial);
   assert.equal(packHead('other-pack/classic', 'male')?.pack.serial, second.serial);
@@ -307,14 +336,13 @@ await check('head styles are optional, scoped to a pack and specific to a body',
   assert.deepEqual(packHeads(), []);
 });
 await check('head styles survive reloading the same pack or a failed replacement', () => {
-  const first = registerPack(good);
-  addHead(first);
+  const first = registerPack(mixed);
   const clash = { ...wave, id: 'taken' };
   addClips([{ ...clipById.get('test-pack/wave')!, id: 'test-pack/taken' }]);
   const seen: number[] = [];
   const observe = () => seen.push(packHeads().length);
   const stopPacks = onPacksChange(observe), stopClips = onClipsChange(observe);
-  registerPack(good);
+  registerPack(mixed);
   assert.equal(packHead('test-pack/classic', 'female')?.pack.serial, first.serial);
   throws(() => registerPack(packOf([clash]), { replace: true }), /already an animation/, 'clip conflict');
   assert.equal(packHead('test-pack/classic', 'female')?.pack.serial, first.serial);
@@ -349,9 +377,9 @@ await check('a pack\'s animations join Ara\'s lists, grouped under the pack, and
   stop();
 });
 await check('workers follow their page\'s packs, new versions included', () => {
-  syncPacks([{ text: JSON.stringify(good) }]);
+  syncPacks([{ text: JSON.stringify(mixed) }]);
   assert.ok(clipById.has('test-pack/wave'));
-  addHead(loadedPacks()[0]);
+  assert.ok(packHead('test-pack/classic', 'female'));
   const renamed = JSON.stringify({ ...good, name: 'Renamed' });
   syncPacks([{ text: renamed }]);
   assert.equal(loadedPacks()[0].pack.name, 'Renamed');
@@ -426,7 +454,7 @@ const shellObj = (lo: number, hi: number, half: number, off: number, on = body) 
   return lines.join('\n');
 };
 const vestObj = shellObj(1.0, 1.3, 0.17, 0.01);
-const PNG = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+const PNG = fromBase64(atlas);
 const files: Record<string, Uint8Array> = { 'vest.obj': new TextEncoder().encode(vestObj), 'vest.png': PNG };
 const read = async (f: string) => files[f] ?? assert.fail(`no ${f}`);
 const garmentPack = await buildPack({ id: 'test-garments', name: 'Test garments', garments: [{ file: 'vest.obj', texture: 'vest.png', name: 'Vest', tags: ['Male', 'Casual'] }] }, read, undefined, lib);

@@ -4,6 +4,7 @@ import { BROW_SHAVES, BROW_SHAVE_LABELS, type BrowShave } from '../../core/looks
 import { EXPRESSIONS, EXPRESSION_LABELS, type ExpressionId } from '../../core/face';
 import { FACIAL_HAIR, FACIAL_HAIR_LABELS, type FacialHairId } from '../../core/looks';
 import { ageToYears, DETAILS, OUTFIT_PATTERN_LABELS, OUTFIT_PATTERNS, yearsToAge, type HumanParams, type OutfitPattern } from '../../core/params';
+import { packHeadPanel } from './sidebar-head';
 import type { Ctx } from './context';
 import { color, macro, none, picker, section, selectRow, slider, thumb } from './controls';
 import { $, el } from './dom';
@@ -16,6 +17,7 @@ export function sidebar(ctx: Ctx): void {
   const controls = $('#controls');
   controls.append(
     section('Body', true,
+      packHeadPanel(ctx),
       slider(ctx, 'Gender', () => p().gender, (v) => store.set({ gender: v }), 0, 1, 0.01, (v) => (v < 0.35 ? 'female' : v > 0.65 ? 'male' : 'mixed')),
       slider(ctx, 'Age', () => ageToYears(p().age), (v) => store.set({ age: yearsToAge(v) }), 12, 90, 1, (v) => `${v.toFixed(0)} y`),
       macro(ctx, 'Muscle', 'muscle'), macro(ctx, 'Weight', 'weight'), macro(ctx, 'Height', 'height'), macro(ctx, 'Proportions', 'proportions'), macro(ctx, 'Attractiveness', 'attractiveness'),

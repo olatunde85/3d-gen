@@ -99,7 +99,10 @@ export class StudioActor {
       return t;
     };
     const materials = m.materials.map((mt) => {
-      const material = new THREE.MeshStandardMaterial({ name: mt.name, color: mt.color,
+      const material = mt.unlit ? new THREE.MeshBasicMaterial({
+        name: mt.name, color: mt.color, map: mt.map ? get(mt.map, true) : null,
+        side: mt.doubleSided ? THREE.DoubleSide : THREE.FrontSide, toneMapped: false,
+      }) : new THREE.MeshStandardMaterial({ name: mt.name, color: mt.color,
         roughness: mt.roughnessMap ? 1 : mt.roughness, metalness: mt.metalness,
         map: mt.map ? get(mt.map, true) : null, normalMap: mt.normalMap ? get(mt.normalMap, false) : null,
         roughnessMap: mt.roughnessMap ? get(mt.roughnessMap, false) : null, metalnessMap: mt.roughnessMap ? get(mt.roughnessMap, false) : null,
@@ -107,7 +110,7 @@ export class StudioActor {
         emissive: mt.emissive ?? '#000000', emissiveIntensity: mt.emissive ? 1.6 : 0,
       });
       if (mt.doubleSided) material.shadowSide = THREE.FrontSide;
-      if (mt.doubleSided && mt.inside !== undefined) shadeInside(material, mt.inside);
+      if (mt.doubleSided && mt.inside !== undefined && material instanceof THREE.MeshStandardMaterial) shadeInside(material, mt.inside);
       if (mt.alpha === 'mask') { material.alphaTest = 0.5; material.alphaToCoverage = true; }
       if (mt.alpha === 'blend') { material.transparent = true; material.opacity = mt.opacity ?? 1; material.depthWrite = false; if (mt.map) material.alphaTest = 0.01; }
       return material;

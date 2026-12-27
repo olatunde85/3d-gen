@@ -1,4 +1,5 @@
 /** Character-only LLM contract. IDs and ranges come from the installed builder catalogues. */
+import { PACK_ITEM_ID } from '../core/packs/format';
 import { packOutfits } from '../core/packs/garments';
 import { EYE_MAKEUP, LIPSTICKS } from '../core/looks/makeup';
 import { BROW_SHAVES } from '../core/looks/brows';
@@ -17,6 +18,7 @@ const enumeration=(values:readonly string[]):Rule=>({type:'string',enum:[...new 
 // Notes shown in editors and AI prompts. Body controls blend between body shapes, so they are 0..1 amounts rather
 // than units; the other notes cover settings whose meaning isn't clear from their name or choices.
 const FIELD_NOTES:Record<string,string>={
+  headStyle:'Use a known pack/item ID for an imported head. Keep the ID if the pack is missing. Ara uses the human head until a matching variant is available.',
   gender:'0 = female, 1 = male; values between blend the two.',
   age:'Normalized age: 0.5 = 25 years, 1 = 90 years; the lowest allowed is 12 years. ageYears is easier to read.',
   muscle:'0 = least muscle, 0.5 = average, 1 = most.',
@@ -76,6 +78,7 @@ export function characterRules(cat:Catalog){
     shoes:enumeration(['none','sandals','combat_boots','flipflops',...items('shoes'),...garments('feet'),...packed('feet')]),hat:enumeration(['none',...items('hats'),...garments('hat'),...packed('hat')]),
     detail:enumeration(DETAILS),rig:enumeration(['none','game','game_lite','full']),restPose:enumeration(['A','T']),weapon:enumeration(WEAPONS),carry:enumeration(CARRIED),
     vehicle:enumeration(VEHICLE_CHOICES),expression:enumeration(EXPRESSIONS),facialHair:enumeration(FACIAL_HAIR),hairSides:enumeration(HAIR_SIDES),hairline:enumeration(HAIRLINES),earrings:enumeration(EARRINGS),lipstick:enumeration(LIPSTICKS),outfitPattern:enumeration(OUTFIT_PATTERNS),eyeMakeup:enumeration(EYE_MAKEUP),browShave:enumeration(BROW_SHAVES),earringMetal:enumeration(['gold','silver']),teeth:enumeration(['none',...items('teeth')]),
+    headStyle:{type:'string',pattern:PACK_ITEM_ID.source},
     accessories:{type:'array'},tattoos:{type:'array'},modifiers:{type:'object'},garmentStyles:{type:'object'},
   });
   return rules;
@@ -91,7 +94,7 @@ function check(value:unknown,rule:Rule,path:string){
   if(rule.type==='number'||rule.type==='integer'){
     if(typeof value!=='number'||!Number.isFinite(value)||rule.type==='integer'&&!Number.isInteger(value)||value<(rule.minimum??-Infinity)||value>(rule.maximum??Infinity))throw Error(`${path}: use ${rule.type==='integer'?'an integer':'a number'} from ${rule.minimum} to ${rule.maximum}.`);
   }else if(rule.type==='string'){
-    if(typeof value!=='string'||rule.maxLength!==undefined&&value.length>rule.maxLength||rule.enum&&!rule.enum.includes(value)||rule.pattern&&!new RegExp(rule.pattern).test(value))throw Error(`${path}: use ${rule.enum?choices(rule.enum,value):rule.pattern?'a #RRGGBB colour':'a string of up to 80 characters'}.`);
+    if(typeof value!=='string'||rule.maxLength!==undefined&&value.length>rule.maxLength||rule.enum&&!rule.enum.includes(value)||rule.pattern&&!new RegExp(rule.pattern).test(value))throw Error(`${path}: use ${rule.enum?choices(rule.enum,value):rule.pattern===PACK_ITEM_ID.source?'a pack/item ID':rule.pattern?'a #RRGGBB colour':'a string of up to 80 characters'}.`);
   }else if(rule.type==='boolean'){if(typeof value!=='boolean')throw Error(`${path}: use true or false.`);}
   else if(rule.type==='array'){if(!Array.isArray(value))throw Error(`${path}: use an array.`);}
   else if(!object(value))throw Error(`${path}: use an object.`);

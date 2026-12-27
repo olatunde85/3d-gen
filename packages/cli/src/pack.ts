@@ -181,6 +181,7 @@ async function check(args: string[]) {
   const about = [pack.author && `by ${pack.author}`, pack.license].filter(Boolean).join(', ');
   console.log(`${pack.name} (${pack.id})${about ? ` ${about}` : ''}: OK`);
   if (pack.description) console.log(pack.description);
+  for (const h of pack.heads ?? []) console.log(`  ${pack.id}/${h.id}  ${h.name} · head (${Object.keys(h.variants).join(', ')})`);
   for (const a of pack.animations ?? []) console.log(`  ${pack.id}/${a.id}  ${a.name} · ${a.category} · ${a.motion.duration.toFixed(2)} s${a.motion.loop ? ' (loop)' : ''}`);
   for (const g of pack.garments ?? []) console.log(`  ${pack.id}/${g.id}  ${g.name} · ${garmentKind(g)}${g.tags?.length ? ` · ${g.tags.join(', ')}` : ''}`);
 }

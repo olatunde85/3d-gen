@@ -131,6 +131,7 @@ export function exportGLB(
       const rough = tex(m.roughnessMap);
       return {
         name: m.name,
+        ...(m.unlit ? { extensions: { KHR_materials_unlit: {} } } : {}),
         pbrMetallicRoughness: {
           baseColorFactor: [...hexToRgb(m.color).map(srgbToLinear), m.opacity ?? 1],
           metallicFactor: m.metalness,
@@ -212,6 +213,7 @@ export function exportGLB(
   }
   const json = {
     asset: { version: '2.0', generator: 'Ara 3D Gen character generator' },
+    ...(!meshless && mesh.materials.some((m) => m.unlit) ? { extensionsUsed: ['KHR_materials_unlit'] } : {}),
     scene: 0,
     scenes: [{ name: 'Scene', nodes: sceneNodes }],
     nodes,
