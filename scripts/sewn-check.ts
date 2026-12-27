@@ -1,6 +1,6 @@
 /**
  * Checks sewn pieces worn in layers, with the pieces in vendor/sewn listed as the dev server's sewn preview lists them
- * (see sewn-preview.ts). The pieces are private and stay out of the repository, so without vendor/sewn it checks
+ * (see style-assets.ts). The pieces are private and stay out of the repository, so without vendor/sewn it checks
  * nothing.
  *
  * Under an open outer (a front left open), the top beneath keeps its cloth in the opening: no small holes (closed

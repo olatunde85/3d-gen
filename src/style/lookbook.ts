@@ -665,6 +665,8 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     if (st.filter === 'saved') return renderSaved();
     const list = shown();
     $('#lineup-count').textContent = `${list.length} looks`;
+    // A copy of Ara set up without Ara Style's wardrobe (npm run setup-assets -- --no-style) says how to add it.
+    if (!w.looks.length) return lineStrip.replaceChildren(el('p', { className: 'muted wardrobe-missing', textContent: 'The wardrobe isn\u2019t downloaded on this copy of Ara: run npm run style:fetch, then reload.' }));
     lineStrip.replaceChildren(...list.map((l) => {
       const on = l.id === st.look && wearsLook(p(), l);
       const b = el('button', { className: `fig${on ? ' on' : ''}`, title: `${l.id} · ${l.name}` });

@@ -8,11 +8,13 @@ Ara 3D Gen runs entirely on your machine: in the browser, or headless from the c
 git clone --depth 1 https://github.com/olatunde85/3d-gen.git
 cd 3d-gen
 npm install
-npm run setup-assets   # one-time: downloads CC0 MakeHuman data (~420 MB), builds public/assets (~50 MB) and fetches the site videos
+npm run setup-assets   # one-time: downloads CC0 MakeHuman data (~420 MB), builds public/assets (~50 MB), fetches Ara Style's wardrobe (~360 MB) and the site videos
 npm run dev            # open http://localhost:5173 (landing page; the app is at /app/)
 ```
 
 `--depth 1` downloads only the current files (about 50 MB) instead of the full history; drop it if you want every past commit, or run `git fetch --unshallow` later.
+
+To set up without Ara Style's wardrobe, run `npm run setup-assets -- --no-style` (or set `ARA_SKIP_STYLE=1`). The builder then lists only the other clothes, and Ara Style says how to add its wardrobe: `npm run style:fetch` downloads it at any time.
 
 On Windows, run the same commands in PowerShell, Command Prompt or Git Bash.
 
@@ -30,12 +32,14 @@ Re-run `setup-assets` after every update. New versions can add or change generat
 ## Build and deploy
 
 ```bash
-npm run build          # -> dist/: landing page at /, the app at /app/, Studio at /studio/, Play at /play/, the developers page at /developers/, Terms at /terms/, Privacy at /privacy/, these docs at /docs/, videos at /media/
+npm run build          # -> dist/: landing page at /, the app at /app/, Studio at /studio/, Play at /play/, Ara Style at /style/, the developers page at /developers/, Terms at /terms/, Privacy at /privacy/, these docs at /docs/, videos at /media/
 ```
 
 Set `BASE_PATH=/sub/path/` when hosting under a sub-path, such as GitHub Pages.
 
 **Site videos** (the film in the home page's hero, `media/a-world-of-stories.mp4`, with its looping excerpt `media/hero/loop.mp4`, plus `media/ara-play-promo.mp4`, `media/ara-studio-reel.mp4` and `media/ara-educate-lesson.mp4`) are kept out of git, in the repository's [`media` release](https://github.com/olatunde85/3d-gen/releases/tag/media), so re-rendering them never grows the repository. `scripts/media.json` records which version the site uses, and the build downloads any missing video into `public/media/` and checks it (`npm run media:fetch`). Set `ARA_SKIP_MEDIA=1` to build without them; the pages then show the posters.
+
+**Ara Style's wardrobe** (its clothes, shoes, belts, bags and looks, with their pictures) is kept out of git too, in the repository's [`ara-style` release](https://github.com/olatunde85/3d-gen/releases/tag/ara-style). `scripts/style-data.json` records which version the site uses; `npm run style:fetch` (part of `setup-assets`) downloads it into `vendor/style/` and checks it. The dev server and the build add it to the asset folder (`scripts/style-assets.ts`): its pieces join `catalog.json` and its files sit beside the others in `assets/`. `public/assets` never holds them, so the `ara3d-data` package doesn't carry them. The deploy check refuses a build whose wardrobe isn't the published one. `npm run style:publish` packs the finished pieces from `vendor/sewn/` (the garment tools' output), uploads them and updates `style-data.json`.
 
 The Terms (`terms/index.html`) and Privacy Policy (`privacy/index.html`) name the operator of ara3dgen.com and its contact address. If you host your own copy, put your own details in them.
 

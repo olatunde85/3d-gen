@@ -370,3 +370,4 @@ body.bringing .bring.wait { opacity: 0; }
 .bring-line { width: 120px; height: 1px; background: rgba(255, 246, 236, 0.18); overflow: hidden; }
 .bring-line i { display: block; height: 100%; background: rgba(255, 246, 236, 0.85); transform-origin: left; transform: scaleX(0); transition: transform 0.5s ease; }
 @media (max-width: 760px) { .bring { bottom: 34px; } body.bringing .phone-bar { opacity: 0; } }
+.wardrobe-missing { padding: 18px 12px; }

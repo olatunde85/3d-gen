@@ -1,16 +1,16 @@
 /**
  * One-time setup: downloads the CC0 MakeHuman source data into vendor/ and
  * builds public/assets. Cross-platform (Windows, macOS, Linux): needs only
- * Node 20+ and git.
+ * Node 20+ and git. Then fetches Ara Style's wardrobe into vendor/style and the site videos into public/media.
  *   npm run setup-assets
+ *   npm run setup-assets -- --no-style    without Ara Style's wardrobe (~360 MB)
  */
 import { spawnSync } from 'node:child_process';
-import { closeSync, cpSync, createReadStream, createWriteStream, existsSync, mkdirSync, openSync, renameSync, rmSync, statSync, writeFileSync, writeSync } from 'node:fs';
-import { dirname, join, resolve, sep } from 'node:path';
-import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
-import { Unzip, UnzipInflate } from 'fflate';
+import { download, unzip } from './download';
+import { fetchStyleData } from './style-data';
 import { MOCAP_FILES, MOCAP_SOURCE, MOCAP_TAKES, STYLE100_ZIP } from './mocap-takes';
 import { EXTRA_PACKS, packUrl } from './extra-assets';
 
@@ -35,59 +35,6 @@ function fetchMakeHumanData() {
   rmSync(dir, { recursive: true, force: true });
   git(['clone', '--depth', '1', '--filter=blob:none', '--sparse', MH_REPO, dir]);
   git(['-C', dir, 'sparse-checkout', 'set', 'makehuman/data']);
-}
-
-/** Download a URL to a file with progress; reuses a complete earlier download. */
-async function download(url: string, file: string) {
-  const head = await fetch(url, { method: 'HEAD' });
-  const size = Number(head.headers.get('content-length') ?? 0);
-  if (existsSync(file) && size && statSync(file).size === size) return log(`${file}: already downloaded`);
-  mkdirSync(dirname(file), { recursive: true });
-  const res = await fetch(url);
-  if (!res.ok || !res.body) throw new Error(`download failed: ${res.status} ${res.statusText} (${url})`);
-  const total = Number(res.headers.get('content-length') ?? size);
-  let got = 0, shown = -1;
-  const body = Readable.fromWeb(res.body as import('node:stream/web').ReadableStream);
-  body.on('data', (c: Buffer) => {
-    got += c.length;
-    const pct = total ? Math.floor((got / total) * 100) : -1;
-    if (pct !== shown && pct % 5 === 0) {
-      shown = pct;
-      process.stdout.write(`\r[setup-assets] downloading ${(got / 1e6).toFixed(0)} / ${(total / 1e6).toFixed(0)} MB (${pct}%)`);
-    }
-  });
-  const part = `${file}.part`;
-  await pipeline(body, createWriteStream(part));
-  process.stdout.write('\n');
-  renameSync(part, file);
-}
-
-/** Stream-unzip `zip` into `dest` (never holds the whole archive in memory). */
-async function unzip(zip: string, dest: string) {
-  const root = resolve(dest);
-  mkdirSync(root, { recursive: true });
-  let files = 0;
-  const unz = new Unzip((entry) => {
-    if (entry.name.endsWith('/')) return;
-    const out = resolve(root, entry.name);
-    // Refuse entries that would escape the destination ("zip slip").
-    if (!out.startsWith(root + sep)) throw new Error(`unsafe path in zip: ${entry.name}`);
-    mkdirSync(dirname(out), { recursive: true });
-    const fd = openSync(out, 'w');
-    entry.ondata = (err, data, final) => {
-      if (err) throw err;
-      writeSync(fd, data);
-      if (final) {
-        closeSync(fd);
-        files++;
-      }
-    };
-    entry.start();
-  });
-  unz.register(UnzipInflate);
-  for await (const chunk of createReadStream(zip, { highWaterMark: 1 << 20 })) unz.push(chunk as Uint8Array);
-  unz.push(new Uint8Array(0), true);
-  log(`unzipped ${files} files into ${dest}`);
 }
 
 /** Skins, hair, clothes, eyes… (MakeHuman system assets, CC0). */
@@ -172,3 +119,6 @@ log('building public/assets…');
 await import('./build-assets');
 log('building the web copy for the library…');
 await import('./build-web-assets');
+await fetchStyleData();
+log('fetching the site videos…');
+await import('./media');
