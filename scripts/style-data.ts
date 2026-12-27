@@ -105,6 +105,11 @@ async function collect() {
     for (const v of new Set(Object.values(p.material ?? {}))) if (typeof v === 'string' && IMAGE.test(v)) add(`textures/${v}`);
   }
   files['pieces.json'] = Buffer.from(JSON.stringify(shipped));
+  files['LICENSE.txt'] = Buffer.from(
+    "Ara Style's wardrobe (its clothes, shoes, belts, bags and hats, their textures, and the looks with their pictures)\n" +
+    'is made by Ara 3D Gen and licensed under Creative Commons Attribution 4.0 International (CC BY 4.0):\n' +
+    'https://creativecommons.org/licenses/by/4.0/\n\nCredit: "Ara Style wardrobe by Ara 3D Gen (ara3dgen.com)".\n',
+  );
   files['accessories.json'] = Buffer.from(JSON.stringify(extra));
   files['style/looks.json'] = Buffer.from(JSON.stringify(looks, null, 1));
   files['style/wardrobe.json'] = Buffer.from(JSON.stringify(shippedNotes, null, 1));

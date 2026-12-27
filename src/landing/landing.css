@@ -166,6 +166,51 @@ figcaption { margin-top: 14px; color: var(--faint); font-size: 13.5px; }
 .locations figcaption { margin-top: 10px; color: var(--muted); font-size: 13.5px; }
 
 /* Educate's ready-made lessons, each a way into the app with that lesson open. */
+/* Style: one look at a time in three poses, with the looks to try beside them. */
+.looks { display: grid; grid-template-columns: minmax(0, 1fr) 340px; margin: clamp(48px, 7vw, 80px) 0 0; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--bg-2); overflow: hidden; }
+.looks-stage { position: relative; display: grid; background: #161517; }
+.looks-pane { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); min-height: 100%; }
+.looks-pane[hidden] { display: none; }
+.looks-pane figure { position: relative; margin: 0; }
+.looks-pane img { width: 100%; height: 100%; min-height: 0; aspect-ratio: 640 / 1120; object-fit: cover; }
+.looks-pane:not([hidden]) img { animation: looks-in .5s ease both; }
+.looks-pane figure:nth-child(2) img { animation-delay: .06s; } .looks-pane figure:nth-child(3) img { animation-delay: .12s; }
+@keyframes looks-in { from { opacity: 0; } to { opacity: 1; } }
+.looks-num { position: absolute; z-index: 1; left: 18px; top: 18px; padding: 4px 8px; border: 1px solid var(--line-2); border-radius: 6px; background: rgba(9, 9, 11, .45); color: var(--muted); font: 500 12.5px/1 var(--mono); }
+.looks-progress { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, .06); }
+.looks-progress i { display: block; width: 0; height: 100%; background: var(--accent); }
+.looks-progress.run i { animation: looks-run var(--looks-ms, 6s) linear forwards; }
+@keyframes looks-run { from { width: 0; } to { width: 100%; } }
+.looks-side { display: flex; flex-direction: column; gap: 18px; padding: 30px 28px; border-left: 1px solid var(--line); }
+.looks-side h3 { margin: 0; font: 650 22px/1.2 var(--display); letter-spacing: -0.02em; }
+.looks-tabs { display: grid; gap: 12px; }
+.looks-tab { position: relative; display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: 16px; padding: 10px 40px 10px 10px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color .2s, background .2s; }
+.looks-tab:hover { border-color: rgba(255, 255, 255, .3); }
+.looks-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.looks-tab img { width: 56px; height: 70px; border-radius: 8px; object-fit: cover; }
+.looks-tab b { display: block; font-weight: 650; font-size: 16px; letter-spacing: -0.01em; }
+.looks-tab small { display: block; margin-top: 2px; color: var(--muted); font-size: 14px; }
+.looks-tab[aria-selected="true"] { border-color: var(--accent); background: rgba(109, 141, 255, .08); }
+.looks-tab[aria-selected="true"]::after { content: '✓'; position: absolute; right: 16px; top: 50%; transform: translateY(-50%); color: var(--accent-2); font-weight: 600; }
+.looks-how { margin-top: 6px; padding-top: 22px; border-top: 1px solid var(--line); }
+.looks-how h4 { margin: 0; font-weight: 600; font-size: 15px; }
+.looks-how p { margin: 10px 0 0; color: var(--muted); font-size: 15px; line-height: 1.6; }
+@media (max-width: 1000px) {
+  .looks { grid-template-columns: minmax(0, 1fr); }
+  .looks-side { border-left: 0; border-top: 1px solid var(--line); }
+  .looks-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .looks-tab { grid-template-columns: minmax(0, 1fr); padding: 10px; gap: 10px; }
+  .looks-tab img { width: 100%; height: auto; aspect-ratio: 4 / 5; }
+  .looks-tab[aria-selected="true"]::after { top: 18px; right: 18px; transform: none; }
+}
+@media (max-width: 700px) {
+  .looks-pane { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 62%; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .looks-pane::-webkit-scrollbar { display: none; }
+  .looks-pane figure { scroll-snap-align: start; }
+  .looks-side { padding: 22px 18px; }
+  .looks-tab b { font-size: 14px; } .looks-tab small { font-size: 12.5px; }
+}
+@media (prefers-reduced-motion: reduce) { .looks-pane:not([hidden]) img { animation: none; } }
 .lessons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 16px; margin: clamp(40px, 5vw, 56px) 0 0; padding: 0; list-style: none; }
 .lesson-card { position: relative; display: block; height: 100%; color: var(--muted); text-decoration: none; }
 .lesson-card img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); transition: border-color 0.2s; }
@@ -395,7 +440,7 @@ figcaption { margin-top: 14px; color: var(--faint); font-size: 13.5px; }
 /* What you can make: one card per product along the bottom of the hero. */
 .makes { width: 100%; max-width: var(--wide); margin: clamp(48px, 9vh, 96px) auto 0; }
 .makes-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.make-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+.make-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
 .make { position: relative; display: grid; align-content: start; gap: 10px; padding: 22px 22px 24px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, .14); background: rgba(16, 16, 21, .8); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); color: var(--text); text-decoration: none; cursor: pointer; transition: border-color .2s, background .2s; }
 .make:hover { border-color: rgba(255, 255, 255, .32); background: rgba(26, 26, 33, .88); }
 .make:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -421,8 +466,8 @@ figcaption { margin-top: 14px; color: var(--faint); font-size: 13.5px; }
 .hero-controls button { display: inline-flex; align-items: center; gap: 6px; }
 .hero-controls svg { display: none; }
 .hero-controls [data-act="exit"] svg { display: block; width: 16px; height: 16px; }
-@media (max-width: 1100px) { .make-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-/* Laptop screens: the words and the four cards fit in one view. */
+@media (max-width: 1100px) { .make-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Laptop screens: the words and the five cards fit in one view. */
 @media (min-width: 1101px) and (max-height: 1000px) {
   .hero { padding-top: clamp(28px, 5vh, 56px); padding-bottom: 28px; }
   .hero h1 { font-size: clamp(48px, 9.2vh, 100px); }
@@ -432,7 +477,7 @@ figcaption { margin-top: 14px; color: var(--faint); font-size: 13.5px; }
   .checks { margin-top: 18px; }
   .makes { margin-top: 32px; }
 }
-/* Phones: the film is a band across the top, the words below it, then the four products as a list. */
+/* Phones: the film is a band across the top, the words below it, then the five products as a list. */
 @media (max-width: 700px) {
   .hero { padding: 0 18px 32px; }
   .hero-video { position: relative; inset: auto; z-index: 0; width: calc(100% + 36px); height: auto; aspect-ratio: 2 / 1; margin: 0 -18px; }
