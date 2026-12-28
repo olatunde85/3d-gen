@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { StudioScene } from '../studio/scene';
 import { StudioActor } from '../studio/actor';
+import { unmarkedTextures } from './mark';
 import { BUILT_IN_SETS } from '../studio/catalog';
 import { beat, beatId, newProject, type ActorTrack, type StudioProject } from '../studio/project';
 import { hipsAt } from '../studio/seating';
@@ -85,7 +86,8 @@ export class PictureStage {
       if (!actor) {
         progress?.(`Dressing ${look.name} · ${i + 1} of ${looks.length}`);
         actor = characterFor({ ...look.params, name: look.name }, this.engine, this.lib).then(async (ch) => {
-          const a = new StudioActor(ch, (file) => this.lib.textureUrl(file));
+          // A look saved with its chest mark off shows its top without the mark, as in the Lookbook.
+          const a = new StudioActor(ch, look.mark === false ? await unmarkedTextures(this.lib, look.params) : (file) => this.lib.textureUrl(file));
           await a.ready();
           return a;
         });

@@ -7,6 +7,8 @@
  * The mark is drawn from one picture (`ara_logo.png` in the garment lab): in a square S across, the dot is 0.2 S wide
  * with its centre at (0.498, 0.147) S, and the A takes x 0.10–0.82 S, y 0.27–0.96 S. Marks are upright in the texture.
  */
+import type { AssetLibrary } from '../core/assets';
+import type { HumanParams } from '../core/params';
 
 /** A mark's box in the texture and where the cloth that covers it is taken from, as shares of the texture's size. */
 export interface MarkBox { x: number; y: number; w: number; h: number; dx: number; dy: number }
@@ -128,4 +130,32 @@ export async function withoutMarks(url: string, marks: MarkBox[]): Promise<HTMLC
     g.drawImage(patch, m.x * W - f, m.y * H - f);
   }
   return c;
+}
+
+/**
+ * Texture addresses for a saved look's model with the marks painted out of its top and layer (every version of them by
+ * wear state), for a look saved with its chest mark off: the Runway and Picture mode build their models with these.
+ */
+export async function unmarkedTextures(lib: AssetLibrary, params: HumanParams): Promise<(file: string) => string> {
+  const outfits = lib.catalog.outfits, ids = new Set<string>();
+  const add = (id: string) => {
+    if (!id || id === 'none' || ids.has(id)) return;
+    ids.add(id);
+    for (const v of Object.values(outfits.find((o) => o.id === id)?.states ?? {})) if (v) add(v);
+  };
+  add(params.top); add(params.jacket);
+  const made = new Map<string, string>();
+  for (const id of ids) {
+    const o = outfits.find((x) => x.id === id), m = o?.material;
+    if (!o || !m?.diffuse || !(o.slot === 'top' || o.slot === 'outer' || o.slot === 'dress')) continue;
+    const marks = await findMarks(lib.textureUrl(m.diffuse));
+    if (!marks.length) continue;
+    for (const f of [m.diffuse, m.dye, m.normal, m.solid]) {
+      if (!f || made.has(f)) continue;
+      const canvas = await withoutMarks(lib.textureUrl(f), marks);
+      const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'));
+      if (blob) made.set(f, URL.createObjectURL(blob));
+    }
+  }
+  return (file) => made.get(file) ?? lib.textureUrl(file);
 }

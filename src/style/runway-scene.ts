@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { AudioBufferSource, BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeAudio, canEncodeVideo } from 'mediabunny';
 import { StudioScene } from '../studio/scene';
 import { StudioActor } from '../studio/actor';
+import { unmarkedTextures } from './mark';
 import { beatId, newProject, durationOf, type ActorTrack, type Beat, type StudioProject } from '../studio/project';
 import { clipById } from '../core/anim/clips';
 import { characterFor } from '../app/characters/build';
@@ -122,7 +123,8 @@ export class RunwayStage {
       if (!actor) {
         progress?.(`Dressing ${look.name} · ${i + 1} of ${looks.length}`);
         actor = characterFor({ ...look.params, name: look.name }, this.engine, this.lib).then(async (ch) => {
-          const a = new StudioActor(ch, (file) => this.lib.textureUrl(file));
+          // A look saved with its chest mark off shows its top without the mark, as in the Lookbook.
+          const a = new StudioActor(ch, look.mark === false ? await unmarkedTextures(this.lib, look.params) : (file) => this.lib.textureUrl(file));
           await a.ready();
           return a;
         });
