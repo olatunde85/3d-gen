@@ -121,6 +121,7 @@ export function packSourceSchema() {
           legs: { type: 'boolean', description: 'Trousers or shorts: two leg tubes, and a crotch that follows the groin.' },
           body: { enum: ['male', 'female'], description: 'The body it was made on (default male).' },
           slot, skirt, hold, heel,
+          rigid: { type: 'boolean', description: 'Wristwear that doesn\'t bend (a bangle, a cuff): it moves as one with the skin where it rests.' },
         } } },
       animations: { type: 'array', maxItems: MAX_PACK_ANIMATIONS, items: {
         type: 'object', additionalProperties: false, required: ['file'],

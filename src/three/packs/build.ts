@@ -65,6 +65,8 @@ export interface GarmentSource {
   slot?: PackGarment['slot'];
   /** A bottom that is a skirt. */
   skirt?: boolean;
+  /** Jewellery that doesn't bend (a bangle, a cuff): it moves as one with the skin where it rests. */
+  rigid?: boolean;
   /** A bag's carry: `hand` (default; made on its own, its handle at the origin) or `body` (made on the body). */
   hold?: PackGarment['hold'];
   /** Shoes with a heel: its height in metres, made on `ara3d pack body --heel` with the same height. */
@@ -311,6 +313,7 @@ export function parsePackSource(raw: unknown): PackSource {
     if (g.slot !== undefined && !(GARMENT_SLOTS as readonly string[]).includes(g.slot)) throw Error(`Garment ${i + 1} (${g.file}): "slot" is one of ${GARMENT_SLOTS.join(', ')}.`);
     if (g.skirt !== undefined && (typeof g.skirt !== 'boolean' || (g.skirt && g.slot !== 'bottom'))) throw Error(`Garment ${i + 1} (${g.file}): "skirt" is true for a garment with "slot": "bottom".`);
     if (g.skirt && g.legs) throw Error(`Garment ${i + 1} (${g.file}): a skirt has no "legs".`);
+    if (g.rigid !== undefined && (typeof g.rigid !== 'boolean' || (g.rigid && g.slot !== 'wrist'))) throw Error(`Garment ${i + 1} (${g.file}): "rigid" is true for a garment with "slot": "wrist".`);
     if (g.hold !== undefined && (!(BAG_HOLDS as readonly string[]).includes(g.hold) || g.slot !== 'bag')) throw Error(`Garment ${i + 1} (${g.file}): "hold" is ${BAG_HOLDS.map((h) => `"${h}"`).join(' or ')}, for a garment with "slot": "bag".`);
     if (g.heel !== undefined && (typeof g.heel !== 'number' || !(g.heel >= HEEL_RANGE[0] && g.heel <= HEEL_RANGE[1]) || g.slot !== 'feet')) throw Error(`Garment ${i + 1} (${g.file}): "heel" is a height in metres, ${HEEL_RANGE[0]} to ${HEEL_RANGE[1]}, for a garment with "slot": "feet".`);
     if (g.tags !== undefined && (!Array.isArray(g.tags) || g.tags.some((t) => !(GARMENT_TAGS as readonly string[]).includes(t)))) throw Error(`Garment ${i + 1} (${g.file}): "tags" are from ${GARMENT_TAGS.join(', ')}.`);
@@ -340,7 +343,7 @@ export async function buildPack(source: PackSource, read: (file: string) => Prom
     if (!ITEM_ID.test(id)) throw Error(`${g.file}: the id "${id}" must be lower-case letters, digits and underscores.`);
     taken.add(id);
     const mesh = await readGarmentFile(await read(g.file), g.file), held = g.slot === 'bag' && g.hold !== 'body';
-    const fitted = held ? heldGarment(mesh) : fitGarment(lib, mesh, { body: g.body, legs: g.legs, slot: g.slot, heel: g.heel });
+    const fitted = held ? heldGarment(mesh) : fitGarment(lib, mesh, { body: g.body, legs: g.legs, slot: g.slot, heel: g.heel, rigid: g.rigid });
     const out: PackGarment = { id, name: label.slice(0, 60), mesh: toBase64(encodeGarment(id, fitted)), texture: toBase64(await read(g.texture)) };
     if (g.tags?.length) out.tags = g.tags;
     if (g.slot && g.slot !== 'outfit') out.slot = g.slot;

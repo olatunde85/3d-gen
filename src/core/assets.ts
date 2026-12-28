@@ -70,6 +70,9 @@ export interface ProxyMeta {
   zDepth: number;
   /** Per-axis scale reference: [vertA, vertB, referenceDistance] or null. */
   scale: ([number, number, number] | null)[];
+  /** One scale for all three axes, in place of `scale`: the distance between two points against that distance on the
+   * body it was made on (jewellery, so a round case stays round). */
+  uniform?: [number, number, number];
   material?: AssetMaterial;
   vertexCount: number;
   /** An outfit with trouser legs (two tubes), even where heavy thighs bring them together: never treated as a skirt. */

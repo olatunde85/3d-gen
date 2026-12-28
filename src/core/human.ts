@@ -89,9 +89,9 @@ export function autoSkin(p: HumanParams, skins: CatalogItem[]): CatalogItem {
 
 function fit(proxy: Pack<ProxyMeta>, coords: Float32Array): Float32Array {
   const { refs, weights, offsets } = proxy.arrays as { refs: Uint32Array; weights: Float32Array; offsets: Float32Array };
-  const sc = proxy.meta.scale.map((s, axis) =>
-    s ? Math.abs(coords[s[0] * 3 + axis] - coords[s[1] * 3 + axis]) / s[2] : 1,
-  );
+  const u = proxy.meta.uniform;
+  const sc = u ? Array(3).fill(Math.hypot(coords[u[0] * 3] - coords[u[1] * 3], coords[u[0] * 3 + 1] - coords[u[1] * 3 + 1], coords[u[0] * 3 + 2] - coords[u[1] * 3 + 2]) / u[2])
+    : proxy.meta.scale.map((s, axis) => s ? Math.abs(coords[s[0] * 3 + axis] - coords[s[1] * 3 + axis]) / s[2] : 1);
   const n = proxy.meta.vertexCount;
   const out = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {

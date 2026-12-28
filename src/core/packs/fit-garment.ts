@@ -39,6 +39,8 @@ export interface FitOptions {
   slot?: GarmentSlot;
   /** Shoes with a heel (metres): made on the body with its feet arched to stand on it (see referenceBodyObj). */
   heel?: number;
+  /** Wristwear that doesn't bend (a bangle, a cuff): all of it follows the skin where it rests on the wrist. */
+  rigid?: boolean;
 }
 
 /** Slots whose garments are cloth, settled on the body as sewn pieces are. */
@@ -300,6 +302,34 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   // straight whatever the jaw and neck below it do between bodies.
   const earTop = new Map<number, Vec>();
   if (slot === 'ears') for (let i = 0; i < n; i++) { const s = Math.sign(P[i * 3]), q = earTop.get(s); if (!q || P[i * 3 + 1] > q[1]) earTop.set(s, at(i)); }
+  // A watch's head keeps its shape too: the points round the one standing furthest off the wrist (the case, its lugs and
+  // crown, and the strap as it leaves them) all follow the skin under that point, and further out each point eases
+  // over a centimetre and a half to the skin under itself, so the strap stays joined to the lugs on every body.
+  // Chains and bead bracelets follow the same rule; a bangle or a cuff (`rigid`) follows the skin where it rests, all of it.
+  let wristTo: ((i: number, own: Vec) => Vec) | undefined, wristAllow: ((t: number) => boolean) | undefined;
+  if (slot === 'wrist' && n) {
+    const off = Float64Array.from({ length: n }, (_, i) => Math.sqrt(nearestTri(at(i), allow[i]).d));
+    let top = 0;
+    for (let i = 1; i < n; i++) if (off[i] > off[top]) top = i;
+    wristAllow = allow[top];
+    // the middle of what stands highest (a watch's case top), not one point at its edge; for a piece that doesn't bend,
+    // the middle of where it rests on the skin
+    let low = 0;
+    for (let i = 1; i < n; i++) if (off[i] < off[low]) low = i;
+    const T: Vec = [0, 0, 0]; let c = 0;
+    const near = (i: number, j: number) => Math.hypot(P[i * 3] - P[j * 3], P[i * 3 + 1] - P[j * 3 + 1], P[i * 3 + 2] - P[j * 3 + 2]) < 0.5;
+    for (let i = 0; i < n; i++) if (options.rigid ? off[i] <= off[low] + 0.01 && near(i, low) : off[i] >= 0.85 * off[top] && near(i, top)) { for (let d = 0; d < 3; d++) T[d] += P[i * 3 + d]; c++; }
+    for (let d = 0; d < 3; d++) T[d] /= c;
+    const dist = (i: number) => Math.hypot(P[i * 3] - T[0], P[i * 3 + 1] - T[1], P[i * 3 + 2] - T[2]);
+    let r0 = 0;
+    for (let i = 0; i < n; i++) if (off[i] >= 0.6 * off[top] && dist(i) < 0.3) r0 = Math.max(r0, dist(i));
+    r0 = Math.min(r0 + 0.05, 0.3);
+    const r1 = r0 + 0.15;
+    wristTo = options.rigid ? () => T : (i, own) => {
+      const x = Math.min(Math.max((dist(i) - r0) / (r1 - r0), 0), 1), a = x * x * (3 - 2 * x);
+      return [T[0] + (own[0] - T[0]) * a, T[1] + (own[1] - T[1]) * a, T[2] + (own[2] - T[2]) * a];
+    };
+  }
   for (let i = 0; i < n; i++) {
     const p = at(i);
     // A shoe follows its foot's frame (see footFrame).
@@ -317,7 +347,8 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
       if (Math.hypot(P[j * 3] - p[0], P[j * 3 + 1] - p[1], P[j * 3 + 2] - p[2]) > LR) return;
       sx += P[j * 3]; sy += P[j * 3 + 1]; sz += P[j * 3 + 2]; c++;
     });
-    const b = nearestTri(earTop.get(Math.sign(p[0])) ?? (c ? [sx / c, sy / c, sz / c] : p), allow[i]);
+    const own: Vec = c ? [sx / c, sy / c, sz / c] : p;
+    const b = nearestTri(earTop.get(Math.sign(p[0])) ?? (wristTo ? wristTo(i, own) : own), wristAllow ?? allow[i]);
     const t = tris[b.t], [a, bb, cc] = t.map(vtx);
     for (let k = 0; k < 3; k++) { refs[i * 3 + k] = t[k]; weights[i * 3 + k] = b.w[k]; }
     for (let d = 0; d < 3; d++) offsets[i * 3 + d] = p[d] - (b.w[0] * a[d] + b.w[1] * bb[d] + b.w[2] * cc[d]);
@@ -506,9 +537,31 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
 
   // Shoes keep their size by the foot's (its width, height and length), as MakeHuman's own shoes do; cloth by the hips
   // and torso.
-  const scale = (feet?.refs ?? SCALE_REFS).map(([a, b, d]) => [a, b, Math.abs(V[a * 3 + d] - V[b * 3 + d])] as [number, number, number]);
+  // Jewellery keeps its shape: one scale for all three axes (by the hips and torso a round case would come out oval),
+  // the wrist's girth for wristwear (across the forearm by the piece, at its widest), the head's width for earrings.
+  const jewellery = slot === 'wrist' || slot === 'ears';
+  const scale = jewellery ? [null, null, null]
+    : (feet?.refs ?? SCALE_REFS).map(([a, b, d]) => [a, b, Math.abs(V[a * 3 + d] - V[b * 3 + d])] as [number, number, number]);
+  let uniform: [number, number, number] | undefined;
+  if (jewellery) {
+    const J = lib.base.meta.joints, joint = (nm: string): Vec => { const s: Vec = [0, 0, 0]; for (const v of J[nm]) for (let d = 0; d < 3; d++) s[d] += V[v * 3 + d] / J[nm].length; return s; };
+    let ids: number[] = [];
+    if (slot === 'wrist') {
+      let cx = 0, cy = 0, cz = 0;
+      for (let i = 0; i < n; i++) { cx += P[i * 3] / n; cy += P[i * 3 + 1] / n; cz += P[i * 3 + 2] / n; }
+      const el = joint('lowerarm01.L____head'), wj = joint('wrist.L____head'), ax = sub(wj, el), al = Math.hypot(...ax);
+      const along = (q: Vec) => dot(sub(q, el), ax) / al, at0 = along([cx, cy, cz]);
+      for (let v = 0; v < onBody.length; v++) if (onBody[v] && regions[v] === REGION.lowerarm && V[v * 3] > 0 && Math.abs(along(vtx(v)) - at0) < 0.06) ids.push(v);
+    } else for (let v = 0; v < onBody.length; v++) if (onBody[v] && regions[v] === REGION.head) ids.push(v);
+    let best: [number, number, number] | undefined;
+    for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) {
+      const q = Math.hypot(...sub(vtx(ids[a]), vtx(ids[b])));
+      if (!best || q > best[2]) best = [ids[a], ids[b], q];
+    }
+    uniform = best;
+  }
   return {
-    meta: { kind: slot === 'feet' ? 'shoes' : slot === 'hat' ? 'hat' : 'outfit', zDepth: 50, scale, vertexCount: n, ...(shaft < Infinity ? { shaft: { line: shaft - floor, body: options.body ?? 'male', ...(options.heel ? { heel: options.heel } : {}) } } : {}), ...(options.legs && CLOTH.includes(slot) ? { legs: true } : {}), ...(CLOTH.includes(slot) ? { sewn: true } : {}) },
+    meta: { kind: slot === 'feet' ? 'shoes' : slot === 'hat' ? 'hat' : 'outfit', zDepth: 50, scale, ...(uniform ? { uniform } : {}), vertexCount: n, ...(shaft < Infinity ? { shaft: { line: shaft - floor, body: options.body ?? 'male', ...(options.heel ? { heel: options.heel } : {}) } } : {}), ...(options.legs && CLOTH.includes(slot) ? { legs: true } : {}), ...(CLOTH.includes(slot) ? { sewn: true } : {}) },
     arrays: {
       refs, weights, offsets,
       faceSizes: mesh.faceSizes, faceVerts: mesh.faceVerts, faceUVs: mesh.faceUVs, uvs: mesh.uvs,

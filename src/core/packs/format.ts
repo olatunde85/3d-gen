@@ -301,6 +301,8 @@ export function readGarmentMesh(mesh: string, where = 'The garment'): AssetPack<
   }
   if (!Array.isArray(m.scale) || m.scale.length !== 3) fail(`${where}: mesh has no scale references.`);
   for (const r of m.scale) if (r !== null && (!Array.isArray(r) || r.length !== 3 || r[0] >= BASE_POINTS || r[1] >= BASE_POINTS || !(r[2] > 0))) fail(`${where}: mesh scale references are wrong.`);
+  const u = (m as { uniform?: unknown }).uniform;
+  if (u !== undefined && (!Array.isArray(u) || u.length !== 3 || !(u[0] < BASE_POINTS) || !(u[1] < BASE_POINTS) || !(u[2] > 0))) fail(`${where}: mesh uniform scale reference is wrong.`);
   return px;
 }
 function garmentMeshText(v: unknown, where: string): string {
