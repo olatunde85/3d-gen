@@ -446,8 +446,8 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     return el('div', { className: 'crow' }, gtitle('Socks'), el('div', { className: 'chips' }, chips(SOCKS, (id) => now === id, (id) => { if (id !== now) change(put(id)); }), ...sws));
   };
   /** Pack garments of a slot (Ara's belts and bags), as chips. */
-  const packChips = (slot: 'belt' | 'bag' | 'hat') => packOutfits().filter((o) => o.slot === slot).map((o) => ({ id: o.id, label: o.name }));
-  const without = (q: HumanParams, slot: 'belt' | 'bag') => q.accessories.filter((a) => packSlot(a) !== slot);
+  const packChips = (slot: 'belt' | 'bag' | 'hat' | 'wrist' | 'ears') => packOutfits().filter((o) => o.slot === slot).map((o) => ({ id: o.id, label: o.name }));
+  const without = (q: HumanParams, slot: 'belt' | 'bag' | 'wrist' | 'ears') => q.accessories.filter((a) => packSlot(a) !== slot);
   /** One belt or none: it sits in the bottom's waistband. */
   const beltRow = (q: HumanParams) => {
     const belts = packChips('belt');
@@ -473,6 +473,14 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
       change({ carry: (isPack ? 'none' : id) as HumanParams['carry'], accessories: [...without(p(), 'bag'), ...(isPack ? [id] : [])] });
     }));
   };
+  /** One of Ara's watches or bracelets, or none: worn on the left wrist. */
+  const wristRow = (q: HumanParams) => {
+    const worn = packChips('wrist');
+    if (!worn.length) return null;
+    const now = q.accessories.find((a) => packSlot(a) === 'wrist') ?? 'none';
+    return el('div', { className: 'crow' }, gtitle('Wrist'), chips([{ id: 'none', label: 'None' }, ...worn], (id) => now === id,
+      (id) => { if (id !== now) change({ accessories: [...without(p(), 'wrist'), ...(id !== 'none' ? [id] : [])] }); }));
+  };
   /** One of Ara's pack hats or none. */
   const hatRow = (q: HumanParams) => {
     const hats = packChips('hat');
@@ -491,6 +499,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
         socksRow(q),
         ...[beltRow(q)].filter((x): x is HTMLDivElement => !!x),
         bagRow(q),
+        ...[wristRow(q)].filter((x): x is HTMLDivElement => !!x),
         ...[hatRow(q)].filter((x): x is HTMLDivElement => !!x),
         ...stockRows(q)));
   };
@@ -994,7 +1003,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     const label = (list: { id: string; label: string }[], id: string) => (id !== 'none' ? list.find((o) => o.id === id)?.label : undefined);
     const extras = [
       label(GLASSES, glassesOf(q)), label(STYLE_HATS, hatOf(q))?.toLowerCase(), label(STYLE_BAGS, q.carry)?.toLowerCase(),
-      ...packOutfits().filter((o) => ((o.slot === 'belt' || o.slot === 'bag') && q.accessories.includes(o.id)) || (o.slot === 'hat' && q.hat === o.id)).map((o) => o.name.toLowerCase()),
+      ...packOutfits().filter((o) => ((o.slot === 'belt' || o.slot === 'bag' || o.slot === 'wrist' || o.slot === 'ears') && q.accessories.includes(o.id)) || (o.slot === 'hat' && q.hat === o.id)).map((o) => o.name.toLowerCase()),
       q.earrings !== 'none' ? `${q.earringMetal} ${label(EARRING_OPTIONS, q.earrings)?.toLowerCase()}` : undefined,
       ...STYLE_JEWELLERY.filter((j) => q.accessories.includes(j.id)).map((j) => j.label.toLowerCase()),
     ].filter((x): x is string => !!x).map((x, i) => (i ? x : x[0].toUpperCase() + x.slice(1)));
