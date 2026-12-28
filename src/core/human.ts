@@ -6,7 +6,7 @@ import type { AssetLibrary, AssetMaterial, CatalogItem, ProxyMeta, Slider } from
 import { blendInfluences, compact, subdivide, vertexNormals, type PolyMesh } from './geometry';
 import { packHead } from './packs/heads';
 import { fitNeck, fitHead, humanHeadwear } from './packs/fit-head';
-import { packGarment, packHandBag, packOutfit, packSlot } from './packs/garments';
+import { packGarment, packHandBag, packOutfit, packSlot, RIGHT_WRIST } from './packs/garments';
 import { browSlitFaces, greyBrows } from './looks/brows';
 import { archFeet, buildGarments, dressing, outfitHang, outfitSkirt, outfitsUsed, sewnSlot, skirtBridge } from './garments';
 import { legRadii, type LegRadii } from './legs';
@@ -357,6 +357,16 @@ function bendShaft(m: PolyMesh, bskin: Skin, coords: Float32Array, regions: Uint
     add(shin.nearest(p, 1)[0]?.v, k);
     if (acc.size) blendInfluences(acc, J, W, i * 4);
   }
+}
+
+/** A mesh mirrored left to right across the body's middle (x = 0), its faces turned so they still face out. */
+function mirrorX(m: PolyMesh): PolyMesh {
+  const positions = Float32Array.from(m.positions);
+  for (let i = 0; i < positions.length; i += 3) positions[i] = -positions[i];
+  const faceVerts = new Uint32Array(m.faceVerts.length), faceUVs = new Uint32Array(m.faceUVs.length);
+  for (let f = 0, o = 0; f < m.faceSizes.length; o += m.faceSizes[f++])
+    for (let k = 0, n = m.faceSizes[f]; k < n; k++) { faceVerts[o + k] = m.faceVerts[o + n - 1 - k]; faceUVs[o + k] = m.faceUVs[o + n - 1 - k]; }
+  return { ...m, positions, faceVerts, faceUVs, skin: undefined, morphs: undefined };
 }
 
 function proxyMesh(proxy: Pack<ProxyMeta>, coords: Float32Array, skin?: Skin, deltas?: Float32Array[]): PolyMesh {
@@ -1240,8 +1250,13 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     if (!item || !px || px.meta.kind === 'carry') continue;
     let m = proxyMesh(px, coords, bskin, faceD);
     if (slot === 'glasses' || slot === 'ears') m = rigidOn(m, skull);
-    // A watch or bracelet is made on the left wrist and moves with the forearm there as one piece.
-    else if (slot === 'wrist') m = rigidOn(m, (v) => regions[v] === REGION.lowerarm && coords[v * 3] > 0);
+    // A watch or bracelet is made on the left wrist and moves with the forearm there as one piece; worn on the right
+    // ("…~right") it is the left one mirrored across the body.
+    else if (slot === 'wrist') {
+      const right = id.endsWith(RIGHT_WRIST);
+      if (right) m = mirrorX(m);
+      m = rigidOn(m, (v) => regions[v] === REGION.lowerarm && (right ? coords[v * 3] < 0 : coords[v * 3] > 0));
+    }
     else {
       // A belt goes round the bottom's waistband and moves with it; a bag worn on the body goes over everything and
       // moves with the trunk.

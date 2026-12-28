@@ -22,8 +22,13 @@ export function setPackGarments(pack: string, garments: LoadedGarment[]) {
 const isPiece = (slot?: GarmentSlot): slot is 'top' | 'bottom' | 'outer' | 'dress' => slot === 'top' || slot === 'bottom' || slot === 'outer' || slot === 'dress';
 /** The garments of every loaded pack, in the order the packs were added. */
 export const packGarments = (): LoadedGarment[] => [...byPack.values()].flat();
-/** A loaded pack's garment by its full ID ("street/tee"). */
-export const packGarment = (id: string): LoadedGarment | undefined => byPack.get(id.split('/')[0])?.find((g) => g.id === id);
+/** The end of a wristwear ID worn on the right wrist ("ara-jewellery/cuff~right"): pack wristwear is made for the left. */
+export const RIGHT_WRIST = '~right';
+/** A loaded pack's garment by its full ID ("street/tee"; a piece worn on the right wrist by its own). */
+export const packGarment = (id: string): LoadedGarment | undefined => {
+  const base = id.endsWith(RIGHT_WRIST) ? id.slice(0, -RIGHT_WRIST.length) : id;
+  return byPack.get(base.split('/')[0])?.find((g) => g.id === base);
+};
 
 const imageType = (b64: string) => (b64.startsWith('iVBOR') ? 'png' : 'jpg');
 
