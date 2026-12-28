@@ -481,12 +481,12 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   /** One of Ara's watches or bracelets on each wrist, or none: a tab for each wrist. */
   const wristRow = (q: HumanParams) => {
     const worn = packChips('wrist');
-    if (!worn.length) return null;
+    if (!worn.length) return el('div', { className: 'crow' }, gtitle('Wrist', 'loading Ara’s watches and bracelets…'));
     const onSide = (a: string, side: 'left' | 'right') => packSlot(a) === 'wrist' && a.endsWith(RIGHT_WRIST) === (side === 'right');
     const idOn = (id: string) => (wristSide === 'right' ? id + RIGHT_WRIST : id);
     const now = q.accessories.find((a) => onSide(a, wristSide)) ?? 'none';
-    const tabs = seg<'left' | 'right'>([['left', 'Left wrist'], ['right', 'Right wrist']], wristSide, (t) => { wristSide = t; renderPanel(); });
-    return el('div', { className: 'crow' }, gtitle('Wrist'), el('div', { className: 'chips' }, tabs,
+    const sides = seg<'left' | 'right'>([['left', 'Left wrist'], ['right', 'Right wrist']], wristSide, (t) => { wristSide = t; renderPanel(); }, 'seg2');
+    return el('div', { className: 'crow wrists' }, sides, el('div', { className: 'chips' },
       chips([{ id: 'none', label: 'None' }, ...worn], (id) => (id === 'none' ? now === 'none' : now === idOn(id)), (id) => {
         const next = id === 'none' ? 'none' : idOn(id);
         if (next !== now) change({ accessories: [...p().accessories.filter((a) => !onSide(a, wristSide)), ...(next !== 'none' ? [next] : [])] });
@@ -503,20 +503,23 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   /** One of Ara's pairs of earrings, or none. */
   const earringsRow = (q: HumanParams) => {
     const now = q.accessories.find((a) => packSlot(a) === 'ears') ?? 'none';
-    return el('div', { className: 'crow' }, gtitle('Earrings'), chips([{ id: 'none', label: 'None' }, ...packChips('ears')], (id) => now === id,
+    return el('div', { className: 'crow' }, gtitle('Earrings', packChips('ears').length ? undefined : 'loading Ara’s earrings…'), chips([{ id: 'none', label: 'None' }, ...packChips('ears')], (id) => now === id,
       (id) => { if (id !== now) change({ earrings: 'none', accessories: [...without(p(), 'ears'), ...(id !== 'none' ? [id] : [])] }); }));
   };
+  /** The Accessories tab's own tabs: what goes on the wrists, at the ears, carried and belted, and on the head and feet. */
+  type ExtrasTab = 'wrists' | 'ears' | 'bags' | 'hats';
+  let extrasNow: ExtrasTab = 'wrists';
   const extrasTab = (box: HTMLElement) => {
-    const q = p();
-    box.append(
-      el('div', { className: 'crows' },
-        earringsRow(q),
-        socksRow(q),
-        ...[beltRow(q)].filter((x): x is HTMLDivElement => !!x),
-        bagRow(q),
-        ...[wristRow(q)].filter((x): x is HTMLDivElement => !!x),
-        ...[hatRow(q)].filter((x): x is HTMLDivElement => !!x),
-        ...stockRows(q)));
+    const q = p(), stock = stockRows(q);
+    const rows: Record<ExtrasTab, (HTMLDivElement | null)[]> = {
+      wrists: [wristRow(q)],
+      ears: [earringsRow(q), stock.jewellery],
+      bags: [bagRow(q), beltRow(q)],
+      hats: [hatRow(q), stock.hat, stock.glasses, socksRow(q)],
+    };
+    const tabs = seg<ExtrasTab>([['wrists', 'Wrists'], ['ears', 'Earrings'], ['bags', 'Bags & belts'], ['hats', 'Hats & socks']], extrasNow, (t) => { extrasNow = t; renderPanel(); });
+    tabs.classList.add('extras-tabs');
+    box.append(tabs, el('div', { className: 'crows' }, ...rows[extrasNow].filter((x): x is HTMLDivElement => !!x)));
   };
   /**
    * Ara Style offers Ara's own accessories only. Glasses, a hat or jewellery from the builder's catalog (worn by a
@@ -525,12 +528,11 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   const stockRows = (q: HumanParams) => {
     const glasses = glassesOf(q), hat = hatOf(q), jewellery = JEWELLERY.filter((j) => q.accessories.includes(j.id));
     const named = (list: { id: string; label: string }[], id: string) => list.filter((o) => o.id === id);
-    const rows = [
-      glasses !== 'none' && el('div', { className: 'crow' }, gtitle('Glasses'), chips([{ id: 'none', label: 'None' }, ...named(GLASSES, glasses)], (id) => glasses === id, (id) => change(applyGlasses(p(), id)))),
-      hat !== 'none' && !hat.includes('/') && el('div', { className: 'crow' }, gtitle('Hat'), chips([{ id: 'none', label: 'None' }, ...named(HATS, hat)], (id) => hat === id, (id) => change(applyHat(p(), id)))),
-      jewellery.length > 0 && el('div', { className: 'crow' }, gtitle('Jewellery', 'tap to take off'), chips(jewellery, () => true, (id) => change(toggleAccessory(p(), id)))),
-    ];
-    return rows.filter((x): x is HTMLDivElement => !!x);
+    return {
+      glasses: glasses !== 'none' ? el('div', { className: 'crow' }, gtitle('Glasses'), chips([{ id: 'none', label: 'None' }, ...named(GLASSES, glasses)], (id) => glasses === id, (id) => change(applyGlasses(p(), id)))) : null,
+      hat: hat !== 'none' && !hat.includes('/') ? el('div', { className: 'crow' }, gtitle('Hat'), chips([{ id: 'none', label: 'None' }, ...named(HATS, hat)], (id) => hat === id, (id) => change(applyHat(p(), id)))) : null,
+      jewellery: jewellery.length > 0 ? el('div', { className: 'crow' }, gtitle('Jewellery', 'tap to take off'), chips(jewellery, () => true, (id) => change(toggleAccessory(p(), id)))) : null,
+    };
   };
   /** A square picture of the character's head as the stage shows it now, for a muse's card. */
   const portrait = () => {
