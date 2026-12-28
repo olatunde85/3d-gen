@@ -358,18 +358,19 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   const NEAR = 0.5, FAR = 1, CLEAR = 0.2, SNUG = 0.12, OPEN = 0.3, DEEP = 0.8, COLLAR = neckBase - 0.5;
   const coarseCloth = new Cells(0.3);
   for (let i = 0; i < n; i++) coarseCloth.add(i, P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
-  const hidden: number[] = [];
+  const hidden: number[] = [], deep = new Set<number>();
   // A shoe hides only skin 1.5 cm or more below its own top there (seen from above, within a centimetre): the shin over
   // the collar stays, though the shoe lies in front of it along its normal, and so does the ankle seen in the opening.
   // Behind the front half of the shoe it hides skin only from 4.5 cm below the top: Ara hides the skin a little past
   // what a shoe hides, and the ankle seen down the gap inside the collar stays whole.
   // The top is the uppers' (pieces of a tenth of the shoe or more), not a tongue or laces standing up in front of the shin.
-  const column = (p: Vec) => `${Math.round(p[0] / 0.1)},${Math.round(p[2] / 0.1)}`, shoeTop = new Map<string, number>();
+  const column = (p: Vec) => `${Math.round(p[0] / 0.1)},${Math.round(p[2] / 0.1)}`, shoeTop = new Map<string, number>(), topHere = new Map<string, number>();
   const big = (i: number) => size.get(piece[i])! >= 0.1 * n, anyBig = [...size.values()].some((c) => c >= 0.1 * n);
   if (slot === 'feet') for (let i = 0; i < n; i++) {
     if (anyBig && !big(i)) continue;
     const cx = Math.round(P[i * 3] / 0.1), cz = Math.round(P[i * 3 + 2] / 0.1);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const k = `${cx + a},${cz + b}`; shoeTop.set(k, Math.max(shoeTop.get(k) ?? -Infinity, P[i * 3 + 1])); }
+    topHere.set(`${cx},${cz}`, Math.max(topHere.get(`${cx},${cz}`) ?? -Infinity, P[i * 3 + 1]));
   }
   // Each shoe's length (from its uppers), to tell its front half from the back
   const zLo = [Infinity, Infinity], zHi = [-Infinity, -Infinity];
@@ -481,7 +482,22 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
         return inOutline(q) && !roofed(q);
       })) covered = false;
     }
-    if (covered) hidden.push(v);
+    if (covered) { hidden.push(v); if (p[1] < (topHere.get(column(p)) ?? Infinity) - 0.35) deep.add(v); }
+  }
+  // A shoe's hidden skin keeps a ring of the body's faces clear of its top: Ara hides a face with two corners hidden, and
+  // the faces are large on the foot, so skin hidden up to the line would show a ragged gap above a low shoe's edge. A
+  // point stays hidden where every face round it is hidden too, or 3.5 cm or more below the shoe straight over it.
+  // A heeled shoe keeps two rings: it is made snug, on feet arched to stand on it, and on a fuller foot its edge lies
+  // further up the instep (Ara eases it out over the skin, so the skin kept doesn't come through).
+  if (slot === 'feet' && hidden.length) for (let ring = 0; ring < (options.heel ? 2 : 1); ring++) {
+    const hid = new Uint8Array(onBody.length), edge = new Uint8Array(onBody.length);
+    for (const v of hidden) hid[v] = 1;
+    for (let f = 0; f < bodyFaces.length; f += 4) {
+      const q = [bodyFaces[f], bodyFaces[f + 1], bodyFaces[f + 2], bodyFaces[f + 3]];
+      if (q.some((v) => !hid[v])) for (const v of q) edge[v] = 1;
+    }
+    const kept = hidden.filter((v) => deep.has(v) || !edge[v]);
+    hidden.length = 0; hidden.push(...kept);
   }
 
   // Shoes keep their size by the foot's (its width, height and length), as MakeHuman's own shoes do; cloth by the hips

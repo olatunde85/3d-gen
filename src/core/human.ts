@@ -687,6 +687,119 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       }
     }
   }
+  if (shoeFit && shoeHeel) {
+    // Over the foot, a heeled shoe (made snug, on feet arched to stand on it) keeps 1.2 mm off the skin where this foot is fuller than the one it was made on (a wider
+    // forefoot, a higher instep): a snug shoe's sides would have the skin through them below the edge. Each spot of skin
+    // at or through the shoe asks for room, and the shoe widens evenly along the foot by it (6 mm at most), so it stays
+    // smooth and its layers move as one; under the foot nothing moves, so the insole stays.
+    const P = shoeFit.positions, R = lib.base.arrays.regions as Uint8Array, N = bodyNormals;
+    const GAP = 0.012, feet = new VertexGrid(coords, (v) => R[v] === REGION.foot, 0.1);
+    const gather = () => {
+      const sg = new VertexGrid(P, () => true, 0.1), src: number[] = [];
+      for (let v = 0; v < R.length; v++) {
+        if (R[v] !== REGION.foot || N[v * 3 + 1] < -0.3) continue;
+        const hit = sg.nearest([coords[v * 3], coords[v * 3 + 1], coords[v * 3 + 2]], 1)[0];
+        if (!hit || hit.d > 0.1) continue;
+        // the shoe nearest the skin, straight off it (out, or in where the skin has come through): not the insole
+        // beside the toes or a sole below
+        const i = hit.v, d = [P[i * 3] - coords[v * 3], P[i * 3 + 1] - coords[v * 3 + 1], P[i * 3 + 2] - coords[v * 3 + 2]];
+        const along = d[0] * N[v * 3] + d[1] * N[v * 3 + 1] + d[2] * N[v * 3 + 2];
+        const side = Math.hypot(d[0] - along * N[v * 3], d[1] - along * N[v * 3 + 1], d[2] - along * N[v * 3 + 2]);
+        if (side < Math.max(0.02, 0.5 * Math.abs(along)) && along < GAP) src.push(v, GAP - along);
+      }
+      // and from the shoe: a point of it at the skin or under it (its edge on an instep fuller than the one it was made on)
+      for (let i = 0; i < P.length / 3; i += 2) {
+        const hit = feet.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0];
+        if (!hit || hit.d > 0.1 || N[hit.v * 3 + 1] < -0.3) continue;
+        const v = hit.v, d = [P[i * 3] - coords[v * 3], P[i * 3 + 1] - coords[v * 3 + 1], P[i * 3 + 2] - coords[v * 3 + 2]];
+        const along = d[0] * N[v * 3] + d[1] * N[v * 3 + 1] + d[2] * N[v * 3 + 2];
+        const side = Math.hypot(d[0] - along * N[v * 3], d[1] - along * N[v * 3 + 1], d[2] - along * N[v * 3 + 2]);
+        if (side < Math.max(0.06, 0.5 * Math.abs(along)) && along < GAP && along > -0.06) src.push(v, GAP - along);
+      }
+      return src;
+    };
+    let src = gather();
+    if (src.length) {
+      // Per foot, along its length in 1 cm steps: the most room any skin there needs (spread over 3 cm, fading past the
+      // toes and heel), and the shoe at that step widens from the foot's centre by it, as a last a size fuller would.
+      // Its lower side and sole stay.
+      const STEP = 0.1, steps = 48;
+      for (const sx of [-1, 1]) {
+        const fv: number[] = [];
+        for (let v = 0; v < R.length; v++) if (R[v] === REGION.foot && Math.sign(coords[v * 3]) === sx) fv.push(v);
+        if (fv.length < 10) continue;
+        let mx = 0, mz = 0, cxx = 0, cxz = 0, czz = 0;
+        for (const v of fv) { mx += coords[v * 3]; mz += coords[v * 3 + 2]; }
+        mx /= fv.length; mz /= fv.length;
+        for (const v of fv) { const x = coords[v * 3] - mx, z = coords[v * 3 + 2] - mz; cxx += x * x; cxz += x * z; czz += z * z; }
+        const ang = 0.5 * Math.atan2(2 * cxz, cxx - czz), ax = [Math.cos(ang), Math.sin(ang)];
+        if (ax[1] < 0) { ax[0] = -ax[0]; ax[1] = -ax[1]; }
+        const st = (x: number, z: number) => ((x - mx) * ax[0] + (z - mz) * ax[1]) / STEP + steps / 2;
+        const cen = new Float64Array(steps * 3), cnt = new Float64Array(steps), need = new Float64Array(steps);
+        for (const v of fv) {
+          const k = Math.round(st(coords[v * 3], coords[v * 3 + 2]));
+          if (k < 0 || k >= steps) continue;
+          cen[k * 3] += coords[v * 3]; cen[k * 3 + 1] += coords[v * 3 + 1]; cen[k * 3 + 2] += coords[v * 3 + 2]; cnt[k]++;
+        }
+        let k0 = steps, k1 = -1;
+        for (let k = 0; k < steps; k++) if (cnt[k]) { for (let c = 0; c < 3; c++) cen[k * 3 + c] /= cnt[k]; k0 = Math.min(k0, k); k1 = Math.max(k1, k); }
+        for (let k = 0; k < steps; k++) if (!cnt[k]) { const e = k < k0 ? k0 : k1; for (let c = 0; c < 3; c++) cen[k * 3 + c] = cen[e * 3 + c]; }
+        for (let j = 0; j < src.length; j += 2) {
+          const v = src[j]; if (Math.sign(coords[v * 3]) !== sx) continue;
+          const k = Math.round(st(coords[v * 3], coords[v * 3 + 2]));
+          if (k >= 0 && k < steps) need[k] = Math.max(need[k], src[j + 1]);
+        }
+        const spread = new Float64Array(steps), cs = new Float64Array(steps * 3);
+        for (let k = 0; k < steps; k++) {
+          let m = 0, w = 0; const c3 = [0, 0, 0];
+          for (let d = -3; d <= 3; d++) {
+            const q = Math.min(steps - 1, Math.max(0, k + d)), f = 1 - Math.abs(d) / 4;
+            m = Math.max(m, need[q] * f); w += f; for (let c = 0; c < 3; c++) c3[c] += cen[q * 3 + c] * f;
+          }
+          spread[k] = Math.min(0.06, m); for (let c = 0; c < 3; c++) cs[k * 3 + c] = c3[c] / w;
+        }
+        for (let i = 0; i < P.length / 3; i++) {
+          if (Math.sign(P[i * 3]) !== sx) continue;
+          const t = st(P[i * 3], P[i * 3 + 2]);
+          const past = t < k0 ? k0 - t : t > k1 ? t - k1 : 0, fade = Math.max(0, 1 - past / 2);
+          if (!fade) continue;
+          const k = Math.min(steps - 2, Math.max(0, Math.floor(t))), u = Math.min(1, Math.max(0, t - k));
+          const amt = (spread[k] * (1 - u) + spread[k + 1] * u) * fade;
+          if (!amt) continue;
+          const r = [0, 1, 2].map((c) => P[i * 3 + c] - (cs[k * 3 + c] * (1 - u) + cs[(k + 1) * 3 + c] * u));
+          const along = r[0] * ax[0] + r[2] * ax[1];
+          r[0] -= along * ax[0]; r[2] -= along * ax[1];
+          const l = Math.hypot(r[0], r[1], r[2]); if (l < 1e-6) continue;
+          const dy = r[1] / l, w = Math.min(1, Math.max(0, (dy + 0.6) / 0.4));
+          if (!w) continue;
+          for (let c = 0; c < 3; c++) P[i * 3 + c] += (r[c] / l) * amt * w;
+        }
+      }
+    }
+    // What room is still short after that (an instep rising steeply at the opening, where widening moves the shoe
+    // along the skin more than off it): a soft bump 4 cm across, along the skin's normals.
+    src = gather();
+    if (src.length) {
+      const RR = 0.4, C = RR, cells = new Map<number, number[]>(), key = (x: number, y: number, z: number) => ((x + 256) * 512 + (y + 256)) * 512 + (z + 256);
+      for (let j = 0; j < src.length; j += 2) {
+        const v = src[j], k = key(Math.floor(coords[v * 3] / C), Math.floor(coords[v * 3 + 1] / C), Math.floor(coords[v * 3 + 2] / C));
+        const l = cells.get(k); if (l) l.push(j); else cells.set(k, [j]);
+      }
+      for (let i = 0; i < P.length / 3; i++) {
+        const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], cx = Math.floor(x / C), cy = Math.floor(y / C), cz = Math.floor(z / C);
+        let s4 = 0, dx = 0, dy = 0, dz = 0;
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) for (const j of cells.get(key(cx + a, cy + b, cz + c)) ?? []) {
+          const v = src[j], d2 = ((coords[v * 3] - x) ** 2 + (coords[v * 3 + 1] - y) ** 2 + (coords[v * 3 + 2] - z) ** 2) / (RR * RR);
+          if (d2 >= 1) continue;
+          const w = (1 - d2) ** 2 * src[j + 1];
+          s4 += w ** 4; dx += w * N[v * 3]; dy += w * N[v * 3 + 1]; dz += w * N[v * 3 + 2];
+        }
+        if (!s4) continue;
+        const amt = Math.min(0.06, s4 ** 0.25), l = Math.hypot(dx, dy, dz) || 1;
+        P[i * 3] += (dx / l) * amt; P[i * 3 + 1] += (dy / l) * amt; P[i * 3 + 2] += (dz / l) * amt;
+      }
+    }
+  }
   if (shoeFit && bskin) bendShaft(shoeFit, bskin, coords, lib.base.arrays.regions as Uint8Array);
   let shoeGap: Float32Array | undefined;
   if (shoeFit) {
