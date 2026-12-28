@@ -535,10 +535,13 @@ export function tuckInto(P: Float32Array, near: Int32Array, bottom: Float32Array
  * outline at its new height `gap` out (its own relief, a buckle or a keeper, kept on top). Where a top hangs over the
  * bottom there (worn out, or the right side of a half tuck; `over`, its points), the belt stays under it; a tucked top
  * lies inside the bottom and the belt goes over both. Its belt loops (`loops`, from the piece) move out over the belt; true
- * when they did.
+ * when they did. With loops the belt's top lies 2 mm under the band's top (`inset` unset), so it keeps inside the loops'
+ * feet sewn under the band.
  */
-export function intoWaistband(P: Float32Array, bottom: Float32Array, over: Float32Array[] = [], loops?: Uint8Array, inset = 0.05, gap = 0.03): boolean {
+export function intoWaistband(P: Float32Array, bottom: Float32Array, over: Float32Array[] = [], loops?: Uint8Array, inset?: number, gap = 0.03): boolean {
   const A = 48, n = P.length / 3;
+  const sewn = loops?.length === bottom.length / 3 && loops.some(Boolean);
+  inset ??= sewn ? 0.02 : 0.05;
   let top = -Infinity;
   for (let i = 1; i < bottom.length; i += 3) top = Math.max(top, bottom[i]);
   // The waist's centre, from the bottom's top 1.5 dm.
