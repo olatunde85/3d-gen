@@ -296,6 +296,10 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   if (feet) for (let i = 0; i < n; i++) top = Math.max(top, P[i * 3 + 1]);
   const lift = slot === 'feet' ? (options.heel ?? 0) * 10 : 0;
   const shaft = feet && top > floor + lift + 1.4 ? floor + lift + 0.85 : Infinity;
+  // Earrings keep their shape: each ear's piece follows one spot, the lobe's skin by its highest point, so a drop hangs
+  // straight whatever the jaw and neck below it do between bodies.
+  const earTop = new Map<number, Vec>();
+  if (slot === 'ears') for (let i = 0; i < n; i++) { const s = Math.sign(P[i * 3]), q = earTop.get(s); if (!q || P[i * 3 + 1] > q[1]) earTop.set(s, at(i)); }
   for (let i = 0; i < n; i++) {
     const p = at(i);
     // A shoe follows its foot's frame (see footFrame).
@@ -313,7 +317,7 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
       if (Math.hypot(P[j * 3] - p[0], P[j * 3 + 1] - p[1], P[j * 3 + 2] - p[2]) > LR) return;
       sx += P[j * 3]; sy += P[j * 3 + 1]; sz += P[j * 3 + 2]; c++;
     });
-    const b = nearestTri(c ? [sx / c, sy / c, sz / c] : p, allow[i]);
+    const b = nearestTri(earTop.get(Math.sign(p[0])) ?? (c ? [sx / c, sy / c, sz / c] : p), allow[i]);
     const t = tris[b.t], [a, bb, cc] = t.map(vtx);
     for (let k = 0; k < 3; k++) { refs[i * 3 + k] = t[k]; weights[i * 3 + k] = b.w[k]; }
     for (let d = 0; d < 3; d++) offsets[i * 3 + d] = p[d] - (b.w[0] * a[d] + b.w[1] * bb[d] + b.w[2] * cc[d]);
