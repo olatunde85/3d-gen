@@ -5,7 +5,7 @@
  */
 import type { HumanParams } from '../core/params';
 
-export type Framing = 'full' | 'portrait' | 'feet';
+export type Framing = 'full' | 'portrait' | 'feet' | 'ears' | 'wrist_l' | 'wrist_r';
 
 export interface SavedLook {
   id: string;

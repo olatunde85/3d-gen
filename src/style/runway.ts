@@ -15,9 +15,10 @@ import { RUNWAY_MUSIC, isTrack, soundtrack } from './runway-music';
 const MAX = 5;
 /** Every model walks the normal walk. */
 const WALK = 'walk';
-/** Poses: women's (at the runway's end and in the line) and men's (in the line; men turn at the end without posing). */
+/** Poses: women's, at the runway's end and in the line. Men stand straight all through: they turn at the end without
+ * posing and stand tall in the line. */
 const WOMEN_POSES: [string, string][] = [['pose_hand_on_hip', 'Hand on hip'], ['stand_tall', 'Relaxed stand'], ['pose_contrapposto', 'One leg forward']];
-const MEN_POSES: [string, string][] = [['stand_tall', 'Relaxed stand'], ['pose_contrapposto', 'One leg forward']];
+const MEN_POSES: [string, string][] = [['stand_tall', 'Stands straight']];
 const FRAMES = [{ id: '16x9', label: '16:9', w: 1920, h: 1080, about: 'Widescreen' }, { id: '9x16', label: '9:16', w: 1080, h: 1920, about: 'Story or reel' }];
 
 interface Kept { looks: string[]; poses: Record<string, string>; frame: string; music: string }
@@ -173,7 +174,7 @@ export function runwayMode(host: RunwayHost) {
       list.append(el('div', { className: 'pic-model run-model' },
         w.look.picture ? el('img', { src: w.look.picture, alt: '' }) : el('span', { className: 'pic-look-blank' }),
         el('div', { className: 'pic-model-text' }, el('b', { textContent: w.look.name }), el('span', { className: 'muted', textContent: `Walks ${['first', 'second', 'third', 'fourth', 'fifth'][i]}` })),
-        el('div', { className: 'run-picks' }, pick(posesOf(w.look), w.pose, w.woman ? 'pose' : 'pose in the line', kept.poses)),
+        el('div', { className: 'run-picks' }, w.woman ? pick(posesOf(w.look), w.pose, 'pose', kept.poses) : el('span', { className: 'muted', textContent: 'Stands straight' })),
         move(-1, 'Walk sooner', '↑'), move(1, 'Walk later', '↓')));
     });
     const frames = el('div', { className: 'seg pic-sizes', role: 'group', ariaLabel: 'Frame' }, ...FRAMES.map((f) => {

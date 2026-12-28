@@ -122,6 +122,9 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
 .crows { display: flex; flex-direction: column; gap: 12px; }
 .crows > .gtitle { margin-bottom: -6px; }
 .crow { min-width: 0; }
+.extras-tabs { margin-bottom: 18px; }
+.wrists .seg2 { display: inline-grid; grid-auto-columns: auto; margin-bottom: 14px; }
+.wrists .seg2 button { padding: 6px 16px; }
 .crow .gtitle b { letter-spacing: 0; text-transform: none; font-size: 12px; font-weight: 600; }
 .swatches { display: grid; grid-template-columns: repeat(auto-fill, 22px); gap: 6px 5px; padding: 3px; margin: -3px; }
 .sw { width: 22px; height: 16px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }

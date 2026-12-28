@@ -174,11 +174,14 @@ export class Viewer {
     if (this.mesh) this.mesh.rotation.y = ((this.facing + this.routeYaw) * Math.PI) / 180;
     this.walk();
     this.tick();
+    // a close look at an ear or a wrist follows the posed bone while the pose settles, then leaves the view to the user
+    if (performance.now() < this.aimUntil && this.straightOn && !this.legs.length) this.frontView(false);
     this.controls.update();
     this.lightSpot();
     this.renderer.render(this.scene, this.camera);
     this.release();
   }
+  private aimUntil = 0;
 
   /**
    * Records `frames` frames at `fps`, each `width` × `height` pixels, of what the crop frame holds (see `setCrop`; the
@@ -917,12 +920,28 @@ export class Viewer {
   straightOn = false;
   /**
    * How much of the character a straight-on view holds (Ara Style): the whole figure, the head and shoulders down to
-   * the waist (portrait), or the feet and shins (footwear). A walk is always filmed full length.
+   * the waist (portrait), the feet and shins (footwear), its left ear from that side (earrings), or one
+   * wrist from a little to its own side. A walk is always filmed full length.
    */
-  framing: 'full' | 'portrait' | 'feet' = 'full';
+  framing: 'full' | 'portrait' | 'feet' | 'ears' | 'wrist_l' | 'wrist_r' = 'full';
   /** Looks at the character straight on (front, side or back come from turning it with `facing`). */
-  frontView() {
+  frontView(fresh = true) {
     const h = this.framedHeight || 1.75;
+    if (this.framing === 'ears' || this.framing === 'wrist_l' || this.framing === 'wrist_r') {
+      if (fresh) this.aimUntil = performance.now() + 900;
+      // A close look at an accessory's spot: the ear, or the wrist where the hand bone starts in the pose shown.
+      const left = this.framing !== 'wrist_r', names = left ? ['LeftHand', 'wrist.L', 'hand.L'] : ['RightHand', 'wrist.R', 'hand.R'];
+      const bone = this.framing === 'ears' ? undefined : this.bones.find((b) => names.includes(b.name));
+      this.mesh?.updateMatrixWorld(true);
+      const at = bone ? bone.getWorldPosition(new THREE.Vector3()) : new THREE.Vector3(h * 0.044, h * 0.915, -h * 0.01);
+      const span = h * (this.framing === 'ears' ? 0.15 : 0.13), aspect = this.cropTo ? this.cropTo.w / this.cropTo.h : this.camera.aspect;
+      const dist = (span * Math.max(1, 0.8 / aspect)) / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
+      // the character's left is +x as it faces the camera; the view comes round 35° towards the side looked at
+      const a = ((left ? 1 : -1) * (this.framing === 'ears' ? 55 : 35) * Math.PI) / 180;
+      this.controls.target.copy(at);
+      this.camera.position.set(at.x + Math.sin(a) * dist, at.y + span * 0.05, at.z + Math.cos(a) * dist);
+      return;
+    }
     // The height looked at, and the least height and width the view holds there, as shares of the character's height.
     const [at, tall, wide] = this.framing === 'portrait' ? [0.8, 0.56, 0.4] : this.framing === 'feet' ? [0.05, 0.3, 0.34] : [0.5, 0, 0];
     if (!tall) {

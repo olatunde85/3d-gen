@@ -70,6 +70,9 @@ export interface ProxyMeta {
   zDepth: number;
   /** Per-axis scale reference: [vertA, vertB, referenceDistance] or null. */
   scale: ([number, number, number] | null)[];
+  /** One scale for all three axes, in place of `scale`: the distance between two points against that distance on the
+   * body it was made on (jewellery, so a round case stays round). */
+  uniform?: [number, number, number];
   material?: AssetMaterial;
   vertexCount: number;
   /** An outfit with trouser legs (two tubes), even where heavy thighs bring them together: never treated as a skirt. */
@@ -97,6 +100,9 @@ export interface CatalogItem {
   /** Proxy pack file (relative to assets/), for mesh assets. */
   file?: string;
   material?: AssetMaterial;
+  /** Shoes with a heel: how high the underside of the heel stands above the toes' (metres). The wearer's feet are arched
+   * to stand on it, as for a pack shoe's heel, and the shoe is made on a body whose feet are (`ara3d pack body --heel`). */
+  heel?: number;
   /** An outfit that is one sewn piece, worn in a slot (a top, a bottom, over them, a dress) instead of a full outfit. */
   slot?: SewnSlot;
   /** A sewn piece's variants by wear state (see garments/sewn). */

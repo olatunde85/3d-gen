@@ -73,7 +73,7 @@ export class Previews {
 
   /** The picture of `params` if it has been made. */
   get(params: HumanParams): string | undefined {
-    return this.hit(key(params));
+    return this.hit(pictured(params));
   }
 
   /** A picture made, marked as just used. */
@@ -96,7 +96,7 @@ export class Previews {
   want(list: { params: HumanParams; done: (url: string) => void }[]) {
     this.queue = [];
     for (const x of list) {
-      const k = key(x.params), url = this.hit(k);
+      const k = pictured(x.params), url = this.hit(k);
       if (url) x.done(url);
       else this.queue.push({ key: k, params: x.params, done: x.done });
     }
@@ -144,5 +144,15 @@ export class Previews {
   }
 }
 
-/** What a picture depends on: everything but the name. */
+/** What a character depends on: everything but the name. */
 export const key = (p: HumanParams) => JSON.stringify({ ...p, name: '' });
+/** Whether an accessory is a pair of socks. */
+const isSock = (id: string) => id.endsWith('_socks');
+/**
+ * What a picture depends on: the character but its shoes and socks, which the picture's framing (head to mid-shin)
+ * leaves out, so another pair of shoes keeps the pictures already made.
+ */
+const pictured = (p: HumanParams) => JSON.stringify({
+  ...p, name: '', shoes: '', accessories: p.accessories.filter((a) => !isSock(a)),
+  garmentStyles: Object.fromEntries(Object.entries(p.garmentStyles).filter(([id]) => !isSock(id) && id !== p.shoes)),
+});

@@ -30,9 +30,9 @@ import { removeLook, restoreLook, saveLook, savedLooks, type Framing, type Saved
 import { addMuse, ownMuses, removeMuse, restoreMuse, setMusePicture, type OwnMuse } from './own-muses';
 import { readCharacterSettings } from '../app/character-file';
 import { encodeCharacter } from '../app/share';
-import { packOutfits, packSlot } from '../core/packs/garments';
+import { packOutfits, packSlot, RIGHT_WRIST } from '../core/packs/garments';
 import { onPacksChange } from '../core/packs/registry';
-import { EARRING_OPTIONS, GLASSES, HATS, BAGS, JEWELLERY, METALS as METAL_OPTIONS, applyGlasses, applyHat, glassesOf, hatOf, toggleAccessory } from '../app/ui/quick-data';
+import { GLASSES, HATS, BAGS, JEWELLERY, applyGlasses, applyHat, glassesOf, hatOf, toggleAccessory } from '../app/ui/quick-data';
 
 const SLOT_NAMES: Record<Slot, string> = { top: 'Top', jacket: 'Layer', bottom: 'Bottom', shoes: 'Shoes' };
 const SLOTS: Slot[] = ['top', 'jacket', 'bottom', 'shoes'];
@@ -44,7 +44,7 @@ const WEAR_WORDS: Record<WearState, string> = { tucked: 'tucked', halfTucked: 'h
 const CARD_WORDS: Partial<Record<WearState, [string, string]>> = { open: ['Closed', 'Open'], rolled: ['Unrolled', 'Rolled'], long: ['Short sleeve', 'Long sleeve'], cuffed: ['Plain hem', 'Cuffed'], buttoned: ['Unbuttoned', 'Buttoned'], unbuttoned: ['Buttoned', 'Unbuttoned'] };
 const VIEWS: [string, number][] = [['Front', 0], ['¾', -28], ['Side', -90], ['Back', 180]];
 const MOVES: [string, string][] = [['Stand', 'idle'], ['Walk', 'walk'], ['Turn', 'turn']];
-const FRAMINGS: [Framing, string][] = [['full', 'Full body'], ['portrait', 'Portrait'], ['feet', 'Footwear']];
+const FRAMINGS: [Framing, string][] = [['full', 'Full body'], ['portrait', 'Portrait'], ['feet', 'Footwear'], ['ears', 'Earrings'], ['wrist_l', 'Left wrist'], ['wrist_r', 'Right wrist']];
 /** Where each slot's label points on the character (a bone), on a phone. */
 // Each slot's bone in either skeleton (the MakeHuman names, then the game rig's).
 const LABEL_BONES: Record<Slot, string[]> = { top: ['spine03', 'Spine1'], jacket: ['upperarm01.L', 'LeftArm'], bottom: ['upperleg01.R', 'RightUpLeg'], shoes: ['foot.L', 'LeftFoot'] };
@@ -96,6 +96,8 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     // barefoot (they would show each toe) or in shoes with socks of their own, socks come off
     const acc = patch.accessories ?? p().accessories;
     if (!sockShoes(patch.shoes ?? p().shoes) && acc.some((a) => SOCKS.some((s) => s.id === a))) patch = { ...patch, accessories: acc.filter((a) => !SOCKS.some((s) => s.id === a)) };
+    // the builder's built-in earrings are never worn here (a character brought in takes them off)
+    if ((patch.earrings ?? p().earrings) !== 'none') patch = { ...patch, earrings: 'none' };
     store.set(patch); store.emit('sync');
   };
 
@@ -172,7 +174,8 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   let own = ownMuses();
   const muses = (): Muse[] => { const y = yours(); return [...w.muses, ...own, ...(y ? [y] : [])]; };
   const isOwn = (m: Muse) => own.some((x) => x.id === m.id);
-  const bodyOf = (m: Muse) => bodies.get(m.id) ?? m.params;
+  // Ara Style's earrings are Ara's own pairs (accessories); the builder's built-in ones are never worn here.
+  const bodyOf = (m: Muse): Partial<HumanParams> => ({ ...(bodies.get(m.id) ?? m.params), earrings: 'none' });
   const museNow = () => muses().find((m) => hasBody(p(), bodyOf(m)));
   const wearerOf = (m: Muse) => ((m.params.gender ?? 1) < 0.5 ? 'women' : 'men');
   /** Dresses `m`: the clothes stay, unless they are cut for the other wearer, when it wears a look for its own. */
@@ -446,8 +449,8 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     return el('div', { className: 'crow' }, gtitle('Socks'), el('div', { className: 'chips' }, chips(SOCKS, (id) => now === id, (id) => { if (id !== now) change(put(id)); }), ...sws));
   };
   /** Pack garments of a slot (Ara's belts and bags), as chips. */
-  const packChips = (slot: 'belt' | 'bag' | 'hat') => packOutfits().filter((o) => o.slot === slot).map((o) => ({ id: o.id, label: o.name }));
-  const without = (q: HumanParams, slot: 'belt' | 'bag') => q.accessories.filter((a) => packSlot(a) !== slot);
+  const packChips = (slot: 'belt' | 'bag' | 'hat' | 'wrist' | 'ears') => packOutfits().filter((o) => o.slot === slot).map((o) => ({ id: o.id, label: o.name }));
+  const without = (q: HumanParams, slot: 'belt' | 'bag' | 'wrist' | 'ears') => q.accessories.filter((a) => packSlot(a) !== slot);
   /** One belt or none: it sits in the bottom's waistband. */
   const beltRow = (q: HumanParams) => {
     const belts = packChips('belt');
@@ -473,6 +476,22 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
       change({ carry: (isPack ? 'none' : id) as HumanParams['carry'], accessories: [...without(p(), 'bag'), ...(isPack ? [id] : [])] });
     }));
   };
+  /** The wrist the Wrist row is showing. */
+  let wristSide: 'left' | 'right' = 'left';
+  /** One of Ara's watches or bracelets on each wrist, or none: a tab for each wrist. */
+  const wristRow = (q: HumanParams) => {
+    const worn = packChips('wrist');
+    if (!worn.length) return el('div', { className: 'crow' }, gtitle('Wrist', 'loading Ara’s watches and bracelets…'));
+    const onSide = (a: string, side: 'left' | 'right') => packSlot(a) === 'wrist' && a.endsWith(RIGHT_WRIST) === (side === 'right');
+    const idOn = (id: string) => (wristSide === 'right' ? id + RIGHT_WRIST : id);
+    const now = q.accessories.find((a) => onSide(a, wristSide)) ?? 'none';
+    const sides = seg<'left' | 'right'>([['left', 'Left wrist'], ['right', 'Right wrist']], wristSide, (t) => { wristSide = t; renderPanel(); }, 'seg2');
+    return el('div', { className: 'crow wrists' }, sides, el('div', { className: 'chips' },
+      chips([{ id: 'none', label: 'None' }, ...worn], (id) => (id === 'none' ? now === 'none' : now === idOn(id)), (id) => {
+        const next = id === 'none' ? 'none' : idOn(id);
+        if (next !== now) change({ accessories: [...p().accessories.filter((a) => !onSide(a, wristSide)), ...(next !== 'none' ? [next] : [])] });
+      })));
+  };
   /** One of Ara's pack hats or none. */
   const hatRow = (q: HumanParams) => {
     const hats = packChips('hat');
@@ -481,18 +500,26 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     return el('div', { className: 'crow' }, gtitle('Hat'), chips([{ id: 'none', label: 'None' }, ...hats], (id) => now === id,
       (id) => { if (id !== now) change({ hat: id as HumanParams['hat'] }); }));
   };
+  /** One of Ara's pairs of earrings, or none. */
+  const earringsRow = (q: HumanParams) => {
+    const now = q.accessories.find((a) => packSlot(a) === 'ears') ?? 'none';
+    return el('div', { className: 'crow' }, gtitle('Earrings', packChips('ears').length ? undefined : 'loading Ara’s earrings…'), chips([{ id: 'none', label: 'None' }, ...packChips('ears')], (id) => now === id,
+      (id) => { if (id !== now) change({ earrings: 'none', accessories: [...without(p(), 'ears'), ...(id !== 'none' ? [id] : [])] }); }));
+  };
+  /** The Accessories tab's own tabs: what goes on the wrists, at the ears, carried and belted, and on the head and feet. */
+  type ExtrasTab = 'wrists' | 'ears' | 'bags' | 'hats';
+  let extrasNow: ExtrasTab = 'wrists';
   const extrasTab = (box: HTMLElement) => {
-    const q = p();
-    box.append(
-      el('div', { className: 'crows' },
-        el('div', { className: 'crow' }, gtitle('Earrings'), el('div', { className: 'chips' },
-          chips(EARRING_OPTIONS, (id) => q.earrings === id, (id) => change({ earrings: id as HumanParams['earrings'] })),
-          ...(q.earrings !== 'none' ? [el('i', { className: 'sep' }), chips(METAL_OPTIONS, (id) => q.earringMetal === id, (id) => change({ earringMetal: id as HumanParams['earringMetal'] }))] : []))),
-        socksRow(q),
-        ...[beltRow(q)].filter((x): x is HTMLDivElement => !!x),
-        bagRow(q),
-        ...[hatRow(q)].filter((x): x is HTMLDivElement => !!x),
-        ...stockRows(q)));
+    const q = p(), stock = stockRows(q);
+    const rows: Record<ExtrasTab, (HTMLDivElement | null)[]> = {
+      wrists: [wristRow(q)],
+      ears: [earringsRow(q), stock.jewellery],
+      bags: [bagRow(q), beltRow(q)],
+      hats: [hatRow(q), stock.hat, stock.glasses, socksRow(q)],
+    };
+    const tabs = seg<ExtrasTab>([['wrists', 'Wrists'], ['ears', 'Earrings'], ['bags', 'Bags & belts'], ['hats', 'Hats & socks']], extrasNow, (t) => { extrasNow = t; renderPanel(); });
+    tabs.classList.add('extras-tabs');
+    box.append(tabs, el('div', { className: 'crows' }, ...rows[extrasNow].filter((x): x is HTMLDivElement => !!x)));
   };
   /**
    * Ara Style offers Ara's own accessories only. Glasses, a hat or jewellery from the builder's catalog (worn by a
@@ -501,12 +528,11 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   const stockRows = (q: HumanParams) => {
     const glasses = glassesOf(q), hat = hatOf(q), jewellery = JEWELLERY.filter((j) => q.accessories.includes(j.id));
     const named = (list: { id: string; label: string }[], id: string) => list.filter((o) => o.id === id);
-    const rows = [
-      glasses !== 'none' && el('div', { className: 'crow' }, gtitle('Glasses'), chips([{ id: 'none', label: 'None' }, ...named(GLASSES, glasses)], (id) => glasses === id, (id) => change(applyGlasses(p(), id)))),
-      hat !== 'none' && !hat.includes('/') && el('div', { className: 'crow' }, gtitle('Hat'), chips([{ id: 'none', label: 'None' }, ...named(HATS, hat)], (id) => hat === id, (id) => change(applyHat(p(), id)))),
-      jewellery.length > 0 && el('div', { className: 'crow' }, gtitle('Jewellery', 'tap to take off'), chips(jewellery, () => true, (id) => change(toggleAccessory(p(), id)))),
-    ];
-    return rows.filter((x): x is HTMLDivElement => !!x);
+    return {
+      glasses: glasses !== 'none' ? el('div', { className: 'crow' }, gtitle('Glasses'), chips([{ id: 'none', label: 'None' }, ...named(GLASSES, glasses)], (id) => glasses === id, (id) => change(applyGlasses(p(), id)))) : null,
+      hat: hat !== 'none' && !hat.includes('/') ? el('div', { className: 'crow' }, gtitle('Hat'), chips([{ id: 'none', label: 'None' }, ...named(HATS, hat)], (id) => hat === id, (id) => change(applyHat(p(), id)))) : null,
+      jewellery: jewellery.length > 0 ? el('div', { className: 'crow' }, gtitle('Jewellery', 'tap to take off'), chips(jewellery, () => true, (id) => change(toggleAccessory(p(), id)))) : null,
+    };
   };
   /** A square picture of the character's head as the stage shows it now, for a muse's card. */
   const portrait = () => {
@@ -994,8 +1020,8 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     const label = (list: { id: string; label: string }[], id: string) => (id !== 'none' ? list.find((o) => o.id === id)?.label : undefined);
     const extras = [
       label(GLASSES, glassesOf(q)), label(STYLE_HATS, hatOf(q))?.toLowerCase(), label(STYLE_BAGS, q.carry)?.toLowerCase(),
-      ...packOutfits().filter((o) => ((o.slot === 'belt' || o.slot === 'bag') && q.accessories.includes(o.id)) || (o.slot === 'hat' && q.hat === o.id)).map((o) => o.name.toLowerCase()),
-      q.earrings !== 'none' ? `${q.earringMetal} ${label(EARRING_OPTIONS, q.earrings)?.toLowerCase()}` : undefined,
+      ...packOutfits().filter((o) => ((o.slot === 'belt' || o.slot === 'bag' || o.slot === 'wrist' || o.slot === 'ears') && q.accessories.includes(o.id)) || (o.slot === 'hat' && q.hat === o.id)).map((o) => o.name.toLowerCase() + (o.slot === 'wrist' ? ' on the left wrist' : '')),
+      ...packOutfits().filter((o) => o.slot === 'wrist' && q.accessories.includes(o.id + RIGHT_WRIST)).map((o) => `${o.name.toLowerCase()} on the right wrist`),
       ...STYLE_JEWELLERY.filter((j) => q.accessories.includes(j.id)).map((j) => j.label.toLowerCase()),
     ].filter((x): x is string => !!x).map((x, i) => (i ? x : x[0].toUpperCase() + x.slice(1)));
     const title = kept ? kept.name : l ? (mine ? l.name : `${l.name}, my way`) : 'My look';
@@ -1007,6 +1033,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   $('#fit-check').addEventListener('click', async () => { await ctx.whenIdle(); void fitCheck(viewer, posterLook()); });
 
   // Opening: the saved set and pose; the first visit wears the first look.
+  if (p().earrings !== 'none') store.set({ earrings: 'none' });
   setStage(st.stage);
   frameAs(st.framing);
   viewer.facing = st.view;
