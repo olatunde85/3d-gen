@@ -31,6 +31,7 @@ import { addMuse, ownMuses, removeMuse, restoreMuse, setMusePicture, type OwnMus
 import { readCharacterSettings } from '../app/character-file';
 import { encodeCharacter } from '../app/share';
 import { packOutfits, packSlot } from '../core/packs/garments';
+import { onPacksChange } from '../core/packs/registry';
 import { EARRING_OPTIONS, GLASSES, HATS, BAGS, JEWELLERY, METALS as METAL_OPTIONS, applyGlasses, applyHat, glassesOf, hatOf, toggleAccessory } from '../app/ui/quick-data';
 
 const SLOT_NAMES: Record<Slot, string> = { top: 'Top', jacket: 'Layer', bottom: 'Bottom', shoes: 'Shoes' };
@@ -1014,4 +1015,6 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   const first = look();
   if (first && firstVisit) wearLook(first);
   renderAll();
+  // Ara's belts, bags and hats load after the first look: their rows fill in as each pack arrives.
+  onPacksChange(renderAll);
 }
