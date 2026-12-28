@@ -13,8 +13,6 @@ import { $ } from '../app/ui/dom';
 import { encodeCharacter } from '../app/share';
 import { loadWardrobe } from './looks';
 import { lookbook } from './lookbook';
-import { Previews } from './previews';
-import { clipById } from '../core/anim/clips';
 import { openPicture } from './picture';
 import { openRunway } from './runway';
 import { loadPack, packGarmentsWorn } from '../core/packs';
@@ -37,8 +35,7 @@ const wardrobe = await loadWardrobe(assetsUrl, lib.catalog);
 // Where they aren't served, the rows have only the built-in pieces.
 const loadAccessories = () => Promise.all(['ara-belts', 'ara-bags', 'ara-hats', 'ara-jewellery'].map((n) => loadPack(`${assetsUrl}style/${n}.ara-pack.json`, { replace: true }).catch(() => undefined)))
   .then(() => { if (packGarmentsWorn(store.params).length) gen.regenerate(); });
-const previews = new Previews(lib, engine, gen.whenIdle, () => clipById.get('idle') ?? null);
-lookbook({ ...base, whenIdle: gen.whenIdle, playClip: () => {} }, wardrobe, history(store), previews);
+lookbook({ ...base, whenIdle: gen.whenIdle, playClip: () => {} }, wardrobe, history(store));
 openPicture({ lib, engine, whenIdle: gen.whenIdle });
 openRunway({ lib, engine, whenIdle: gen.whenIdle });
 store.emit('sync');

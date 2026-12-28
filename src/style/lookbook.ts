@@ -21,7 +21,7 @@ import type { Ctx } from '../app/ui/context';
 import type { History } from '../app/ui/history';
 import { $, el } from '../app/ui/dom';
 import { DYES, bodyParams, hasBody, lookParams, wearsLook, type Look, type Muse, type Piece, type Slot, type Wardrobe } from './looks';
-import { key as pictureKey, type Previews } from './previews';
+import { describe, flatSvg } from './flats';
 import { STAGES, showStage } from './stages';
 import { fitCheck, type PosterLook } from './poster';
 import { captureBar } from './capture';
@@ -79,7 +79,10 @@ interface State {
 const KEY = 'ara.style';
 const saved = (): Partial<State> => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { return {}; } };
 
-export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Previews) {
+/** The character a build is for, to tell a build asked for now from one begun before. */
+const pictureKey = (p: HumanParams) => JSON.stringify({ ...p, name: '' });
+
+export function lookbook(ctx: Ctx, w: Wardrobe, hist: History) {
   const { store, viewer } = ctx;
   const firstVisit = !saved().look;
   const st: State = { look: w.looks[0]?.id ?? '', tab: 'outfit', swap: 'top', filter: 'all', stage: 'wall', view: 0, motion: 'idle', mirror: false, framing: 'full', mark: true, speed: 1, muses: {}, ...saved() };
@@ -213,7 +216,6 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     make: async (file: string, url: string) => withoutMarks(url, await findMarks(ctx.lib.textureUrl(markSource.get(file)!))),
   };
   viewer.textureHook = hook;
-  previews.textureHook(hook);
   /** The colour pictures of the pieces worn over the body (a top, a layer, a dress), as worn. */
   const wornPictures = (slots: Slot[] = ['top', 'jacket']) => slots.map((sl) => worn(sl)).filter((id) => id !== 'none')
     .map((id) => ctx.cat.outfits.find((o) => o.id === sewnVariant(id, wear(id)))?.material?.diffuse).filter((x): x is string => !!x);
@@ -232,7 +234,6 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   const setMark = (on: boolean) => {
     st.mark = on; save();
     if (store.current) viewer.show(store.current);
-    previews.forget();
     renderPanel();
   };
   /** The mark's switch, for an outfit (or one of its pieces) with a mark. */
@@ -240,21 +241,13 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     chips([{ id: 'on', label: 'On' }, { id: 'off', label: 'Off' }], (id) => (id === 'on') === st.mark, (id) => { if ((id === 'on') !== st.mark) setMark(id === 'on'); })) : undefined);
   store.on('character', () => void lookForMarks());
 
-  // ── Picture cards (ways to wear), made in the background ──
-  /** The cards on the page by picture, so a picture made in the background reaches every card showing it. */
-  let cards = new Map<string, HTMLElement[]>();
-  let wanted: { params: HumanParams; done: (url: string) => void }[] = [];
+  // ── Ways-to-wear cards: a drawing of the outfit worn that way, in its own colours (see flats.ts) ──
   const card = (label: string, patch: Partial<HumanParams>, on: boolean) => {
-    const params = { ...p(), ...patch }, k = pictureKey(params);
     const b = el('button', { className: `card${on ? ' on' : ''}`, title: label.replace(/\n/g, ' · ') });
-    const pic = el('span', { className: 'pic' });
-    const url = previews.get(params);
-    if (url) pic.style.backgroundImage = `url(${url})`;
-    else pic.classList.add('waiting');
+    const pic = el('span', { className: 'pic flat' });
+    pic.innerHTML = flatSvg(describe({ ...p(), ...patch }, piece));
     b.append(pic, el('span', { className: 'cn', textContent: label }));
     b.addEventListener('click', () => { if (!on) change(patch); });
-    cards.set(k, [...(cards.get(k) ?? []), pic]);
-    wanted.push({ params, done: (u) => { for (const x of cards.get(k) ?? []) { x.classList.remove('waiting'); x.style.backgroundImage = `url(${u})`; } } });
     return b;
   };
   /** A section's title: a word in small capitals, and after it what it is about. */
@@ -657,7 +650,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     return `${top || 'No top'}${layer ? ` under a ${layer.toLowerCase()}` : ''}${bottom ? `, with ${bottom.toLowerCase()}` : ''}.`;
   };
   const renderPanel = () => {
-    cards = new Map(); wanted = []; fitted.disconnect();
+    fitted.disconnect();
     const l = look(), mine = !!l && wearsLook(p(), l), kept = savedNow();
     const tabs = seg(TABS, st.tab, (t) => { st.tab = t; save(); renderPanel(); }, 'tabs');
     const body = el('div', { className: `pbody tab-${st.tab}` });
@@ -673,9 +666,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
       tabs, body);
     watch(body);
     if (sheetFor) openSheet(sheetFor);
-    previews.want(wanted);
   };
-  store.on('character', () => previews.want(wanted));
 
   // ── The lineup (bottom) ──
   const lineStrip = $('#strip'), filters = $('#filters');
@@ -854,15 +845,11 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   const SPEEDS: [number, string][] = [[0.5, '½×'], [1, '1×'], [1.5, '1½×']];
   const ICONS = { pause: '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><rect x="2" y="1.5" width="2.6" height="9" rx=".6" fill="currentColor"/><rect x="7.4" y="1.5" width="2.6" height="9" rx=".6" fill="currentColor"/></svg>', play: '<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M3 1.6v8.8L10.4 6z" fill="currentColor"/></svg>' };
   let paused = false;
-  // While the ways-to-wear pictures are being made the walk and the turn hold still, so the pictures don't make the
-  // stage stutter; they carry on once the last card is in (unless paused meanwhile).
-  let picturing = false;
-  previews.onBusy = (b) => { picturing = b; if (!b && bringing && built) broughtIn(); pace(); };
   /** Sets the stage's clock for the move playing, and shows its controls while it is the walk or the turn. */
   function pace() {
     const moving = !bringing && (st.motion === 'walk' || st.motion === 'turn');
     if (!SPEEDS.some(([v]) => v === st.speed)) st.speed = 1;
-    viewer.timeScale = moving ? (paused || picturing ? 0 : st.speed) : 1;
+    viewer.timeScale = moving ? (paused ? 0 : st.speed) : 1;
     paceBox.hidden = !moving;
     if (!moving) return;
     const hold = el('button', { className: `hold${paused ? ' on' : ''}`, innerHTML: paused ? ICONS.play : ICONS.pause, title: paused ? 'Play' : 'Pause', ariaLabel: paused ? 'Play' : 'Pause' });
@@ -875,22 +862,20 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
   }
 
   // ── Bringing a character in (opening, a look, a muse, a saved look): it stands in the middle at rest under a
-  // spotlight, the set dimmed and the stage's controls off, until its ways to wear are pictured; then the set's light
-  // comes back up and the controls and the move with it ──
-  /** The longest the spotlight waits for the character and its pictures, in ms. */
+  // spotlight, the set dimmed and the stage's controls off, until it is built; then the set's light comes back up and
+  // the controls and the move with it ──
+  /** The longest the spotlight waits for the character, in ms. */
   const BRING_IN_MAX_MS = 25000;
   const controls = ['.stage-top', '.top-nav', '#phone-bar'].map((q) => document.querySelector<HTMLElement>(q)).filter((x): x is HTMLElement => !!x);
   let bringing = false, built = false, bringTimer = 0;
-  // Under the spotlight, a line says how far it has got: the character, then its ways to wear pictured.
+  // Under the spotlight, a line says how far it has got.
   const bringBox = $('#bring'), bringText = bringBox.querySelector<HTMLElement>('.bring-text')!, bringLine = bringBox.querySelector<HTMLElement>('.bring-line i')!;
   const showProgress = () => {
     if (!bringing) return;
-    const pics = [...document.querySelectorAll('#panel .pic, #sheet .pic')].filter((x) => x.closest('.card'));
-    const left = pics.filter((x) => x.classList.contains('waiting')).length;
     // before the first character is on the stage, the page's own loading line speaks
     bringBox.classList.toggle('wait', !store.current);
-    bringText.textContent = !built ? 'Dressing the muse' : pics.length ? `Ways to wear · ${pics.length - left} of ${pics.length}` : 'Ready';
-    bringLine.style.transform = `scaleX(${!built ? 0.08 : pics.length ? 0.15 + (0.85 * (pics.length - left)) / pics.length : 1})`;
+    bringText.textContent = built ? 'Ready' : 'Dressing the muse';
+    bringLine.style.transform = `scaleX(${built ? 1 : 0.08})`;
     requestAnimationFrame(showProgress);
   };
   function bringIn() {
@@ -916,11 +901,11 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     viewer.spot = 0;
     play(st.motion);
   }
-  // Built as now asked for (not a build begun before), with no pictures to wait for: the character is in.
+  // Built as now asked for (not a build begun before): the character is in.
   store.on('character', (_ch: unknown, q: HumanParams) => {
     if (!bringing || pictureKey(q) !== pictureKey(p())) return;
     built = true;
-    setTimeout(() => { if (bringing && built && !previews.working) broughtIn(); }, 0);
+    setTimeout(() => { if (bringing && built) broughtIn(); }, 0);
   });
 
   const undo = $<HTMLButtonElement>('#undo'), redo = $<HTMLButtonElement>('#redo');
@@ -948,7 +933,6 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     else {
       const c = colours(what, false), m = what === 'top' || what === 'jacket' ? markRow([what]) : undefined;
       body.append(group('Ways to wear'), waysStrip([what], 150), ...(c ? [c] : []), ...(m ? [m] : []), group(worn(what) === 'none' ? `Add a ${slotName(what).toLowerCase()}` : 'Swap for'), strip(`tiles ${what}`, swapTiles(what), 0.75, 32, 92, 64, 130));
-      previews.want(wanted);
     }
     const title = what === 'muse' ? 'Muse' : what === 'pose' ? 'Pose & set' : what === 'extras' ? 'Accessories' : slotName(what);
     sheet.replaceChildren(el('div', { className: 'grab' }), el('div', { className: 'sheet-head' }, el('b', { textContent: title }), close), body);
