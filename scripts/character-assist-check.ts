@@ -75,6 +75,19 @@ console.log('Saved character settings: all presets round-trip with complete edit
    assert.throws(()=>readCharacterSettings(JSON.stringify(value),cat),/headStyle: use a pack\/item ID/);
  }
 }
+{
+ const headStyle='missing-pack/portrait',headShapes={chin_width:-0.375,eye_size:0.5};
+ const saved={...p,headStyle,headShapes};
+ assert.deepEqual(readCharacterSettings(characterSettings(saved),cat),saved,'missing packs keep their style and shape values');
+ assert.deepEqual(parseCharacterInput(JSON.stringify(saved),cat),saved,'plain params round-trip');
+ assert.deepEqual(parseCharacterInput('{"name":"Another"}',cat,saved).headShapes,headShapes,'unrelated changes preserve shape values');
+ assert.equal(parseCharacterInput('{"headStyle":"other/new"}',cat,saved).headShapes,undefined,'another style starts with its own defaults');
+ assert.ok(schema.properties.params.properties.headStyle&&schema.properties.params.properties.headShapes);
+ const tooMany=Object.fromEntries(Array.from({length:33},(_,i)=>['shape_'+i,1]));
+ for(const bad of [{headShapes},{headStyle,headShapes:tooMany},{headStyle,headShapes:{'bad/key':0}},
+   {headStyle,headShapes:{constructor:0}},{headStyle,headShapes:{chin_width:'1'}},{headStyle,headShapes:{eye_size:5}}])
+   assert.throws(()=>parseCharacterInput(JSON.stringify(bad),cat),/head/i);
+}
 {const fem=(params:object)=>parseCharacterInput(JSON.stringify({kind:'ara-character',version:1,preset:'Detective',params}),cat).facialHair;
  assert.equal(fem({gender:0}),'none','a male preset turned female drops its facial hair');assert.equal(fem({gender:0,facialHair:'stubble'}),'stubble','an explicit choice is kept');assert.equal(fem({}),PRESETS.Detective.facialHair,'male presets keep theirs');
  console.log('Female characters made from male presets lose the preset facial hair unless asked for.');}

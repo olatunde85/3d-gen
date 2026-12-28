@@ -20,3 +20,13 @@ Use +Y up and +Z forward. The origin is the skull joint's X and Z at the height 
 Use `unlit: true` for painted colour in the viewer and GLB. Optional `skinColor` tints the body while keeping it lit. With both options enabled, only the added neck band shares the painted head’s unlit finish. Parts can carry `morphs` keyed by Ara expression channels such as `jawOpen`. Offsets are flat groups of `[vertex, dx, dy, dz]` in the same coordinates. A vertex may appear only once per channel.
 
 Run `npm run test:packs` to check the reader and `npm run test:heads` for the rig, variants, fallback and export. Run `npm run test:character-assist` to verify saved character settings. The small fixtures in the tests illustrate the file layout.
+
+## Adjustable shapes
+
+Open **Face details** after selecting a compatible style. A variant may declare up to 32 `shapes`. Each shape has an item `id`, a display `name`, numeric `min`, `max` and `default` in the range −4 to 4, and `deltas`. Supply one sparse list per part, in part order, using an empty list for unchanged parts. For example, this moves two points on the first of two parts.
+
+```json
+{"id":"width","name":"Width","min":-1,"max":1,"default":0,"deltas":[[0,-0.05,0,0,1,0.05,0,0],[]]}
+```
+
+The authored mesh corresponds to value zero. Each slider adds its value times the listed offsets. The result becomes the base of the exported mesh. Facial expression channels remain independent. Recipes store the values in `headShapes`. A body switch applies each matching ID within the new variant's range. Changing styles clears the previous choices.

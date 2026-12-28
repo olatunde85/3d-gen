@@ -315,6 +315,22 @@ await check('head-only packs validate each body, shared texture, mesh and facial
   new DataView(huge.buffer).setUint32(16, 8192);
   throws(() => bad({ texture: toBase64(huge) }), /pixels/, 'oversized atlas');
 });
+await check('head controls have bounded ranges and sparse offsets for each part', () => {
+  const shape = { id: 'chin', name: 'Chin width', min: -1, max: 1, default: 0, deltas: [[2, 0.1, 0, 0], []] };
+  const parse = (...shapes: unknown[]) => parsePack({ ...headPack, heads: [{
+    ...head, variants: { female: { ...variant, parts: [headPart, headPart], shapes }, male: variant },
+  }] }).heads![0].variants;
+  assert.deepEqual(parse(shape).female?.shapes, [shape]);
+  assert.equal(parse(shape).male?.shapes, undefined);
+  throws(() => parse(shape, shape), /two shapes/, 'duplicate id');
+  throws(() => parse({ ...shape, id: 'constructor' }), /invalid id/, 'reserved key');
+  throws(() => parse({ ...shape, min: 1 }), /less than max/, 'empty range');
+  throws(() => parse({ ...shape, default: 2 }), /default/, 'outside the range');
+  throws(() => parse({ ...shape, deltas: [[]] }), /one delta list/, 'missing part');
+  throws(() => parse({ ...shape, deltas: [[], []] }), /move at least/, 'unused control');
+  throws(() => parse({ ...shape, deltas: [[], [3, 0, 0.1, 0]] }), /vertex index/, 'bad point');
+  throws(() => parse({ ...shape, deltas: [[0, NaN, 0, 0], []] }), /must be a number/, 'non-finite offset');
+});
 await check('head styles are optional, scoped to a pack and specific to a body', () => {
   assert.deepEqual(packHeads(), []);
   registerPack(good);
