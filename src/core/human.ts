@@ -359,6 +359,26 @@ function bendShaft(m: PolyMesh, bskin: Skin, coords: Float32Array, regions: Uint
   }
 }
 
+/** Whether cloth (any of `cloth`, points in decimetres) lies within 2 cm of most of a piece's points `P`. */
+function sleeveOver(P: Float32Array, cloth: Float32Array[]): boolean {
+  const n = P.length / 3, R = 0.2;
+  if (!n) return false;
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < P.length; i++) { lo[i % 3] = Math.min(lo[i % 3], P[i] - R); hi[i % 3] = Math.max(hi[i % 3], P[i] + R); }
+  const near: number[] = [];
+  for (const C of cloth) for (let i = 0; i < C.length; i += 3)
+    if (C[i] >= lo[0] && C[i] <= hi[0] && C[i + 1] >= lo[1] && C[i + 1] <= hi[1] && C[i + 2] >= lo[2] && C[i + 2] <= hi[2]) near.push(C[i], C[i + 1], C[i + 2]);
+  if (!near.length) return false;
+  let covered = 0, tried = 0;
+  for (let i = 0; i < n; i += 4, tried++) {
+    for (let j = 0; j < near.length; j += 3) {
+      const dx = near[j] - P[i * 3], dy = near[j + 1] - P[i * 3 + 1], dz = near[j + 2] - P[i * 3 + 2];
+      if (dx * dx + dy * dy + dz * dz < R * R) { covered++; break; }
+    }
+  }
+  return covered > tried / 2;
+}
+
 /** A mesh mirrored left to right across the body's middle (x = 0), its faces turned so they still face out. */
 function mirrorX(m: PolyMesh): PolyMesh {
   const positions = Float32Array.from(m.positions);
@@ -1255,6 +1275,9 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     else if (slot === 'wrist') {
       const right = id.endsWith(RIGHT_WRIST);
       if (right) m = mirrorX(m);
+      // Under a long sleeve it doesn't show: most of it has the sleeve's cloth within 2 cm (a sleeve ending above it,
+      // pushed up or short, leaves it on).
+      if (sleeveOver(m.positions, [...dressed, ...(cover ? [cover.outer.positions] : []), ...gparts.filter((g) => g.top).map((g) => g.mesh.positions)])) continue;
       m = rigidOn(m, (v) => regions[v] === REGION.lowerarm && (right ? coords[v * 3] < 0 : coords[v * 3] > 0));
     }
     else {
