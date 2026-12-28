@@ -489,13 +489,20 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, previews: Preview
     return el('div', { className: 'crow' }, gtitle('Hat'), chips([{ id: 'none', label: 'None' }, ...hats], (id) => now === id,
       (id) => { if (id !== now) change({ hat: id as HumanParams['hat'] }); }));
   };
+  /** One pair of earrings or none: the built-in ones (in a metal), then Ara's pack pairs. */
+  const earringsRow = (q: HumanParams) => {
+    const packEar = q.accessories.find((a) => packSlot(a) === 'ears');
+    const pairs = packChips('ears');
+    return el('div', { className: 'crow' }, gtitle('Earrings'), el('div', { className: 'chips' },
+      chips(EARRING_OPTIONS, (id) => !packEar && q.earrings === id, (id) => change({ earrings: id as HumanParams['earrings'], accessories: without(p(), 'ears') })),
+      ...(pairs.length ? [chips(pairs, (id) => packEar === id, (id) => { if (id !== packEar) change({ earrings: 'none', accessories: [...without(p(), 'ears'), id] }); })] : []),
+      ...(q.earrings !== 'none' && !packEar ? [el('i', { className: 'sep' }), chips(METAL_OPTIONS, (id) => q.earringMetal === id, (id) => change({ earringMetal: id as HumanParams['earringMetal'] }))] : [])));
+  };
   const extrasTab = (box: HTMLElement) => {
     const q = p();
     box.append(
       el('div', { className: 'crows' },
-        el('div', { className: 'crow' }, gtitle('Earrings'), el('div', { className: 'chips' },
-          chips(EARRING_OPTIONS, (id) => q.earrings === id, (id) => change({ earrings: id as HumanParams['earrings'] })),
-          ...(q.earrings !== 'none' ? [el('i', { className: 'sep' }), chips(METAL_OPTIONS, (id) => q.earringMetal === id, (id) => change({ earringMetal: id as HumanParams['earringMetal'] }))] : []))),
+        earringsRow(q),
         socksRow(q),
         ...[beltRow(q)].filter((x): x is HTMLDivElement => !!x),
         bagRow(q),
