@@ -707,13 +707,20 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     if (shoeFit && foot && hid / foot > 0.8) {
       const C = 0.1, top = new Map<number, number>(), S = shoeFit.positions, cell = (x: number, z: number) => (Math.floor(x / C) + 512) * 1024 + Math.floor(z / C) + 512;
       for (let i = 0; i < S.length; i += 3) { const k = cell(S[i], S[i + 2]); top.set(k, Math.max(top.get(k) ?? -Infinity, S[i + 1])); }
+      const near = new VertexGrid(S, () => true, 0.1), N = bodyNormals;
+      // the shoe within 4 mm of the skin, or 1 cm in from it (the skin has come through the shoe there)
+      const touches = (v: number) => {
+        for (let t = 0; t <= 0.1; t += 0.025) if (near.closest(coords[v * 3] - N[v * 3] * t, coords[v * 3 + 1] - N[v * 3 + 1] * t, coords[v * 3 + 2] - N[v * 3 + 2] * t, 0.04)) return true;
+        return false;
+      };
       for (let v = 0; v < underShoes.length; v++) {
         if (R[v] !== REGION.foot || underShoes[v]) continue;
         const x = coords[v * 3], y = coords[v * 3 + 1], z = coords[v * 3 + 2];
-        // the shoe beside or over it reaches 2 cm higher: deep in the shoe, out of sight through its opening
+        // the shoe beside or over it reaches 2 cm higher (deep in the shoe) and the skin is at the shoe or through it.
+        // Skin clear of the shoe stays: in a loafer's throat or a moccasin's wide opening it is in sight.
         let high = -Infinity;
         for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) high = Math.max(high, top.get(cell(x + a * C, z + b * C)) ?? -Infinity);
-        if (high > y + 0.2) underShoes[v] = 1;
+        if (high > y + 0.2 && touches(v)) underShoes[v] = 1;
       }
     }
   }
@@ -728,7 +735,6 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   // Under an outer layer, the skin the tops under it hide is kept apart: where the outer hides those tops (a collar
   // inside a hood), it shows again.
   const outerOn = worn.some((w) => w.slot === 'outer'), topDel = new Uint8Array(outerOn ? assetDel.length : 0);
-  if (underShoes) for (let v = 0; v < underShoes.length; v++) if (underShoes[v]) assetDel[v] = 1;
   if (pHat) for (const v of pHat.arrays.deleteVerts as Uint32Array) assetDel[v] = 1;
   for (const { px, slot } of worn) {
     const del = new Uint8Array(assetDel.length), edge = new Uint8Array(assetDel.length), into = outerOn && (slot === 'top' || slot === 'dress') ? topDel : assetDel;
@@ -743,7 +749,10 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   for (const g of gparts) if (g.hides) { const into = outerOn && g.top ? topFaces : coveredFaces; for (let f = 0; f < coveredFaces.length; f++) into[f] |= g.hides[f]; }
   const byTop = (f: number, shown?: Uint8Array) => outerOn && (topFaces[f] | topDel[fv[f * 4]] | topDel[fv[f * 4 + 1]] | topDel[fv[f * 4 + 2]] | topDel[fv[f * 4 + 3]]) !== 0
     && !(shown && (shown[fv[f * 4]] | shown[fv[f * 4 + 1]] | shown[fv[f * 4 + 2]] | shown[fv[f * 4 + 3]]));
-  const hiddenFace = (f: number, shown?: Uint8Array) => (coveredFaces[f] | assetDel[fv[f * 4]] | assetDel[fv[f * 4 + 1]] | assetDel[fv[f * 4 + 2]] | assetDel[fv[f * 4 + 3]]) !== 0 || byTop(f, shown);
+  // The skin under the shoes: a face with at least two corners under them (an edge). The skin's faces are large next
+  // to a low shoe's collar, and one corner under it would hide skin above the collar, a notch in sight.
+  const byShoes = (f: number) => !!underShoes && underShoes[fv[f * 4]] + underShoes[fv[f * 4 + 1]] + underShoes[fv[f * 4 + 2]] + underShoes[fv[f * 4 + 3]] >= 2;
+  const hiddenFace = (f: number, shown?: Uint8Array) => (coveredFaces[f] | assetDel[fv[f * 4]] | assetDel[fv[f * 4 + 1]] | assetDel[fv[f * 4 + 2]] | assetDel[fv[f * 4 + 3]]) !== 0 || byShoes(f) || byTop(f, shown);
   /** The body without the skin clothes hide (`shown`: base vertices whose skin shows again under an outer layer). */
   const bodyMesh = (shown?: Uint8Array): PolyMesh => pBody
     ? lowBody(proxyMesh(pBody, coords, bskin, faceD), pBody, fv, (f) => hiddenFace(f, shown))
