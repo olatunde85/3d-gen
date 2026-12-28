@@ -777,10 +777,10 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       }
     }
     // What room is still short after that (an instep rising steeply at the opening, where widening moves the shoe
-    // along the skin more than off it): a soft bump 4 cm across, along the skin's normals.
+    // along the skin more than off it): a soft bump 7 cm across, along the skin's normals.
     src = gather();
     if (src.length) {
-      const RR = 0.4, C = RR, cells = new Map<number, number[]>(), key = (x: number, y: number, z: number) => ((x + 256) * 512 + (y + 256)) * 512 + (z + 256);
+      const RR = 0.7, C = RR, cells = new Map<number, number[]>(), key = (x: number, y: number, z: number) => ((x + 256) * 512 + (y + 256)) * 512 + (z + 256);
       for (let j = 0; j < src.length; j += 2) {
         const v = src[j], k = key(Math.floor(coords[v * 3] / C), Math.floor(coords[v * 3 + 1] / C), Math.floor(coords[v * 3 + 2] / C));
         const l = cells.get(k); if (l) l.push(j); else cells.set(k, [j]);
