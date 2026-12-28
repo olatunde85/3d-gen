@@ -23,6 +23,7 @@ button:disabled { opacity: .35; cursor: default; }
 header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px; padding: 0 24px; border-bottom: 1px solid var(--border); }
 .brand { font-size: 19px; font-weight: 700; letter-spacing: -.01em; color: var(--text); text-decoration: none; }
 .brand em { font-style: normal; color: var(--accent); }
+.brand-mark { display: none; width: 26px; height: 26px; }
 .top-nav { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .top-nav > a { color: var(--muted); text-decoration: none; font-weight: 500; margin-right: 8px; }
 .top-nav > a:hover { color: var(--text); }
@@ -104,7 +105,8 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
 
 /* Ways to wear: pictures of the character worn each way */
 .card .pic { display: block; border-radius: 3px; background: #ad8670 center / cover no-repeat; }
-.card .pic.waiting { background-image: linear-gradient(100deg, #9c7560 30%, #b38f7a 50%, #9c7560 70%); background-size: 300% 100%; animation: shimmer 1.4s linear infinite; opacity: .55; }
+.card .pic.flat { background: radial-gradient(circle at 50% 38%, #f6eee4, #e3d4c1); padding: 6% 8%; box-sizing: border-box; }
+.card .pic.flat svg { display: block; width: 100%; height: 100%; }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
 .card.on .pic, .tile.on .pic, .muse.on .face { box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 3px var(--text); }
 .card .cn { flex: none; display: block; margin-top: 8px; font-size: 11px; line-height: 14px; color: var(--faint); white-space: pre; overflow: hidden; text-overflow: ellipsis; }
@@ -233,7 +235,12 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
 /* Phones: the character fills the screen, its pieces labelled on it; sheets open a piece, the muse and the pose. */
 @media (max-width: 760px) {
   body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 52px minmax(0, 1fr) 128px; }
-  header.top { padding: 0 14px; gap: 10px; }
+  /* The header fits one line on a 360-pixel phone: a smaller name, short pills that never wrap. */
+  header.top { padding: 0 12px; gap: 8px; }
+  .brand { font-size: 16px; white-space: nowrap; flex: none; }
+  .top-nav { gap: 6px; min-width: 0; }
+  header.top .pill { padding: 6px 10px; font-size: 12px; white-space: nowrap; }
+  header.top .pill .wide { display: none; }
   #collection, #to-builder, #to-studio, #save-look { display: none; }
   .panel { display: none; }
   .stage { grid-column: 1; margin: 0; border-radius: 0; }
@@ -241,7 +248,9 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
   /* The strip runs to the screen's edge, not past it (a phone would zoom the page out to show it). */
   .lineup .strip { margin-right: -12px; padding-right: 12px; }
   .lineup-head { white-space: nowrap; margin-bottom: 6px; }
-  .lineup-head .filters { gap: 10px; }
+  /* The filters take the row (the kicker goes), spread to its width and scroll sideways if a phone is narrower still. */
+  .lineup-head > .kicker { display: none; }
+  .lineup-head .filters { gap: 10px; margin-left: 0; flex: 1; min-width: 0; justify-content: space-between; overflow-x: auto; scrollbar-width: none; }
   #lineup-count { display: none; }
   .lineup-head .removed:not(:empty) { position: absolute; left: 12px; right: 12px; top: 4px; z-index: 2; justify-content: space-between; padding: 4px 12px; border-radius: 999px; background: var(--panel-2); }
   .fig { width: 64px; }
@@ -300,7 +309,6 @@ body.capturing .panel, body.capturing .lineup, body.capturing header.top { point
   .capture-bar .chipb small { display: none; }
   .capture-bar .chipb { padding: 5px 9px; }
   body.capture-open .phone-bar, body.capture-open .labels { display: none; }
-  header.top .pill { padding: 7px 13px; }
 }
 
 /* Picture mode: the picture on the left, the choices on the right; the whole window, nothing scrolls but the choices. */
@@ -374,3 +382,9 @@ body.bringing .bring.wait { opacity: 0; }
 .bring-line i { display: block; height: 100%; background: rgba(255, 246, 236, 0.85); transform-origin: left; transform: scaleX(0); transition: transform 0.5s ease; }
 @media (max-width: 760px) { .bring { bottom: 34px; } body.bringing .phone-bar { opacity: 0; } }
 .wardrobe-missing { padding: 18px 12px; }
+
+/* Narrow phones: the Ara mark in place of the name, so the four pills keep their size. */
+@media (max-width: 384px) {
+  .brand-name { display: none; }
+  .brand-mark { display: block; }
+}
