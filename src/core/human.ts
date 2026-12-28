@@ -681,10 +681,21 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
         for (let i = 0; i < m; i++) if (at[i] >= 0 && nb[i].length) { let t = shared[i]; for (const j of nb[i]) t += shared[j]; next[i] = Math.max(need[i], t / (nb[i].length + 1)); }
         shared.set(next);
       }
+      const push = new Float32Array(m * 3);
       for (let i = 0; i < m; i++) {
         const v = at[i];
-        if (v >= 0 && shared[i] > 0) for (let k = 0; k < 3; k++) P[i * 3 + k] += bodyNormals[v * 3 + k] * shared[i] * fade[i];
+        if (v >= 0 && shared[i] > 0) for (let k = 0; k < 3; k++) push[i * 3 + k] = bodyNormals[v * 3 + k] * shared[i] * fade[i];
       }
+      // A boot's shaft takes the push evened out over about a centimetre: each point's own leg normal turns fast over
+      // the ankle's front and its tendon, and pushed apart along them the leather would crumple there.
+      if (pShoes?.meta.shaft) for (let round = 0; round < 40; round++) {
+        const next = Float32Array.from(push);
+        for (let i = 0; i < m; i++) if (at[i] >= 0 && nb[i].length) for (let k = 0; k < 3; k++) {
+          let t = push[i * 3 + k]; for (const j of nb[i]) t += push[j * 3 + k]; next[i * 3 + k] = t / (nb[i].length + 1);
+        }
+        push.set(next);
+      }
+      for (let i = 0; i < P.length; i++) P[i] += push[i];
     }
   }
   if (shoeFit && shoeHeel) {
@@ -694,6 +705,10 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     // smooth and its layers move as one; under the foot nothing moves, so the insole stays.
     const P = shoeFit.positions, R = lib.base.arrays.regions as Uint8Array, N = bodyNormals;
     const GAP = 0.012, feet = new VertexGrid(coords, (v) => R[v] === REGION.foot, 0.1);
+    // the feet's box, 1 cm out: a boot's shaft is far from them, and a nearest search from there would sweep the leg
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (let v = 0; v < R.length; v++) if (R[v] === REGION.foot) for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], coords[v * 3 + c] - 0.1); hi[c] = Math.max(hi[c], coords[v * 3 + c] + 0.1); }
+    const nearFeet = (i: number) => P[i * 3] >= lo[0] && P[i * 3] <= hi[0] && P[i * 3 + 1] >= lo[1] && P[i * 3 + 1] <= hi[1] && P[i * 3 + 2] >= lo[2] && P[i * 3 + 2] <= hi[2];
     const gather = () => {
       const sg = new VertexGrid(P, () => true, 0.1), src: number[] = [];
       for (let v = 0; v < R.length; v++) {
@@ -709,6 +724,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       }
       // and from the shoe: a point of it at the skin or under it (its edge on an instep fuller than the one it was made on)
       for (let i = 0; i < P.length / 3; i += 2) {
+        if (!nearFeet(i)) continue;
         const hit = feet.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0];
         if (!hit || hit.d > 0.1 || N[hit.v * 3 + 1] < -0.3) continue;
         const v = hit.v, d = [P[i * 3] - coords[v * 3], P[i * 3 + 1] - coords[v * 3 + 1], P[i * 3 + 2] - coords[v * 3 + 2]];
