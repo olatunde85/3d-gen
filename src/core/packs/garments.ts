@@ -72,6 +72,6 @@ export function wearPackGarment(p: HumanParams, id: string): Partial<HumanParams
   if (slot === 'outfit') return { outfit: id };
   if (slot === 'feet') return { shoes: id };
   if (slot === 'hat') return { hat: id };
-  if (slot === 'glasses' || slot === 'belt' || slot === 'bag') return { accessories: [...p.accessories.filter((a) => packSlot(a) !== slot), id] };
+  if (slot === 'glasses' || slot === 'belt' || slot === 'bag' || slot === 'wrist' || slot === 'ears') return { accessories: [...p.accessories.filter((a) => packSlot(a) !== slot), id] };
   return wearSeparates(p, slot === 'outer' ? { jacket: id } : slot === 'bottom' ? { bottom: id } : { top: id });
 }

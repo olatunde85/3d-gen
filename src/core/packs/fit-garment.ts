@@ -210,9 +210,9 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
     return best < 0 ? HEAD : coarse(regions[best]);
   };
 
-  // The tights' triangles, each with its body part. A hat or glasses follow the head's own skin (the tights stop at
-  // the neck).
-  const slot = options.slot ?? 'outfit', onHead = slot === 'hat' || slot === 'glasses';
+  // The tights' triangles, each with its body part. A hat, glasses or earrings follow the head's own skin (the tights
+  // stop at the neck).
+  const slot = options.slot ?? 'outfit', onHead = slot === 'hat' || slot === 'glasses' || slot === 'ears';
   const headQuads: number[] = [];
   if (onHead) for (let f = 0; f < bodyFaces.length; f += 4) if ([0, 1, 2, 3].every((k) => regions[bodyFaces[f + k]] === REGION.head)) for (let k = 0; k < 4; k++) headQuads.push(bodyFaces[f + k]);
   const quads: ArrayLike<number> = onHead ? headQuads : tq;

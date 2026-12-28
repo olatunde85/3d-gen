@@ -2,7 +2,7 @@
 
 A content pack adds animations made anywhere, such as Mixamo, Blender, another 3D tool or a motion capture session, to the builder, Ara Studio, Ara Play, the [library](library.md), the [embed](embed.md), the [command line](cli.md) and the [MCP server](mcp.md). Ara retargets each animation onto its own rig, so it plays on every character like the built-in clips: in the viewer, in films and in GLB and FBX exports.
 
-A pack can also add garments made or simulated in Blender or another tool on Ara's body: whole outfits, separate tops, bottoms, outer layers and dresses, shoes, and accessories (hats, glasses, belts and bags). Ara fits each one to every body it builds, as it fits its own clothes, so they work in the builder, in films and in exports (see [Make garments](#make-garments)).
+A pack can also add garments made or simulated in Blender or another tool on Ara's body: whole outfits, separate tops, bottoms, outer layers and dresses, shoes, and accessories (hats, glasses, earrings, watches and bracelets, belts and bags). Ara fits each one to every body it builds, as it fits its own clothes, so they work in the builder, in films and in exports (see [Make garments](#make-garments)).
 
 A pack can include [head styles](head-packs.md) with separate meshes for each supported body type. Select a style under **Detailed → Body → Head style** after importing the pack.
 
@@ -122,7 +122,7 @@ Each garment in `pack.json`:
 | `id` | Its ID in the pack: lower-case letters, digits and underscores (the default comes from the file name) |
 | `name` | The name shown in the builder |
 | `tags` | Any of `Male`, `Female`, `Casual`, `Elegant`, `Sport`, `Work`, `Uniform`, `Historical`, `Dress`, `Swimwear`, `Sleepwear` |
-| `slot` | Where it is worn: `outfit` (the default), `top`, `bottom`, `outer`, `dress`, `feet`, `hat`, `glasses`, `bag` or `belt` (see [Garments by slot](#garments-by-slot)) |
+| `slot` | Where it is worn: `outfit` (the default), `top`, `bottom`, `outer`, `dress`, `feet`, `hat`, `glasses`, `bag`, `belt`, `wrist` or `ears` (see [Garments by slot](#garments-by-slot)) |
 | `legs` | `true` for trousers and shorts: the crotch follows the groin as the legs part, and the legs are never held together like a skirt |
 | `skirt` | `true` for a bottom that is a skirt |
 | `hold` | For a bag: `"hand"` (the default) or `"body"` |
@@ -144,6 +144,8 @@ An outfit dresses the whole character, as Ara's full outfits do. The other slots
 | `feet` | as the shoes | follows the feet and shins, and hides the feet; trouser hems lie over it. With a `heel`, the wearer's feet arch to stand on it, as on Ara's own high heels: the character is lifted onto the heels, toes flat, and keeps that foot through every animation |
 | `hat` | as the hat | rigid on the head; hair under its brim is trimmed |
 | `glasses` | with the accessories | rigid on the head, at the eyes |
+| `ears` | with the accessories | earrings for both ears as one piece, rigid on the head |
+| `wrist` | with the accessories | a watch or bracelet made on the left wrist, rigid on the forearm there |
 | `belt` | with the accessories | in the bottom's waistband, moving with it: raised or lowered round the waist so its top edge lies just under the waistband's, and laid round the bottom's outline there, over a tucked-in top and under one worn out. Without a bottom (an outfit, a dress), it goes round the cloth where it was made |
 | `bag` | with the accessories | `"hold": "hand"`: held in the left hand as Ara's own bags are, in place of a carried bag the character came with; `"hold": "body"` (a backpack, a shoulder bag): rigid on the trunk, over everything |
 
@@ -185,7 +187,7 @@ Read the source's terms before sharing a pack: some services let you use their a
 
 ### In the builder, Studio and Play
 
-**Add animations…** (at the top of the builder's animation browser, and under Studio's performance picker) opens the Packs window. Drop animation files or pack files into it, or open **Add a pack by its address** and paste one. Its animations then appear under the pack's name in the builder's animation browser and Export panel, and in Studio's performance picker and category menu. Its outfits appear in the builder's **Clothing** section, under "From" and the pack's name; **Outfit colour** tints them. Its tops, outer layers, bottoms and dresses join the **Top**, **Jacket** and **Bottom** lists, its shoes and hats follow Ara's own under **Footwear** and **Hat**, and its glasses, belts and bags are ticked on under **Accessories**, "From packs".
+**Add animations…** (at the top of the builder's animation browser, and under Studio's performance picker) opens the Packs window. Drop animation files or pack files into it, or open **Add a pack by its address** and paste one. Its animations then appear under the pack's name in the builder's animation browser and Export panel, and in Studio's performance picker and category menu. Its outfits appear in the builder's **Clothing** section, under "From" and the pack's name; **Outfit colour** tints them. Its tops, outer layers, bottoms and dresses join the **Top**, **Jacket** and **Bottom** lists, its shoes and hats follow Ara's own under **Footwear** and **Hat**, and its glasses, earrings, wristwear, belts and bags are ticked on under **Accessories**, "From packs".
 
 Packs stay in the browser, shared by the builder, Studio and Play, and work offline. Importing asks the browser to keep them when space runs low; clearing the site's data removes them, so **Download** keeps a copy of an imported pack. The Packs window lists each pack's author, licence and source, and removes packs. A pack that your Studio film uses can't be removed until its animations and outfits are taken out of the film. Adding a pack again, or a new version of it, replaces the one there.
 
@@ -224,7 +226,7 @@ npx ara3d export --preset "The Soldier" --pack salsa.ara-pack.json --animations 
 npx ara3d animations --pack salsa.ara-pack.json
 ```
 
-`--pack` takes a file or an address, and can be repeated. `--outfit <pack>/<garment>` dresses the characters in a pack's outfit, and `--wear <pack>/<garment>` (repeatable) puts on a garment of any other slot in place of what is worn there: a top, bottom, outer layer or dress with the character's other pieces (an outfit set's own, or the separate pieces in place of a full outfit), shoes, a hat, glasses, a belt or a bag:
+`--pack` takes a file or an address, and can be repeated. `--outfit <pack>/<garment>` dresses the characters in a pack's outfit, and `--wear <pack>/<garment>` (repeatable) puts on a garment of any other slot in place of what is worn there: a top, bottom, outer layer or dress with the character's other pieces (an outfit set's own, or the separate pieces in place of a full outfit), shoes, a hat, glasses, earrings, a watch or bracelet, a belt or a bag:
 
 ```sh
 npx ara3d export --preset "The Adventurer" --pack street.ara-pack.json --outfit street/tee_and_jeans
@@ -235,7 +237,7 @@ After a colon, `--wear` says how a piece is worn: `--wear street/tee:halfTucked`
 
 In exported files, an animation named like another (a pack's "Walk" beside Ara's) carries the pack's name too, such as `Walk (Salsa)`.
 
-The MCP tools `create_character`, `list_animations` and `create_film` take a `packs` list of files or addresses, and films can list their packs as above. A character wears a pack's garment through the param its slot names: `outfit`, `top` (a top or a dress), `jacket` (an outer layer), `bottom`, `shoes`, `hat`, or `accessories` (glasses, a belt or a bag). How a top is worn goes in `garmentStyles`: `{ "street/tee": { "wear": ["halfTucked"] } }`.
+The MCP tools `create_character`, `list_animations` and `create_film` take a `packs` list of files or addresses, and films can list their packs as above. A character wears a pack's garment through the param its slot names: `outfit`, `top` (a top or a dress), `jacket` (an outer layer), `bottom`, `shoes`, `hat`, or `accessories` (glasses, earrings, a watch or bracelet, a belt or a bag). How a top is worn goes in `garmentStyles`: `{ "street/tee": { "wear": ["halfTucked"] } }`.
 
 ## The pack file
 

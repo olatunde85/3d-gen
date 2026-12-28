@@ -1073,17 +1073,20 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     const again = skinParts(body);
     if (again.length === initialSkin.length) again.forEach((e, k) => (parts[bodyAt + k] = e));
   }
-  // A pack's glasses, belt or bag worn on the body (one carried in the hand is held once the rig is built).
+  // A pack's glasses, earrings, wristwear, belt or bag worn on the body (one carried in the hand is held once the rig
+  // is built).
   let trunkSkin: Float32Array | undefined;
   for (const id of p.accessories) {
     const slot = id.includes('/') ? packSlot(id) : undefined;
-    if (style && slot === 'glasses') continue;
-    if (slot !== 'glasses' && slot !== 'belt' && slot !== 'bag') continue;
+    if (style && (slot === 'glasses' || slot === 'ears')) continue;
+    if (slot !== 'glasses' && slot !== 'ears' && slot !== 'wrist' && slot !== 'belt' && slot !== 'bag') continue;
     const item = packOutfit(lib, id, slot);
     const px = item?.file ? await lib.proxy(item.file) : undefined;
     if (!item || !px || px.meta.kind === 'carry') continue;
     let m = proxyMesh(px, coords, bskin, faceD);
-    if (slot === 'glasses') m = rigidOn(m, skull);
+    if (slot === 'glasses' || slot === 'ears') m = rigidOn(m, skull);
+    // A watch or bracelet is made on the left wrist and moves with the forearm there as one piece.
+    else if (slot === 'wrist') m = rigidOn(m, (v) => regions[v] === REGION.lowerarm && coords[v * 3] > 0);
     else {
       // A belt goes round the bottom's waistband and moves with it; a bag worn on the body goes over everything and
       // moves with the trunk.
@@ -1151,7 +1154,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       }
       if (slot === 'belt') m = underOuter(m);
     }
-    parts.push([hd ? subdivide(m) : m, { ...toMaterial(item.material!), name: slot === 'glasses' ? 'Glasses' : slot === 'belt' ? 'Belt' : 'Bag' }]);
+    parts.push([hd ? subdivide(m) : m, { ...toMaterial(item.material!), name: slot === 'glasses' ? 'Glasses' : slot === 'ears' ? 'Earrings' : slot === 'wrist' ? 'Wristwear' : slot === 'belt' ? 'Belt' : 'Bag' }]);
   }
   let hatMesh = pHat ? proxyMesh(pHat, coords, bskin, faceD) : undefined;
   // A pack's hat is rigid on the head.

@@ -37,8 +37,8 @@ Garments:
                                    feet to stand on a heel that high, for shoes. Garments worn by it
                                    (OBJ, GLB, glTF, with a PNG or JPEG texture) are listed in pack.json
                                    and fitted to every body Ara builds. Each has a slot: outfit (the
-                                   default), top, bottom, outer, dress, feet, hat, glasses, bag or belt;
-                                   pack new guesses it from the file name
+                                   default), top, bottom, outer, dress, feet, hat, glasses, bag, belt,
+                                   wrist or ears; pack new guesses it from the file name
 
 Animations from Mixamo (FBX), Blender and most tools (glTF/GLB) and motion capture (BVH) are
 retargeted onto Ara's rig. Add the pack in the builder, Studio or Play (Add animations), give its
