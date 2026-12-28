@@ -57,10 +57,21 @@ function scan(im: HTMLImageElement): MarkBox[] {
       for (const r of [x > 0 ? q - 1 : -1, x < SIDE - 1 ? q + 1 : -1, y > 0 ? q - SIDE : -1, y < SIDE - 1 ? q + SIDE : -1]) if (r >= 0 && blue[r] === 1) { blue[r] = 2; stack.push(r); }
     }
     const bw = x1 - x0 + 1, bh = y1 - y0 + 1, dot = Math.max(bw, bh) + 1;
-    if (n < 5 || dot > 80 || bw / bh > 2 || bh / bw > 2) continue;
+    // A dot is round and solid (it fills about three quarters of its box); a stripe's broken end or a printed line is not.
+    const fill = n / (bw * bh);
+    if (n < 12 || dot > 80 || bw / bh > 2 || bh / bw > 2 || fill < 0.6 || fill > 0.95) continue;
     const S = dot / 0.2, cx = (x0 + x1 + 1) / 2, cy = (y0 + y1 + 1) / 2, left = cx - 0.498 * S, top = cy - 0.147 * S;
     const box = { x: left, y: top - 0.05 * S, w: 0.92 * S, h: 1.12 * S };
     if (box.x < 0 || box.y < 0 || box.x + box.w > SIDE || box.y + box.h > SIDE) continue;
+    // The dot is the only blue in the mark's square: on blue cloth, the cloth showing between a print's letters is
+    // blue too, and is not a dot.
+    let around = 0, seen = 0;
+    for (let y = Math.max(0, Math.round(box.y)); y < box.y + box.h; y++) for (let x = Math.max(0, Math.round(box.x)); x < box.x + box.w; x++) {
+      if (x >= x0 - 1 && x <= x1 + 1 && y >= y0 - 1 && y <= y1 + 1) continue;
+      seen++;
+      if (blue[y * SIDE + x]) around++;
+    }
+    if (!seen || around / seen > 0.03) continue;
     // The cloth round it, and the A: a good share of the A's square stands out from that cloth.
     const ring = stats(d, box.x - 0.15 * S, box.y - 0.1 * S, box.w + 0.3 * S, box.h + 0.2 * S, box);
     let off = 0, all = 0;
