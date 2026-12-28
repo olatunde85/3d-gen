@@ -579,10 +579,10 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     });
     faceD = undefined;
   }
-  // High heels arch the feet in the mesh itself, so the skeleton and every clip keep the pose; pack shoes with a heel
-  // arch them to stand on its height.
-  const packHeel = packGarment(p.shoes)?.garment.heel;
-  if (p.shoes === 'heels' || packHeel) archFeet(coords, lib.base.arrays.regions as Uint8Array, lib.base.meta.joints, packHeel);
+  // High heels arch the feet in the mesh itself, so the skeleton and every clip keep the pose; shoes with a heel (a
+  // pack's, or a catalog shoe's) arch them to stand on its height.
+  const shoeHeel = packGarment(p.shoes)?.garment.heel ?? shoesItem?.heel;
+  if (p.shoes === 'heels' || shoeHeel) archFeet(coords, lib.base.arrays.regions as Uint8Array, lib.base.meta.joints, shoeHeel);
   const fv = lib.base.arrays.faceVerts as Uint32Array;
   // Rigging: target skeleton and per-base-vertex weights; every part derives its weights from these.
   const rigged = p.rig !== 'none';
