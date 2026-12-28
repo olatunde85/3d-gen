@@ -697,31 +697,40 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   }
   // The skin the shoes hide. A closed shoe (one hiding most of the foot) also hides the foot's skin deep inside it, on
   // this body: a heel rounder than the one the shoe was made on would come through its heel cup.
-  let underShoes: Uint8Array | undefined;
+  let underShoes: Uint8Array | undefined, deepInShoes: Uint8Array | undefined;
   if (pShoes) {
     underShoes = new Uint8Array(lib.base.meta.vertexCount);
     for (const v of pShoes.arrays.deleteVerts as Uint32Array) underShoes[v] = 1;
     const R = lib.base.arrays.regions as Uint8Array;
     let foot = 0, hid = 0;
     for (let v = 0; v < underShoes.length; v++) if (R[v] === REGION.foot) { foot++; hid += underShoes[v]; }
-    if (shoeFit && foot && hid / foot > 0.8) {
-      const C = 0.1, top = new Map<number, number>(), S = shoeFit.positions, cell = (x: number, z: number) => (Math.floor(x / C) + 512) * 1024 + Math.floor(z / C) + 512;
+    const C = 0.1, top = new Map<number, number>(), cell = (x: number, z: number) => (Math.floor(x / C) + 512) * 1024 + Math.floor(z / C) + 512;
+    if (shoeFit) {
+      const S = shoeFit.positions;
       for (let i = 0; i < S.length; i += 3) { const k = cell(S[i], S[i + 2]); top.set(k, Math.max(top.get(k) ?? -Infinity, S[i + 1])); }
+      // skin the shoe beside or over it reaches 2 cm above: deep in the shoe, out of sight through its opening
+      deepInShoes = new Uint8Array(underShoes.length);
+      for (let v = 0; v < underShoes.length; v++) {
+        if (R[v] !== REGION.foot && R[v] !== REGION.lowerleg) continue;
+        const x = coords[v * 3], y = coords[v * 3 + 1], z = coords[v * 3 + 2];
+        let high = -Infinity;
+        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) high = Math.max(high, top.get(cell(x + a * C, z + b * C)) ?? -Infinity);
+        if (high > y + 0.2) deepInShoes[v] = 1;
+      }
+    }
+    if (shoeFit && deepInShoes && foot && hid / foot > 0.8) {
+      const S = shoeFit.positions;
       const near = new VertexGrid(S, () => true, 0.1), N = bodyNormals;
       // the shoe within 4 mm of the skin, or 1 cm in from it (the skin has come through the shoe there)
       const touches = (v: number) => {
         for (let t = 0; t <= 0.1; t += 0.025) if (near.closest(coords[v * 3] - N[v * 3] * t, coords[v * 3 + 1] - N[v * 3 + 1] * t, coords[v * 3 + 2] - N[v * 3 + 2] * t, 0.04)) return true;
         return false;
       };
-      for (let v = 0; v < underShoes.length; v++) {
-        if (R[v] !== REGION.foot || underShoes[v]) continue;
-        const x = coords[v * 3], y = coords[v * 3 + 1], z = coords[v * 3 + 2];
-        // the shoe beside or over it reaches 2 cm higher (deep in the shoe) and the skin is at the shoe or through it.
-        // Skin clear of the shoe stays: in a loafer's throat or a moccasin's wide opening it is in sight.
-        let high = -Infinity;
-        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) high = Math.max(high, top.get(cell(x + a * C, z + b * C)) ?? -Infinity);
-        if (high > y + 0.2 && touches(v)) underShoes[v] = 1;
-      }
+      // Deep in the shoe, skin at the shoe or through it is hidden. Skin clear of the shoe stays: in a loafer's throat or
+      // a moccasin's wide opening it is in sight.
+      const at: number[] = [];
+      for (let v = 0; v < underShoes.length; v++) if (R[v] === REGION.foot && !underShoes[v] && deepInShoes[v] && touches(v)) at.push(v);
+      for (const v of at) underShoes[v] = 1;
     }
   }
   const gparts = buildGarments(lib, coords, bodyNormals, fv, pieces, fitted, sewnTopMesh?.positions, sewnOuterMesh?.positions, underShoes, shoeGap);
@@ -749,9 +758,17 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   for (const g of gparts) if (g.hides) { const into = outerOn && g.top ? topFaces : coveredFaces; for (let f = 0; f < coveredFaces.length; f++) into[f] |= g.hides[f]; }
   const byTop = (f: number, shown?: Uint8Array) => outerOn && (topFaces[f] | topDel[fv[f * 4]] | topDel[fv[f * 4 + 1]] | topDel[fv[f * 4 + 2]] | topDel[fv[f * 4 + 3]]) !== 0
     && !(shown && (shown[fv[f * 4]] | shown[fv[f * 4 + 1]] | shown[fv[f * 4 + 2]] | shown[fv[f * 4 + 3]]));
-  // The skin under the shoes: a face with at least two corners under them (an edge). The skin's faces are large next
-  // to a low shoe's collar, and one corner under it would hide skin above the collar, a notch in sight.
-  const byShoes = (f: number) => !!underShoes && underShoes[fv[f * 4]] + underShoes[fv[f * 4 + 1]] + underShoes[fv[f * 4 + 2]] + underShoes[fv[f * 4 + 3]] >= 2;
+  // The skin under the shoes: a face with an edge under them (two corners), or one corner where its other corners lie
+  // deep inside it facing its side or back (a rounder heel than the shoe's would come through). The skin's faces are large next to a
+  // low shoe's collar, and one corner under it would hide skin above the collar, a notch in sight.
+  // deep in the shoe and facing its side or back, not up through its opening
+  const deepAt = (v: number) => !!deepInShoes?.[v] && bodyNormals[v * 3 + 1] < 0.5;
+  const byShoes = (f: number) => {
+    if (!underShoes) return false;
+    let n = 0, at = true;
+    for (let k = 0; k < 4; k++) { const v = fv[f * 4 + k]; n += underShoes[v]; if (!underShoes[v] && !deepAt(v)) at = false; }
+    return n >= 2 || (n === 1 && at);
+  };
   const hiddenFace = (f: number, shown?: Uint8Array) => (coveredFaces[f] | assetDel[fv[f * 4]] | assetDel[fv[f * 4 + 1]] | assetDel[fv[f * 4 + 2]] | assetDel[fv[f * 4 + 3]]) !== 0 || byShoes(f) || byTop(f, shown);
   /** The body without the skin clothes hide (`shown`: base vertices whose skin shows again under an outer layer). */
   const bodyMesh = (shown?: Uint8Array): PolyMesh => pBody
