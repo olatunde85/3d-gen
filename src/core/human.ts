@@ -2139,6 +2139,7 @@ function onShirt(tie: PolyMesh, shirt: PolyMesh) {
   for (let i = 1; i < P.length; i += 3) y1 = Math.max(y1, P[i]);
   const top = y1, zs = zHits(shirt, P);
   const n = P.length / 3, open = new Uint8Array(n), edge: number[] = [], base = new Float32Array(n).fill(-Infinity);
+  const z0 = Float32Array.from({ length: n }, (_, v) => P[v * 3 + 2]), req = new Float32Array(n).fill(-Infinity);
   for (let i = 0; i < P.length; i += 3) {
     const x = P[i], y = P[i + 1];
     const hits = zs(x, y);
@@ -2147,7 +2148,7 @@ function onShirt(tie: PolyMesh, shirt: PolyMesh) {
     let z = P[i + 2];
     const lift = out[i / 3] > 0 ? SKIN : 0;
     if (under !== undefined && y > top - KNOT) { z = Math.min(under + GAP, front - CLEAR); edge.push(x, y, z); z += lift; }
-    else { z = Math.max(z, front + GAP + lift); if (y > top - KNOT) { open[i / 3] = 1; base[i / 3] = front + GAP + lift; } }
+    else { z = Math.max(z, front + GAP + lift); if (y > top - KNOT) { open[i / 3] = 1; base[i / 3] = front + GAP + lift; } else req[i / 3] = front + GAP + lift; }
     P[i + 2] = z;
   }
   // in the knot beside a collar point: rising from the cloth under the point, 1.2 mm a millimetre from its edge
@@ -2162,6 +2163,22 @@ function onShirt(tie: PolyMesh, shirt: PolyMesh) {
       for (const e of near.get(key(cx + a, cy + b)) ?? []) cap = Math.min(cap, edge[e + 2] + SLOPE * Math.hypot(edge[e] - x, edge[e + 1] - y));
     if (cap < P[v * 3 + 2]) P[v * 3 + 2] = Math.max(cap + (out[v] > 0 ? SKIN : 0), base[v]);
   }
+  // the blade is stiff silk: it bridges the shirt's small bumps (a fold, a button) instead of following each, so its
+  // edges run smooth. How far each point was pushed out is averaged with its neighbours' on the same face of the tie,
+  // never less than the push that keeps it over the shirt.
+  const { deg, nb } = neighbours(tie);
+  let dz = Float32Array.from({ length: n }, (_, v) => P[v * 3 + 2] - z0[v]);
+  for (let r = 0; r < 16; r++) {
+    const d2 = Float32Array.from(dz);
+    for (let v = 0; v < n; v++) {
+      if (req[v] === -Infinity) continue;
+      let a = 0, k = 0;
+      for (let e = deg[v]; e < deg[v + 1]; e++) { const w = nb[e]; if (req[w] !== -Infinity && (out[w] > 0) === (out[v] > 0)) { a += dz[w]; k++; } }
+      if (k) d2[v] = Math.max(dz[v] * 0.5 + (a / k) * 0.5, req[v] - z0[v]);
+    }
+    dz = d2;
+  }
+  for (let v = 0; v < n; v++) if (req[v] !== -Infinity) P[v * 3 + 2] = z0[v] + dz[v];
 }
 
 function sewnRest(px: Pack<ProxyMeta>, lib: AssetLibrary): Float32Array {
