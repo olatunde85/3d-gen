@@ -16,7 +16,7 @@ export function packHeadPanel({ store }: Ctx) {
   const hint = el('div', { className: 'hint', role: 'status' });
   const clear = el('button', { type: 'button', textContent: 'Use Human' });
   const add = el('button', { id: 'head-import', type: 'button', textContent: 'Import head style…' });
-  const lantern = el('button', { id: 'head-lantern', type: 'button', textContent: 'Try Lantern' });
+  const lantern = el('button', { id: 'head-lantern', type: 'button', textContent: 'Try an example head style' });
   const status = el('div', { className: 'hint', role: 'status' });
   box.append(row, hint, clear, el('div', { className: 'head-actions' }, add, lantern), status);
   const choose = (id?: string) => store.set({ headStyle: id, headShapes: undefined });
@@ -32,7 +32,7 @@ export function packHeadPanel({ store }: Ctx) {
       const id = await loadLantern();
       // Keep a new preset or a saved Lantern character's adjustments intact.
       if (store.params === before && before.headStyle !== id) choose(id);
-      status.textContent = '';
+      status.textContent = store.params.headStyle === id ? '' : 'Lantern is ready. Choose Dawn under Head style.';
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : 'Could not load Lantern. Try again.';
     } finally {
@@ -63,6 +63,7 @@ export function packHeadPanel({ store }: Ctx) {
   const show = () => {
     const { headStyle, gender } = store.params;
     const body = gender >= 0.5 ? 'male' : 'female';
+    if (headStyle && styles.some((style) => style.id === headStyle)) status.textContent = '';
     active = packHead(headStyle, body);
     showShapes(active?.head.variants[body]);
     const missing = !!headStyle && !styles.some((style) => style.id === headStyle);
@@ -79,7 +80,7 @@ export function packHeadPanel({ store }: Ctx) {
     select.replaceChildren(new Option('Human', ''), ...styles.map((s) => new Option(`${s.name} · ${s.pack.name}`, s.id)));
     select.disabled = !styles.length;
     lantern.hidden = !!styles.length;
-    if (styles.length) status.textContent = '';
+    status.textContent = '';
     show();
   };
   render();

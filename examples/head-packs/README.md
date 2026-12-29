@@ -6,7 +6,7 @@
 
 ## Try it
 
-1. [Run the builder](../../CONTRIBUTING.md#getting-set-up) and open **Detailed → Body → Head style**. Choose **Try Lantern** if no head styles are installed, or choose **Import head style…**, drop `lantern.ara-pack.json` into Packs and close the window.
+1. [Run the builder](../../CONTRIBUTING.md#getting-set-up) and open **Detailed → Body → Head style**. Choose **Try an example head style** if no head styles are installed, or choose **Import head style…**, drop `lantern.ara-pack.json` into Packs and close the window.
 2. Choose **Detailed → Body → Head style → Dawn · Lantern** and enable **Face close-up**.
 3. Move **Gender** between the two ends. The swept bob changes to a crop at the midpoint. The face, ears, brows and jewellery change too.
 4. Open **Face details**. Try **Eye size**, **Chin width** and **Mouth corners**. Change **Expression** or play an animation to inspect the eyelids and mouth.

@@ -253,14 +253,14 @@ async function openHeadPacks(prefix: 'head' | 'cast-head') {
   const button = `document.getElementById("${prefix}-import")`;
   const lantern = `document.getElementById("${prefix}-lantern")`;
   assert(await e<boolean>(`${style}?.checkVisibility() && ${style}.options.length===1 && ${style}.selectedOptions[0].text==="Human"`), 'Human visible before importing styles');
-  assert(await e<boolean>(`${lantern}?.checkVisibility() && !${lantern}.disabled`), 'Lantern available before importing styles');
+  assert(await e<boolean>(`${lantern}?.checkVisibility() && !${lantern}.disabled && ${lantern}.textContent.trim()==="Try an example head style"`), 'Lantern available before importing styles');
   assert(await e<boolean>(`${button}?.checkVisibility() && ${button}.textContent.trim()==="Import head style…"`), 'head style import visible');
   await e(`${button}.click()`);
   await w('document.getElementById("packs-dialog")?.open && document.querySelector("#packs-dialog [data-r=file]")', 'Packs with file import');
   await e('document.querySelector("#packs-dialog [data-r=done]").click()');
 }
 
-await step('Studio: Head style opens Packs and Try Lantern applies Dawn to the selected actor', async () => {
+await step('Studio: Head style opens Packs and the example applies Dawn to the selected actor', async () => {
   await e('document.querySelector("#packs-dialog [data-r=done]").click()');
   await e('document.querySelector(".tour-skip")?.click()');
   await e('document.querySelector(".cast-member").click()');
@@ -275,12 +275,64 @@ await step('Studio: Head style opens Packs and Try Lantern applies Dawn to the s
 });
 
 const chooseHead = (value: string) => e(`(()=>{const sel=document.getElementById('head-style');sel.value=${JSON.stringify(value)};sel.dispatchEvent(new Event('change'));})()`);
-await step('Builder: Try Lantern loads Dawn for both bodies, with ten sliders and a rigged GLB', async () => {
-  // Start without the pack Studio just installed in this temporary profile.
+async function freshHeadBuilder() {
+  // Start without any packs installed by previous steps in this temporary profile.
   await go('about:blank');
   await send('Storage.clearDataForOrigin', { origin: site, storageTypes: 'indexeddb,local_storage' });
   await go(`${site}/app/#demo`);await w(builderReady, 'the builder');
   await e('document.querySelectorAll(".mode-switch button")[1].click()');
+}
+
+async function checkHeadStatus(message: string) {
+  await w('!document.getElementById("head-lantern").disabled', 'the example request to finish');
+  const messages = await e<string[]>('[...document.querySelectorAll("#head-styles [role=status]")].filter(s=>s.checkVisibility()).map(s=>s.textContent.trim())');
+  assert(messages.includes(message), `Expected "${message}", saw ${JSON.stringify(messages)}`);
+}
+
+await step('Builder: an existing lantern pack gets a plain explanation and stays installed', async () => {
+  await freshHeadBuilder();
+  const file = join(downloads, 'lantern.ara-pack.json');
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(PACK), id: 'lantern', name: 'My moves' }));
+  await e('document.getElementById("head-import").click()');
+  const { root } = await send<{ root: { nodeId: number } }>('DOM.getDocument');
+  const { nodeId } = await send<{ nodeId: number }>('DOM.querySelector', { nodeId: root.nodeId, selector: '#packs-dialog [data-r=file]' });
+  await send('DOM.setFileInputFiles', { nodeId, files: [file] });
+  await w('document.querySelector("#packs-dialog [data-r=status]").textContent.includes("Added My moves")', 'the animation pack named lantern');
+  await e('document.querySelector("#packs-dialog [data-r=done]").click()');
+  await e('document.getElementById("head-lantern").click()');
+  await checkHeadStatus('You already have a pack named Lantern.');
+  assert(await e<boolean>('document.getElementById("head-style").options.length===1 && !ara.store.params.headStyle'), 'Dawn was not installed');
+  await e('document.getElementById("head-import").click()');
+  await w('document.querySelector("#packs-dialog [data-r=list]").textContent.includes("My moves")', 'the original pack still listed');
+});
+
+await step('Builder: changing the character during download keeps Human and explains how to choose Dawn', async () => {
+  await freshHeadBuilder();
+  // Hold the real response until the edited body has rendered, even on a cache hit.
+  await e(`(()=>{
+    const original = window.fetch;
+    window.fetch = async (...args) => {
+      if (!String(args[0]).includes('lantern')) return original(...args);
+      window.fetch = original;
+      const response = await original(...args);
+      await new Promise(resolve => { window.releaseLantern = resolve; });
+      return response;
+    };
+    document.getElementById('head-lantern').click();
+  })()`);
+  await w('typeof window.releaseLantern==="function"', 'the Lantern response');
+  const gender = await e<number>('ara.store.params.gender < 0.5 ? 1 : 0');
+  await e(`ara.store.set({gender:${gender}})`);
+  await w(`ara.store.current.params.gender===${gender}`, 'the edited body');
+  await e('window.releaseLantern()');
+  await checkHeadStatus('Lantern is ready. Choose Dawn under Head style.');
+  assert(await e<boolean>(`ara.store.params.gender===${gender} && !ara.store.params.headStyle && document.getElementById("head-style").value===""`), 'edited character keeps Human');
+  await chooseHead('lantern/dawn');
+  await w('ara.store.current.params.headStyle==="lantern/dawn"', 'Dawn available by choice');
+});
+
+await step('Builder: the example loads Dawn for both bodies, with ten sliders and a rigged GLB', async () => {
+  await freshHeadBuilder();
   await openHeadPacks('head');
   await e('document.getElementById("head-lantern").click()');
   await w('ara.store.current.params.headStyle==="lantern/dawn"', 'Dawn in the builder');
