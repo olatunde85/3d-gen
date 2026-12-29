@@ -267,14 +267,15 @@ function withoutTurned(m: PolyMesh, turned: Uint8Array): PolyMesh {
 export function outerCover(outer: PolyMesh, b: BodyFrame, turned?: Uint8Array) {
   // A collar and lapels turned back over the outer's own front lie on the outer, not over what it covers: they are
   // left out, so the cloth in the V between the lapels shows, and the V's edge (the lapels' roll line) is an open edge.
-  if (turned && turned.length === outer.positions.length / 3 && turned.some((x) => x)) outer = withoutTurned(outer, turned);
+  const lapels = !!turned && turned.length === outer.positions.length / 3 && turned.some((x) => x);
+  if (lapels) outer = withoutTurned(outer, turned!);
   // (Vertices the outer's points don't reach, deep in a crease, are left to the test along the normal in hideUnder.)
   const off = layerOff([outer.positions], b, false, 1).map((x) => (Number.isFinite(x) ? x : -Infinity));
   for (let v = 0; v < off.length; v++) if (!COVERABLE.includes(b.regions[v])) off[v] = -Infinity;
   let neck = Infinity;
   for (let v = 0; v < b.regions.length; v++) if (b.regions[v] === REGION.neck) neck = Math.min(neck, b.coords[v * 3 + 1]);
   const P = outer.positions;
-  return { off, P, near: bodyUnder(P, b), around: cloud(P, 0.5), far: cloud(P, 1.5), ray: faceRay(outer), edge: edgesInward(outer, 0.4, b), wide: edgesInward(outer, 0.8, b), neck: neck - 0.4 };
+  return { off, P, near: bodyUnder(P, b), around: cloud(P, 0.5), far: cloud(P, 1.5), ray: faceRay(outer), edge: edgesInward(outer, 0.4, b), wide: edgesInward(outer, 0.8, b), neck: neck - 0.4, lapels };
 }
 
 /**
@@ -349,6 +350,13 @@ export function hideUnder(m: PolyMesh, cover: ReturnType<typeof outerCover>, b: 
       if (e?.wrist && past > -0.6 && (past <= 0.02 || b.regions[v] === REGION.hand)) { hidden[i] = 1; wrist[i] = 1; continue; }
     }
     const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
+    // Under a turned-back collar and lapels (a jacket's), cloth from the base of the neck up stays (a shirt's collar,
+    // which the jacket's collar lies round): cut along the faces it would show as notches where the jacket's collar
+    // crosses it. Behind the neck it goes as under a hood.
+    if (cover.lapels && y > cover.neck + 0.4) {
+      if (N[v * 3 + 2] < -0.5 && (b.regions[v] === REGION.neck || b.regions[v] === REGION.torso) && inCone(i, v)) hidden[i] = 1;
+      continue;
+    }
     // How far in past an open front's edge within 8 cm (Infinity with none): nearer than 4 cm, the cut would show
     // through the opening, where the front stands off the body.
     const f = cover.wide(x, y, z), front = !!f && !f.cuff && f.upright >= 0.6;
