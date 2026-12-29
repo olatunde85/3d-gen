@@ -9,7 +9,7 @@ import type { AnimationClip, Object3D } from 'three';
 import { bakeMocap, mocapClip, parseBvh, mirrorBvh, bvhTake, uprightTake, MOCAP_BONES, type MocapOptions, type Take } from '../../core/anim/mocap';
 import { boneMapFor, jointNames, jointParents, keyRate, takeFromClip } from '../anim/take-three';
 import { qmul, qconj, type Q } from '../../core/anim/quat';
-import { BAG_HOLDS, GARMENT_SLOTS, HEEL_RANGE, GARMENT_TAGS, ITEM_ID, PACK_CATEGORIES, PACK_ID, PACK_KIND, PACK_VERSION, parsePack, toBase64, type Pack, type PackAnimation, type PackGarment } from '../../core/packs/format';
+import { BAG_HOLDS, GARMENT_SLOTS, HEEL_RANGE, ROUGHNESS_RANGE, METALNESS_RANGE, GARMENT_TAGS, ITEM_ID, PACK_CATEGORIES, PACK_ID, PACK_KIND, PACK_VERSION, parsePack, toBase64, type Pack, type PackAnimation, type PackGarment } from '../../core/packs/format';
 import { encodeGarment, fitGarment, heldGarment } from '../../core/packs/fit-garment';
 import type { AssetLibrary } from '../../core/assets';
 import { readGarmentFile } from './garment-file';
@@ -71,6 +71,10 @@ export interface GarmentSource {
   hold?: PackGarment['hold'];
   /** Shoes with a heel: its height in metres, made on `ara3d pack body --heel` with the same height. */
   heel?: number;
+  /** How rough its surface is: 0.05 (glossy) to 1 (dull); 0.9 when left out. */
+  roughness?: number;
+  /** How far its reflections take its own colour: 0 (cloth) to 1 (metal); 0 when left out. */
+  metalness?: number;
 }
 
 /** A pack's pack.json: the pack's details, its animations and its garments. */
@@ -316,6 +320,8 @@ export function parsePackSource(raw: unknown): PackSource {
     if (g.rigid !== undefined && (typeof g.rigid !== 'boolean' || (g.rigid && g.slot !== 'wrist'))) throw Error(`Garment ${i + 1} (${g.file}): "rigid" is true for a garment with "slot": "wrist".`);
     if (g.hold !== undefined && (!(BAG_HOLDS as readonly string[]).includes(g.hold) || g.slot !== 'bag')) throw Error(`Garment ${i + 1} (${g.file}): "hold" is ${BAG_HOLDS.map((h) => `"${h}"`).join(' or ')}, for a garment with "slot": "bag".`);
     if (g.heel !== undefined && (typeof g.heel !== 'number' || !(g.heel >= HEEL_RANGE[0] && g.heel <= HEEL_RANGE[1]) || g.slot !== 'feet')) throw Error(`Garment ${i + 1} (${g.file}): "heel" is a height in metres, ${HEEL_RANGE[0]} to ${HEEL_RANGE[1]}, for a garment with "slot": "feet".`);
+    if (g.roughness !== undefined && (typeof g.roughness !== 'number' || !(g.roughness >= ROUGHNESS_RANGE[0] && g.roughness <= ROUGHNESS_RANGE[1]))) throw Error(`Garment ${i + 1} (${g.file}): "roughness" is ${ROUGHNESS_RANGE[0]} to ${ROUGHNESS_RANGE[1]}.`);
+    if (g.metalness !== undefined && (typeof g.metalness !== 'number' || !(g.metalness >= METALNESS_RANGE[0] && g.metalness <= METALNESS_RANGE[1]))) throw Error(`Garment ${i + 1} (${g.file}): "metalness" is ${METALNESS_RANGE[0]} to ${METALNESS_RANGE[1]}.`);
     if (g.tags !== undefined && (!Array.isArray(g.tags) || g.tags.some((t) => !(GARMENT_TAGS as readonly string[]).includes(t)))) throw Error(`Garment ${i + 1} (${g.file}): "tags" are from ${GARMENT_TAGS.join(', ')}.`);
   }
   return s as PackSource;
@@ -350,6 +356,8 @@ export async function buildPack(source: PackSource, read: (file: string) => Prom
     if (g.skirt) out.skirt = true;
     if (g.hold === 'body') out.hold = 'body';
     if (g.heel) out.heel = g.heel;
+    if (g.roughness !== undefined) out.roughness = g.roughness;
+    if (g.metalness !== undefined) out.metalness = g.metalness;
     if (g.normal) out.normal = toBase64(await read(g.normal));
     progress?.(held ? `${id}: bag, ${fitted.meta.vertexCount} points, ${fitted.reach.toFixed(1)} cm from its handle at most`
       : `${id}: ${out.slot ?? 'outfit'}${out.skirt ? ' (skirt)' : out.heel ? ` (${Math.round(out.heel * 100)} cm heel)` : ''}, ${fitted.meta.vertexCount} points, hides ${fitted.hidden} of the body's, reaches ${fitted.reach.toFixed(1)} cm from it`);
