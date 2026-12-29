@@ -122,7 +122,7 @@ Each garment in `pack.json`:
 | `id` | Its ID in the pack: lower-case letters, digits and underscores (the default comes from the file name) |
 | `name` | The name shown in the builder |
 | `tags` | Any of `Male`, `Female`, `Casual`, `Elegant`, `Sport`, `Work`, `Uniform`, `Historical`, `Dress`, `Swimwear`, `Sleepwear` |
-| `slot` | Where it is worn: `outfit` (the default), `top`, `bottom`, `outer`, `dress`, `feet`, `hat`, `glasses`, `bag`, `belt`, `wrist` or `ears` (see [Garments by slot](#garments-by-slot)) |
+| `slot` | Where it is worn: `outfit` (the default), `top`, `bottom`, `outer`, `dress`, `feet`, `hat`, `glasses`, `bag`, `belt`, `neck`, `wrist` or `ears` (see [Garments by slot](#garments-by-slot)) |
 | `legs` | `true` for trousers and shorts: the crotch follows the groin as the legs part, and the legs are never held together like a skirt |
 | `skirt` | `true` for a bottom that is a skirt |
 | `hold` | For a bag: `"hand"` (the default) or `"body"` |
@@ -147,6 +147,7 @@ An outfit dresses the whole character, as Ara's full outfits do. The other slots
 | `ears` | with the accessories | earrings for both ears as one piece, rigid on the head |
 | `wrist` | with the accessories | a watch or bracelet made on the left wrist, rigid on the forearm there |
 | `belt` | with the accessories | in the bottom's waistband, moving with it: raised or lowered round the waist so its top edge lies just under the waistband's, and laid round the bottom's outline there, over a tucked-in top and under one worn out. Without a bottom (an outfit, a dress), it goes round the cloth where it was made |
+| `neck` | with the accessories, over a top | a tie, made over a buttoned shirt with its collar closed, the knot under the collar's points and the blade on the shirt's front. It goes with the top worn, moving as the shirt's cloth round it moves, so the knot stays under the points on every body; with no sewn top on (a tee from the builder, an outfit, a dress), it isn't worn |
 | `bag` | with the accessories | `"hold": "hand"`: held in the left hand as Ara's own bags are, in place of a carried bag the character came with; `"hold": "body"` (a backpack, a shoulder bag): rigid on the trunk, over everything |
 
 Make every garment on the reference body where it is worn, except a bag held in the hand: make that on its own, in metres, with the grip of its handle at the origin, hanging down (−y) and its front toward +z.

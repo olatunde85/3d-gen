@@ -47,9 +47,10 @@ export const GARMENT_TAGS = ['Male', 'Female', 'Casual', 'Elegant', 'Sport', 'Wo
  * and bottom) and `dress` (in place of both) are worn as Ara's sewn pieces are, with any other top or bottom; `feet`
  * is a pair of shoes. The rest are accessories, rigid on the body: `hat` (on the head; hair under it is trimmed),
  * `glasses` (at the eyes), `bag` (held in the left hand, or worn on the body), `belt` (round the waist, over the
- * bottom's waistband), `wrist` (a watch or bracelet on the left wrist) and `ears` (earrings, both ears in one piece).
+ * bottom's waistband), `neck` (a tie, made over a buttoned shirt's collar and worn with a sewn top, moving with it),
+ * `wrist` (a watch or bracelet on the left wrist) and `ears` (earrings, both ears in one piece).
  */
-export const GARMENT_SLOTS = ['outfit', 'top', 'bottom', 'outer', 'dress', 'feet', 'hat', 'glasses', 'bag', 'belt', 'wrist', 'ears'] as const;
+export const GARMENT_SLOTS = ['outfit', 'top', 'bottom', 'outer', 'dress', 'feet', 'hat', 'glasses', 'bag', 'belt', 'neck', 'wrist', 'ears'] as const;
 export type GarmentSlot = (typeof GARMENT_SLOTS)[number];
 /** How high a pack shoe's heel can be (metres): from a low block to a tall stiletto. */
 export const HEEL_RANGE = [0.01, 0.15] as const;

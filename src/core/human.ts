@@ -1076,6 +1076,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   let bottomLoops: Uint8Array | undefined;  // and its belt loops
   let dressMesh: PolyMesh | undefined;  // a dress, skinned (a belt over it goes round its waist)
   let dressAt = -1;  // its entry in `parts`
+  let topMesh: PolyMesh | undefined, topPx: Pack<ProxyMeta> | undefined;  // a sewn top, skinned (a tie goes under its collar)
   // Cloth dressed so far (points in decimetres), which an outer layer goes over; and which of `parts` are tops.
   const dressed: Float32Array[] = [], dressedParts: number[] = [];
   let cover: { outer: PolyMesh; at: ReturnType<typeof outerCover> } | undefined;
@@ -1188,6 +1189,8 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       }
       m = { ...m, hang };
     }
+    // (a tie follows the top's points as fitted, before any are cut away)
+    if (slot === 'top' && pOutfit.meta.sewn) { topMesh = m; topPx = pOutfit; }
     if (tuck) {
       // Tucked in: round the waistband it moves with the bottom, and what lies well inside it is cut away, so nothing
       // comes through as the hips move.
@@ -1258,13 +1261,15 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     const again = skinParts(body);
     if (again.length === initialSkin.length) again.forEach((e, k) => (parts[bodyAt + k] = e));
   }
-  // A pack's glasses, earrings, wristwear, belt or bag worn on the body (one carried in the hand is held once the rig
-  // is built).
+  // A pack's glasses, earrings, wristwear, belt, tie or bag worn on the body (one carried in the hand is held once the
+  // rig is built).
   let trunkSkin: Float32Array | undefined;
   for (const id of p.accessories) {
     const slot = id.includes('/') ? packSlot(id) : undefined;
     if (style && (slot === 'glasses' || slot === 'ears')) continue;
-    if (slot !== 'glasses' && slot !== 'ears' && slot !== 'wrist' && slot !== 'belt' && slot !== 'bag') continue;
+    if (slot !== 'glasses' && slot !== 'ears' && slot !== 'wrist' && slot !== 'belt' && slot !== 'neck' && slot !== 'bag') continue;
+    // A tie is made over a buttoned shirt's collar, its knot under the points: without a sewn top there is none to tie.
+    if (slot === 'neck' && (!topMesh || !topPx)) continue;
     const item = packOutfit(lib, id, slot);
     const px = item?.file ? await lib.proxy(item.file) : undefined;
     if (!item || !px || px.meta.kind === 'carry') continue;
@@ -1297,6 +1302,13 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
         m = { ...m, positions: clear };
       }
       m = rigidOn(m, (v) => regions[v] === REGION.lowerarm && (right ? coords[v * 3] < 0 : coords[v * 3] > 0));
+    }
+    else if (slot === 'neck' && topMesh && topPx) {
+      // It is laid on the shirt as worn: the knot under the collar's points where they lie over it, the rest over the
+      // shirt's front; then it moves with the shirt.
+      onShirt(m, topMesh);
+      if (m.skin && topMesh.skin) m = { ...m, skin: followLayer(m, m.skin, { positions: topMesh.positions, skin: topMesh.skin }) };
+      m = underOuter(m);
     }
     else {
       // A belt goes round the bottom's waistband and moves with it; a bag worn on the body goes over everything and
@@ -1365,7 +1377,8 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       }
       if (slot === 'belt') m = underOuter(m);
     }
-    parts.push([hd ? subdivide(m) : m, { ...toMaterial(item.material!), name: slot === 'glasses' ? 'Glasses' : slot === 'ears' ? 'Earrings' : slot === 'wrist' ? 'Wristwear' : slot === 'belt' ? 'Belt' : 'Bag' }]);
+    // (a tie is made fine enough as it is)
+    parts.push([hd && slot !== 'neck' ? subdivide(m) : m, { ...toMaterial(item.material!), name: slot === 'glasses' ? 'Glasses' : slot === 'ears' ? 'Earrings' : slot === 'wrist' ? 'Wristwear' : slot === 'belt' ? 'Belt' : slot === 'neck' ? 'Tie' : 'Bag' }]);
   }
   let hatMesh = pHat ? proxyMesh(pHat, coords, bskin, faceD) : undefined;
   // A pack's hat is rigid on the head.
@@ -2054,6 +2067,76 @@ function keepShape(m: PolyMesh, rest: Float32Array, bag: Uint8Array, off: (i: nu
  * A sewn garment's points at rest, which smoothFit measures its fit on this body from: the garment as sewn (its `rest`
  * array, measured on the body it was sewn on), or else as fitted to the base mesh.
  */
+/**
+ * Lays a tie (points in decimetres, the character facing +z) on the shirt it is worn with. Straight back through each
+ * point: where the shirt has one layer it lies 1.2 mm over it; in the knot (its top 5.5 cm), where a collar point lies
+ * over the cloth under it, it is pressed flat onto that cloth, and beside the point's edge it rises from there 1.2 mm a
+ * millimetre, so the points seem to rest on the knot as on a real one, with room between to move as the neck turns.
+ */
+function onShirt(tie: PolyMesh, shirt: PolyMesh) {
+  const P = tie.positions, S = shirt.positions, GAP = 0.012, CLEAR = 0.015, LAYER = 0.015, DEEP = 0.2, KNOT = 0.55, C = 0.1, SKIN = 0.004;
+  // which points are on the tie's front (facing out): there, kept SKIN (0.4 mm) in front of its back, wherever it is
+  // pressed flat, so the two never show through each other
+  const out = new Float32Array(P.length / 3);
+  for (let f = 0, c = 0; f < tie.faceSizes.length; c += tie.faceSizes[f], f++) {
+    const [a, b, d] = [tie.faceVerts[c], tie.faceVerts[c + 1], tie.faceVerts[c + 2]];
+    const nz = (P[b * 3] - P[a * 3]) * (P[d * 3 + 1] - P[a * 3 + 1]) - (P[b * 3 + 1] - P[a * 3 + 1]) * (P[d * 3] - P[a * 3]);
+    for (let k = 0; k < tie.faceSizes[f]; k++) out[tie.faceVerts[c + k]] += nz;
+  }
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < P.length; i += 3) { x0 = Math.min(x0, P[i]); x1 = Math.max(x1, P[i]); y0 = Math.min(y0, P[i + 1]); y1 = Math.max(y1, P[i + 1]); }
+  const top = y1;
+  // the shirt's triangles over the tie, by 1 cm cells across x and y
+  const cells = new Map<number, number[]>(), key = (cx: number, cy: number) => cx * 4096 + cy;
+  const tris: number[] = [];
+  for (let f = 0, c = 0; f < shirt.faceSizes.length; c += shirt.faceSizes[f], f++)
+    for (let k = 1; k + 1 < shirt.faceSizes[f]; k++) {
+      const t = [shirt.faceVerts[c], shirt.faceVerts[c + k], shirt.faceVerts[c + k + 1]];
+      let ax = Infinity, bx = -Infinity, ay = Infinity, by = -Infinity;
+      for (const v of t) { ax = Math.min(ax, S[v * 3]); bx = Math.max(bx, S[v * 3]); ay = Math.min(ay, S[v * 3 + 1]); by = Math.max(by, S[v * 3 + 1]); }
+      if (bx < x0 - C || ax > x1 + C || by < y0 - C || ay > y1 + C) continue;
+      const at = tris.length / 3;
+      tris.push(...t);
+      for (let cx = Math.floor(ax / C); cx <= Math.floor(bx / C); cx++)
+        for (let cy = Math.floor(ay / C); cy <= Math.floor(by / C); cy++) {
+          const l = cells.get(key(cx + 2048, cy)); if (l) l.push(at); else cells.set(key(cx + 2048, cy), [at]);
+        }
+    }
+  const hits: number[] = [], n = P.length / 3, open = new Uint8Array(n), edge: number[] = [], base = new Float32Array(n).fill(-Infinity);
+  for (let i = 0; i < P.length; i += 3) {
+    const x = P[i], y = P[i + 1];
+    hits.length = 0;
+    for (const t of cells.get(key(Math.floor(x / C) + 2048, Math.floor(y / C))) ?? []) {
+      const a = tris[t * 3] * 3, b = tris[t * 3 + 1] * 3, c = tris[t * 3 + 2] * 3;
+      const d = (S[b + 1] - S[c + 1]) * (S[a] - S[c]) + (S[c] - S[b]) * (S[a + 1] - S[c + 1]);
+      if (Math.abs(d) < 1e-12) continue;
+      const u = ((S[b + 1] - S[c + 1]) * (x - S[c]) + (S[c] - S[b]) * (y - S[c + 1])) / d;
+      const v = ((S[c + 1] - S[a + 1]) * (x - S[c]) + (S[a] - S[c]) * (y - S[c + 1])) / d;
+      if (u < 0 || v < 0 || u + v > 1) continue;
+      hits.push(u * S[a + 2] + v * S[b + 2] + (1 - u - v) * S[c + 2]);
+    }
+    if (!hits.length) continue;
+    hits.sort((p, q) => q - p);
+    const front = hits[0], under = hits.find((z) => z < front - LAYER && z > front - DEEP);
+    let z = P[i + 2];
+    const lift = out[i / 3] > 0 ? SKIN : 0;
+    if (under !== undefined && y > top - KNOT) { z = Math.min(under + GAP, front - CLEAR); edge.push(x, y, z); z += lift; }
+    else { z = Math.max(z, front + GAP + lift); if (y > top - KNOT) { open[i / 3] = 1; base[i / 3] = front + GAP + lift; } }
+    P[i + 2] = z;
+  }
+  // in the knot beside a collar point: rising from the cloth under the point, 1.2 mm a millimetre from its edge
+  const SLOPE = 1.2, R = 0.06, near = new Map<number, number[]>(), ck = (x: number, y: number) => key(Math.floor(x / R) + 2048, Math.floor(y / R));
+  for (let e = 0; e < edge.length; e += 3) { const k = ck(edge[e], edge[e + 1]); const l = near.get(k); if (l) l.push(e); else near.set(k, [e]); }
+  for (let v = 0; v < n; v++) {
+    if (!open[v]) continue;
+    const x = P[v * 3], y = P[v * 3 + 1], cx = Math.floor(x / R) + 2048, cy = Math.floor(y / R);
+    let cap = Infinity;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++)
+      for (const e of near.get(key(cx + a, cy + b)) ?? []) cap = Math.min(cap, edge[e + 2] + SLOPE * Math.hypot(edge[e] - x, edge[e + 1] - y));
+    if (cap < P[v * 3 + 2]) P[v * 3 + 2] = Math.max(cap + (out[v] > 0 ? SKIN : 0), base[v]);
+  }
+}
+
 function sewnRest(px: Pack<ProxyMeta>, lib: AssetLibrary): Float32Array {
   const rest = px.arrays.rest as Float32Array | undefined;
   return rest && rest.length === px.meta.vertexCount * 3 ? rest : fit(px, lib.base.arrays.positions as Float32Array);

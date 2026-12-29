@@ -20,7 +20,7 @@ const details = {
 };
 const category = { enum: [...PACK_CATEGORIES], description: 'The group the animation joins in Ara.' };
 const tags = { type: 'array', items: { enum: [...GARMENT_TAGS] }, uniqueItems: true, description: 'Who wears it and for what, as Ara lists outfits.' };
-const slot = { enum: [...GARMENT_SLOTS], description: 'Where it is worn (default outfit): outfit, top, bottom, outer (over the top and bottom), dress (in place of both), feet (shoes), hat, glasses, bag or belt.' };
+const slot = { enum: [...GARMENT_SLOTS], description: 'Where it is worn (default outfit): outfit, top, bottom, outer (over the top and bottom), dress (in place of both), feet (shoes), hat, glasses, bag, belt, neck (a tie, worn under a sewn top\'s collar), wrist or ears.' };
 const skirt = { type: 'boolean', description: 'A bottom that is a skirt: it hangs free of the shoes and, past the knees, moves as one round both legs.' };
 const hold = { enum: [...BAG_HOLDS], description: 'A bag\'s carry: hand (default; held in the left hand, made on its own with its handle at the origin) or body (worn on the body as made).' };
 const heel = { type: 'number', minimum: HEEL_RANGE[0], maximum: HEEL_RANGE[1], description: 'Shoes with a heel: how high the underside of the heel stands above the toes\' (metres). The wearer\'s feet are arched to stand on it; make the shoe on ara3d pack body --heel with the same height.' };

@@ -266,6 +266,7 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   const only = slot === 'feet' ? (t: number) => triPart[t] === FOOT || triPart[t] === LEG
     : onHead ? () => true
     : slot === 'belt' ? (t: number) => triPart[t] === TORSO
+    : slot === 'neck' ? (t: number) => triPart[t] === TORSO || triPart[t] === NECK
     : slot === 'bag' ? (t: number) => triPart[t] === TORSO || triPart[t] === NECK || triPart[t] === ARM
     : undefined;
   for (let i = 0; i < n; i++) {
