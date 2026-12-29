@@ -239,13 +239,35 @@ function faceRay(m: PolyMesh) {
   };
 }
 
+/** The mesh without its turned points (a pack's `turned` array) and the faces on them. */
+function withoutTurned(m: PolyMesh, turned: Uint8Array): PolyMesh {
+  const map = new Int32Array(turned.length).fill(-1);
+  let k = 0;
+  for (let i = 0; i < turned.length; i++) if (!turned[i]) map[i] = k++;
+  const positions = new Float32Array(k * 3);
+  for (let i = 0; i < turned.length; i++) if (map[i] >= 0) positions.set(m.positions.subarray(i * 3, i * 3 + 3), map[i] * 3);
+  const sizes: number[] = [], verts: number[] = [], uvs: number[] = [];
+  for (let f = 0, c = 0; f < m.faceSizes.length; c += m.faceSizes[f], f++) {
+    const n = m.faceSizes[f];
+    let keep = true;
+    for (let j = 0; j < n; j++) if (map[m.faceVerts[c + j]] < 0) keep = false;
+    if (!keep) continue;
+    sizes.push(n);
+    for (let j = 0; j < n; j++) { verts.push(map[m.faceVerts[c + j]]); uvs.push(m.faceUVs[c + j]); }
+  }
+  return { positions, faceSizes: Uint8Array.from(sizes), faceVerts: Uint32Array.from(verts), faceUVs: Uint32Array.from(uvs), uvs: m.uvs };
+}
+
 /**
  * What an outer layer covers, for hiding the cloth under it (see hideUnder): its points and the body vertex under
  * each; per body vertex over the neck, trunk and arms (on the legs a coat's skirt swings away from them), how far off
  * the skin its innermost layer is; its open edges; and the height below which the trunk counts as the base of the
  * neck (4 cm under the neck's lowest point).
  */
-export function outerCover(outer: PolyMesh, b: BodyFrame) {
+export function outerCover(outer: PolyMesh, b: BodyFrame, turned?: Uint8Array) {
+  // A collar and lapels turned back over the outer's own front lie on the outer, not over what it covers: they are
+  // left out, so the cloth in the V between the lapels shows, and the V's edge (the lapels' roll line) is an open edge.
+  if (turned && turned.length === outer.positions.length / 3 && turned.some((x) => x)) outer = withoutTurned(outer, turned);
   // (Vertices the outer's points don't reach, deep in a crease, are left to the test along the normal in hideUnder.)
   const off = layerOff([outer.positions], b, false, 1).map((x) => (Number.isFinite(x) ? x : -Infinity));
   for (let v = 0; v < off.length; v++) if (!COVERABLE.includes(b.regions[v])) off[v] = -Infinity;

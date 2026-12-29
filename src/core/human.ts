@@ -1212,7 +1212,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       }
     }
     // An outer layer cut through (an open crochet, its material a mask) hides nothing under it: it shows in the holes.
-    if (slot === 'outer' && outfit.material?.alpha !== 'mask') cover = { outer: m, at: outerCover(m, frame()) };
+    if (slot === 'outer' && outfit.material?.alpha !== 'mask') cover = { outer: m, at: outerCover(m, frame(), pOutfit.arrays.turned as Uint8Array | undefined) };
     else dressed.push(m.positions);
     const outfitMesh = hd ? subdivide(m) : m;
     outfitMeshes.push(outfitMesh);
