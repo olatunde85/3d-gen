@@ -262,6 +262,7 @@ async function openHeadPacks(prefix: 'head' | 'cast-head') {
 
 await step('Studio: Head style opens Packs and Try Lantern applies Dawn to the selected actor', async () => {
   await e('document.querySelector("#packs-dialog [data-r=done]").click()');
+  await e('document.querySelector(".tour-skip")?.click()');
   await e('document.querySelector(".cast-member").click()');
   await openHeadPacks('cast-head');
   await e('document.getElementById("cast-head-lantern").click()');
@@ -339,7 +340,10 @@ await step('Builder: a head pack adds a style only after import and keeps the hu
   assert(await e<string>('ara.store.params.hair') === hair, 'original hair preserved');
 });
 
-const exited = new Promise<void>((r) => chrome.once('exit', () => r()));chrome.kill();server.close();await exited;
+const exited = new Promise<void>((r) => chrome.once('exit', () => r()));
+void send('Browser.close', {}, false).catch(() => chrome.kill());
+server.close();
+await exited;
 rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 rmSync(downloads, { recursive: true, force: true });
 for (const [name, ok, why] of results) console.log(`${ok ? '✓' : '✗'} ${name}${why ? `\n    ${why}` : ''}`);
