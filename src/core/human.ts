@@ -1079,7 +1079,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   let topMesh: PolyMesh | undefined, topPx: Pack<ProxyMeta> | undefined;  // a sewn top, skinned (a tie goes under its collar)
   // Cloth dressed so far (points in decimetres), which an outer layer goes over; and which of `parts` are tops.
   const dressed: Float32Array[] = [], dressedParts: number[] = [];
-  let cover: { outer: PolyMesh; at: ReturnType<typeof outerCover>; shown?: PolyMesh; rest?: Float32Array; turned?: Uint8Array; pocket?: number[][] } | undefined;
+  let cover: { outer: PolyMesh; at: ReturnType<typeof outerCover>; shown?: PolyMesh; rest?: Float32Array; turned?: Uint8Array; pocket?: number[][]; buttons?: number[][] } | undefined;
   let drape = false;
   for (const { px: pOutfit, item: outfit, slot } of worn) {
     const pre = slot === 'top' || slot === 'dress' ? sewnTopMesh : slot === 'outer' ? sewnOuterMesh : undefined;
@@ -1212,7 +1212,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       }
     }
     // An outer layer cut through (an open crochet, its material a mask) hides nothing under it: it shows in the holes.
-    if (slot === 'outer' && outfit.material?.alpha !== 'mask') cover = { outer: m, at: outerCover(m, frame(), pOutfit.arrays.turned as Uint8Array | undefined), ...(pOutfit.meta.sewn ? { rest: sewnRest(pOutfit, lib), turned: pOutfit.arrays.turned as Uint8Array | undefined, pocket: (pOutfit.meta as { pocket?: number[][] }).pocket } : {}) };
+    if (slot === 'outer' && outfit.material?.alpha !== 'mask') cover = { outer: m, at: outerCover(m, frame(), pOutfit.arrays.turned as Uint8Array | undefined), ...(pOutfit.meta.sewn ? { rest: sewnRest(pOutfit, lib), turned: pOutfit.arrays.turned as Uint8Array | undefined, pocket: (pOutfit.meta as { pocket?: number[][] }).pocket, buttons: (pOutfit.meta as { buttons?: number[][] }).buttons } : {}) };
     else dressed.push(m.positions);
     const outfitMesh = hd ? subdivide(m) : m;
     outfitMeshes.push(outfitMesh);
@@ -1310,8 +1310,18 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       // It is laid on the shirt as worn: the knot under the collar's points where they lie over it, the rest over the
       // shirt's front; then it moves with the shirt.
       onShirt(m, topMesh);
-      if (cover) underJacket(m, cover.shown ?? cover.outer);
+      // (a jacket marking its buttons: the tie ends 2 cm above the last, where the front may open as the body moves)
+      const btn = cover?.buttons?.map((uv) => uvSpot(cover.outer, uv)).filter((e) => e !== undefined);
+      const lastBtn = btn?.length ? Math.min(...btn.map((e) => e.v.reduce((y, v, k) => y + cover!.outer.positions[v * 3 + 1] * e.w[k], 0))) : undefined;
+      const under = cover ? underJacket(m, cover.shown ?? cover.outer, lastBtn === undefined ? undefined : lastBtn + 0.2) : undefined;
       if (m.skin && topMesh.skin) m = { ...m, skin: followLayer(m, m.skin, { positions: topMesh.positions, skin: topMesh.skin }) };
+      // where the jacket's front lies over it, it moves as the jacket does (as the shirt, the pose would bring it
+      // through the front's edge below the buttons)
+      if (under && m.skin && cover?.outer.skin) {
+        const sj = followLayer(m, m.skin, { positions: cover.outer.positions, skin: cover.outer.skin }), j = Uint16Array.from(m.skin.j), w = Float32Array.from(m.skin.w);
+        for (let i = 0; i < under.length; i++) if (under[i]) for (let q = 0; q < 4; q++) { j[i * 4 + q] = sj.j[i * 4 + q]; w[i * 4 + q] = sj.w[i * 4 + q]; }
+        m = { ...m, skin: { j, w } };
+      }
       m = underOuter(m);
     }
     else if (slot === 'pocket' && cover) {
@@ -2191,11 +2201,14 @@ function zHits(mesh: PolyMesh, around: Float32Array): (x: number, y: number) => 
 /**
  * A tie under a jacket (as it is drawn, made finer): wherever the jacket's front lies over it (its cloth within 3 cm
  * of the tie, not the back behind the body), pressed back to 3 mm behind that cloth (a closed jacket holds it flat), so
- * its edges don't come through beside the lapels or below where they meet. The push fades out over the tie's next
+ * its edges don't come through beside the lapels or below where they meet (and its tip kept under the front, see
+ * shortUnder). The push fades out over the tie's next
  * three rings of points beyond the cloth's edge, so the tie bends in under the lapel's edge instead of stepping back.
+ * Returns which of its points the jacket lies over, or that are pressed back more than half a millimetre beside it.
  */
-function underJacket(tie: PolyMesh, jacket: PolyMesh) {
+function underJacket(tie: PolyMesh, jacket: PolyMesh, above?: number): Uint8Array {
   const P = tie.positions, n = P.length / 3, zs = zHits(jacket, P), BEHIND = 0.03, NEAR = 0.3;
+  shortUnder(P, zs, NEAR, above);
   const dz = new Float32Array(n), under = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
     const z = zs(P[i * 3], P[i * 3 + 1]).find((h) => h > P[i * 3 + 2] - NEAR);
@@ -2209,7 +2222,41 @@ function underJacket(tie: PolyMesh, jacket: PolyMesh) {
     for (let i = 0; i < n; i++) if (!under[i]) for (const j of nb[i]) next[i] = Math.min(next[i], dz[j] * 0.55);
     dz.set(next);
   }
-  for (let i = 0; i < n; i++) P[i * 3 + 2] += dz[i];
+  for (let i = 0; i < n; i++) { P[i * 3 + 2] += dz[i]; if (dz[i] < -0.005) under[i] = 1; }
+  return under;
+}
+
+/**
+ * A tie whose tip would show again below a closed jacket's front (where the front opens away under its last button):
+ * the blade from 2 cm below the V's foot, hidden under the front, drawn up so the tip ends 1.5 cm above that opening.
+ * Down the tie, in 2 mm steps, across its width (13 points, from 5 mm past each edge): the V's foot is where the jacket
+ * first lies over all of it, the opening where it no longer does. `above`: a height the tip ends no lower than (2 cm
+ * over the front's last button, where the front opens a little more as the body moves).
+ */
+function shortUnder(P: Float32Array, zs: (x: number, y: number) => number[], NEAR: number, above?: number) {
+  const n = P.length / 3;
+  let top = -Infinity, tip = Infinity;
+  for (let i = 0; i < n; i++) { top = Math.max(top, P[i * 3 + 1]); tip = Math.min(tip, P[i * 3 + 1]); }
+  // the tie across its width at a height: its edges and its front-most point there (within 2 mm)
+  const across = (y: number) => {
+    let x0 = Infinity, x1 = -Infinity, z = -Infinity;
+    for (let i = 0; i < n; i++) if (Math.abs(P[i * 3 + 1] - y) < 0.02) { x0 = Math.min(x0, P[i * 3]); x1 = Math.max(x1, P[i * 3]); z = Math.max(z, P[i * 3 + 2]); }
+    return { x0, x1, z };
+  };
+  const over = (y: number) => {
+    const { x0, x1, z } = across(y);
+    if (z === -Infinity) return false;
+    for (let k = 0; k <= 12; k++) if (!zs(x0 - 0.05 + (x1 - x0 + 0.1) * k / 12, y).some((h) => h > z - NEAR)) return false;
+    return true;
+  };
+  let y = top, foot: number | undefined, open: number | undefined;
+  for (; y > tip; y -= 0.02) if (over(y)) { foot = y; break; }
+  if (foot === undefined) return;
+  for (; y > tip; y -= 0.02) if (!over(y)) { open = y; break; }
+  const start = foot - 0.2, end = Math.max(open === undefined ? -Infinity : open + 0.15, above ?? -Infinity);
+  if (end === -Infinity || end <= tip || start - end < 0.2) return;
+  const k = (start - end) / (start - tip);
+  for (let i = 0; i < n; i++) if (P[i * 3 + 1] < start) P[i * 3 + 1] = start - (start - P[i * 3 + 1]) * k;
 }
 
 /**
