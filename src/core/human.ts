@@ -1364,6 +1364,17 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
           D.push(P.map((x, a) => x - F[a]));
         }
         if (D.length) {
+          // the moves at the points across, as a smooth curve (a parabola through them, least squares): the cloth along
+          // the opening has small waves of its own, which would bend the square's straight top
+          for (let a = 0; a < 3; a++) {
+            const S = [0, 0, 0, 0, 0], T = [0, 0, 0];
+            for (let k = 0; k <= K; k++) { const t = k / K; for (let e = 0; e < 5; e++) S[e] += t ** e; for (let e = 0; e < 3; e++) T[e] += D[k][a] * t ** e; }
+            const M3 = [[S[0], S[1], S[2]], [S[1], S[2], S[3]], [S[2], S[3], S[4]]], det = (m: number[][]) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+            const d0 = det(M3);
+            if (Math.abs(d0) < 1e-12) continue;
+            const c = [0, 1, 2].map((j) => det(M3.map((row, r) => row.map((x, q) => (q === j ? T[r] : x)))) / d0);
+            for (let k = 0; k <= K; k++) { const t = k / K; D[k][a] = c[0] + c[1] * t + c[2] * t * t; }
+          }
           const d = (t: number, a: number) => { const u = Math.min(K, Math.max(0, t * K)), k = Math.min(K - 1, Math.floor(u)); return D[k][a] + (D[k + 1][a] - D[k][a]) * (u - k); };
           m = { ...m, positions: Float32Array.from(rest, (x, i) => x + d(along((i - (i % 3)) / 3), i % 3)) };
           // and it moves as the cloth at the opening's ends does (each end's skin, blended across it): skinned as the
