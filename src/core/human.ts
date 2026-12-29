@@ -1224,7 +1224,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     // Separate pieces are worn as made, named for their slot.
     if (slot !== 'outer' && slot !== 'bottom') dressedParts.push(parts.length);
     // Sewn cloth's inside (seen through a hem, a cuff or a hood) is in its own shade.
-    const inside = pOutfit.meta.sewn && mat.doubleSided ? { inside: INSIDE_SHADE } : {};
+    const inside = pOutfit.meta.sewn && mat.doubleSided ? { inside: outfit.material?.inside ?? INSIDE_SHADE } : {};
     // A sewn piece in a chosen colour (garmentStyles[<id>].color): its grey copy dyed, as an outfit's is.
     const pieceId = slot === 'bottom' ? p.bottom : slot === 'outer' ? p.jacket : slot ? p.top : undefined;
     const dyeTo = pieceId && pOutfit.meta.sewn ? pieces.styles[pieceId]?.color : undefined;
@@ -1307,6 +1307,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       // It is laid on the shirt as worn: the knot under the collar's points where they lie over it, the rest over the
       // shirt's front; then it moves with the shirt.
       onShirt(m, topMesh);
+      if (cover) underJacket(m, cover.outer);
       if (m.skin && topMesh.skin) m = { ...m, skin: followLayer(m, m.skin, { positions: topMesh.positions, skin: topMesh.skin }) };
       m = underOuter(m);
     }
@@ -2073,25 +2074,19 @@ function keepShape(m: PolyMesh, rest: Float32Array, bag: Uint8Array, off: (i: nu
  * over the cloth under it, it is pressed flat onto that cloth, and beside the point's edge it rises from there 1.2 mm a
  * millimetre, so the points seem to rest on the knot as on a real one, with room between to move as the neck turns.
  */
-function onShirt(tie: PolyMesh, shirt: PolyMesh) {
-  const P = tie.positions, S = shirt.positions, GAP = 0.012, CLEAR = 0.015, LAYER = 0.015, DEEP = 0.2, KNOT = 0.55, C = 0.1, SKIN = 0.004;
-  // which points are on the tie's front (facing out): there, kept SKIN (0.4 mm) in front of its back, wherever it is
-  // pressed flat, so the two never show through each other
-  const out = new Float32Array(P.length / 3);
-  for (let f = 0, c = 0; f < tie.faceSizes.length; c += tie.faceSizes[f], f++) {
-    const [a, b, d] = [tie.faceVerts[c], tie.faceVerts[c + 1], tie.faceVerts[c + 2]];
-    const nz = (P[b * 3] - P[a * 3]) * (P[d * 3 + 1] - P[a * 3 + 1]) - (P[b * 3 + 1] - P[a * 3 + 1]) * (P[d * 3] - P[a * 3]);
-    for (let k = 0; k < tie.faceSizes[f]; k++) out[tie.faceVerts[c + k]] += nz;
-  }
+/**
+ * Where a mesh lies along z over points in x and y (decimetres): for points inside the bounds of `around` (with 1 cm
+ * to spare), the z of every triangle of the mesh over them, front first. Its triangles are kept by 1 cm cells.
+ */
+function zHits(mesh: PolyMesh, around: Float32Array): (x: number, y: number) => number[] {
+  const S = mesh.positions, C = 0.1;
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-  for (let i = 0; i < P.length; i += 3) { x0 = Math.min(x0, P[i]); x1 = Math.max(x1, P[i]); y0 = Math.min(y0, P[i + 1]); y1 = Math.max(y1, P[i + 1]); }
-  const top = y1;
-  // the shirt's triangles over the tie, by 1 cm cells across x and y
+  for (let i = 0; i < around.length; i += 3) { x0 = Math.min(x0, around[i]); x1 = Math.max(x1, around[i]); y0 = Math.min(y0, around[i + 1]); y1 = Math.max(y1, around[i + 1]); }
   const cells = new Map<number, number[]>(), key = (cx: number, cy: number) => cx * 4096 + cy;
   const tris: number[] = [];
-  for (let f = 0, c = 0; f < shirt.faceSizes.length; c += shirt.faceSizes[f], f++)
-    for (let k = 1; k + 1 < shirt.faceSizes[f]; k++) {
-      const t = [shirt.faceVerts[c], shirt.faceVerts[c + k], shirt.faceVerts[c + k + 1]];
+  for (let f = 0, c = 0; f < mesh.faceSizes.length; c += mesh.faceSizes[f], f++)
+    for (let k = 1; k + 1 < mesh.faceSizes[f]; k++) {
+      const t = [mesh.faceVerts[c], mesh.faceVerts[c + k], mesh.faceVerts[c + k + 1]];
       let ax = Infinity, bx = -Infinity, ay = Infinity, by = -Infinity;
       for (const v of t) { ax = Math.min(ax, S[v * 3]); bx = Math.max(bx, S[v * 3]); ay = Math.min(ay, S[v * 3 + 1]); by = Math.max(by, S[v * 3 + 1]); }
       if (bx < x0 - C || ax > x1 + C || by < y0 - C || ay > y1 + C) continue;
@@ -2102,10 +2097,8 @@ function onShirt(tie: PolyMesh, shirt: PolyMesh) {
           const l = cells.get(key(cx + 2048, cy)); if (l) l.push(at); else cells.set(key(cx + 2048, cy), [at]);
         }
     }
-  const hits: number[] = [], n = P.length / 3, open = new Uint8Array(n), edge: number[] = [], base = new Float32Array(n).fill(-Infinity);
-  for (let i = 0; i < P.length; i += 3) {
-    const x = P[i], y = P[i + 1];
-    hits.length = 0;
+  return (x, y) => {
+    const hits: number[] = [];
     for (const t of cells.get(key(Math.floor(x / C) + 2048, Math.floor(y / C))) ?? []) {
       const a = tris[t * 3] * 3, b = tris[t * 3 + 1] * 3, c = tris[t * 3 + 2] * 3;
       const d = (S[b + 1] - S[c + 1]) * (S[a] - S[c]) + (S[c] - S[b]) * (S[a + 1] - S[c + 1]);
@@ -2115,8 +2108,41 @@ function onShirt(tie: PolyMesh, shirt: PolyMesh) {
       if (u < 0 || v < 0 || u + v > 1) continue;
       hits.push(u * S[a + 2] + v * S[b + 2] + (1 - u - v) * S[c + 2]);
     }
+    return hits.sort((p, q) => q - p);
+  };
+}
+
+/**
+ * A tie under a jacket: wherever the jacket's front lies over it (its cloth within 3 cm of the tie, not the back
+ * behind the body), pressed back to 2 mm behind that cloth (a closed jacket holds it flat), so its edges don't come
+ * through beside the lapels.
+ */
+function underJacket(tie: PolyMesh, jacket: PolyMesh) {
+  const P = tie.positions, zs = zHits(jacket, P), BEHIND = 0.02, NEAR = 0.3;
+  for (let i = 0; i < P.length; i += 3) {
+    const z = zs(P[i], P[i + 1]).find((h) => h > P[i + 2] - NEAR);
+    if (z !== undefined) P[i + 2] = Math.min(P[i + 2], z - BEHIND);
+  }
+}
+
+function onShirt(tie: PolyMesh, shirt: PolyMesh) {
+  const P = tie.positions, GAP = 0.012, CLEAR = 0.015, LAYER = 0.015, DEEP = 0.2, KNOT = 0.55, SKIN = 0.004;
+  // which points are on the tie's front (facing out): there, kept SKIN (0.4 mm) in front of its back, wherever it is
+  // pressed flat, so the two never show through each other
+  const out = new Float32Array(P.length / 3);
+  for (let f = 0, c = 0; f < tie.faceSizes.length; c += tie.faceSizes[f], f++) {
+    const [a, b, d] = [tie.faceVerts[c], tie.faceVerts[c + 1], tie.faceVerts[c + 2]];
+    const nz = (P[b * 3] - P[a * 3]) * (P[d * 3 + 1] - P[a * 3 + 1]) - (P[b * 3 + 1] - P[a * 3 + 1]) * (P[d * 3] - P[a * 3]);
+    for (let k = 0; k < tie.faceSizes[f]; k++) out[tie.faceVerts[c + k]] += nz;
+  }
+  let y1 = -Infinity;
+  for (let i = 1; i < P.length; i += 3) y1 = Math.max(y1, P[i]);
+  const top = y1, zs = zHits(shirt, P);
+  const n = P.length / 3, open = new Uint8Array(n), edge: number[] = [], base = new Float32Array(n).fill(-Infinity);
+  for (let i = 0; i < P.length; i += 3) {
+    const x = P[i], y = P[i + 1];
+    const hits = zs(x, y);
     if (!hits.length) continue;
-    hits.sort((p, q) => q - p);
     const front = hits[0], under = hits.find((z) => z < front - LAYER && z > front - DEEP);
     let z = P[i + 2];
     const lift = out[i / 3] > 0 ? SKIN : 0;
@@ -2125,6 +2151,7 @@ function onShirt(tie: PolyMesh, shirt: PolyMesh) {
     P[i + 2] = z;
   }
   // in the knot beside a collar point: rising from the cloth under the point, 1.2 mm a millimetre from its edge
+  const key = (cx: number, cy: number) => cx * 4096 + cy;
   const SLOPE = 1.2, R = 0.06, near = new Map<number, number[]>(), ck = (x: number, y: number) => key(Math.floor(x / R) + 2048, Math.floor(y / R));
   for (let e = 0; e < edge.length; e += 3) { const k = ck(edge[e], edge[e + 1]); const l = near.get(k); if (l) l.push(e); else near.set(k, [e]); }
   for (let v = 0; v < n; v++) {

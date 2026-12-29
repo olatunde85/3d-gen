@@ -22,6 +22,11 @@ export interface AssetMaterial {
   average?: string;
   alpha: 'opaque' | 'mask' | 'blend';
   doubleSided: boolean;
+  /**
+   * Sewn garments: how much of the light their inside takes (0–1; half when absent). A tailored jacket's is 1: what shows
+   * of its inside, round the back of the neck, is where its collar would turn over.
+   */
+  inside?: number;
 }
 
 export interface BaseMeta {
