@@ -4,10 +4,12 @@ A [content pack](packs.md) can add a head style with its own face, hair and mate
 
 ## Try a style
 
-1. In the character builder, open the animation browser and choose **Packs**. Import an Ara pack with a `heads` entry.
-2. Open **Detailed** and select **Head style** under **Body**. With no compatible variant the human head stays visible. The requested ID stays in the recipe, so switching bodies or reloading the pack can restore it.
-3. Switch back to **Human** for the original eyes, hair, teeth and headwear. The pack includes its own hair. Hats and human face accessories are outside the fit contract.
+1. In the builder, open **Detailed → Body → Head style**. In Studio, select an Ara character under **The Cast** and look for **Head style** there.
+2. Choose **Import head style…** to open Packs. Drop a `.ara-pack.json` file into the window or use **Choose files…**. Close Packs and select the style from the list.
+3. To try a style without a file, choose **Try an example head style** when no head styles are installed. This downloads [Lantern](../examples/head-packs/README.md) and selects **Dawn · Lantern**. Switch bodies in the builder and try the sliders under **Face details**.
 4. Save the character, reload it with the same pack and export a GLB. Imported geometry is embedded in the GLB. Both `.ara-character.json` and `.params.json` store the style ID. Install the same pack on other devices to see the selected head.
+
+Choose **Human** to restore the original eyes, hair, teeth and headwear. The pack includes its own hair. If the pack has no variant for the current body, Ara shows the human head and keeps the requested ID so switching bodies can restore the style.
 
 ## Data contract
 

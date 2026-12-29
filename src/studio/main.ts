@@ -27,7 +27,9 @@ import {timelineHandles} from './timeline-handles';
 import {clipWindow} from './timeline-resize';
 import { loadStudioFilm } from './assist';
 import { onClipsChange } from '../core/anim/clips';
-import { preparePacks, splitItemId } from '../core/packs';
+import { onPacksChange, packCharacterItems, preparePacks, splitItemId } from '../core/packs';
+import { packHead, packHeads } from '../core/packs/heads';
+import { loadLantern } from '../app/packs/lantern';
 import { restorePacks } from '../app/packs/store';
 import { openPacks, packSummary } from '../app/packs/dialog';
 import { clearLinkedFile, hasLinkedFile, linkedFile } from '../app/links';
@@ -84,7 +86,7 @@ scene.onSetReady = () => { dirty = true; };
 let yours: Awaited<ReturnType<typeof importedCharacters>> = [];
 // A film opens with no character selected: the whole picture shows, without a selection ring.
 let project = newProject(), scenes: StudioProject[] = [project], sceneIndex = 0, playAll = false, time = 0, selectedActor = project.actors[0].id, selected = 0, cameraSelection = true;
-let characterSelected=false;
+let characterSelected=false,importedActorSelected=false;
 let playing = false, repeat = true, loading = true, exporting = false, dirty = true, titleEditing = false;
 let engine: Engine, lib: AssetLibrary;
 let speechToFix:string|undefined,speechScene=0;
@@ -220,6 +222,7 @@ function lock() {
   }
   input('title').disabled=loading||exporting||importing||!!placementBefore||!!timelineDragBefore;
   if(!characterSelected){for(const id of ['actor-weapon','actor-carry','show-vehicle','beat-vehicle','beat-vehicle-seat','beat-weapon-pose','beat-weapon-yaw','beat-weapon-pitch','beat-face','beat-expression','beat-hidden','vehicle-travel-speed','helicopter-height','vehicle-color','vehicle-accentColor','vehicle-seatColor','vehicle-finish','vehicle-variant','actor-x','actor-y','actor-z','actor-yaw','action','beat-duration','movement','clip-length','add-beat','animation-search','animation-category','place-actor'])($<HTMLInputElement>(id)).disabled=true;}
+  if(!characterSelected||importedActorSelected)select('cast-head-style').disabled=button('cast-head-lantern').disabled=true;
   $('deselect-actor').hidden=!characterSelected;
   for(const guard of document.querySelectorAll<HTMLElement>('.select-first'))guard.hidden=characterSelected||loading||exporting||importing;
   for(const hint of document.querySelectorAll<HTMLElement>('.select-first-hint')){hint.hidden=characterSelected;if(characterSelected)hint.classList.remove('urgent');}
@@ -404,6 +407,11 @@ function renderUI() {
   scene.selectionId=characterSelected?selectedActor:undefined;$('scene-name').textContent=(scenes.length>1?`Scene ${sceneIndex+1} · `:'')+sceneById.get(project.template)!.name;renderScenes();renderSetFiles();propsUI.render();
   castUI.render();
   const params=decodeCharacter(a.character,a.detail)??DEFAULT_PARAMS;
+  importedActorSelected=!!params.imported;
+  select('cast-head-style').value=characterSelected?params.headStyle??'':'';
+  $('cast-head-note').textContent=!characterSelected?'Select a character to change their head style.'
+    :params.imported?'Head styles are available for Ara characters only.'
+    :params.headStyle&&!packHead(params.headStyle,params.gender>=0.5?'male':'female')?'Using Human. This style has no version for this body.':'';
   $('key-help').textContent=characterSelected?'Arrows: move · Ctrl/⌘ + arrows: turn / height · Esc: deselect':'Arrows: orbit · click a character to select';
   $<HTMLAnchorElement>('edit-character').href=`${BASE}app/#${new URLSearchParams({c:a.character,detail:a.detail})}`;
   renderTiming();
@@ -626,8 +634,39 @@ function fillAnimationCategories(){const menu=select('animation-category'),chose
 fillAnimationCategories();
 onClipsChange(()=>{fillAnimationCategories();renderAnimations();});
 /** Packs used by the open film, which can't be removed while it uses them. */
-const packsInUse=()=>[...new Set(film().flatMap(s=>s.actors.flatMap(a=>[...a.beats.map(b=>b.clip),decodeCharacter(a.character,a.detail)?.outfit??''].map(id=>splitItemId(id)?.pack))).filter((id):id is string=>!!id))];
-button('animation-packs').addEventListener('click',()=>openPacks({inUse:packsInUse}));
+const packsInUse=()=>[...new Set(film().flatMap(s=>s.actors.flatMap(a=>{
+  const params=decodeCharacter(a.character,a.detail);
+  return [...a.beats.map(b=>b.clip),...(params?packCharacterItems(params):[])].map(id=>splitItemId(id)?.pack);
+})).filter((id):id is string=>!!id))];
+for(const id of ['animation-packs','cast-head-import'])button(id).addEventListener('click',()=>openPacks({inUse:packsInUse}));
+
+function fillHeadStyles(){
+  const styles=packHeads(),menu=select('cast-head-style'),previous=menu.value;
+  menu.replaceChildren(new Option('Human',''),...styles.map(s=>new Option(`${s.name} · ${s.pack.name}`,s.id)));
+  if(styles.some(s=>s.id===previous))menu.value=previous;
+  button('cast-head-lantern').hidden=styles.length>0;
+}
+fillHeadStyles();
+onPacksChange(fillHeadStyles);
+function changeHeadStyle(actorId:string,headStyle?:string){
+  return edit(p=>{
+    const actor=p.actors.find(a=>a.id===actorId)!;
+    const params=decodeCharacter(actor.character,actor.detail)!;
+    actor.character=encodeCharacter({...params,headStyle,headShapes:undefined});
+  });
+}
+select('cast-head-style').addEventListener('change',()=>void changeHeadStyle(selectedActor,select('cast-head-style').value||undefined));
+button('cast-head-lantern').addEventListener('click',async()=>{
+  const actorId=selectedActor;
+  importing=true;setPlaying(false);lock();
+  $('cast-head-note').textContent='Loading Lantern…';
+  try{
+    const style=await loadLantern();
+    await changeHeadStyle(actorId,style);
+  }
+  catch(error){notify((error as Error).message);}
+  finally{importing=false;renderUI();saveSession();}
+});
 input('animation-search').addEventListener('input',renderAnimations);select('animation-category').addEventListener('change',renderAnimations);
 /** Characters imported in the builder, kept in this browser (listed again when the page comes back into view). */
 const listYours=()=>void importedCharacters().then(list=>{const changed=JSON.stringify(list)!==JSON.stringify(yours);yours=list;if(changed&&!loading)renderUI();});

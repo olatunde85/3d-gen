@@ -36,6 +36,15 @@
       </dialog>
       <div class="section-heading cast-heading"><span>02 / THE CAST <small id="cast-count">1 / 5</small></span></div>
       <div id="cast-roster" class="cast-roster" aria-label="Characters"></div>
+      <div class="cast-head">
+        <label for="cast-head-style">Head style</label>
+        <select id="cast-head-style" aria-describedby="cast-head-note"></select>
+        <div class="cast-head-actions">
+          <button id="cast-head-import" class="text-button" type="button" aria-haspopup="dialog">Import head style…</button>
+          <button id="cast-head-lantern" class="text-button" type="button">Try an example head style</button>
+        </div>
+        <p id="cast-head-note" role="status"></p>
+      </div>
       <div id="cast-menu" class="cast-menu" role="menu" aria-label="Character" hidden><button type="button" role="menuitem" data-act="swap">Swap character…</button><a id="edit-character" role="menuitem" href="../app/" title="Change how this character looks in Ara 3D Gen; come back to Studio when you're done">Edit look in the builder ↗</a><button type="button" role="menuitem" data-act="remove">Remove</button></div>
       <input id="custom-character-file" type="file" accept=".json,application/json" hidden />
       <dialog id="cast-picker" class="set-picker cast-picker" aria-labelledby="cast-picker-title">

@@ -61,7 +61,7 @@ function create() {
   d.innerHTML = `
     <div class="ak-top"><span class="ak-eyebrow">PACKS</span><button class="ak-icon" data-r="close" aria-label="Close Packs">✕</button></div>
     <h2 id="packs-title">Add animations and packs</h2>
-    <p class="ak-muted">Bring animations from Mixamo, Blender or motion capture. Ara fits them to every character, and they work in the builder, Studio and Play. Packs can also add outfits and head styles. In the builder, choose a head under Detailed → Body.</p>
+    <p class="ak-muted">Bring animations from Mixamo, Blender or motion capture. Ara fits them to every character, and they work in the builder, Studio and Play. To import outfits or head styles, choose a pack file (${PACK_EXTENSION}). In the builder, choose a head under Detailed → Body → Head style.</p>
     <section class="ak-add pk-import" aria-labelledby="packs-import">
       <h3 id="packs-import" class="sr-only">Import animations</h3>
       <div class="pk-drop" data-r="drop">

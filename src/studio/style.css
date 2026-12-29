@@ -1781,6 +1781,9 @@ textarea:disabled { opacity: .55; }
 .set-time .set-variant:disabled { opacity: .45; cursor: default; }
 
 /* The cast: a card per character (portrait, name, a menu), a card to add one, and the character picker. */
+.cast-head { margin-bottom: 12px; }
+.cast-head-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; }
+#cast-head-note { margin: 0; font-size: 10px; line-height: 1.5; color: var(--muted); }
 .cast-roster { display: grid; gap: 5px; margin-bottom: 12px; }
 .cast-row { position: relative; display: flex; align-items: stretch; border: 1px solid #2e2e32; border-radius: 9px; background: #151517; transition: border-color .15s, background .15s; }
 .cast-row:hover { border-color: #46464c; }

@@ -4,7 +4,7 @@ A content pack adds animations made anywhere, such as Mixamo, Blender, another 3
 
 A pack can also add garments made or simulated in Blender or another tool on Ara's body: whole outfits, separate tops, bottoms, outer layers and dresses, shoes, and accessories (hats, glasses, earrings, watches and bracelets, belts and bags). Ara fits each one to every body it builds, as it fits its own clothes, so they work in the builder, in films and in exports (see [Make garments](#make-garments)).
 
-A pack can include [head styles](head-packs.md) with separate meshes for each supported body type. Select a style under **Detailed → Body → Head style** after importing the pack.
+A pack can include [head styles](head-packs.md) with separate meshes for each supported body type. In the builder, open **Detailed → Body → Head style → Import head style…**. In Studio, select an Ara character under **The Cast** and choose **Import head style…**. Both open the same Packs window used for animations. Drop in a pack, close the window and choose its style. With no styles installed, **Try an example head style** loads the [example pack](../examples/head-packs/README.md).
 
 To play Ara's animations on a character made elsewhere instead, see [Your own characters](import-characters.md).
 
