@@ -513,7 +513,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History) {
     return el('div', { className: 'crow' }, gtitle('Earrings', packChips('ears').length ? undefined : 'loading Ara’s earrings…'), chips([{ id: 'none', label: 'None' }, ...packChips('ears')], (id) => now === id,
       (id) => { if (id !== now) change({ earrings: 'none', accessories: [...without(p(), 'ears'), ...(id !== 'none' ? [id] : [])] }); }));
   };
-  /** The Accessories tab's own tabs: what goes on the wrists, at the ears, carried, belted and tied, and on the head and feet. */
+  /** The Accessories tab's own tabs: what goes on the wrists, at the ears, carried and belted, and on the head, at the neck and on the feet. */
   type ExtrasTab = 'wrists' | 'ears' | 'bags' | 'hats';
   let extrasNow: ExtrasTab = 'wrists';
   const extrasTab = (box: HTMLElement) => {
@@ -521,10 +521,10 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History) {
     const rows: Record<ExtrasTab, (HTMLDivElement | null)[]> = {
       wrists: [wristRow(q)],
       ears: [earringsRow(q), stock.jewellery],
-      bags: [bagRow(q), beltRow(q), tieRow(q)],
-      hats: [hatRow(q), stock.hat, stock.glasses, socksRow(q)],
+      bags: [bagRow(q), beltRow(q)],
+      hats: [hatRow(q), stock.hat, stock.glasses, tieRow(q), socksRow(q)],
     };
-    const tabs = seg<ExtrasTab>([['wrists', 'Wrists'], ['ears', 'Earrings'], ['bags', 'Bags, belts, ties'], ['hats', 'Hats & socks']], extrasNow, (t) => { extrasNow = t; renderPanel(); });
+    const tabs = seg<ExtrasTab>([['wrists', 'Wrists'], ['ears', 'Earrings'], ['bags', 'Bags & belts'], ['hats', 'Hats, ties, socks']], extrasNow, (t) => { extrasNow = t; renderPanel(); });
     tabs.classList.add('extras-tabs');
     box.append(tabs, el('div', { className: 'crows' }, ...rows[extrasNow].filter((x): x is HTMLDivElement => !!x)));
   };
