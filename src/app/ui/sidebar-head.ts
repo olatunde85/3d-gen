@@ -1,6 +1,8 @@
 import type { HeadVariant } from '../../core/packs/format';
 import { headShapeValue, packHead, packHeads, setHeadShape, type LoadedHead } from '../../core/packs/heads';
 import { onPacksChange } from '../../core/packs/registry';
+import { openPacks } from '../packs/dialog';
+import { loadLantern } from '../packs/lantern';
 import type { Ctx } from './context';
 import { sliderControl } from './controls';
 import { el } from './dom';
@@ -13,9 +15,30 @@ export function packHeadPanel({ store }: Ctx) {
   const row = el('label', { className: 'ctl wide' }, el('span', { textContent: 'Head style' }), select);
   const hint = el('div', { className: 'hint', role: 'status' });
   const clear = el('button', { type: 'button', textContent: 'Use Human' });
+  const add = el('button', { id: 'head-import', type: 'button', textContent: 'Import head style…' });
+  const lantern = el('button', { id: 'head-lantern', type: 'button', textContent: 'Try Lantern' });
+  const status = el('div', { className: 'hint', role: 'status' });
+  box.append(row, hint, clear, el('div', { className: 'head-actions' }, add, lantern), status);
   const choose = (id?: string) => store.set({ headStyle: id, headShapes: undefined });
   select.addEventListener('change', () => choose(select.value || undefined));
   clear.addEventListener('click', () => choose());
+
+  add.addEventListener('click', () => openPacks());
+  lantern.addEventListener('click', async () => {
+    const before = store.params;
+    lantern.disabled = true;
+    status.textContent = 'Loading Lantern…';
+    try {
+      const id = await loadLantern();
+      // Keep a new preset or a saved Lantern character's adjustments intact.
+      if (store.params === before && before.headStyle !== id) choose(id);
+      status.textContent = '';
+    } catch (error) {
+      status.textContent = error instanceof Error ? error.message : 'Could not load Lantern. Try again.';
+    } finally {
+      lantern.disabled = false;
+    }
+  });
 
   // Reuse the current rows while dragging. Discard old ones on a style, body or pack change.
   let styles = packHeads(), active: LoadedHead | undefined;
@@ -44,7 +67,6 @@ export function packHeadPanel({ store }: Ctx) {
     showShapes(active?.head.variants[body]);
     const missing = !!headStyle && !styles.some((style) => style.id === headStyle);
     select.value = missing ? '' : headStyle ?? '';
-    box.hidden = !styles.length && !missing;
     let message = '';
     if (missing) message = `Using Human. Reload the pack for ${headStyle} to restore your style.`;
     else if (headStyle && !active) message = `Using Human. This style has no ${body === 'male' ? 'masculine' : 'feminine'} version.`;
@@ -54,12 +76,10 @@ export function packHeadPanel({ store }: Ctx) {
     clear.hidden = !missing;
   };
   const render = () => {
-    box.replaceChildren();
-    if (styles.length) {
-      select.replaceChildren(new Option('Human', ''), ...styles.map((s) => new Option(`${s.name} · ${s.pack.name}`, s.id)));
-      box.append(row);
-    }
-    box.append(hint, clear);
+    select.replaceChildren(new Option('Human', ''), ...styles.map((s) => new Option(`${s.name} · ${s.pack.name}`, s.id)));
+    select.disabled = !styles.length;
+    lantern.hidden = !!styles.length;
+    if (styles.length) status.textContent = '';
     show();
   };
   render();

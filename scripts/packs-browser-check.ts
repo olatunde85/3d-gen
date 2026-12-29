@@ -248,6 +248,59 @@ await step('Studio: a pack the film uses can\'t be removed', async () => {
   await shot('4-in-use');
 });
 
+async function openHeadPacks(prefix: 'head' | 'cast-head') {
+  const style = `document.getElementById("${prefix}-style")`;
+  const button = `document.getElementById("${prefix}-import")`;
+  const lantern = `document.getElementById("${prefix}-lantern")`;
+  assert(await e<boolean>(`${style}?.checkVisibility() && ${style}.options.length===1 && ${style}.selectedOptions[0].text==="Human"`), 'Human visible before importing styles');
+  assert(await e<boolean>(`${lantern}?.checkVisibility() && !${lantern}.disabled`), 'Lantern available before importing styles');
+  assert(await e<boolean>(`${button}?.checkVisibility() && ${button}.textContent.trim()==="Import head style…"`), 'head style import visible');
+  await e(`${button}.click()`);
+  await w('document.getElementById("packs-dialog")?.open && document.querySelector("#packs-dialog [data-r=file]")', 'Packs with file import');
+  await e('document.querySelector("#packs-dialog [data-r=done]").click()');
+}
+
+await step('Studio: Head style opens Packs and Try Lantern applies Dawn to the selected actor', async () => {
+  await e('document.querySelector("#packs-dialog [data-r=done]").click()');
+  await e('document.querySelector(".cast-member").click()');
+  await openHeadPacks('cast-head');
+  await e('document.getElementById("cast-head-lantern").click()');
+  await w('studio.scene.actor.character.params.headStyle==="lantern/dawn" && studio.scene.actor.character.mesh.materials.some(m=>m.name==="Head · Face")', 'Dawn on the actor');
+  assert(await e<boolean>('document.getElementById("cast-head-style").value==="lantern/dawn" && !document.getElementById("cast-head-lantern").checkVisibility()'), 'Studio shows the loaded style');
+  await shot('7-studio-lantern');
+  await w('!document.getElementById("cast-head-style").disabled', 'Studio ready to edit the actor again');
+  await e(`(()=>{const s=document.getElementById('cast-head-style');s.value='';s.dispatchEvent(new Event('change'));})()`);
+  await w('!studio.scene.actor.character.params.headStyle && !studio.scene.actor.character.mesh.materials.some(m=>m.name==="Head · Face")', 'Human back on the actor');
+});
+
+const chooseHead = (value: string) => e(`(()=>{const sel=document.getElementById('head-style');sel.value=${JSON.stringify(value)};sel.dispatchEvent(new Event('change'));})()`);
+await step('Builder: Try Lantern loads Dawn for both bodies, with ten sliders and a rigged GLB', async () => {
+  // Start without the pack Studio just installed in this temporary profile.
+  await go('about:blank');
+  await send('Storage.clearDataForOrigin', { origin: site, storageTypes: 'indexeddb,local_storage' });
+  await go(`${site}/app/#demo`);await w(builderReady, 'the builder');
+  await e('document.querySelectorAll(".mode-switch button")[1].click()');
+  await openHeadPacks('head');
+  await e('document.getElementById("head-lantern").click()');
+  await w('ara.store.current.params.headStyle==="lantern/dawn"', 'Dawn in the builder');
+  assert(await e<boolean>('document.getElementById("head-style").value==="lantern/dawn" && !document.getElementById("head-lantern").checkVisibility()'), 'Builder shows the loaded style');
+  for (const gender of [0, 1]) {
+    await e(`ara.store.set({gender:${gender}})`);
+    await w(`ara.store.current.params.gender===${gender} && ara.store.current.params.headStyle==="lantern/dawn" && ara.store.current.mesh.materials.some(m=>m.name==="Head · Face")`, 'Dawn on body ' + gender);
+    const value = gender ? -0.5 : 0.5;
+    assert(await e<boolean>('document.querySelectorAll("#head-shapes input[type=range]").length===10'), 'ten Dawn sliders');
+    await e(`(()=>{const i=document.querySelector("#head-shapes input");i.closest("details").open=true;i.value=${value};i.dispatchEvent(new Event("input"));})()`);
+    await w(`Object.values(ara.store.current.params.headShapes??{}).includes(${value})`, 'Dawn slider applied on body ' + gender);
+    await shot('8-builder-lantern-' + gender);
+  }
+  const names = await e<string[]>(`(async()=>{const f=await ara.engine.export({...ara.store.exportSettings,mode:'rigged',format:'glb',packaging:'embedded',clips:[],stageProps:false});
+    const d=f.data,v=new DataView(d.buffer,d.byteOffset),n=v.getUint32(12,true),g=JSON.parse(new TextDecoder().decode(d.subarray(20,20+n)));
+    return g.meshes.flatMap(m=>m.primitives.map(p=>g.materials[p.material].name));})()`);
+  assert(names.includes('Head · Face') && names.includes('Head · Hair'), 'Dawn face and hair in the exported GLB');
+  await chooseHead('');
+  await w('!ara.store.current.params.headStyle', 'Human after Dawn');
+});
+
 await step('Builder: a head pack adds a style only after import and keeps the human fallback', async () => {
   const file = join(downloads, 'portraits.ara-pack.json');
   const female = {
@@ -257,18 +310,17 @@ await step('Builder: a head pack adds a style only after import and keeps the hu
   writeFileSync(file, JSON.stringify({ kind: 'ara-pack', version: 1, id: 'portraits', name: 'Portraits', license: 'MIT',
     heads: [{ id: 'small', name: 'Small', variants: { female } }] }));
   await go(`${site}/app/#demo`);await w(builderReady, 'the builder');
-  assert(await e<boolean>('!document.getElementById("head-style")'), 'no selector before import');
-  await e('document.querySelector(".anim-browse").click()');await e('document.querySelector(".anim-packs").click()');
+  await e('document.querySelectorAll(".mode-switch button")[1].click()');
+  assert(await e<boolean>(`document.getElementById("head-style").checkVisibility() && !document.querySelector("#head-style option[value='portraits/small']")`), 'Small unavailable before import');
+  await e('document.getElementById("head-import").click()');
   const { root } = await send<{ root: { nodeId: number } }>('DOM.getDocument');
   const { nodeId } = await send<{ nodeId: number }>('DOM.querySelector', { nodeId: root.nodeId, selector: '#packs-dialog [data-r=file]' });
   await send('DOM.setFileInputFiles', { nodeId, files: [file] });
   await w('/Added Portraits: 1 head style/.test(document.querySelector("#packs-dialog [data-r=status]").textContent)', 'the style count');
   await e('document.querySelector("#packs-dialog [data-r=done]").click()');
-  await e('document.querySelectorAll(".mode-switch button")[1].click()');
-  const choose = (value: string) => e(`(()=>{const sel=document.getElementById('head-style');sel.value=${JSON.stringify(value)};sel.dispatchEvent(new Event('change'));})()`);
   const hair = await e<string>('ara.store.params.hair');
   await e('ara.store.set({gender:1})');
-  await choose('portraits/small');
+  await chooseHead('portraits/small');
   assert(await e<boolean>('/Using Human/.test(document.querySelector("#head-styles .hint").textContent)'), 'unsupported body');
   assert(await e<boolean>('!document.querySelector("#head-shapes input")'), 'no sliders for unsupported bodies');
   await e('ara.store.set({gender:0})');
@@ -281,7 +333,7 @@ await step('Builder: a head pack adds a style only after import and keeps the hu
   await w('ara.store.current.params.headShapes?.wide===0.75', 'the worker used the new shape value');
   await e(`${range}.dispatchEvent(new MouseEvent("dblclick"))`);
   assert(await e<boolean>('ara.store.params.headShapes.wide===0.25'), 'double click resets to the pack default');
-  await choose('');
+  await chooseHead('');
   assert(await e<boolean>('!ara.store.params.headShapes && !document.querySelector("#head-shapes input")'), 'shapes cleared');
   await w('!ara.store.current.params.headStyle', 'the human head restored');
   assert(await e<string>('ara.store.params.hair') === hair, 'original hair preserved');
