@@ -33,9 +33,12 @@ export interface Look {
   socks?: { id: string; color: string };
   /** Wear states by piece id. */
   wear?: Record<string, WearState[]>;
-  /** Ara's belt, tie and bag worn with it, by pack garment id ("ara-belts/black"); one not loaded is left off. */
+  /** Ara's belt, tie, pocket square, watch and bag worn with it, by pack garment id ("ara-belts/black"); one not loaded is
+   * left off. The watch goes on the left wrist. */
   belt?: string;
   tie?: string;
+  pocket?: string;
+  wrist?: string;
   bag?: string;
   /** The muse who wears it in the lineup picture, and who puts it on when the muse worn is dressed for the other wearer. */
   muse?: string;
@@ -152,9 +155,10 @@ export function lookParams(p: HumanParams, look: Look): Partial<HumanParams> {
     const { color: _, ...rest } = styles[id] ?? {};
     styles[id] = { ...rest, wear: look.wear?.[id] ?? [] };
   }
-  // A look is a whole outfit: its belt, tie and bag replace the ones worn, and a look without them takes them off.
-  const accessories = (p.accessories ?? []).filter((a) => !SOCK_IDS.includes(a) && !['belt', 'neck', 'bag'].includes(packSlot(a) ?? ''));
-  for (const [id, slot] of [[look.belt, 'belt'], [look.tie, 'neck'], [look.bag, 'bag']] as const) if (id && packSlot(id) === slot) accessories.push(id);
+  // A look is a whole outfit: its belt, tie, pocket square and bag replace the ones worn, and a look without them takes
+  // them off; its watch replaces what is worn on the wrists.
+  const accessories = (p.accessories ?? []).filter((a) => !SOCK_IDS.includes(a) && !['belt', 'neck', 'pocket', 'bag'].includes(packSlot(a) ?? '') && !(look.wrist && packSlot(a) === 'wrist'));
+  for (const [id, slot] of [[look.belt, 'belt'], [look.tie, 'neck'], [look.pocket, 'pocket'], [look.wrist, 'wrist'], [look.bag, 'bag']] as const) if (id && packSlot(id) === slot) accessories.push(id);
   if (look.socks) { accessories.push(look.socks.id); styles[look.socks.id] = { pattern: 'rib', color: look.socks.color, color2: look.socks.color }; }
   const bag = !!look.bag && packSlot(look.bag) === 'bag';
   return { outfit: 'none', top: look.top, jacket: look.jacket ?? 'none', bottom: look.bottom, shoes: look.shoes, accessories, garmentStyles: styles, ...(bag ? { carry: 'none' as const } : {}) };

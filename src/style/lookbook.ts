@@ -102,6 +102,9 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History) {
     // a tie goes under a dress shirt's collar: another top takes it off
     const acc2 = patch.accessories ?? p().accessories;
     if (!tieTop(patch.top ?? p().top) && acc2.some((a) => packSlot(a) === 'neck')) patch = { ...patch, accessories: acc2.filter((a) => packSlot(a) !== 'neck') };
+    // a pocket square goes in a tailored jacket's chest pocket: another layer, or none, takes it off
+    const acc3 = patch.accessories ?? p().accessories;
+    if (!squareJacket(patch.jacket ?? p().jacket) && acc3.some((a) => packSlot(a) === 'pocket')) patch = { ...patch, accessories: acc3.filter((a) => packSlot(a) !== 'pocket') };
     // the builder's built-in earrings are never worn here (a character brought in takes them off)
     if ((patch.earrings ?? p().earrings) !== 'none') patch = { ...patch, earrings: 'none' };
     store.set(patch); store.emit('sync');
@@ -109,6 +112,8 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History) {
 
   /** Whether a top is worn buttoned at the collar, so a tie can go under it. */
   const tieTop = (id: string) => piece(id)?.family === 'dress-shirt';
+  /** Whether a layer is a tailored jacket with a chest pocket, so a pocket square can go in it. */
+  const squareJacket = (id: string) => piece(id)?.family === 'suit-jacket';
   // ── Changing pieces ──
   const fallbackTop = () => (women() ? 'ara_tee_rib' : 'ara_tee');
   const fallbackBottom = () => (women() ? 'ara_jeans_ankle' : 'ara_jeans');
@@ -447,8 +452,8 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History) {
     return el('div', { className: 'crow' }, gtitle('Socks'), el('div', { className: 'chips' }, chips(SOCKS, (id) => now === id, (id) => { if (id !== now) change(put(id)); }), ...sws));
   };
   /** Pack garments of a slot (Ara's belts and bags), as chips. */
-  const packChips = (slot: 'belt' | 'neck' | 'bag' | 'hat' | 'wrist' | 'ears') => packOutfits().filter((o) => o.slot === slot).map((o) => ({ id: o.id, label: o.name }));
-  const without = (q: HumanParams, slot: 'belt' | 'neck' | 'bag' | 'wrist' | 'ears') => q.accessories.filter((a) => packSlot(a) !== slot);
+  const packChips = (slot: 'belt' | 'neck' | 'pocket' | 'bag' | 'hat' | 'wrist' | 'ears') => packOutfits().filter((o) => o.slot === slot).map((o) => ({ id: o.id, label: o.name }));
+  const without = (q: HumanParams, slot: 'belt' | 'neck' | 'pocket' | 'bag' | 'wrist' | 'ears') => q.accessories.filter((a) => packSlot(a) !== slot);
   /** One belt or none: it sits in the bottom's waistband. */
   const beltRow = (q: HumanParams) => {
     const belts = packChips('belt');
@@ -468,6 +473,15 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History) {
     const now = q.accessories.find((a) => packSlot(a) === 'neck') ?? 'none';
     return el('div', { className: 'crow' }, gtitle('Tie'), chips([{ id: 'none', label: 'None' }, ...ties], (id) => now === id,
       (id) => { if (id !== now) change({ accessories: [...without(p(), 'neck'), ...(id !== 'none' ? [id] : [])] }); }));
+  };
+  /** One pocket square or none: it goes in a suit jacket's chest pocket. */
+  const squareRow = (q: HumanParams) => {
+    const squares = packChips('pocket');
+    if (!squares.length) return null;
+    if (!squareJacket(q.jacket)) return el('div', { className: 'crow' }, gtitle('Pocket square', 'with a suit jacket'));
+    const now = q.accessories.find((a) => packSlot(a) === 'pocket') ?? 'none';
+    return el('div', { className: 'crow' }, gtitle('Pocket square'), chips([{ id: 'none', label: 'None' }, ...squares], (id) => now === id,
+      (id) => { if (id !== now) change({ accessories: [...without(p(), 'pocket'), ...(id !== 'none' ? [id] : [])] }); }));
   };
   /**
    * One of Ara's pack bags or none. A carried bag from the builder's catalog (worn by a character brought in) shows
@@ -522,7 +536,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History) {
       wrists: [wristRow(q)],
       ears: [earringsRow(q), stock.jewellery],
       bags: [bagRow(q), beltRow(q)],
-      hats: [hatRow(q), stock.hat, stock.glasses, tieRow(q), socksRow(q)],
+      hats: [hatRow(q), stock.hat, stock.glasses, tieRow(q), squareRow(q), socksRow(q)],
     };
     const tabs = seg<ExtrasTab>([['wrists', 'Wrists'], ['ears', 'Earrings'], ['bags', 'Bags & belts'], ['hats', 'Hats, ties, socks']], extrasNow, (t) => { extrasNow = t; renderPanel(); });
     tabs.classList.add('extras-tabs');
@@ -1018,7 +1032,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History) {
     const label = (list: { id: string; label: string }[], id: string) => (id !== 'none' ? list.find((o) => o.id === id)?.label : undefined);
     const extras = [
       label(GLASSES, glassesOf(q)), label(STYLE_HATS, hatOf(q))?.toLowerCase(), label(STYLE_BAGS, q.carry)?.toLowerCase(),
-      ...packOutfits().filter((o) => ((o.slot === 'belt' || o.slot === 'neck' || o.slot === 'bag' || o.slot === 'wrist' || o.slot === 'ears') && q.accessories.includes(o.id)) || (o.slot === 'hat' && q.hat === o.id)).map((o) => o.name.toLowerCase() + (o.slot === 'wrist' ? ' on the left wrist' : '')),
+      ...packOutfits().filter((o) => ((o.slot === 'belt' || o.slot === 'neck' || o.slot === 'pocket' || o.slot === 'bag' || o.slot === 'wrist' || o.slot === 'ears') && q.accessories.includes(o.id)) || (o.slot === 'hat' && q.hat === o.id)).map((o) => o.name.toLowerCase() + (o.slot === 'wrist' ? ' on the left wrist' : '')),
       ...packOutfits().filter((o) => o.slot === 'wrist' && q.accessories.includes(o.id + RIGHT_WRIST)).map((o) => `${o.name.toLowerCase()} on the right wrist`),
       ...STYLE_JEWELLERY.filter((j) => q.accessories.includes(j.id)).map((j) => j.label.toLowerCase()),
     ].filter((x): x is string => !!x).map((x, i) => (i ? x : x[0].toUpperCase() + x.slice(1)));

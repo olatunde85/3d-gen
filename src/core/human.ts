@@ -1079,7 +1079,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   let topMesh: PolyMesh | undefined, topPx: Pack<ProxyMeta> | undefined;  // a sewn top, skinned (a tie goes under its collar)
   // Cloth dressed so far (points in decimetres), which an outer layer goes over; and which of `parts` are tops.
   const dressed: Float32Array[] = [], dressedParts: number[] = [];
-  let cover: { outer: PolyMesh; at: ReturnType<typeof outerCover> } | undefined;
+  let cover: { outer: PolyMesh; at: ReturnType<typeof outerCover>; shown?: PolyMesh; rest?: Float32Array; turned?: Uint8Array; pocket?: number[][] } | undefined;
   let drape = false;
   for (const { px: pOutfit, item: outfit, slot } of worn) {
     const pre = slot === 'top' || slot === 'dress' ? sewnTopMesh : slot === 'outer' ? sewnOuterMesh : undefined;
@@ -1212,10 +1212,11 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       }
     }
     // An outer layer cut through (an open crochet, its material a mask) hides nothing under it: it shows in the holes.
-    if (slot === 'outer' && outfit.material?.alpha !== 'mask') cover = { outer: m, at: outerCover(m, frame(), pOutfit.arrays.turned as Uint8Array | undefined) };
+    if (slot === 'outer' && outfit.material?.alpha !== 'mask') cover = { outer: m, at: outerCover(m, frame(), pOutfit.arrays.turned as Uint8Array | undefined), ...(pOutfit.meta.sewn ? { rest: sewnRest(pOutfit, lib), turned: pOutfit.arrays.turned as Uint8Array | undefined, pocket: (pOutfit.meta as { pocket?: number[][] }).pocket } : {}) };
     else dressed.push(m.positions);
     const outfitMesh = hd ? subdivide(m) : m;
     outfitMeshes.push(outfitMesh);
+    if (slot === 'outer' && cover?.outer === m) cover.shown = outfitMesh;
     // A chosen colour dyes the outfit's grey copy (keeping its folds and weave); white keeps the outfit as made. Solid
     // flattens the print: the chosen colour, or the outfit's own average colour.
     const am = outfit.material!, chosen = p.outfitTint.toLowerCase() !== '#ffffff';
@@ -1261,15 +1262,17 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     const again = skinParts(body);
     if (again.length === initialSkin.length) again.forEach((e, k) => (parts[bodyAt + k] = e));
   }
-  // A pack's glasses, earrings, wristwear, belt, tie or bag worn on the body (one carried in the hand is held once the
+  // A pack's glasses, earrings, wristwear, belt, tie, pocket square or bag worn on the body (one carried in the hand is held once the
   // rig is built).
   let trunkSkin: Float32Array | undefined;
   for (const id of p.accessories) {
     const slot = id.includes('/') ? packSlot(id) : undefined;
     if (style && (slot === 'glasses' || slot === 'ears')) continue;
-    if (slot !== 'glasses' && slot !== 'ears' && slot !== 'wrist' && slot !== 'belt' && slot !== 'neck' && slot !== 'bag') continue;
+    if (slot !== 'glasses' && slot !== 'ears' && slot !== 'wrist' && slot !== 'belt' && slot !== 'neck' && slot !== 'pocket' && slot !== 'bag') continue;
     // A tie is made over a buttoned shirt's collar, its knot under the points: without a sewn top there is none to tie.
     if (slot === 'neck' && (!topMesh || !topPx)) continue;
+    // A pocket square is made in a jacket's chest pocket: without a jacket on there is none to wear it in.
+    if (slot === 'pocket' && !cover) continue;
     const item = packOutfit(lib, id, slot);
     const px = item?.file ? await lib.proxy(item.file) : undefined;
     if (!item || !px || px.meta.kind === 'carry') continue;
@@ -1307,9 +1310,82 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       // It is laid on the shirt as worn: the knot under the collar's points where they lie over it, the rest over the
       // shirt's front; then it moves with the shirt.
       onShirt(m, topMesh);
-      if (cover) underJacket(m, cover.outer);
+      if (cover) underJacket(m, cover.shown ?? cover.outer);
       if (m.skin && topMesh.skin) m = { ...m, skin: followLayer(m, m.skin, { positions: topMesh.positions, skin: topMesh.skin }) };
       m = underOuter(m);
+    }
+    else if (slot === 'pocket' && cover) {
+      // It lies on the jacket's front where it was made, its foot in the welt, and moves with the jacket; a jacket
+      // whose front isn't there (open, or another cut) has no pocket for it.
+      // It keeps its shape, as made (a stiff fold: fitted point by point, the points of its edge would step up and
+      // down), moved as the jacket's cloth at each end of its pocket moved from the body it was made on to this one,
+      // so it stretches along the pocket as the pocket does; or, on an outer layer not sewn, as its own points fitted
+      // to this body move on average.
+      const rest = sewnRest(px, lib), Q = m.positions, n = Q.length / 3;
+      let welt: Parameters<typeof weltSkin>[1] | undefined;
+      // A jacket that marks its pocket (its opening's two ends, on its texture) has the square's foot set along the
+      // opening: at points across it, the foot as made is moved onto the opening's edge where the jacket's cloth is
+      // now (the edge runs straight on the texture from end to end), and the square between them moves as they do.
+      const uvA = cover.pocket?.[0], uvB = cover.pocket?.[1];
+      const ends = uvA && uvB ? [uvSpot(cover.outer, uvA), uvSpot(cover.outer, uvB)] : undefined;
+      if (rest.length === Q.length && uvA && uvB && ends?.[0] && ends[1]) {
+        let x0 = Infinity, x1 = -Infinity;
+        for (let i = 0; i < n; i++) { x0 = Math.min(x0, rest[i * 3]); x1 = Math.max(x1, rest[i * 3]); }
+        // (the square lies on the wearer's left: across it from x0, nearer the middle of the body, to x1)
+        const along = (i: number) => (rest[i * 3] - x0) / (x1 - x0 || 1);
+        // the foot as made round a point across it: the lowest of its points within 1/16 of its width
+        const foot = (t: number) => {
+          const at = [...Array(n).keys()].filter((i) => Math.abs(along(i) - t) < 1 / 16);
+          const y0 = Math.min(...at.map((i) => rest[i * 3 + 1]));
+          const low = at.filter((i) => rest[i * 3 + 1] < y0 + 0.01);
+          return [0, 1, 2].map((a) => low.reduce((s_, i) => s_ + rest[i * 3 + a], 0) / low.length);
+        };
+        // (on the jacket as it is drawn, made finer: its surface, and the texture on it, shift a little)
+        const J = cover.shown ?? cover.outer, O = J.positions, spot = (e: { v: number[]; w: number[] }) => [0, 1, 2].map((a) => e.v.reduce((s_, v, j) => s_ + O[v * 3 + a] * e.w[j], 0));
+        // the foot's ends (its last 5% each side) are the opening's ends
+        const tA = 0.025, tB = 0.975, K = 8, D: number[][] = [];
+        for (let k = 0; k <= K; k++) {
+          const t = k / K, f = (t - tA) / (tB - tA), e = uvSpot(J, [uvA[0] + (uvB[0] - uvA[0]) * f, uvA[1] + (uvB[1] - uvA[1]) * f]);
+          if (!e) { D.length = 0; break; }
+          const F = foot(Math.min(1 - 1 / 32, Math.max(1 / 32, t))), P = spot(e);
+          D.push(P.map((x, a) => x - F[a]));
+        }
+        if (D.length) {
+          const d = (t: number, a: number) => { const u = Math.min(K, Math.max(0, t * K)), k = Math.min(K - 1, Math.floor(u)); return D[k][a] + (D[k + 1][a] - D[k][a]) * (u - k); };
+          m = { ...m, positions: Float32Array.from(rest, (x, i) => x + d(along((i - (i % 3)) / 3), i % 3)) };
+          // and it moves as the cloth at the opening's ends does (each end's skin, blended across it): skinned as the
+          // cloth nearest each of its points, the pose would lift it off the welt
+          if (cover.outer.skin) welt = { skin: cover.outer.skin, a: ends[0], b: ends[1], along };
+        }
+      }
+      else if (rest.length === Q.length) {
+        const own = [0, 0, 0], O = cover.outer.positions, R = cover.rest;
+        let x0 = Infinity, x1 = -Infinity;
+        for (let i = 0; i < Q.length; i++) own[i % 3] += (Q[i] - rest[i]) / n;
+        for (let i = 0; i < n; i++) { x0 = Math.min(x0, rest[i * 3]); x1 = Math.max(x1, rest[i * 3]); }
+        // the jacket's move round a point of the square as made: its front's cloth within 1.5 cm, on average (not its
+        // turned-back lapel or collar, which lie over it and move on their own)
+        const T = cover.turned, moved = (c: number[]): number[] | undefined => {
+          if (!R || R.length !== O.length) return undefined;
+          const d = [0, 0, 0];
+          let k = 0;
+          for (let v = 0; v < R.length / 3; v++)
+            if (!(T && T.length === R.length / 3 && T[v]) && Math.hypot(R[v * 3] - c[0], R[v * 3 + 1] - c[1], R[v * 3 + 2] - c[2]) < 0.15) { for (let a = 0; a < 3; a++) d[a] += O[v * 3 + a] - R[v * 3 + a]; k++; }
+          return k ? d.map((x) => x / k) : undefined;
+        };
+        const end = (lo: boolean) => {
+          const c = [0, 0, 0];
+          let k = 0;
+          for (let i = 0; i < n; i++) if (lo ? rest[i * 3] < x0 + (x1 - x0) * 0.05 : rest[i * 3] > x1 - (x1 - x0) * 0.05) { for (let a = 0; a < 3; a++) c[a] += rest[i * 3 + a]; k++; }
+          return c.map((x) => x / (k || 1));
+        };
+        const dA = moved(end(true)) ?? own, dB = moved(end(false)) ?? own;
+        m = { ...m, positions: Float32Array.from(rest, (x, i) => { const t = (rest[i - (i % 3)] - x0) / (x1 - x0 || 1), a = i % 3; return x + dA[a] + (dB[a] - dA[a]) * t; }) };
+      }
+      // (over the jacket as it is drawn: made finer, its surface moves a little)
+      if (!inPocket(m, cover.shown ?? cover.outer)) continue;
+      if (welt) m = { ...m, skin: weltSkin(m.positions.length / 3, welt) };
+      else if (m.skin && cover.outer.skin) m = { ...m, skin: oneSkin(followLayer(m, m.skin, { positions: cover.outer.positions, skin: cover.outer.skin })) };
     }
     else {
       // A belt goes round the bottom's waistband and moves with it; a bag worn on the body goes over everything and
@@ -1378,8 +1454,8 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       }
       if (slot === 'belt') m = underOuter(m);
     }
-    // (a tie is made fine enough as it is)
-    parts.push([hd && slot !== 'neck' ? subdivide(m) : m, { ...toMaterial(item.material!), name: slot === 'glasses' ? 'Glasses' : slot === 'ears' ? 'Earrings' : slot === 'wrist' ? 'Wristwear' : slot === 'belt' ? 'Belt' : slot === 'neck' ? 'Tie' : 'Bag' }]);
+    // (a tie or a pocket square is made fine enough as it is)
+    parts.push([hd && slot !== 'neck' && slot !== 'pocket' ? subdivide(m) : m, { ...toMaterial(item.material!), name: slot === 'glasses' ? 'Glasses' : slot === 'ears' ? 'Earrings' : slot === 'wrist' ? 'Wristwear' : slot === 'belt' ? 'Belt' : slot === 'neck' ? 'Tie' : slot === 'pocket' ? 'Pocket square' : 'Bag' }]);
   }
   let hatMesh = pHat ? proxyMesh(pHat, coords, bskin, faceD) : undefined;
   // A pack's hat is rigid on the head.
@@ -2113,16 +2189,111 @@ function zHits(mesh: PolyMesh, around: Float32Array): (x: number, y: number) => 
 }
 
 /**
- * A tie under a jacket: wherever the jacket's front lies over it (its cloth within 3 cm of the tie, not the back
- * behind the body), pressed back to 2 mm behind that cloth (a closed jacket holds it flat), so its edges don't come
- * through beside the lapels.
+ * A tie under a jacket (as it is drawn, made finer): wherever the jacket's front lies over it (its cloth within 3 cm
+ * of the tie, not the back behind the body), pressed back to 3 mm behind that cloth (a closed jacket holds it flat), so
+ * its edges don't come through beside the lapels or below where they meet. The push fades out over the tie's next
+ * three rings of points beyond the cloth's edge, so the tie bends in under the lapel's edge instead of stepping back.
  */
 function underJacket(tie: PolyMesh, jacket: PolyMesh) {
-  const P = tie.positions, zs = zHits(jacket, P), BEHIND = 0.02, NEAR = 0.3;
-  for (let i = 0; i < P.length; i += 3) {
-    const z = zs(P[i], P[i + 1]).find((h) => h > P[i + 2] - NEAR);
-    if (z !== undefined) P[i + 2] = Math.min(P[i + 2], z - BEHIND);
+  const P = tie.positions, n = P.length / 3, zs = zHits(jacket, P), BEHIND = 0.03, NEAR = 0.3;
+  const dz = new Float32Array(n), under = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const z = zs(P[i * 3], P[i * 3 + 1]).find((h) => h > P[i * 3 + 2] - NEAR);
+    if (z !== undefined) { under[i] = 1; dz[i] = Math.min(0, z - BEHIND - P[i * 3 + 2]); }
   }
+  const nb: number[][] = Array.from({ length: n }, () => []);
+  for (let f = 0, c = 0; f < tie.faceSizes.length; c += tie.faceSizes[f++])
+    for (let k = 0; k < tie.faceSizes[f]; k++) { const a = tie.faceVerts[c + k], b = tie.faceVerts[c + (k + 1) % tie.faceSizes[f]]; nb[a].push(b); nb[b].push(a); }
+  for (let r = 0; r < 3; r++) {
+    const next = Float32Array.from(dz);
+    for (let i = 0; i < n; i++) if (!under[i]) for (const j of nb[i]) next[i] = Math.min(next[i], dz[j] * 0.55);
+    dz.set(next);
+  }
+  for (let i = 0; i < n; i++) P[i * 3 + 2] += dz[i];
+}
+
+/**
+ * The skin of a piece set on a jacket's pocket (a pocket square): the cloth's skin at the pocket's two ends (spots on
+ * the jacket, as uvSpot finds them), blended from one to the other along the piece (`along`, 0 to 1 per point), over
+ * the four joints that carry most of both.
+ */
+function weltSkin(n: number, e: { skin: Skin; a: { v: number[]; w: number[] }; b: { v: number[]; w: number[] }; along: (i: number) => number }): Skin {
+  const at = (s_: { v: number[]; w: number[] }) => {
+    const m_ = new Map<number, number>();
+    s_.v.forEach((v, k) => { for (let q = 0; q < 4; q++) { const w = e.skin.w[v * 4 + q] * s_.w[k]; if (w > 0) m_.set(e.skin.j[v * 4 + q], (m_.get(e.skin.j[v * 4 + q]) ?? 0) + w); } });
+    return m_;
+  };
+  const A = at(e.a), B = at(e.b), both = new Map<number, number>();
+  for (const M of [A, B]) for (const [j, w] of M) both.set(j, (both.get(j) ?? 0) + w);
+  const top = [...both].sort((x, y) => y[1] - x[1]).slice(0, 4).map(([j]) => j);
+  const j = new Uint16Array(n * 4), w = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const t = Math.min(1, Math.max(0, e.along(i))), ws = top.map((jt) => (A.get(jt) ?? 0) * (1 - t) + (B.get(jt) ?? 0) * t), sum = ws.reduce((x, y) => x + y, 0) || 1;
+    top.forEach((jt, k) => { j[i * 4 + k] = jt; w[i * 4 + k] = ws[k] / sum; });
+  }
+  return { j, w };
+}
+
+/** Where on a mesh a point of its texture is: the corners of the triangle it lies in and its weights on them. */
+function uvSpot(mesh: PolyMesh, uv: number[]): { v: number[]; w: number[] } | undefined {
+  const { faceSizes, faceVerts, faceUVs, uvs } = mesh;
+  for (let f = 0, c = 0; f < faceSizes.length; c += faceSizes[f++])
+    for (let k = 1; k + 1 < faceSizes[f]; k++) {
+      const C = [c, c + k, c + k + 1], U = C.map((x) => [uvs[faceUVs[x] * 2], uvs[faceUVs[x] * 2 + 1]]);
+      const d = (U[1][0] - U[0][0]) * (U[2][1] - U[0][1]) - (U[2][0] - U[0][0]) * (U[1][1] - U[0][1]);
+      if (Math.abs(d) < 1e-14) continue;
+      const b1 = ((uv[0] - U[0][0]) * (U[2][1] - U[0][1]) - (U[2][0] - U[0][0]) * (uv[1] - U[0][1])) / d;
+      const b2 = ((U[1][0] - U[0][0]) * (uv[1] - U[0][1]) - (uv[0] - U[0][0]) * (U[1][1] - U[0][1])) / d;
+      if (b1 >= -1e-6 && b2 >= -1e-6 && b1 + b2 <= 1 + 1e-6) return { v: C.map((x) => faceVerts[x]), w: [1 - b1 - b2, b1, b2] };
+    }
+  return undefined;
+}
+
+/**
+ * One skin for every point of a piece that moves as one (a pocket square's fold): the four joints that carry most of
+ * it, their weights averaged over its points. Each point following the cloth nearest it, the pose would pull its
+ * points apart.
+ */
+function oneSkin(skin: { j: Uint16Array; w: Float32Array }): { j: Uint16Array; w: Float32Array } {
+  const sum = new Map<number, number>();
+  for (let i = 0; i < skin.w.length; i++) if (skin.w[i] > 0) sum.set(skin.j[i], (sum.get(skin.j[i]) ?? 0) + skin.w[i]);
+  const top = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 4), total = top.reduce((t, [, w]) => t + w, 0) || 1;
+  const j = new Uint16Array(skin.j.length), w = new Float32Array(skin.w.length);
+  for (let i = 0; i < j.length; i += 4) top.forEach(([jt, wt], k) => { j[i + k] = jt; w[i + k] = wt / total; });
+  return { j, w };
+}
+
+/**
+ * A pocket square on a jacket's front: each point's height over the cloth is measured (the jacket's front, within
+ * 1.5 cm of it), and the square moved along z, by 1 cm strips across its width, so that in each its foot goes 0.9 mm
+ * into the cloth (coming out of the pocket's welt) and none of the rest is nearer the cloth than 0.4 mm, so the
+ * cloth's own folds don't come through it. False when the jacket's front isn't under most of it.
+ */
+function inPocket(sq: PolyMesh, jacket: PolyMesh): boolean {
+  const P = sq.positions, n = P.length / 3, zs = zHits(jacket, P), NEAR = 0.15, FOOT = -0.009, CLEAR = 0.004, STRIP = 0.1, ROW = 0.008;
+  const over = new Float32Array(n).fill(NaN);
+  let x0 = Infinity, x1 = -Infinity, miss = 0;
+  for (let i = 0; i < n; i++) {
+    const z = zs(P[i * 3], P[i * 3 + 1]).find((h) => Math.abs(h - P[i * 3 + 2]) < NEAR);
+    if (z === undefined) { miss++; continue; }
+    over[i] = P[i * 3 + 2] - z; x0 = Math.min(x0, P[i * 3]); x1 = Math.max(x1, P[i * 3]);
+  }
+  if (miss > n * 0.2) return false;
+  const k = Math.max(1, Math.ceil((x1 - x0) / STRIP)), bin = (x: number) => Math.min(k, Math.max(0, Math.round(((x - x0) / (x1 - x0 || 1)) * k)));
+  const foot = new Array<number>(k + 1).fill(Infinity), low = new Array<number>(k + 1).fill(Infinity), need = new Array<number>(k + 1).fill(-Infinity);
+  for (let i = 0; i < n; i++) if (!Number.isNaN(over[i])) foot[bin(P[i * 3])] = Math.min(foot[bin(P[i * 3])], P[i * 3 + 1]);
+  for (let i = 0; i < n; i++) {
+    if (Number.isNaN(over[i])) continue;
+    const b = bin(P[i * 3]);
+    if (P[i * 3 + 1] < foot[b] + ROW) low[b] = Math.min(low[b], over[i]);
+    else need[b] = Math.max(need[b], CLEAR - over[i]);
+  }
+  const shift = low.map((l, b) => Math.max(Number.isFinite(l) ? FOOT - l : 0, need[b]));
+  for (let i = 0; i < n; i++) {
+    const f = Math.min(k, Math.max(0, ((P[i * 3] - x0) / (x1 - x0 || 1)) * k)), a = Math.min(k - 1, Math.floor(f)), t = f - a;
+    P[i * 3 + 2] += k ? shift[a] * (1 - t) + shift[Math.min(k, a + 1)] * t : shift[0];
+  }
+  return true;
 }
 
 function onShirt(tie: PolyMesh, shirt: PolyMesh) {
