@@ -47,12 +47,19 @@ export const GARMENT_TAGS = ['Male', 'Female', 'Casual', 'Elegant', 'Sport', 'Wo
  * and bottom) and `dress` (in place of both) are worn as Ara's sewn pieces are, with any other top or bottom; `feet`
  * is a pair of shoes. The rest are accessories, rigid on the body: `hat` (on the head; hair under it is trimmed),
  * `glasses` (at the eyes), `bag` (held in the left hand, or worn on the body), `belt` (round the waist, over the
- * bottom's waistband), `wrist` (a watch or bracelet on the left wrist) and `ears` (earrings, both ears in one piece).
+ * bottom's waistband), `neck` (a tie, made over a buttoned shirt's collar and worn with a sewn top, moving with it),
+ * `pocket` (a pocket square, made in a tailored jacket's chest pocket and worn with the jacket, moving with it),
+ * `wrist` (a watch or bracelet on the left wrist), `ears` (earrings, both ears in one piece) and `necklace` (a chain,
+ * a pendant or a collar round the neck, on the skin or over a top).
  */
-export const GARMENT_SLOTS = ['outfit', 'top', 'bottom', 'outer', 'dress', 'feet', 'hat', 'glasses', 'bag', 'belt', 'wrist', 'ears'] as const;
+export const GARMENT_SLOTS = ['outfit', 'top', 'bottom', 'outer', 'dress', 'feet', 'hat', 'glasses', 'bag', 'belt', 'neck', 'pocket', 'wrist', 'ears', 'necklace'] as const;
 export type GarmentSlot = (typeof GARMENT_SLOTS)[number];
 /** How high a pack shoe's heel can be (metres): from a low block to a tall stiletto. */
 export const HEEL_RANGE = [0.01, 0.15] as const;
+/** How rough a garment's surface can be: 0.05 (glossy patent) to 1 (dull felt). */
+export const ROUGHNESS_RANGE = [0.05, 1] as const;
+/** How far a garment's reflections take its own colour: 0 (cloth) to 1 (metal). */
+export const METALNESS_RANGE = [0, 1] as const;
 /** How a bag is carried: in the left hand (made on its own, its handle at the origin) or worn on the body as made. */
 export const BAG_HOLDS = ['hand', 'body'] as const;
 /** A pack's ID: 2 to 40 lower-case letters, digits and hyphens, starting with a letter or digit. */
@@ -93,6 +100,10 @@ export interface PackGarment {
    * feet are arched to stand on it, and the shoe is made on a body whose feet are (`ara3d pack body --heel`).
    */
   heel?: number;
+  /** How rough its surface is, ROUGHNESS_RANGE (default 0.9, matte cloth): silk about 0.7, polished leather lower. */
+  roughness?: number;
+  /** How far its reflections take its own colour, METALNESS_RANGE (default 0): silk about 0.6, so its sheen is its colour, not grey. */
+  metalness?: number;
   /**
    * The garment fitted to Ara's base mesh (as `ara3d pack build` writes it): an Ara proxy, base64. A bag carried in
    * the hand isn't fitted: its proxy holds the bag as made (`rest`, metres, its handle at the origin).
@@ -485,6 +496,14 @@ export function parsePack(source: string | unknown): Pack {
           if (typeof g.heel !== 'number' || !(g.heel >= HEEL_RANGE[0] && g.heel <= HEEL_RANGE[1])) fail(`${at}: heel is a height in metres, ${HEEL_RANGE[0]} to ${HEEL_RANGE[1]}.`);
           if (out.slot !== 'feet') fail(`${at}: only shoes have a heel.`);
           out.heel = g.heel as number;
+        }
+        if (g.roughness !== undefined) {
+          if (typeof g.roughness !== 'number' || !(g.roughness >= ROUGHNESS_RANGE[0] && g.roughness <= ROUGHNESS_RANGE[1])) fail(`${at}: roughness is ${ROUGHNESS_RANGE[0]} to ${ROUGHNESS_RANGE[1]}.`);
+          out.roughness = g.roughness as number;
+        }
+        if (g.metalness !== undefined) {
+          if (typeof g.metalness !== 'number' || !(g.metalness >= METALNESS_RANGE[0] && g.metalness <= METALNESS_RANGE[1])) fail(`${at}: metalness is ${METALNESS_RANGE[0]} to ${METALNESS_RANGE[1]}.`);
+          out.metalness = g.metalness as number;
         }
         if (g.hold !== undefined) {
           if (!(BAG_HOLDS as readonly unknown[]).includes(g.hold)) fail(`${at}: hold must be one of ${BAG_HOLDS.join(', ')}.`);

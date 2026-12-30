@@ -132,6 +132,7 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
 .sw { width: 22px; height: 16px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
 .sw.on { box-shadow: 0 0 0 1.5px var(--bg), 0 0 0 3px var(--text); }
 .swatches .sep { display: none; }
+.crow .chipb.match { margin-top: 8px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 3px; margin: -3px; }
 .chips .chips { padding: 0; margin: 0; display: contents; }
 .chips .sep { flex: none; width: 1px; height: 16px; background: var(--border-2); margin: 0 4px; }

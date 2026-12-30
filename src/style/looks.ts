@@ -33,9 +33,15 @@ export interface Look {
   socks?: { id: string; color: string };
   /** Wear states by piece id. */
   wear?: Record<string, WearState[]>;
-  /** Ara's belt and bag worn with it, by pack garment id ("ara-belts/black"); one not loaded is left off. */
+  /** Ara's belt, tie, pocket square, watch, bag, hat and necklace worn with it, by pack garment id ("ara-belts/black");
+   * one not loaded is left off. The watch goes on the left wrist. */
   belt?: string;
+  tie?: string;
+  pocket?: string;
+  wrist?: string;
   bag?: string;
+  hat?: string;
+  necklace?: string;
   /** The muse who wears it in the lineup picture, and who puts it on when the muse worn is dressed for the other wearer. */
   muse?: string;
 }
@@ -48,6 +54,14 @@ export interface PieceNote {
   hex: string;
   wearer: Wearer;
   kind: 'Tops' | 'Layers' | 'Bottoms' | 'Dresses' | 'Underwear';
+  /** How long its sleeves are cut (tops, layers and dresses with sleeves), for the cards' flats. */
+  sleeve?: 'short' | 'long';
+  /** The other half of a suit in the same cloth (a jacket's trousers, the trousers' jacket): another colour of one
+   * puts the other on in that colour too, while the two are worn together. */
+  pair?: string;
+  /** The hat made to go with it (`pack/id`, a kit's bucket hat in its colour): another colour of the piece changes
+   * that hat to the new colour's, while it is worn. */
+  hat?: string;
 }
 
 export type Slot = 'top' | 'jacket' | 'bottom' | 'shoes';
@@ -67,6 +81,12 @@ export interface Piece {
   dye: boolean;
   /** Underwear: worn in the underwear looks, and offered in Swap only in place of other underwear. */
   underwear: boolean;
+  /** How long its sleeves are cut, where the wardrobe notes say. */
+  sleeve?: 'short' | 'long';
+  /** The other half of its suit, where the wardrobe notes say. */
+  pair?: string;
+  /** The hat that goes with it, where the wardrobe notes say. */
+  hat?: string;
   picture?: string;
 }
 
@@ -118,7 +138,7 @@ export async function loadWardrobe(assetsUrl: string, cat: Catalog): Promise<War
     if (noted && !n) continue;
     pieces.push({
       id: o.id, slot: o.slot === 'outer' ? 'jacket' : o.slot === 'dress' ? 'top' : o.slot, name: n?.name ?? o.name, colour: n?.colour, hex: n?.hex ?? o.material?.average,
-      family: n?.family ?? o.id, wearer: n?.wearer ?? 'all', dress: o.slot === 'dress', states: n?.kind === 'Underwear' ? [] : sewnStates(o.id), dye: !!o.material?.dye && o.material.dye !== o.material.diffuse, underwear: n?.kind === 'Underwear', picture: noted ? `${assetsUrl}style/piece_${o.id}.jpg` : undefined,
+      family: n?.family ?? o.id, wearer: n?.wearer ?? 'all', dress: o.slot === 'dress', states: n?.kind === 'Underwear' ? [] : sewnStates(o.id), dye: !!o.material?.dye && o.material.dye !== o.material.diffuse, underwear: n?.kind === 'Underwear', sleeve: n?.sleeve, pair: n?.pair, hat: n?.hat, picture: noted ? `${assetsUrl}style/piece_${o.id}.jpg` : undefined,
     });
   }
   // Only Ara's own shoes: the older catalog pairs stay out of Ara Style.
@@ -142,7 +162,7 @@ const thumbUrl = (assetsUrl: string, thumb?: string) => (thumb ? `${assetsUrl}${
 /** The socks a look can wear. */
 export const SOCK_IDS = ['ankle_socks', 'crew_socks'];
 
-/** The parameters that dress a character in a look (its pieces, how they are worn, its shoes, belt and bag), nothing else. */
+/** The parameters that dress a character in a look (its pieces, how they are worn, its shoes, belt, tie, bag and necklace), nothing else. */
 export function lookParams(p: HumanParams, look: Look): Partial<HumanParams> {
   const styles = { ...p.garmentStyles };
   for (const id of [look.top, look.jacket, look.bottom]) {
@@ -151,12 +171,15 @@ export function lookParams(p: HumanParams, look: Look): Partial<HumanParams> {
     const { color: _, ...rest } = styles[id] ?? {};
     styles[id] = { ...rest, wear: look.wear?.[id] ?? [] };
   }
-  // A look is a whole outfit: its belt and bag replace the ones worn, and a look without them takes them off.
-  const accessories = (p.accessories ?? []).filter((a) => !SOCK_IDS.includes(a) && packSlot(a) !== 'belt' && packSlot(a) !== 'bag');
-  for (const [id, slot] of [[look.belt, 'belt'], [look.bag, 'bag']] as const) if (id && packSlot(id) === slot) accessories.push(id);
+  // A look is a whole outfit: its belt, tie, pocket square, bag and hat replace the ones worn, and a look without them
+  // takes them off (a hat from the builder's own catalog stays); its watch replaces what is worn on the wrists, and its
+  // necklace the one worn (a look without one leaves the necklace on, as it does earrings).
+  const accessories = (p.accessories ?? []).filter((a) => !SOCK_IDS.includes(a) && !['belt', 'neck', 'pocket', 'bag'].includes(packSlot(a) ?? '') && !(look.wrist && packSlot(a) === 'wrist') && !(look.necklace && packSlot(a) === 'necklace'));
+  for (const [id, slot] of [[look.belt, 'belt'], [look.tie, 'neck'], [look.pocket, 'pocket'], [look.wrist, 'wrist'], [look.bag, 'bag'], [look.necklace, 'necklace']] as const) if (id && packSlot(id) === slot) accessories.push(id);
   if (look.socks) { accessories.push(look.socks.id); styles[look.socks.id] = { pattern: 'rib', color: look.socks.color, color2: look.socks.color }; }
   const bag = !!look.bag && packSlot(look.bag) === 'bag';
-  return { outfit: 'none', top: look.top, jacket: look.jacket ?? 'none', bottom: look.bottom, shoes: look.shoes, accessories, garmentStyles: styles, ...(bag ? { carry: 'none' as const } : {}) };
+  const hat = look.hat && packSlot(look.hat) === 'hat' ? look.hat : p.hat.includes('/') ? 'none' : p.hat;
+  return { outfit: 'none', top: look.top, jacket: look.jacket ?? 'none', bottom: look.bottom, shoes: look.shoes, hat, accessories, garmentStyles: styles, ...(bag ? { carry: 'none' as const } : {}) };
 }
 
 /** What a character's clothes are: everything a muse keeps when another body is chosen. */

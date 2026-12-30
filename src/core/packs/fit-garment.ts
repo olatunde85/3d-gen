@@ -32,9 +32,9 @@ export interface FitOptions {
   legs?: boolean;
   /**
    * Where it is worn (default `outfit`): cloth (an outfit, a top, a bottom, an outer layer, a dress) follows the tights
-   * as above; shoes (`feet`) the feet and shins; a hat or glasses the skin of the head; a belt the waist and hips; a
-   * bag worn on the body the trunk. Only cloth and shoes hide the skin under them. A bag carried in the hand isn't
-   * fitted (see heldGarment).
+   * as above; shoes (`feet`) the feet and shins; glasses the skin of the head and a hat the skull above the ears; a
+   * belt the waist and hips; a bag worn on the body the trunk. Only cloth and shoes hide the skin under them. A bag
+   * carried in the hand isn't fitted (see heldGarment).
    */
   slot?: GarmentSlot;
   /** Shoes with a heel (metres): made on the body with its feet arched to stand on it (see referenceBodyObj). */
@@ -112,7 +112,7 @@ const insideHull = (h: [number, number][], x: number, z: number) => h.length > 2
 });
 
 /** Which connected piece of cloth each point belongs to. */
-function pieces(n: number, faceSizes: Uint8Array, faceVerts: Uint32Array): Uint32Array {
+export function pieces(n: number, faceSizes: Uint8Array, faceVerts: Uint32Array): Uint32Array {
   const up = Uint32Array.from({ length: n }, (_, i) => i);
   const root = (i: number) => { while (up[i] !== i) i = up[i] = up[up[i]];return i; };
   for (let f = 0, c = 0; f < faceSizes.length; c += faceSizes[f], f++) for (let k = 1; k < faceSizes[f]; k++) up[root(faceVerts[c + k])] = root(faceVerts[c]);
@@ -263,9 +263,18 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   const legwear = (i: number) => (onLegs.get(piece[i]) ?? 0) > 0.3 * size.get(piece[i])!;
   const ANKLE = floor + 0.93, low = tris.map((t) => t.every((v) => V[v * 3 + 1] < ANKLE));
   const allow: ((t: number) => boolean)[] = [];
+  // A hat follows the skull above the ears, not the ears: a brim or band passing near an ear would otherwise take the
+  // shape of that ear, which differs far more between bodies than the skull does, and ripple.
+  let headTop = -Infinity;
+  for (const t of tris) for (const v of t) headTop = Math.max(headTop, V[v * 3 + 1]);
+  const skullTri = tris.map((t) => (V[t[0] * 3 + 1] + V[t[1] * 3 + 1] + V[t[2] * 3 + 1]) / 3 > headTop - 0.75);
   const only = slot === 'feet' ? (t: number) => triPart[t] === FOOT || triPart[t] === LEG
+    : slot === 'hat' ? (t: number) => skullTri[t]
     : onHead ? () => true
     : slot === 'belt' ? (t: number) => triPart[t] === TORSO
+    : slot === 'neck' ? (t: number) => triPart[t] === TORSO || triPart[t] === NECK
+    : slot === 'pocket' ? (t: number) => triPart[t] === TORSO
+    : slot === 'necklace' ? (t: number) => triPart[t] === TORSO || triPart[t] === NECK
     : slot === 'bag' ? (t: number) => triPart[t] === TORSO || triPart[t] === NECK || triPart[t] === ARM
     : undefined;
   for (let i = 0; i < n; i++) {
@@ -302,6 +311,29 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   // straight whatever the jaw and neck below it do between bodies.
   const earTop = new Map<number, Vec>();
   if (slot === 'ears') for (let i = 0; i < n; i++) { const s = Math.sign(P[i * 3]), q = earTop.get(s); if (!q || P[i * 3 + 1] > q[1]) earTop.set(s, at(i)); }
+  // A bow tie (a neck piece under 10 cm tall) keeps its shape too: all of it follows the throat under its middle. Each
+  // point following the skin nearest it, the points of its wings would go each their own way between bodies, and
+  // its edges come out notched.
+  let bowAt: Vec | undefined;
+  if (slot === 'neck' && n) {
+    let y0 = Infinity, y1 = -Infinity; const C: Vec = [0, 0, 0];
+    for (let i = 0; i < n; i++) { y0 = Math.min(y0, P[i * 3 + 1]); y1 = Math.max(y1, P[i * 3 + 1]); for (let d = 0; d < 3; d++) C[d] += P[i * 3 + d] / n; }
+    if (y1 - y0 < 1) bowAt = C;
+  }
+  // A necklace's small pieces keep their shape: each one under 6 cm across (a link, a bead, a stone in its setting, a
+  // pendant) follows the skin under its middle, all of it, so its links stay round and a pendant flat on every body. A
+  // larger piece (a collar) follows the skin under each point, as cloth does, and keeps its points as made (see rest
+  // below), from which it moves evenly on other bodies.
+  let pieceAt: Map<number, Vec> | undefined;
+  if (slot === 'necklace' && n) {
+    const box = new Map<number, number[]>();
+    for (let i = 0; i < n; i++) {
+      const b = box.get(piece[i]) ?? box.set(piece[i], [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity, 0, 0, 0]).get(piece[i])!;
+      for (let d = 0; d < 3; d++) { b[d] = Math.min(b[d], P[i * 3 + d]); b[d + 3] = Math.max(b[d + 3], P[i * 3 + d]); b[d + 6] += P[i * 3 + d] / size.get(piece[i])!; }
+    }
+    pieceAt = new Map();
+    for (const [k, b] of box) if (Math.max(b[3] - b[0], b[4] - b[1], b[5] - b[2]) < 0.6) pieceAt.set(k, [b[6], b[7], b[8]]);
+  }
   // A watch's head keeps its shape too: the points round the one standing furthest off the wrist (the case, its lugs and
   // crown, and the strap as it leaves them) all follow the skin under that point, and further out each point eases
   // over a centimetre and a half to the skin under itself, so the strap stays joined to the lugs on every body.
@@ -330,6 +362,22 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
       return [T[0] + (own[0] - T[0]) * a, T[1] + (own[1] - T[1]) * a, T[2] + (own[2] - T[2]) * a];
     };
   }
+  // A hat's points standing more than 1.5 cm off the skull (a brim, a visor) follow the skull where they would rest if
+  // drawn in towards the head's middle until 1.5 cm off it: the skin nearest a point far out jumps between spots on the
+  // head from one point to the next, and on a head shaped unlike this one a brim would ripple there.
+  let hatTo: ((p: Vec) => Vec) | undefined;
+  if (slot === 'hat' && n) {
+    const H: Vec = [0, headTop - 0.9, 0];
+    let c = 0;
+    tris.forEach((t, k) => { if (skullTri[k]) for (const v of t) { H[0] += V[v * 3]; H[2] += V[v * 3 + 2]; c++; } });
+    H[0] /= c; H[2] /= c;
+    hatTo = (p) => {
+      const d = Math.sqrt(nearestTri(p, allow[0]).d) - 0.15, r = Math.hypot(p[0] - H[0], p[1] - H[1], p[2] - H[2]);
+      if (d <= 0 || r < 1e-6) return p;
+      const s = Math.max(0, r - d) / r;
+      return [H[0] + (p[0] - H[0]) * s, H[1] + (p[1] - H[1]) * s, H[2] + (p[2] - H[2]) * s];
+    };
+  }
   for (let i = 0; i < n; i++) {
     const p = at(i);
     // A shoe follows its foot's frame (see footFrame).
@@ -348,7 +396,7 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
       sx += P[j * 3]; sy += P[j * 3 + 1]; sz += P[j * 3 + 2]; c++;
     });
     const own: Vec = c ? [sx / c, sy / c, sz / c] : p;
-    const b = nearestTri(earTop.get(Math.sign(p[0])) ?? (wristTo ? wristTo(i, own) : own), wristAllow ?? allow[i]);
+    const b = nearestTri(bowAt ?? earTop.get(Math.sign(p[0])) ?? pieceAt?.get(piece[i]) ?? (wristTo ? wristTo(i, own) : hatTo ? hatTo(own) : own), wristAllow ?? allow[i]);
     const t = tris[b.t], [a, bb, cc] = t.map(vtx);
     for (let k = 0; k < 3; k++) { refs[i * 3 + k] = t[k]; weights[i * 3 + k] = b.w[k]; }
     for (let d = 0; d < 3; d++) offsets[i * 3 + d] = p[d] - (b.w[0] * a[d] + b.w[1] * bb[d] + b.w[2] * cc[d]);
@@ -538,8 +586,9 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   // Shoes keep their size by the foot's (its width, height and length), as MakeHuman's own shoes do; cloth by the hips
   // and torso.
   // Jewellery keeps its shape: one scale for all three axes (by the hips and torso a round case would come out oval),
-  // the wrist's girth for wristwear (across the forearm by the piece, at its widest), the head's width for earrings.
-  const jewellery = slot === 'wrist' || slot === 'ears';
+  // the wrist's girth for wristwear (across the forearm by the piece, at its widest), the head's width for earrings,
+  // the neck's at its base for a necklace.
+  const jewellery = slot === 'wrist' || slot === 'ears' || slot === 'necklace';
   const scale = jewellery ? [null, null, null]
     : (feet?.refs ?? SCALE_REFS).map(([a, b, d]) => [a, b, Math.abs(V[a * 3 + d] - V[b * 3 + d])] as [number, number, number]);
   let uniform: [number, number, number] | undefined;
@@ -552,6 +601,11 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
       const el = joint('lowerarm01.L____head'), wj = joint('wrist.L____head'), ax = sub(wj, el), al = Math.hypot(...ax);
       const along = (q: Vec) => dot(sub(q, el), ax) / al, at0 = along([cx, cy, cz]);
       for (let v = 0; v < onBody.length; v++) if (onBody[v] && regions[v] === REGION.lowerarm && V[v * 3] > 0 && Math.abs(along(vtx(v)) - at0) < 0.06) ids.push(v);
+    } else if (slot === 'necklace') {
+      // (the neck's skin within 2 cm of its lowest point)
+      let y0 = Infinity;
+      for (let v = 0; v < onBody.length; v++) if (onBody[v] && regions[v] === REGION.neck) y0 = Math.min(y0, V[v * 3 + 1]);
+      for (let v = 0; v < onBody.length; v++) if (onBody[v] && regions[v] === REGION.neck && V[v * 3 + 1] < y0 + 0.2) ids.push(v);
     } else for (let v = 0; v < onBody.length; v++) if (onBody[v] && regions[v] === REGION.head) ids.push(v);
     let best: [number, number, number] | undefined;
     for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) {
@@ -566,8 +620,9 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
       refs, weights, offsets,
       faceSizes: mesh.faceSizes, faceVerts: mesh.faceVerts, faceUVs: mesh.faceUVs, uvs: mesh.uvs,
       deleteVerts: Uint32Array.from(hidden),
-      // A bag worn on the body keeps its shape on every body: its points as made (decimetres, on the reference body).
-      ...(slot === 'bag' ? { rest: Float32Array.from(P) } : {}),
+      // A bag worn on the body, and a pocket square, keep their shape on every body: their points as made (decimetres,
+      // on the reference body). So does a necklace with a large piece (a collar), which moves from there evenly.
+      ...(slot === 'bag' || slot === 'pocket' || (pieceAt && pieceAt.size < new Set(piece).size) ? { rest: Float32Array.from(P) } : {}),
     },
     hidden: hidden.length,
     reach: reach * 10,

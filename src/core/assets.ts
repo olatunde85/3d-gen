@@ -22,6 +22,11 @@ export interface AssetMaterial {
   average?: string;
   alpha: 'opaque' | 'mask' | 'blend';
   doubleSided: boolean;
+  /**
+   * Sewn garments: how much of the light their inside takes (0–1; half when absent). A tailored jacket's is 1: what shows
+   * of its inside, round the back of the neck, is where its collar would turn over.
+   */
+  inside?: number;
 }
 
 export interface BaseMeta {
@@ -109,6 +114,10 @@ export interface CatalogItem {
   states?: SewnStates;
   /** A sewn bottom that is a skirt (see garments/sewn). */
   skirt?: boolean;
+  /** A sewn outer layer with cuffs the shirt's under it show past (a sweater over a shirt): its own cuffs end short of
+   * the wrist, so the sleeve under it stays past them and is drawn in under them just inside; the shirt's collar shows
+   * above its neckline and the shirt stays tucked in just inside it (see sewn-fit hideUnder). */
+  cuffsShow?: boolean;
 }
 
 export interface Slider {
