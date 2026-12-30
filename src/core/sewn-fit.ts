@@ -651,12 +651,43 @@ export function intoWaistband(P: Float32Array, bottom: Float32Array, over: Float
     const d = Math.hypot(Q[i] - cx, Q[i + 2] - cz);
     if (d > Math.max(out[0][a], out[1][a], out[2][a]) + 0.005) hang[a] = Math.min(hang[a], d);
   }
+  // A top worn out may lie so close over the waistband that it is not told above: it is still worn out where, below the
+  // belt, its cloth lies outside the bottom's (a tucked top lies inside it there); the belt then goes in under it.
+  const below = new Float64Array(A).fill(-Infinity), topBelow = new Float64Array(A).fill(-Infinity);
+  const under = (y: number, a: number) => y < lo[a] - 0.05 && y > lo[a] - 0.5;
+  for (let i = 0; i < bottom.length; i += 3) {
+    if (loop[i / 3]) continue;
+    const a = bin(bottom[i], bottom[i + 2]);
+    if (under(bottom[i + 1], a)) below[a] = Math.max(below[a], Math.hypot(bottom[i] - cx, bottom[i + 2] - cz));
+  }
+  for (const Q of over) for (let i = 0; i < Q.length; i += 3) {
+    const a = bin(Q[i], Q[i + 2]);
+    if (under(Q[i + 1], a)) topBelow[a] = Math.max(topBelow[a], Math.hypot(Q[i] - cx, Q[i + 2] - cz));
+  }
+  for (let a = 0; a < A; a++)
+    if (!Number.isFinite(hang[a]) && Number.isFinite(below[a]) && topBelow[a] > below[a] - 0.005) hang[a] = Math.max(out[0][a], out[1][a], out[2][a]) + 0.01;
+  // Under such a top, each belt point also keeps under the top's own nearest cloth (within 2 cm round it), as the top
+  // dips between the directions read above.
+  const G = 0.2, grid = new Map<string, number[]>(), gk = (x: number, y: number, z: number) => `${Math.floor(x / G)},${Math.floor(y / G)},${Math.floor(z / G)}`;
+  for (const Q of over) for (let i = 0; i < Q.length; i += 3) {
+    const a = bin(Q[i], Q[i + 2]);
+    if (!Number.isFinite(hang[a]) || Q[i + 1] < lo[a] - 0.3 || Q[i + 1] > hi[a] + 0.3) continue;
+    const k = gk(Q[i], Q[i + 1], Q[i + 2]); (grid.get(k) ?? grid.set(k, []).get(k)!).push(Math.hypot(Q[i] - cx, Q[i + 2] - cz), Q[i], Q[i + 1], Q[i + 2]);
+  }
+  const nearTop = (x: number, y: number, z: number) => {
+    let m = Infinity; const gx = Math.floor(x / G), gy = Math.floor(y / G), gz = Math.floor(z / G);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+      const c = grid.get(`${gx + dx},${gy + dy},${gz + dz}`); if (!c) continue;
+      for (let j = 0; j < c.length; j += 4) if (Math.hypot(c[j + 1] - x, c[j + 3] - z) < G && Math.abs(c[j + 2] - y) < G) m = Math.min(m, c[j]);
+    }
+    return m;
+  };
   for (let i = 0; i < n; i++) {
     const x = P[i * 3], z = P[i * 3 + 2], d = Math.hypot(x - cx, z - cz);
     if (d < 1e-6) continue;
     const a = bin(x, z), t = level(P[i * 3 + 1], x, z), k = t < 0.5 ? 0 : 1, f0 = (t - T[k]) / 0.5;
     let want = d + at(shift[k], x, z) * (1 - f0) + at(shift[k + 1], x, z) * f0;
-    if (Number.isFinite(hang[a])) want = Math.min(want, hang[a] - 0.03);
+    if (Number.isFinite(hang[a])) want = Math.min(want, hang[a] - 0.06, nearTop(x, P[i * 3 + 1], z) - 0.06);
     P[i * 3] = cx + ((x - cx) * want) / d;
     P[i * 3 + 2] = cz + ((z - cz) * want) / d;
   }
@@ -671,7 +702,7 @@ export function intoWaistband(P: Float32Array, bottom: Float32Array, over: Float
   for (let i = 0; i < bottom.length; i += 3) {
     if (!loop[i / 3]) continue;
     // (and under a top worn out over them, like the belt)
-    const x = bottom[i], z = bottom[i + 2], d = Math.hypot(x - cx, z - cz), a = bin(x, z), want = Math.min(strap[fine(x, z)] + 0.015, Number.isFinite(hang[a]) ? hang[a] - 0.03 : Infinity);
+    const x = bottom[i], z = bottom[i + 2], d = Math.hypot(x - cx, z - cz), a = bin(x, z), want = Math.min(strap[fine(x, z)] + 0.015, Number.isFinite(hang[a]) ? hang[a] - 0.06 : Infinity);
     if (!(want > d) || bottom[i + 1] < lo[a] - 0.02 || bottom[i + 1] > hi[a] + 0.02) continue;
     // standing full across the middle, easing down to its sewn ends
     const r = d + (want - d) * Math.min(1, loop[i / 3] / 160);
