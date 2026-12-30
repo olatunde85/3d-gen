@@ -36,6 +36,8 @@ import { GLASSES, HATS, BAGS, JEWELLERY, applyGlasses, applyHat, glassesOf, hatO
 
 const SLOT_NAMES: Record<Slot, string> = { top: 'Top', jacket: 'Layer', bottom: 'Bottom', shoes: 'Shoes' };
 const SLOTS: Slot[] = ['top', 'jacket', 'bottom', 'shoes'];
+/** The shirts a tie goes under, worn buttoned at the collar. */
+const TIE_TOPS = new Set(['dress-shirt', 'tux-shirt', 'oxford-dress-shirt']);
 /** A way of wearing that turns on and off: its group's title and the card names for off and on. */
 const TOGGLES: [WearState, string, string, string][] = [['open', 'Front', 'Closed', 'Open'], ['rolled', 'Sleeves', 'Down', 'Rolled'], ['long', 'Sleeves', 'Short', 'Long'], ['cuffed', 'Hems', 'Plain', 'Cuffed'], ['buttoned', 'Collar', 'Unbuttoned', 'Buttoned'], ['unbuttoned', 'Collar', 'Buttoned', 'Unbuttoned']];
 /** Short names for the ways of wearing, under a piece's name. */
@@ -75,6 +77,8 @@ interface State {
   saved?: string;
   /** The muse last chosen for each wearer. */
   muses: Partial<Record<'women' | 'men', string>>;
+  /** Whether a suit's jacket and trousers worn together change colour together (off: they mix). */
+  matchSuit?: boolean;
 }
 const KEY = 'ara.style';
 const saved = (): Partial<State> => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { return {}; } };
@@ -111,7 +115,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History) {
   };
 
   /** Whether a top is worn buttoned at the collar, so a tie can go under it. */
-  const tieTop = (id: string) => piece(id)?.family === 'dress-shirt';
+  const tieTop = (id: string) => TIE_TOPS.has(piece(id)?.family ?? '');
   /** Whether a layer is a tailored jacket with a chest pocket, so a pocket square can go in it. */
   const squareJacket = (id: string) => piece(id)?.family === 'suit-jacket';
   // ── Changing pieces ──
@@ -125,6 +129,13 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History) {
     if (slot === 'bottom' && isDress()) patch.top = fallbackTop();
     const was = worn(slot);
     if (was !== 'none' && id !== 'none' && piece(was)?.family === piece(id)?.family && wear(was).length) patch.garmentStyles = { ...p().garmentStyles, [id]: { ...p().garmentStyles[id], wear: wear(was) } };
+    // a suit's other half worn with it (in any of its colours) changes to this colour with it, unless they mix
+    const other: Slot | undefined = slot === 'jacket' ? 'bottom' : slot === 'bottom' ? 'jacket' : undefined;
+    const pair = piece(id)?.pair;
+    if (other && pair && st.matchSuit !== false && was !== 'none' && piece(was)?.family === piece(id)?.family && piece(worn(other))?.family === piece(pair)?.family && worn(other) !== pair) {
+      patch[other] = pair;
+      if (wear(worn(other)).length) patch.garmentStyles = { ...(patch.garmentStyles ?? p().garmentStyles), [pair]: { ...p().garmentStyles[pair], wear: wear(worn(other)) } };
+    }
     return patch;
   };
   /** The states a piece can be worn in here: a top tucks only into a bottom. */
@@ -385,20 +396,22 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History) {
     return strip(`cards lines${lines}`, vs.map((v) => card(v.label, v.patch, v.on)), 0.75, 8 + 14 * lines, 84, 54, h);
   };
 
-  /** The colours a slot's piece comes in, then the colours it can be dyed: one row of swatches, worn at once. */
+  /** The colours a slot's piece is made in: one row of swatches, worn at once (a colour dyed on it before comes off). */
   const colours = (slot: Slot, titled = true): HTMLElement | undefined => {
     const id = worn(slot), pc = piece(id), fam = family(id);
-    if (id === 'none' || !pc || slot === 'shoes' || (fam.length < 2 && !pc.dye)) return undefined;
+    if (id === 'none' || !pc || slot === 'shoes' || fam.length < 2) return undefined;
     const sw = (name: string, hex: string | undefined, on: boolean, patch: Partial<HumanParams>) => {
       const b = el('button', { className: `sw${on ? ' on' : ''}`, title: name, ariaLabel: name, style: `background:${hex ?? '#888'}` });
       b.addEventListener('click', () => { if (!on) change(patch); });
       return b;
     };
-    const made = new Set(fam.map((x) => x.colour?.toLowerCase()));
     const row = el('div', { className: 'swatches' },
-      ...fam.map((x) => sw(`${x.colour ?? x.id} (as made)`, x.hex, x.id === id && !dyeOf(id), { ...putPatch(slot, x.id), ...(x.id === id ? dyePatch(id, undefined) : {}) })),
-      ...(pc.dye ? [el('i', { className: 'sep' }), ...DYES.filter(([n]) => !made.has(n.toLowerCase())).map(([n, hex]) => sw(n, hex, dyeOf(id) === hex, dyePatch(id, hex)))] : []));
-    return el('div', { className: 'crow' }, gtitle(titled ? pc.name : 'Colourway', colourOf(id) ?? ''), row);
+      ...fam.map((x) => sw(x.colour ?? x.id, x.hex, x.id === id && !dyeOf(id), { ...putPatch(slot, x.id), ...(x.id === id ? dyePatch(id, undefined) : {}) })));
+    // a suit's halves worn together: whether a colour changes both or they mix, shown once on the jacket's row
+    const both = slot === 'jacket' && !!pc.pair && piece(worn('bottom'))?.family === piece(pc.pair)?.family;
+    const match = both ? el('button', { className: `chipb match${st.matchSuit !== false ? ' on' : ''}`, textContent: 'Matching suit', title: 'A colour changes the jacket and trousers together', ariaPressed: String(st.matchSuit !== false) }) : undefined;
+    match?.addEventListener('click', () => { st.matchSuit = st.matchSuit === false; save(); renderPanel(); });
+    return el('div', { className: 'crow' }, gtitle(titled ? pc.name : 'Colourway', colourOf(id) ?? ''), row, ...(match ? [match] : []));
   };
   /** The pieces a slot can be swapped for, one per family (a layer can also come off). */
   const swapTiles = (slot: Slot) => {

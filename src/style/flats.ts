@@ -17,10 +17,10 @@ interface Dress { hex: string; sleeve: Sleeve; collar: boolean }
 export interface Flat { top?: Top; layer?: Layer; bottom?: Bottom; dress?: Dress }
 
 const TANKS = new Set(['rib-tank', 'scoop-tank', 'mock-tank', 'shell-top', 'one-shoulder', 'one-shoulder-crop', 'tie-front-top', 'sleeveless-hoodie']);
-const SHIRTS = new Set(['oxford', 'camp', 'camp-studio', 'crochet-shirt', 'stripe-shirt', 'overshirt', 'trucker', 'dress-shirt', 'stripe-dress-shirt']);
+const SHIRTS = new Set(['oxford', 'camp', 'camp-studio', 'crochet-shirt', 'stripe-shirt', 'overshirt', 'trucker', 'dress-shirt', 'stripe-dress-shirt', 'tux-shirt', 'oxford-dress-shirt']);
 /** Knits pulled on over the head, drawn closed with a crew neck when worn as the layer. */
 const SWEATERS = new Set(['cable-crew', 'rib-turtleneck']);
-const LONG = new Set(['oxford', 'hoodie', 'trucker', 'anorak', 'racer', 'varsity', 'dress-shirt', 'stripe-dress-shirt', 'cable-crew', 'rib-turtleneck', 'suit-jacket']);
+const LONG = new Set(['oxford', 'hoodie', 'trucker', 'anorak', 'racer', 'varsity', 'dress-shirt', 'stripe-dress-shirt', 'tux-shirt', 'oxford-dress-shirt', 'cable-crew', 'rib-turtleneck', 'suit-jacket']);
 const WIDE = /wide|barrel|cargo|pleat$|suit|track|carpenter|utility/;
 
 /** What a card draws for these clothes: the pieces worn and how. */

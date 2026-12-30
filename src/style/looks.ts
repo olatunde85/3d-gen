@@ -56,6 +56,9 @@ export interface PieceNote {
   kind: 'Tops' | 'Layers' | 'Bottoms' | 'Dresses' | 'Underwear';
   /** How long its sleeves are cut (tops, layers and dresses with sleeves), for the cards' flats. */
   sleeve?: 'short' | 'long';
+  /** The other half of a suit in the same cloth (a jacket's trousers, the trousers' jacket): another colour of one
+   * puts the other on in that colour too, while the two are worn together. */
+  pair?: string;
 }
 
 export type Slot = 'top' | 'jacket' | 'bottom' | 'shoes';
@@ -77,6 +80,8 @@ export interface Piece {
   underwear: boolean;
   /** How long its sleeves are cut, where the wardrobe notes say. */
   sleeve?: 'short' | 'long';
+  /** The other half of its suit, where the wardrobe notes say. */
+  pair?: string;
   picture?: string;
 }
 
@@ -128,7 +133,7 @@ export async function loadWardrobe(assetsUrl: string, cat: Catalog): Promise<War
     if (noted && !n) continue;
     pieces.push({
       id: o.id, slot: o.slot === 'outer' ? 'jacket' : o.slot === 'dress' ? 'top' : o.slot, name: n?.name ?? o.name, colour: n?.colour, hex: n?.hex ?? o.material?.average,
-      family: n?.family ?? o.id, wearer: n?.wearer ?? 'all', dress: o.slot === 'dress', states: n?.kind === 'Underwear' ? [] : sewnStates(o.id), dye: !!o.material?.dye && o.material.dye !== o.material.diffuse, underwear: n?.kind === 'Underwear', sleeve: n?.sleeve, picture: noted ? `${assetsUrl}style/piece_${o.id}.jpg` : undefined,
+      family: n?.family ?? o.id, wearer: n?.wearer ?? 'all', dress: o.slot === 'dress', states: n?.kind === 'Underwear' ? [] : sewnStates(o.id), dye: !!o.material?.dye && o.material.dye !== o.material.diffuse, underwear: n?.kind === 'Underwear', sleeve: n?.sleeve, pair: n?.pair, picture: noted ? `${assetsUrl}style/piece_${o.id}.jpg` : undefined,
     });
   }
   // Only Ara's own shoes: the older catalog pairs stay out of Ara Style.
