@@ -193,11 +193,13 @@ function edgesInward(m: PolyMesh, r: number, b: BodyFrame, wristOnly = false) {
   const cuff = Uint8Array.from(pts, (i) => (nearM[i] >= 0 && ARMS.includes(b.regions[nearM[i]]) ? 1 : 0));
   // A long sleeve's: on the forearm or the hand.
   const wrist = Uint8Array.from(pts, (i) => (nearM[i] >= 0 && (b.regions[nearM[i]] === REGION.lowerarm || b.regions[nearM[i]] === REGION.hand) ? 1 : 0));
-  return (x: number, y: number, z: number): { at: [number, number, number]; inward: [number, number, number]; off: number; cuff: boolean; wrist: boolean; upright: number } | undefined => {
+  const near = (x: number, y: number, z: number): { at: [number, number, number]; inward: [number, number, number]; off: number; cuff: boolean; wrist: boolean; upright: number } | undefined => {
     let best = -1, bd = Infinity;
     inE(x, y, z, (k, d) => { if (d < bd) { bd = d; best = k; } });
     return best < 0 ? undefined : { at: [E[best * 3], E[best * 3 + 1], E[best * 3 + 2]], inward: [dir[best * 3], dir[best * 3 + 1], dir[best * 3 + 2]], off: offE[best], cuff: !!cuff[best], wrist: !!wrist[best], upright: upright[best] };
   };
+  // (its points, for finding the hem: an edge round the trunk with the cloth leading up from it)
+  return Object.assign(near, { pts, E, dir, cuff, upright });
 }
 
 /**
@@ -275,8 +277,44 @@ export function outerCover(outer: PolyMesh, b: BodyFrame, turned?: Uint8Array) {
   for (let v = 0; v < off.length; v++) if (!COVERABLE.includes(b.regions[v])) off[v] = -Infinity;
   let neck = Infinity;
   for (let v = 0; v < b.regions.length; v++) if (b.regions[v] === REGION.neck) neck = Math.min(neck, b.coords[v * 3 + 1]);
-  const P = outer.positions;
-  return { off, P, near: bodyUnder(P, b), around: cloud(P, 0.5), far: cloud(P, 1.5), ray: faceRay(outer), edge: edgesInward(outer, 0.4, b), wide: edgesInward(outer, 0.8, b), cuffs: edgesInward(outer, 1.2, b, true), neck: neck - 0.4, lapels };
+  const P = outer.positions, near = bodyUnder(P, b);
+  // Its hem round the trunk, for keeping what hangs below it (hideUnder): in each of 96 directions about its centre,
+  // the lowest of its cloth over the trunk within 5 cm of the skin. Not a sleeve's end hanging beside the hips: the
+  // cloth reached along the faces from a cuff's edge without going over 20 cm from where it set out.
+  const edge = edgesInward(outer, 0.4, b);
+  const sleeveEnd = new Uint8Array(near.length);
+  {
+    const adj: number[][] = Array.from({ length: near.length }, () => []);
+    for (let f = 0, c = 0; f < outer.faceSizes.length; c += outer.faceSizes[f], f++)
+      for (let k = 0; k < outer.faceSizes[f]; k++) {
+        const u = outer.faceVerts[c + k], w = outer.faceVerts[c + ((k + 1) % outer.faceSizes[f])];
+        adj[u].push(w); adj[w].push(u);
+      }
+    const from = new Int32Array(near.length).fill(-1), queue: number[] = [];
+    edge.pts.forEach((i, k) => { if (edge.cuff[k] && from[i] < 0) { from[i] = i; sleeveEnd[i] = 1; queue.push(i); } });
+    for (let q = 0; q < queue.length; q++) {
+      const i = queue[q], o = from[i];
+      for (const j of adj[i]) {
+        if (from[j] >= 0 || Math.hypot(P[j * 3] - P[o * 3], P[j * 3 + 1] - P[o * 3 + 1], P[j * 3 + 2] - P[o * 3 + 2]) > 2) continue;
+        from[j] = o; sleeveEnd[j] = 1; queue.push(j);
+      }
+    }
+  }
+  const A = 96, low = new Float32Array(A).fill(-Infinity);
+  let cx = 0, cz = 0, n = 0;
+  for (let i = 0; i < near.length; i++) if (near[i] >= 0 && !ARMS.includes(b.regions[near[i]])) { cx += P[i * 3]; cz += P[i * 3 + 2]; n++; }
+  cx /= n || 1; cz /= n || 1;
+  {
+    const lo = new Float32Array(A).fill(Infinity);
+    for (let i = 0; i < near.length; i++) {
+      const u = near[i];
+      if (u < 0 || sleeveEnd[i] || ARMS.includes(b.regions[u]) || Math.hypot(P[i * 3] - b.coords[u * 3], P[i * 3 + 1] - b.coords[u * 3 + 1], P[i * 3 + 2] - b.coords[u * 3 + 2]) > 0.5) continue;
+      const q = ((Math.round((Math.atan2(P[i * 3 + 2] - cz, P[i * 3] - cx) / (2 * Math.PI)) * A) % A) + A) % A;
+      lo[q] = Math.min(lo[q], P[i * 3 + 1]);
+    }
+    for (let k = 0; k < A; k++) if (Number.isFinite(lo[k])) low[k] = lo[k];
+  }
+  return { off, P, near, low, cx, cz, around: cloud(P, 0.5), far: cloud(P, 1.5), ray: faceRay(outer), edge, wide: edgesInward(outer, 0.8, b), cuffs: edgesInward(outer, 1.2, b, true), neck: neck - 0.4, lapels };
 }
 
 /**
@@ -448,6 +486,22 @@ export function hideUnder(m: PolyMesh, cover: ReturnType<typeof outerCover> & { 
       if (front ? pastFront > 0.4 && along(i, v, 0, 1) : under) hidden[i] = 1;
     }
     if (!hidden[i] && y > cover.neck && N[v * 3 + 2] < 0.2 && (b.regions[v] === REGION.neck || b.regions[v] === REGION.torso) && inCone(i, v)) hidden[i] = 1;
+  }
+  // Cloth below the outer's hem (its lowest cloth round the trunk in that direction, `low`), more than 3 mm, on a top
+  // that hangs on over 2 cm below the hem there (a tank longer than a cropped jacket): nothing covers it, though skin under the
+  // outer's band, drawn in, may be the skin under it too. It stays, or it would leave a strip of holes under the hem.
+  {
+    const A = cover.low.length, lowest = new Float32Array(A).fill(Infinity);
+    const bin = (i: number) => ((Math.round((Math.atan2(P[i * 3 + 2] - cover.cz, P[i * 3] - cover.cx) / (2 * Math.PI)) * A) % A) + A) % A;
+    const trunk = (i: number) => near[i] >= 0 && !ARMS.includes(b.regions[near[i]]);
+    for (let i = 0; i < near.length; i++) if (trunk(i)) lowest[bin(i)] = Math.min(lowest[bin(i)], P[i * 3 + 1]);
+    for (let i = 0; i < near.length; i++) {
+      if (!hidden[i] || !trunk(i)) continue;
+      const k = bin(i), y = P[i * 3 + 1];
+      if (lowest[k] >= cover.low[k] - 0.2) continue;
+      if (y < cover.low[k] - 0.03) hidden[i] = through[i] = 0;
+      else if (y < cover.low[k] + 0.1) through[i] = 0;
+    }
   }
   if (!hidden.some(Boolean)) return m;
   // A collar (a separate part of a generated top) goes whole once a third of it would, or stays as it is.
