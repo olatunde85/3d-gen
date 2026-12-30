@@ -642,13 +642,14 @@ export function intoWaistband(P: Float32Array, bottom: Float32Array, over: Float
   if (!out.every((v) => round(v, 2)) || !own.every((v) => round(v, 1))) return false;
   const shift = T.map((_, k) => { const v = new Float64Array(A); for (let a = 0; a < A; a++) v[a] = out[k][a] + gap - own[k][a]; round(v, 3); return v; });
   // A top hanging over the bottom across the belt's height: the belt stays under it. It is told by its cloth outside
-  // the belt's lower part, as a top tucked in bulges only over the waistband's top edge.
+  // the belt's lower three quarters (a curved shirttail rises at the sides, so it may cover only the belt's upper part
+  // there), as a top tucked in bulges only over the waistband's top edge.
   const hang = new Float64Array(A).fill(Infinity);
   for (const Q of over) for (let i = 0; i < Q.length; i += 3) {
     const a = bin(Q[i], Q[i + 2]);
-    if (!(Q[i + 1] > lo[a] - 0.05 && Q[i + 1] < lo[a] + 0.4 * (hi[a] - lo[a]))) continue;
+    if (!(Q[i + 1] > lo[a] - 0.05 && Q[i + 1] < hi[a])) continue;
     const d = Math.hypot(Q[i] - cx, Q[i + 2] - cz);
-    if (d > Math.max(out[0][a], out[1][a], out[2][a]) + 0.02) hang[a] = Math.min(hang[a], d);
+    if (d > Math.max(out[0][a], out[1][a], out[2][a]) + 0.005) hang[a] = Math.min(hang[a], d);
   }
   for (let i = 0; i < n; i++) {
     const x = P[i * 3], z = P[i * 3 + 2], d = Math.hypot(x - cx, z - cz);
@@ -669,7 +670,8 @@ export function intoWaistband(P: Float32Array, bottom: Float32Array, over: Float
   const strap = Float64Array.from(face, (_, f) => { const w: number[] = []; for (let d = -6; d <= 6; d++) { const r = face[(f + d + F) % F]; if (Number.isFinite(r)) w.push(r); } w.sort((x, y) => x - y); return w.length ? w[w.length >> 1] : NaN; });
   for (let i = 0; i < bottom.length; i += 3) {
     if (!loop[i / 3]) continue;
-    const x = bottom[i], z = bottom[i + 2], d = Math.hypot(x - cx, z - cz), a = bin(x, z), want = strap[fine(x, z)] + 0.015;
+    // (and under a top worn out over them, like the belt)
+    const x = bottom[i], z = bottom[i + 2], d = Math.hypot(x - cx, z - cz), a = bin(x, z), want = Math.min(strap[fine(x, z)] + 0.015, Number.isFinite(hang[a]) ? hang[a] - 0.03 : Infinity);
     if (!(want > d) || bottom[i + 1] < lo[a] - 0.02 || bottom[i + 1] > hi[a] + 0.02) continue;
     // standing full across the middle, easing down to its sewn ends
     const r = d + (want - d) * Math.min(1, loop[i / 3] / 160);
