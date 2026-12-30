@@ -1352,6 +1352,20 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       const lastBtn = btn?.length ? Math.min(...btn) : undefined, firstBtn = btn?.length ? Math.max(...btn) : undefined;
       const under = cover ? underJacket(m, cover.shown ?? cover.outer, lastBtn === undefined || firstBtn === undefined ? undefined : [firstBtn, lastBtn + 0.2]) : undefined;
       if (m.skin && topMesh.skin) m = { ...m, skin: followLayer(m, m.skin, { positions: topMesh.positions, skin: topMesh.skin }) };
+      // A bow tie (under 10 cm tall) moves as one piece, as the shirt at its knot does: each point moving as the cloth
+      // nearest it, its wings over the collar's points and over the band would part as the body moves
+      if (m.skin) {
+        const P = m.positions, n = P.length / 3;
+        let y0 = Infinity, y1 = -Infinity, cx = 0, cy = 0, cz = 0;
+        for (let i = 0; i < n; i++) { y0 = Math.min(y0, P[i * 3 + 1]); y1 = Math.max(y1, P[i * 3 + 1]); cx += P[i * 3] / n; cy += P[i * 3 + 1] / n; cz += P[i * 3 + 2] / n; }
+        if (y1 - y0 < 1) {
+          let k = 0, best = Infinity;
+          for (let i = 0; i < n; i++) { const d = Math.hypot(P[i * 3] - cx, P[i * 3 + 1] - cy, P[i * 3 + 2] - cz); if (d < best) { best = d; k = i; } }
+          const j = Uint16Array.from(m.skin.j), w = Float32Array.from(m.skin.w);
+          for (let i = 0; i < n; i++) for (let q = 0; q < 4; q++) { j[i * 4 + q] = j[k * 4 + q]; w[i * 4 + q] = w[k * 4 + q]; }
+          m = { ...m, skin: { j, w } };
+        }
+      }
       // where the jacket's front lies over it, down by the buttons (within 5 cm of the last), it moves as the jacket
       // does (as the shirt, the pose would bring it through the front's edge below them); higher up, by the V, it
       // stays with the shirt it lies on
@@ -2409,9 +2423,25 @@ function onShirt(tie: PolyMesh, shirt: PolyMesh) {
     const nz = (P[b * 3] - P[a * 3]) * (P[d * 3 + 1] - P[a * 3 + 1]) - (P[b * 3 + 1] - P[a * 3 + 1]) * (P[d * 3] - P[a * 3]);
     for (let k = 0; k < tie.faceSizes[f]; k++) out[tie.faceVerts[c + k]] += nz;
   }
-  let y1 = -Infinity;
-  for (let i = 1; i < P.length; i += 3) y1 = Math.max(y1, P[i]);
+  let y1 = -Infinity, y0 = Infinity;
+  for (let i = 1; i < P.length; i += 3) { y1 = Math.max(y1, P[i]); y0 = Math.min(y0, P[i]); }
   const top = y1, zs = zHits(shirt, P);
+  if (y1 - y0 < 1) {
+    // A short piece (a bow tie, under 10 cm tall) lies over the collar, its points included: it moves out by a smooth
+    // curve across it, far enough everywhere that all of it clears the shirt, so it keeps its shape. (Each 2 mm slice
+    // across needs some move; the curve is the least that is at least each slice's need, falling away from it no
+    // faster than 1 mm over 1 cm, squared: a stepped move would show as notches along its edges.)
+    const B = 0.02, need = new Map<number, number>();
+    for (let i = 0; i < P.length; i += 3) {
+      const hits = zs(P[i], P[i + 1]);
+      if (!hits.length) continue;
+      const b = Math.round(P[i] / B);
+      need.set(b, Math.max(need.get(b) ?? 0, hits[0] + GAP - P[i + 2]));
+    }
+    const K = 1, dz = (x: number) => { let m = 0; for (const [b, v] of need) m = Math.max(m, v - K * (x - b * B) ** 2); return m; };
+    for (let i = 0; i < P.length; i += 3) P[i + 2] += dz(P[i]);
+    return;
+  }
   const n = P.length / 3, open = new Uint8Array(n), edge: number[] = [], base = new Float32Array(n).fill(-Infinity);
   const z0 = Float32Array.from({ length: n }, (_, v) => P[v * 3 + 2]), req = new Float32Array(n).fill(-Infinity);
   for (let i = 0; i < P.length; i += 3) {

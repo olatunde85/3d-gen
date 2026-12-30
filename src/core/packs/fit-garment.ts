@@ -310,6 +310,15 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   // straight whatever the jaw and neck below it do between bodies.
   const earTop = new Map<number, Vec>();
   if (slot === 'ears') for (let i = 0; i < n; i++) { const s = Math.sign(P[i * 3]), q = earTop.get(s); if (!q || P[i * 3 + 1] > q[1]) earTop.set(s, at(i)); }
+  // A bow tie (a neck piece under 10 cm tall) keeps its shape too: all of it follows the throat under its middle. Each
+  // point following the skin nearest it, the points of its wings would go each their own way between bodies, and
+  // its edges come out notched.
+  let bowAt: Vec | undefined;
+  if (slot === 'neck' && n) {
+    let y0 = Infinity, y1 = -Infinity; const C: Vec = [0, 0, 0];
+    for (let i = 0; i < n; i++) { y0 = Math.min(y0, P[i * 3 + 1]); y1 = Math.max(y1, P[i * 3 + 1]); for (let d = 0; d < 3; d++) C[d] += P[i * 3 + d] / n; }
+    if (y1 - y0 < 1) bowAt = C;
+  }
   // A watch's head keeps its shape too: the points round the one standing furthest off the wrist (the case, its lugs and
   // crown, and the strap as it leaves them) all follow the skin under that point, and further out each point eases
   // over a centimetre and a half to the skin under itself, so the strap stays joined to the lugs on every body.
@@ -372,7 +381,7 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
       sx += P[j * 3]; sy += P[j * 3 + 1]; sz += P[j * 3 + 2]; c++;
     });
     const own: Vec = c ? [sx / c, sy / c, sz / c] : p;
-    const b = nearestTri(earTop.get(Math.sign(p[0])) ?? (wristTo ? wristTo(i, own) : hatTo ? hatTo(own) : own), wristAllow ?? allow[i]);
+    const b = nearestTri(bowAt ?? earTop.get(Math.sign(p[0])) ?? (wristTo ? wristTo(i, own) : hatTo ? hatTo(own) : own), wristAllow ?? allow[i]);
     const t = tris[b.t], [a, bb, cc] = t.map(vtx);
     for (let k = 0; k < 3; k++) { refs[i * 3 + k] = t[k]; weights[i * 3 + k] = b.w[k]; }
     for (let d = 0; d < 3; d++) offsets[i * 3 + d] = p[d] - (b.w[0] * a[d] + b.w[1] * bb[d] + b.w[2] * cc[d]);
