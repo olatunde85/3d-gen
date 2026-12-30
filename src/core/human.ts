@@ -1380,18 +1380,18 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     else if (slot === 'necklace') {
       // It rests on the skin as made. Over a top or a dress it lies on the cloth, moved out over it as an outer layer is
       // over what it is worn on: each of its small pieces (a link, a bead, a stone, the pendant) as one, by the move
-      // of its middle, so it keeps its shape, and then moving as the cloth under it does. Round the neck, where a
-      // collar or a high neckline stands over it (a piece there would move out more than 8 mm), it goes under the
-      // cloth instead, hidden there; under a shirt worn with a tie (buttoned to the collar) all of it the shirt covers
-      // is hidden. An outer layer closed over its front (a sweater) it lies on too; under one open there (a jacket) it
-      // is hidden where the outer covers it.
+      // of its middle, so it keeps its shape, and then moving as the cloth under it does; round the neck it lies over
+      // the neckband. Under a shirt worn with a tie (buttoned to the collar) all of it the shirt covers is hidden. An
+      // outer layer closed over its front (a sweater) it lies on too; under one open there (a jacket) it is hidden
+      // where the outer covers it.
       const P = m.positions, n = P.length / 3, grid = frame().grid, near = new Int32Array(n);
       for (let i = 0; i < n; i++) near[i] = grid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v ?? -1;
       const cloth = [...dressed, ...gparts.filter((g) => g.top).map((g) => g.mesh.positions)];
       const piece = meshPieces(n, m.faceSizes, m.faceVerts);
       // A large piece (a collar, 6 cm across or more), fitted point by point, would buckle where the skin under it moves
-      // unevenly from the body it was made on to this one, and ripple with the folds of cloth it is moved out over: each
-      // of its points moves as the piece's points within 2.5 cm of it do on average, both times.
+      // unevenly from the body it was made on to this one: each of its points moves as the piece's points within 2.5 cm
+      // of it do on average; so, over cloth, do its moves out over the cloth, and round a neckband standing up the neck
+      // it sits as a rigid ring does (see ringOut).
       const span = new Map<number, number[]>();
       for (let i = 0; i < n; i++) {
         const b = span.get(piece[i]) ?? span.set(piece[i], [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]).get(piece[i])!;
@@ -1413,7 +1413,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
         onOuter = !hideUnder(probe, cover.at, frame()).faceSizes.length;
         if (onOuter) { P.set(made); overInner(P, near, [...cloth, cover.outer.positions], frame(), 0.02); }
       }
-      if (wide.length) evenMove(made, P, wide, piece, 0.25);
+      if (wide.length && cloth.length) { evenMove(made, P, wide, piece, 0.25); ringOut(Float32Array.from(P), P, wide, onOuter ? [...cloth, cover!.outer.positions] : cloth); }
       const tied = !!topMesh && p.accessories.some((a) => packSlot(a) === 'neck');
       // each piece's box, its points' mean move and its middle
       const of = new Map<number, number[]>();
@@ -1426,8 +1426,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       for (const [k, b] of of) {
         const mv = [b[6] / b[12], b[7] / b[12], b[8] / b[12]], out = Math.hypot(...mv);
         if (large.has(k)) { for (let i = 0; i < n; i++) if (piece[i] === k && Math.hypot(P[i * 3] - made[i * 3], P[i * 3 + 1] - made[i * 3 + 1], P[i * 3 + 2] - made[i * 3 + 2]) > 0.005) over[i] = 1; continue; }
-        const v = grid.nearest([b[9] / b[12], b[10] / b[12], b[11] / b[12]], 1)[0]?.v ?? -1;
-        const under = (tied && out > 0.005) || (out > 0.08 && v >= 0 && regions[v] === REGION.neck);
+        const under = tied && out > 0.005;
         for (let i = 0; i < n; i++) if (piece[i] === k) {
           if (under) hidden[i] = 1;
           else { for (let d = 0; d < 3; d++) P[i * 3 + d] = made[i * 3 + d] + mv[d]; if (out > 0.005) over[i] = 1; }
@@ -2593,6 +2592,40 @@ function evenMove(from: Float32Array, to: Float32Array, ids: number[], piece: Ui
     for (let d = 0; d < 3; d++) mv[o * 3 + d] = sum[d] / c;
   });
   ids.forEach((i, o) => { for (let d = 0; d < 3; d++) to[i * 3 + d] = from[i * 3 + d] + mv[o * 3 + d]; });
+}
+
+/**
+ * Points `ids` (a necklace's collar, at `from`) set at `to` round the cloth `inner` (points) worn under it: round the
+ * collar's middle, each part of it moved straight out from there, level, until 3 mm outside the cloth at its height
+ * (within 1.2 cm) that lies inside it or less than 1 cm out from it (not the shoulders it rests on), as far as the cloth
+ * needs within 10 degrees of it, eased round the collar. So over a high neckline
+ * or a turtleneck the collar sits round the neckband whole, not pressed into it.
+ */
+function ringOut(from: Float32Array, to: Float32Array, ids: number[], inner: Float32Array[]): void {
+  let cx = 0, cz = 0, y0 = Infinity, y1 = -Infinity;
+  for (const i of ids) { cx += from[i * 3] / ids.length; cz += from[i * 3 + 2] / ids.length; y0 = Math.min(y0, from[i * 3 + 1]); y1 = Math.max(y1, from[i * 3 + 1]); }
+  const B = 72, bin = (x: number, z: number) => Math.floor((((Math.atan2(x - cx, z - cz) / (2 * Math.PI)) % 1) + 1) % 1 * B) % B;
+  const cells: number[][] = Array.from({ length: B }, () => []);
+  for (const Q of inner) for (let j = 0; j < Q.length; j += 3) {
+    const y = Q[j + 1];
+    if (y < y0 - 0.12 || y > y1 + 0.12) continue;
+    const r = Math.hypot(Q[j] - cx, Q[j + 2] - cz);
+    if (r < 3) cells[bin(Q[j], Q[j + 2])].push(y, r);
+  }
+  let need = new Float32Array(B);
+  for (const i of ids) {
+    const x = from[i * 3], y = from[i * 3 + 1], z = from[i * 3 + 2], r = Math.hypot(x - cx, z - cz), b = bin(x, z);
+    for (let k = -2; k <= 2; k++) {
+      const c = cells[(b + k + B) % B];
+      for (let m = 0; m < c.length; m += 2) if (Math.abs(c[m] - y) < 0.12 && c[m + 1] < r + 0.1) need[b] = Math.max(need[b], c[m + 1] + 0.03 - r);
+    }
+  }
+  for (let pass = 0; pass < 6; pass++) need = need.map((v, k) => Math.max(v, 0.5 * v + 0.25 * (need[(k + 1) % B] + need[(k + B - 1) % B])) * 0.5 + (0.5 * v + 0.25 * (need[(k + 1) % B] + need[(k + B - 1) % B])) * 0.5);
+  for (const i of ids) {
+    const x = from[i * 3], z = from[i * 3 + 2], r = Math.hypot(x - cx, z - cz) || 1;
+    const t = (((Math.atan2(x - cx, z - cz) / (2 * Math.PI)) % 1) + 1) % 1 * B - 0.5, k = Math.floor(t), f = t - k, d = need[(k + B) % B] * (1 - f) + need[(k + 1 + B) % B] * f;
+    to[i * 3] = x + ((x - cx) / r) * d; to[i * 3 + 1] = from[i * 3 + 1]; to[i * 3 + 2] = z + ((z - cz) / r) * d;
+  }
 }
 
 function sewnRest(px: Pack<ProxyMeta>, lib: AssetLibrary): Float32Array {
