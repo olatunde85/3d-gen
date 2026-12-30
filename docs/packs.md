@@ -122,7 +122,7 @@ Each garment in `pack.json`:
 | `id` | Its ID in the pack: lower-case letters, digits and underscores (the default comes from the file name) |
 | `name` | The name shown in the builder |
 | `tags` | Any of `Male`, `Female`, `Casual`, `Elegant`, `Sport`, `Work`, `Uniform`, `Historical`, `Dress`, `Swimwear`, `Sleepwear` |
-| `slot` | Where it is worn: `outfit` (the default), `top`, `bottom`, `outer`, `dress`, `feet`, `hat`, `glasses`, `bag`, `belt`, `neck`, `pocket`, `wrist` or `ears` (see [Garments by slot](#garments-by-slot)) |
+| `slot` | Where it is worn: `outfit` (the default), `top`, `bottom`, `outer`, `dress`, `feet`, `hat`, `glasses`, `bag`, `belt`, `neck`, `pocket`, `wrist`, `ears` or `necklace` (see [Garments by slot](#garments-by-slot)) |
 | `legs` | `true` for trousers and shorts: the crotch follows the groin as the legs part, and the legs are never held together like a skirt |
 | `skirt` | `true` for a bottom that is a skirt |
 | `hold` | For a bag: `"hand"` (the default) or `"body"` |
@@ -148,6 +148,7 @@ An outfit dresses the whole character, as Ara's full outfits do. The other slots
 | `glasses` | with the accessories | rigid on the head, at the eyes |
 | `ears` | with the accessories | earrings for both ears as one piece, rigid on the head |
 | `wrist` | with the accessories | a watch or bracelet made on the left wrist, rigid on the forearm there |
+| `necklace` | with the accessories, with or without a tie | a chain, a pendant or a collar, made resting round the neck of the reference body. Each of its small separate pieces (a link, a bead, a stone in its setting, a pendant) keeps its shape and moves with the skin under it; a larger piece (a collar) keeps its shape too, moving evenly from where it was made, and moves as one with the chest. Over a top or a dress it lies on the cloth, and over an outer layer closed at the front (a sweater); round the neck, where a collar or a high neckline stands over it, it goes under the cloth; under a shirt worn with a tie, and under an outer layer open at the front (a jacket), it is hidden where the cloth covers it |
 | `belt` | with the accessories | in the bottom's waistband, moving with it: raised or lowered round the waist so its top edge lies just under the waistband's, and laid round the bottom's outline there, over a tucked-in top and under one worn out. Without a bottom (an outfit, a dress), it goes round the cloth where it was made |
 | `neck` | with the accessories, over a top | a tie, made over a buttoned shirt with its collar closed, the knot under the collar's points and the blade on the shirt's front. It goes with the top worn, moving as the shirt's cloth round it moves, so the knot stays under the points on every body; with no sewn top on (a tee from the builder, an outfit, a dress), it isn't worn |
 | `pocket` | with the accessories, in an outer layer | a pocket square, made in a tailored jacket's chest pocket, its fold showing above the welt. It lies on the jacket's front where it was made and moves with the jacket; with no jacket on, or one whose front isn't there (an open or a short one), it isn't worn |
@@ -191,7 +192,7 @@ Read the source's terms before sharing a pack: some services let you use their a
 
 ### In the builder, Studio and Play
 
-**Add animations…** (at the top of the builder's animation browser, and under Studio's performance picker) opens the Packs window. Drop animation files or pack files into it, or open **Add a pack by its address** and paste one. Its animations then appear under the pack's name in the builder's animation browser and Export panel, and in Studio's performance picker and category menu. Its outfits appear in the builder's **Clothing** section, under "From" and the pack's name; **Outfit colour** tints them. Its tops, outer layers, bottoms and dresses join the **Top**, **Jacket** and **Bottom** lists, its shoes and hats follow Ara's own under **Footwear** and **Hat**, and its glasses, earrings, wristwear, belts and bags are ticked on under **Accessories**, "From packs".
+**Add animations…** (at the top of the builder's animation browser, and under Studio's performance picker) opens the Packs window. Drop animation files or pack files into it, or open **Add a pack by its address** and paste one. Its animations then appear under the pack's name in the builder's animation browser and Export panel, and in Studio's performance picker and category menu. Its outfits appear in the builder's **Clothing** section, under "From" and the pack's name; **Outfit colour** tints them. Its tops, outer layers, bottoms and dresses join the **Top**, **Jacket** and **Bottom** lists, its shoes and hats follow Ara's own under **Footwear** and **Hat**, and its glasses, earrings, wristwear, belts, bags and necklaces are ticked on under **Accessories**, "From packs".
 
 Packs stay in the browser, shared by the builder, Studio and Play, and work offline. Importing asks the browser to keep them when space runs low; clearing the site's data removes them, so **Download** keeps a copy of an imported pack. The Packs window lists each pack's author, licence and source, and removes packs. A pack that your Studio film uses can't be removed until its animations and outfits are taken out of the film. Adding a pack again, or a new version of it, replaces the one there.
 
@@ -241,7 +242,7 @@ After a colon, `--wear` says how a piece is worn: `--wear street/tee:halfTucked`
 
 In exported files, an animation named like another (a pack's "Walk" beside Ara's) carries the pack's name too, such as `Walk (Salsa)`.
 
-The MCP tools `create_character`, `list_animations` and `create_film` take a `packs` list of files or addresses, and films can list their packs as above. A character wears a pack's garment through the param its slot names: `outfit`, `top` (a top or a dress), `jacket` (an outer layer), `bottom`, `shoes`, `hat`, or `accessories` (glasses, earrings, a watch or bracelet, a belt or a bag). How a top is worn goes in `garmentStyles`: `{ "street/tee": { "wear": ["halfTucked"] } }`.
+The MCP tools `create_character`, `list_animations` and `create_film` take a `packs` list of files or addresses, and films can list their packs as above. A character wears a pack's garment through the param its slot names: `outfit`, `top` (a top or a dress), `jacket` (an outer layer), `bottom`, `shoes`, `hat`, or `accessories` (glasses, earrings, a watch or bracelet, a belt, a bag or a necklace). How a top is worn goes in `garmentStyles`: `{ "street/tee": { "wear": ["halfTucked"] } }`.
 
 ## The pack file
 

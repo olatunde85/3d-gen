@@ -275,9 +275,9 @@ export function packSlotPicker(ctx: Ctx, slot: 'feet' | 'hat') {
   return box;
 }
 
-const ACCESSORY_SLOTS: readonly GarmentSlot[] = ['glasses', 'ears', 'wrist', 'belt', 'neck', 'pocket', 'bag'];
+const ACCESSORY_SLOTS: readonly GarmentSlot[] = ['glasses', 'ears', 'wrist', 'belt', 'neck', 'pocket', 'bag', 'necklace'];
 /**
- * A loaded pack's glasses, earrings, wristwear, belts, ties, pocket squares and bags, each on or off. One of each is worn: another of the same kind takes its
+ * A loaded pack's glasses, earrings, wristwear, belts, ties, pocket squares, bags and necklaces, each on or off. One of each is worn: another of the same kind takes its
  * place. A bag is held in the left hand, in place of a carried bag the character came with (or worn on the body, as its
  * pack says).
  */

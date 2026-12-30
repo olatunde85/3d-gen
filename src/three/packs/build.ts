@@ -411,6 +411,7 @@ const SLOT_WORDS: [RegExp, Pick<GarmentSource, 'slot' | 'legs' | 'skirt' | 'hold
   [/\bpocket[ -]?square\b/, { slot: 'pocket' }],
   [/\b(watch|wristwatch|bracelet|bangle)\b/, { slot: 'wrist' }],
   [/\b(earrings?|studs|hoops)\b/, { slot: 'ears' }],
+  [/\b(necklace|chain|pendant|choker)\b/, { slot: 'necklace' }],
   [/\b(shoes?|sneakers?|trainers?|boots?|heels|sandals?|loafers?|slippers?)\b/, { slot: 'feet' }],
   [/\b(dress|gown|jumpsuit|overalls|robe|kimono)\b/, { slot: 'dress' }],
   [/\bskirt\b/, { slot: 'bottom', skirt: true }],

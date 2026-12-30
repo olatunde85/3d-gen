@@ -19,7 +19,7 @@ import { qrot, type Q } from './anim/quat';
 import type { Skin } from './geometry';
 import { MeshAssembler, pickGroups, type Material, type MeshData } from './mesh';
 import { applyTargets, neededTargets, targetWeights } from './morph';
-import { referenceBody } from './packs/fit-garment';
+import { pieces as meshPieces, referenceBody } from './packs/fit-garment';
 import type { Pack } from './pack';
 import { ageToYears, DEFAULT_PARAMS, type HumanParams } from './params';
 import { buildLooks, showsScalp } from './looks';
@@ -1298,13 +1298,13 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     const again = skinParts(body);
     if (again.length === initialSkin.length) again.forEach((e, k) => (parts[bodyAt + k] = e));
   }
-  // A pack's glasses, earrings, wristwear, belt, tie, pocket square or bag worn on the body (one carried in the hand is held once the
-  // rig is built).
+  // A pack's glasses, earrings, wristwear, belt, tie, pocket square, bag worn on the body (one carried in the hand is held once the
+  // rig is built) or necklace.
   let trunkSkin: Float32Array | undefined;
   for (const id of p.accessories) {
     const slot = id.includes('/') ? packSlot(id) : undefined;
     if (style && (slot === 'glasses' || slot === 'ears')) continue;
-    if (slot !== 'glasses' && slot !== 'ears' && slot !== 'wrist' && slot !== 'belt' && slot !== 'neck' && slot !== 'pocket' && slot !== 'bag') continue;
+    if (slot !== 'glasses' && slot !== 'ears' && slot !== 'wrist' && slot !== 'belt' && slot !== 'neck' && slot !== 'pocket' && slot !== 'bag' && slot !== 'necklace') continue;
     // A tie is made over a buttoned shirt's collar, its knot under the points: without a sewn top there is none to tie.
     if (slot === 'neck' && (!topMesh || !topPx)) continue;
     // A pocket square is made in a jacket's chest pocket: without a jacket on there is none to wear it in.
@@ -1376,6 +1376,95 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
         m = { ...m, skin: { j, w } };
       }
       m = underOuter(m);
+    }
+    else if (slot === 'necklace') {
+      // It rests on the skin as made. Over a top or a dress it lies on the cloth, moved out over it as an outer layer is
+      // over what it is worn on: each of its small pieces (a link, a bead, a stone, the pendant) as one, by the move
+      // of its middle, so it keeps its shape, and then moving as the cloth under it does. Round the neck, where a
+      // collar or a high neckline stands over it (a piece there would move out more than 8 mm), it goes under the
+      // cloth instead, hidden there; under a shirt worn with a tie (buttoned to the collar) all of it the shirt covers
+      // is hidden. An outer layer closed over its front (a sweater) it lies on too; under one open there (a jacket) it
+      // is hidden where the outer covers it.
+      const P = m.positions, n = P.length / 3, grid = frame().grid, near = new Int32Array(n);
+      for (let i = 0; i < n; i++) near[i] = grid.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v ?? -1;
+      const cloth = [...dressed, ...gparts.filter((g) => g.top).map((g) => g.mesh.positions)];
+      const piece = meshPieces(n, m.faceSizes, m.faceVerts);
+      // A large piece (a collar, 6 cm across or more), fitted point by point, would buckle where the skin under it moves
+      // unevenly from the body it was made on to this one, and ripple with the folds of cloth it is moved out over: each
+      // of its points moves as the piece's points within 2.5 cm of it do on average, both times.
+      const span = new Map<number, number[]>();
+      for (let i = 0; i < n; i++) {
+        const b = span.get(piece[i]) ?? span.set(piece[i], [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]).get(piece[i])!;
+        for (let d = 0; d < 3; d++) { b[d] = Math.min(b[d], P[i * 3 + d]); b[d + 3] = Math.max(b[d + 3], P[i * 3 + d]); }
+      }
+      const large = new Set([...span].filter(([, b]) => Math.max(b[3] - b[0], b[4] - b[1], b[5] - b[2]) >= 0.6).map(([k]) => k));
+      const wide = [...Array(n).keys()].filter((i) => large.has(piece[i]));
+      const rest = px.arrays.rest as Float32Array | undefined;
+      if (wide.length && rest?.length === P.length) evenMove(rest, P, wide, piece, 0.25);
+      const made = Float32Array.from(P);
+      if (cloth.length) overInner(P, near, cloth, frame(), 0.02);
+      // (closed over its front: the outer covers the front 8 cm below the necklace's lowest point)
+      let onOuter = false;
+      if (cover) {
+        let low = 0;
+        for (let i = 1; i < n; i++) if (P[i * 3 + 1] < P[low * 3 + 1]) low = i;
+        const at = [0, 1, 2].flatMap((k) => [P[low * 3] + (k === 1 ? 0.01 : 0), P[low * 3 + 1] - 0.8 + (k === 2 ? 0.01 : 0), P[low * 3 + 2]]);
+        const probe: PolyMesh = { positions: Float32Array.from(at), faceSizes: Uint8Array.of(3), faceVerts: Uint32Array.of(0, 1, 2), faceUVs: Uint32Array.of(0, 0, 0), uvs: new Float32Array(2) };
+        onOuter = !hideUnder(probe, cover.at, frame()).faceSizes.length;
+        if (onOuter) { P.set(made); overInner(P, near, [...cloth, cover.outer.positions], frame(), 0.02); }
+      }
+      if (wide.length) evenMove(made, P, wide, piece, 0.25);
+      const tied = !!topMesh && p.accessories.some((a) => packSlot(a) === 'neck');
+      // each piece's box, its points' mean move and its middle
+      const of = new Map<number, number[]>();
+      for (let i = 0; i < n; i++) {
+        const b = of.get(piece[i]) ?? of.set(piece[i], [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity, 0, 0, 0, 0, 0, 0, 0]).get(piece[i])!;
+        for (let d = 0; d < 3; d++) { b[d] = Math.min(b[d], made[i * 3 + d]); b[d + 3] = Math.max(b[d + 3], made[i * 3 + d]); b[d + 6] += P[i * 3 + d] - made[i * 3 + d]; b[d + 9] += made[i * 3 + d]; }
+        b[12]++;
+      }
+      const hidden = new Uint8Array(n), over = new Float32Array(n);
+      for (const [k, b] of of) {
+        const mv = [b[6] / b[12], b[7] / b[12], b[8] / b[12]], out = Math.hypot(...mv);
+        if (large.has(k)) { for (let i = 0; i < n; i++) if (piece[i] === k && Math.hypot(P[i * 3] - made[i * 3], P[i * 3 + 1] - made[i * 3 + 1], P[i * 3 + 2] - made[i * 3 + 2]) > 0.005) over[i] = 1; continue; }
+        const v = grid.nearest([b[9] / b[12], b[10] / b[12], b[11] / b[12]], 1)[0]?.v ?? -1;
+        const under = (tied && out > 0.005) || (out > 0.08 && v >= 0 && regions[v] === REGION.neck);
+        for (let i = 0; i < n; i++) if (piece[i] === k) {
+          if (under) hidden[i] = 1;
+          else { for (let d = 0; d < 3; d++) P[i * 3 + d] = made[i * 3 + d] + mv[d]; if (out > 0.005) over[i] = 1; }
+        }
+      }
+      const layer = onOuter ? cover!.outer : topMesh;
+      if (m.skin && layer?.skin && over.some(Boolean)) m = { ...m, skin: followLayer(m, m.skin, { positions: layer.positions, skin: layer.skin }, 0.3, over) };
+      // Each piece moves as one: a small piece as its point nearest its middle does; a large one (a collar) by the
+      // influences of its lower half (its front, on the chest) all together, the four strongest of them: skin taken point
+      // by point would bend it in lumps where the shoulders move under it, and the neck's would tip it off the chest as
+      // the head moves.
+      if (m.skin) {
+        const j = Uint16Array.from(m.skin.j), w = Float32Array.from(m.skin.w), mid = new Map<number, [number, number]>();
+        const sum = new Map<number, Map<number, number>>();
+        for (let i = 0; i < n; i++) {
+          const b = of.get(piece[i])!;
+          if (Math.max(b[3] - b[0], b[4] - b[1], b[5] - b[2]) >= 0.6) {
+            const s = sum.get(piece[i]) ?? sum.set(piece[i], new Map()).get(piece[i])!;
+            if (made[i * 3 + 1] < (b[1] + b[4]) / 2) for (let e = 0; e < 4; e++) if (w[i * 4 + e]) s.set(j[i * 4 + e], (s.get(j[i * 4 + e]) ?? 0) + w[i * 4 + e]);
+            continue;
+          }
+          const d = Math.hypot(made[i * 3] - b[9] / b[12], made[i * 3 + 1] - b[10] / b[12], made[i * 3 + 2] - b[11] / b[12]), q = mid.get(piece[i]);
+          if (!q || d < q[1]) mid.set(piece[i], [i, d]);
+        }
+        const whole = new Map([...sum].map(([k, s]) => {
+          const top = [...s].sort((a, b) => b[1] - a[1]).slice(0, 4), t = top.reduce((a, x) => a + x[1], 0);
+          return [k, top.map(([jj, x]) => [jj, x / t] as const)] as const;
+        }));
+        for (let i = 0; i < n; i++) {
+          const q = mid.get(piece[i]), all = whole.get(piece[i]);
+          if (q) for (let e = 0; e < 4; e++) { j[i * 4 + e] = j[q[0] * 4 + e]; w[i * 4 + e] = w[q[0] * 4 + e]; }
+          else if (all) for (let e = 0; e < 4; e++) { j[i * 4 + e] = all[e]?.[0] ?? 0; w[i * 4 + e] = all[e]?.[1] ?? 0; }
+        }
+        m = { ...m, skin: { j, w } };
+      }
+      if (hidden.some(Boolean)) m = compact(m, (_, c) => !c.some((v) => hidden[v]));
+      if (!onOuter) m = underOuter(m);
     }
     else if (slot === 'pocket' && cover) {
       // It lies on the jacket's front where it was made, its foot in the welt, and moves with the jacket; a jacket
@@ -1528,8 +1617,8 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       }
       if (slot === 'belt') m = underOuter(m);
     }
-    // (a tie or a pocket square is made fine enough as it is)
-    parts.push([hd && slot !== 'neck' && slot !== 'pocket' ? subdivide(m) : m, { ...toMaterial(item.material!), name: slot === 'glasses' ? 'Glasses' : slot === 'ears' ? 'Earrings' : slot === 'wrist' ? 'Wristwear' : slot === 'belt' ? 'Belt' : slot === 'neck' ? 'Tie' : slot === 'pocket' ? 'Pocket square' : 'Bag' }]);
+    // (a tie, a pocket square or a necklace is made fine enough as it is)
+    parts.push([hd && slot !== 'neck' && slot !== 'pocket' && slot !== 'necklace' ? subdivide(m) : m, { ...toMaterial(item.material!), name: slot === 'glasses' ? 'Glasses' : slot === 'ears' ? 'Earrings' : slot === 'wrist' ? 'Wristwear' : slot === 'belt' ? 'Belt' : slot === 'neck' ? 'Tie' : slot === 'pocket' ? 'Pocket square' : slot === 'necklace' ? 'Necklace' : 'Bag' }]);
   }
   let hatMesh = pHat ? proxyMesh(pHat, coords, bskin, faceD) : undefined;
   // A pack's hat is rigid on the head.
@@ -2483,6 +2572,27 @@ function onShirt(tie: PolyMesh, shirt: PolyMesh) {
     dz = d2;
   }
   for (let v = 0; v < n; v++) if (req[v] !== -Infinity) P[v * 3 + 2] = z0[v] + dz[v];
+}
+
+/**
+ * Points `ids` of a mesh at `to`, each moved from `from` as the points of its own piece within `r` (decimetres) of it
+ * at `from` are on average.
+ */
+function evenMove(from: Float32Array, to: Float32Array, ids: number[], piece: Uint32Array, r: number): void {
+  const cells = new Map<string, number[]>(), at = (i: number) => [Math.floor(from[i * 3] / r), Math.floor(from[i * 3 + 1] / r), Math.floor(from[i * 3 + 2] / r)];
+  for (const i of ids) { const c = at(i).join(); (cells.get(c) ?? cells.set(c, []).get(c)!).push(i); }
+  const mv = new Float32Array(ids.length * 3);
+  ids.forEach((i, o) => {
+    const [cx, cy, cz] = at(i), sum = [0, 0, 0];
+    let c = 0;
+    for (let a = -1; a <= 1; a++) for (let e = -1; e <= 1; e++) for (let f = -1; f <= 1; f++) for (const q of cells.get(`${cx + a},${cy + e},${cz + f}`) ?? []) {
+      if (piece[q] !== piece[i] || Math.hypot(from[q * 3] - from[i * 3], from[q * 3 + 1] - from[i * 3 + 1], from[q * 3 + 2] - from[i * 3 + 2]) > r) continue;
+      for (let d = 0; d < 3; d++) sum[d] += to[q * 3 + d] - from[q * 3 + d];
+      c++;
+    }
+    for (let d = 0; d < 3; d++) mv[o * 3 + d] = sum[d] / c;
+  });
+  ids.forEach((i, o) => { for (let d = 0; d < 3; d++) to[i * 3 + d] = from[i * 3 + d] + mv[o * 3 + d]; });
 }
 
 function sewnRest(px: Pack<ProxyMeta>, lib: AssetLibrary): Float32Array {

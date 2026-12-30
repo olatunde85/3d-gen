@@ -69,7 +69,7 @@ export function packOutfits(): { id: string; name: string; tags: string[]; slot:
 /**
  * The params that put a loaded pack garment on a character: an outfit replaces its clothes; a top, bottom, outer layer
  * or dress is worn with its other pieces, a full outfit coming off for them (see wearSeparates);
- * shoes and a hat take their place; glasses, a belt, a tie, a pocket square or a bag join its accessories, replacing one of the same slot.
+ * shoes and a hat take their place; glasses, a belt, a tie, a pocket square, a bag or a necklace join its accessories, replacing one of the same slot.
  */
 export function wearPackGarment(p: HumanParams, id: string): Partial<HumanParams> {
   const slot = packSlot(id);
@@ -77,6 +77,6 @@ export function wearPackGarment(p: HumanParams, id: string): Partial<HumanParams
   if (slot === 'outfit') return { outfit: id };
   if (slot === 'feet') return { shoes: id };
   if (slot === 'hat') return { hat: id };
-  if (slot === 'glasses' || slot === 'belt' || slot === 'neck' || slot === 'pocket' || slot === 'bag' || slot === 'wrist' || slot === 'ears') return { accessories: [...p.accessories.filter((a) => packSlot(a) !== slot), id] };
+  if (slot === 'glasses' || slot === 'belt' || slot === 'neck' || slot === 'pocket' || slot === 'bag' || slot === 'wrist' || slot === 'ears' || slot === 'necklace') return { accessories: [...p.accessories.filter((a) => packSlot(a) !== slot), id] };
   return wearSeparates(p, slot === 'outer' ? { jacket: id } : slot === 'bottom' ? { bottom: id } : { top: id });
 }

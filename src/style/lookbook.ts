@@ -452,8 +452,8 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History) {
     return el('div', { className: 'crow' }, gtitle('Socks'), el('div', { className: 'chips' }, chips(SOCKS, (id) => now === id, (id) => { if (id !== now) change(put(id)); }), ...sws));
   };
   /** Pack garments of a slot (Ara's belts and bags), as chips. */
-  const packChips = (slot: 'belt' | 'neck' | 'pocket' | 'bag' | 'hat' | 'wrist' | 'ears') => packOutfits().filter((o) => o.slot === slot).map((o) => ({ id: o.id, label: o.name }));
-  const without = (q: HumanParams, slot: 'belt' | 'neck' | 'pocket' | 'bag' | 'wrist' | 'ears') => q.accessories.filter((a) => packSlot(a) !== slot);
+  const packChips = (slot: 'belt' | 'neck' | 'pocket' | 'bag' | 'hat' | 'wrist' | 'ears' | 'necklace') => packOutfits().filter((o) => o.slot === slot).map((o) => ({ id: o.id, label: o.name }));
+  const without = (q: HumanParams, slot: 'belt' | 'neck' | 'pocket' | 'bag' | 'wrist' | 'ears' | 'necklace') => q.accessories.filter((a) => packSlot(a) !== slot);
   /** One belt or none: it sits in the bottom's waistband. */
   const beltRow = (q: HumanParams) => {
     const belts = packChips('belt');
@@ -527,18 +527,29 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History) {
     return el('div', { className: 'crow' }, gtitle('Earrings', packChips('ears').length ? undefined : 'loading Ara’s earrings…'), chips([{ id: 'none', label: 'None' }, ...packChips('ears')], (id) => now === id,
       (id) => { if (id !== now) change({ earrings: 'none', accessories: [...without(p(), 'ears'), ...(id !== 'none' ? [id] : [])] }); }));
   };
-  /** The Accessories tab's own tabs: what goes on the wrists, at the ears, carried and belted, and on the head, at the neck and on the feet. */
+  /**
+   * One of Ara's necklaces or none. It goes with a tie too, under the shirt buttoned to the collar for one (there it
+   * shows only where the shirt doesn't cover it): say so, or picking one seems to do nothing.
+   */
+  const necklaceRow = (q: HumanParams) => {
+    const now = q.accessories.find((a) => packSlot(a) === 'necklace') ?? 'none';
+    const tied = q.accessories.some((a) => packSlot(a) === 'neck');
+    return el('div', { className: 'crow' }, gtitle('Necklace', !packChips('necklace').length ? 'loading Ara’s necklaces…' : now !== 'none' && tied ? 'under the shirt with a tie' : undefined),
+      chips([{ id: 'none', label: 'None' }, ...packChips('necklace')], (id) => now === id,
+        (id) => { if (id !== now) change({ accessories: [...without(p(), 'necklace'), ...(id !== 'none' ? [id] : [])] }); }));
+  };
+  /** The Accessories tab's own tabs: what goes on the wrists, at the ears and round the neck, carried and belted, and on the head, at the neck and on the feet. */
   type ExtrasTab = 'wrists' | 'ears' | 'bags' | 'hats';
   let extrasNow: ExtrasTab = 'wrists';
   const extrasTab = (box: HTMLElement) => {
     const q = p(), stock = stockRows(q);
     const rows: Record<ExtrasTab, (HTMLDivElement | null)[]> = {
       wrists: [wristRow(q)],
-      ears: [earringsRow(q), stock.jewellery],
+      ears: [earringsRow(q), necklaceRow(q), stock.jewellery],
       bags: [bagRow(q), beltRow(q)],
       hats: [hatRow(q), stock.hat, stock.glasses, tieRow(q), squareRow(q), socksRow(q)],
     };
-    const tabs = seg<ExtrasTab>([['wrists', 'Wrists'], ['ears', 'Earrings'], ['bags', 'Bags & belts'], ['hats', 'Hats, ties, socks']], extrasNow, (t) => { extrasNow = t; renderPanel(); });
+    const tabs = seg<ExtrasTab>([['wrists', 'Wrists'], ['ears', 'Earrings & necklaces'], ['bags', 'Bags & belts'], ['hats', 'Hats, ties, socks']], extrasNow, (t) => { extrasNow = t; renderPanel(); });
     tabs.classList.add('extras-tabs');
     box.append(tabs, el('div', { className: 'crows' }, ...rows[extrasNow].filter((x): x is HTMLDivElement => !!x)));
   };
@@ -1032,7 +1043,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History) {
     const label = (list: { id: string; label: string }[], id: string) => (id !== 'none' ? list.find((o) => o.id === id)?.label : undefined);
     const extras = [
       label(GLASSES, glassesOf(q)), label(STYLE_HATS, hatOf(q))?.toLowerCase(), label(STYLE_BAGS, q.carry)?.toLowerCase(),
-      ...packOutfits().filter((o) => ((o.slot === 'belt' || o.slot === 'neck' || o.slot === 'pocket' || o.slot === 'bag' || o.slot === 'wrist' || o.slot === 'ears') && q.accessories.includes(o.id)) || (o.slot === 'hat' && q.hat === o.id)).map((o) => o.name.toLowerCase() + (o.slot === 'wrist' ? ' on the left wrist' : '')),
+      ...packOutfits().filter((o) => ((o.slot === 'belt' || o.slot === 'neck' || o.slot === 'pocket' || o.slot === 'bag' || o.slot === 'wrist' || o.slot === 'ears' || o.slot === 'necklace') && q.accessories.includes(o.id)) || (o.slot === 'hat' && q.hat === o.id)).map((o) => o.name.toLowerCase() + (o.slot === 'wrist' ? ' on the left wrist' : '')),
       ...packOutfits().filter((o) => o.slot === 'wrist' && q.accessories.includes(o.id + RIGHT_WRIST)).map((o) => `${o.name.toLowerCase()} on the right wrist`),
       ...STYLE_JEWELLERY.filter((j) => q.accessories.includes(j.id)).map((j) => j.label.toLowerCase()),
     ].filter((x): x is string => !!x).map((x, i) => (i ? x : x[0].toUpperCase() + x.slice(1)));

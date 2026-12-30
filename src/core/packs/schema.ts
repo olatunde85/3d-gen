@@ -20,7 +20,7 @@ const details = {
 };
 const category = { enum: [...PACK_CATEGORIES], description: 'The group the animation joins in Ara.' };
 const tags = { type: 'array', items: { enum: [...GARMENT_TAGS] }, uniqueItems: true, description: 'Who wears it and for what, as Ara lists outfits.' };
-const slot = { enum: [...GARMENT_SLOTS], description: 'Where it is worn (default outfit): outfit, top, bottom, outer (over the top and bottom), dress (in place of both), feet (shoes), hat, glasses, bag, belt, neck (a tie, worn under a sewn top\'s collar), pocket (a pocket square, in a tailored jacket\'s chest pocket), wrist or ears.' };
+const slot = { enum: [...GARMENT_SLOTS], description: 'Where it is worn (default outfit): outfit, top, bottom, outer (over the top and bottom), dress (in place of both), feet (shoes), hat, glasses, bag, belt, neck (a tie, worn under a sewn top\'s collar), pocket (a pocket square, in a tailored jacket\'s chest pocket), wrist, ears or necklace (a chain, a pendant or a collar round the neck).' };
 const skirt = { type: 'boolean', description: 'A bottom that is a skirt: it hangs free of the shoes and, past the knees, moves as one round both legs.' };
 const hold = { enum: [...BAG_HOLDS], description: 'A bag\'s carry: hand (default; held in the left hand, made on its own with its handle at the origin) or body (worn on the body as made).' };
 const roughness = { type: 'number', minimum: ROUGHNESS_RANGE[0], maximum: ROUGHNESS_RANGE[1], description: 'How rough its surface is: 0.05 (glossy) to 1 (dull); 0.9 when left out.' };

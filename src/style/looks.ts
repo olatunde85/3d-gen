@@ -33,14 +33,15 @@ export interface Look {
   socks?: { id: string; color: string };
   /** Wear states by piece id. */
   wear?: Record<string, WearState[]>;
-  /** Ara's belt, tie, pocket square, watch, bag and hat worn with it, by pack garment id ("ara-belts/black"); one not
-   * loaded is left off. The watch goes on the left wrist. */
+  /** Ara's belt, tie, pocket square, watch, bag, hat and necklace worn with it, by pack garment id ("ara-belts/black");
+   * one not loaded is left off. The watch goes on the left wrist. */
   belt?: string;
   tie?: string;
   pocket?: string;
   wrist?: string;
   bag?: string;
   hat?: string;
+  necklace?: string;
   /** The muse who wears it in the lineup picture, and who puts it on when the muse worn is dressed for the other wearer. */
   muse?: string;
 }
@@ -151,7 +152,7 @@ const thumbUrl = (assetsUrl: string, thumb?: string) => (thumb ? `${assetsUrl}${
 /** The socks a look can wear. */
 export const SOCK_IDS = ['ankle_socks', 'crew_socks'];
 
-/** The parameters that dress a character in a look (its pieces, how they are worn, its shoes, belt, tie and bag), nothing else. */
+/** The parameters that dress a character in a look (its pieces, how they are worn, its shoes, belt, tie, bag and necklace), nothing else. */
 export function lookParams(p: HumanParams, look: Look): Partial<HumanParams> {
   const styles = { ...p.garmentStyles };
   for (const id of [look.top, look.jacket, look.bottom]) {
@@ -161,9 +162,10 @@ export function lookParams(p: HumanParams, look: Look): Partial<HumanParams> {
     styles[id] = { ...rest, wear: look.wear?.[id] ?? [] };
   }
   // A look is a whole outfit: its belt, tie, pocket square, bag and hat replace the ones worn, and a look without them
-  // takes them off (a hat from the builder's own catalog stays); its watch replaces what is worn on the wrists.
-  const accessories = (p.accessories ?? []).filter((a) => !SOCK_IDS.includes(a) && !['belt', 'neck', 'pocket', 'bag'].includes(packSlot(a) ?? '') && !(look.wrist && packSlot(a) === 'wrist'));
-  for (const [id, slot] of [[look.belt, 'belt'], [look.tie, 'neck'], [look.pocket, 'pocket'], [look.wrist, 'wrist'], [look.bag, 'bag']] as const) if (id && packSlot(id) === slot) accessories.push(id);
+  // takes them off (a hat from the builder's own catalog stays); its watch replaces what is worn on the wrists, and its
+  // necklace the one worn (a look without one leaves the necklace on, as it does earrings).
+  const accessories = (p.accessories ?? []).filter((a) => !SOCK_IDS.includes(a) && !['belt', 'neck', 'pocket', 'bag'].includes(packSlot(a) ?? '') && !(look.wrist && packSlot(a) === 'wrist') && !(look.necklace && packSlot(a) === 'necklace'));
+  for (const [id, slot] of [[look.belt, 'belt'], [look.tie, 'neck'], [look.pocket, 'pocket'], [look.wrist, 'wrist'], [look.bag, 'bag'], [look.necklace, 'necklace']] as const) if (id && packSlot(id) === slot) accessories.push(id);
   if (look.socks) { accessories.push(look.socks.id); styles[look.socks.id] = { pattern: 'rib', color: look.socks.color, color2: look.socks.color }; }
   const bag = !!look.bag && packSlot(look.bag) === 'bag';
   const hat = look.hat && packSlot(look.hat) === 'hat' ? look.hat : p.hat.includes('/') ? 'none' : p.hat;
