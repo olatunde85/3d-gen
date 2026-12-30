@@ -86,7 +86,10 @@ const saved = (): Partial<State> => { try { return JSON.parse(localStorage.getIt
 /** The character a build is for, to tell a build asked for now from one begun before. */
 const pictureKey = (p: HumanParams) => JSON.stringify({ ...p, name: '' });
 
-export function lookbook(ctx: Ctx, w: Wardrobe, hist: History) {
+/** `accessories`: settles once Ara's accessory packs have loaded (or failed to); a row whose pack isn't served goes then. */
+export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, accessories?: Promise<unknown>) {
+  let accessoriesSettled = false;
+  void accessories?.then(() => { accessoriesSettled = true; renderPanel(); });
   const { store, viewer } = ctx;
   const firstVisit = !saved().look;
   const st: State = { look: w.looks[0]?.id ?? '', tab: 'outfit', swap: 'top', filter: 'all', stage: 'wall', view: 0, motion: 'idle', mirror: false, framing: 'full', mark: true, speed: 1, muses: {}, ...saved() };
@@ -545,9 +548,11 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History) {
   };
   /**
    * One of Ara's necklaces or none. It goes with a tie too, under the shirt buttoned to the collar for one (there it
-   * shows only where the shirt doesn't cover it): say so, or picking one seems to do nothing.
+   * shows only where the shirt doesn't cover it): say so, or picking one seems to do nothing. Where Ara's necklaces
+   * aren't served, the row goes once the accessories have loaded.
    */
   const necklaceRow = (q: HumanParams) => {
+    if (!packChips('necklace').length && accessoriesSettled) return null;
     const now = q.accessories.find((a) => packSlot(a) === 'necklace') ?? 'none';
     const tied = q.accessories.some((a) => packSlot(a) === 'neck');
     return el('div', { className: 'crow' }, gtitle('Necklace', !packChips('necklace').length ? 'loading Ara’s necklaces…' : now !== 'none' && tied ? 'under the shirt with a tie' : undefined),
@@ -565,7 +570,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History) {
       bags: [bagRow(q), beltRow(q)],
       hats: [hatRow(q), stock.hat, stock.glasses, tieRow(q), squareRow(q), socksRow(q)],
     };
-    const tabs = seg<ExtrasTab>([['wrists', 'Wrists'], ['ears', 'Earrings & necklaces'], ['bags', 'Bags & belts'], ['hats', 'Hats, ties, socks']], extrasNow, (t) => { extrasNow = t; renderPanel(); });
+    const tabs = seg<ExtrasTab>([['wrists', 'Wrists'], ['ears', rows.ears[1] ? 'Earrings & necklaces' : 'Earrings'], ['bags', 'Bags & belts'], ['hats', 'Hats, ties, socks']], extrasNow, (t) => { extrasNow = t; renderPanel(); });
     tabs.classList.add('extras-tabs');
     box.append(tabs, el('div', { className: 'crows' }, ...rows[extrasNow].filter((x): x is HTMLDivElement => !!x)));
   };

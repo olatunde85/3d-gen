@@ -72,8 +72,8 @@ async function smallerPack(file: string) {
 
 /**
  * The release: every piece with a wardrobe note (with the pieces it changes into when worn open or rolled), the shoes,
- * the belt, bag and hat packs, and the looks made only of those. Pieces still being reworked are listed in
- * vendor/sewn/release.json ({ "hold": [ids] }) and stay out, with their looks.
+ * the accessory packs, and the looks made only of those. Pieces and packs still being reworked are listed in
+ * vendor/sewn/release.json ({ "hold": [ids, pack ids] }) and stay out, with their looks.
  */
 async function collect() {
   const pieces = readJson<PieceEntry[]>(join(sewn, 'pieces.json')), notes = readJson<Record<string, unknown>>(join(sewn, 'style/wardrobe.json'));
@@ -117,7 +117,7 @@ async function collect() {
   for (const name of readdirSync(join(sewn, 'style'))) {
     const look = name.match(/^(L\w+)\.jpg$/)?.[1], piece = name.match(/^piece_(\w+)\.jpg$/)?.[1];
     if (name.startsWith('muse_') || (look && looks.some((l) => l.id === look)) || (piece && keep.has(piece))) add(`style/${name}`);
-    if (name.endsWith('.ara-pack.json')) {
+    if (name.endsWith('.ara-pack.json') && !hold.has(name.slice(0, -'.ara-pack.json'.length))) {
       const from = join(sewn, 'style', name);
       files[`style/${name}`] = statSync(from).size > MAX_FILE ? await smallerPack(from) : readFileSync(from);
     }
