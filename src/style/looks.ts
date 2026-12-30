@@ -33,13 +33,14 @@ export interface Look {
   socks?: { id: string; color: string };
   /** Wear states by piece id. */
   wear?: Record<string, WearState[]>;
-  /** Ara's belt, tie, pocket square, watch and bag worn with it, by pack garment id ("ara-belts/black"); one not loaded is
-   * left off. The watch goes on the left wrist. */
+  /** Ara's belt, tie, pocket square, watch, bag and hat worn with it, by pack garment id ("ara-belts/black"); one not
+   * loaded is left off. The watch goes on the left wrist. */
   belt?: string;
   tie?: string;
   pocket?: string;
   wrist?: string;
   bag?: string;
+  hat?: string;
   /** The muse who wears it in the lineup picture, and who puts it on when the muse worn is dressed for the other wearer. */
   muse?: string;
 }
@@ -155,13 +156,14 @@ export function lookParams(p: HumanParams, look: Look): Partial<HumanParams> {
     const { color: _, ...rest } = styles[id] ?? {};
     styles[id] = { ...rest, wear: look.wear?.[id] ?? [] };
   }
-  // A look is a whole outfit: its belt, tie, pocket square and bag replace the ones worn, and a look without them takes
-  // them off; its watch replaces what is worn on the wrists.
+  // A look is a whole outfit: its belt, tie, pocket square, bag and hat replace the ones worn, and a look without them
+  // takes them off (a hat from the builder's own catalog stays); its watch replaces what is worn on the wrists.
   const accessories = (p.accessories ?? []).filter((a) => !SOCK_IDS.includes(a) && !['belt', 'neck', 'pocket', 'bag'].includes(packSlot(a) ?? '') && !(look.wrist && packSlot(a) === 'wrist'));
   for (const [id, slot] of [[look.belt, 'belt'], [look.tie, 'neck'], [look.pocket, 'pocket'], [look.wrist, 'wrist'], [look.bag, 'bag']] as const) if (id && packSlot(id) === slot) accessories.push(id);
   if (look.socks) { accessories.push(look.socks.id); styles[look.socks.id] = { pattern: 'rib', color: look.socks.color, color2: look.socks.color }; }
   const bag = !!look.bag && packSlot(look.bag) === 'bag';
-  return { outfit: 'none', top: look.top, jacket: look.jacket ?? 'none', bottom: look.bottom, shoes: look.shoes, accessories, garmentStyles: styles, ...(bag ? { carry: 'none' as const } : {}) };
+  const hat = look.hat && packSlot(look.hat) === 'hat' ? look.hat : p.hat.includes('/') ? 'none' : p.hat;
+  return { outfit: 'none', top: look.top, jacket: look.jacket ?? 'none', bottom: look.bottom, shoes: look.shoes, hat, accessories, garmentStyles: styles, ...(bag ? { carry: 'none' as const } : {}) };
 }
 
 /** What a character's clothes are: everything a muse keeps when another body is chosen. */

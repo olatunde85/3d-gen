@@ -32,9 +32,9 @@ export interface FitOptions {
   legs?: boolean;
   /**
    * Where it is worn (default `outfit`): cloth (an outfit, a top, a bottom, an outer layer, a dress) follows the tights
-   * as above; shoes (`feet`) the feet and shins; a hat or glasses the skin of the head; a belt the waist and hips; a
-   * bag worn on the body the trunk. Only cloth and shoes hide the skin under them. A bag carried in the hand isn't
-   * fitted (see heldGarment).
+   * as above; shoes (`feet`) the feet and shins; glasses the skin of the head and a hat the skull above the ears; a
+   * belt the waist and hips; a bag worn on the body the trunk. Only cloth and shoes hide the skin under them. A bag
+   * carried in the hand isn't fitted (see heldGarment).
    */
   slot?: GarmentSlot;
   /** Shoes with a heel (metres): made on the body with its feet arched to stand on it (see referenceBodyObj). */
@@ -263,7 +263,13 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
   const legwear = (i: number) => (onLegs.get(piece[i]) ?? 0) > 0.3 * size.get(piece[i])!;
   const ANKLE = floor + 0.93, low = tris.map((t) => t.every((v) => V[v * 3 + 1] < ANKLE));
   const allow: ((t: number) => boolean)[] = [];
+  // A hat follows the skull above the ears, not the ears: a brim or band passing near an ear would otherwise take the
+  // shape of that ear, which differs far more between bodies than the skull does, and ripple.
+  let headTop = -Infinity;
+  for (const t of tris) for (const v of t) headTop = Math.max(headTop, V[v * 3 + 1]);
+  const skullTri = tris.map((t) => (V[t[0] * 3 + 1] + V[t[1] * 3 + 1] + V[t[2] * 3 + 1]) / 3 > headTop - 0.75);
   const only = slot === 'feet' ? (t: number) => triPart[t] === FOOT || triPart[t] === LEG
+    : slot === 'hat' ? (t: number) => skullTri[t]
     : onHead ? () => true
     : slot === 'belt' ? (t: number) => triPart[t] === TORSO
     : slot === 'neck' ? (t: number) => triPart[t] === TORSO || triPart[t] === NECK
@@ -332,6 +338,22 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
       return [T[0] + (own[0] - T[0]) * a, T[1] + (own[1] - T[1]) * a, T[2] + (own[2] - T[2]) * a];
     };
   }
+  // A hat's points standing more than 1.5 cm off the skull (a brim, a visor) follow the skull where they would rest if
+  // drawn in towards the head's middle until 1.5 cm off it: the skin nearest a point far out jumps between spots on the
+  // head from one point to the next, and on a head shaped unlike this one a brim would ripple there.
+  let hatTo: ((p: Vec) => Vec) | undefined;
+  if (slot === 'hat' && n) {
+    const H: Vec = [0, headTop - 0.9, 0];
+    let c = 0;
+    tris.forEach((t, k) => { if (skullTri[k]) for (const v of t) { H[0] += V[v * 3]; H[2] += V[v * 3 + 2]; c++; } });
+    H[0] /= c; H[2] /= c;
+    hatTo = (p) => {
+      const d = Math.sqrt(nearestTri(p, allow[0]).d) - 0.15, r = Math.hypot(p[0] - H[0], p[1] - H[1], p[2] - H[2]);
+      if (d <= 0 || r < 1e-6) return p;
+      const s = Math.max(0, r - d) / r;
+      return [H[0] + (p[0] - H[0]) * s, H[1] + (p[1] - H[1]) * s, H[2] + (p[2] - H[2]) * s];
+    };
+  }
   for (let i = 0; i < n; i++) {
     const p = at(i);
     // A shoe follows its foot's frame (see footFrame).
@@ -350,7 +372,7 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
       sx += P[j * 3]; sy += P[j * 3 + 1]; sz += P[j * 3 + 2]; c++;
     });
     const own: Vec = c ? [sx / c, sy / c, sz / c] : p;
-    const b = nearestTri(earTop.get(Math.sign(p[0])) ?? (wristTo ? wristTo(i, own) : own), wristAllow ?? allow[i]);
+    const b = nearestTri(earTop.get(Math.sign(p[0])) ?? (wristTo ? wristTo(i, own) : hatTo ? hatTo(own) : own), wristAllow ?? allow[i]);
     const t = tris[b.t], [a, bb, cc] = t.map(vtx);
     for (let k = 0; k < 3; k++) { refs[i * 3 + k] = t[k]; weights[i * 3 + k] = b.w[k]; }
     for (let d = 0; d < 3; d++) offsets[i * 3 + d] = p[d] - (b.w[0] * a[d] + b.w[1] * bb[d] + b.w[2] * cc[d]);
