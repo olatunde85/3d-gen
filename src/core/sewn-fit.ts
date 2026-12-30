@@ -118,7 +118,7 @@ const ARMS: readonly number[] = [REGION.upperarm, REGION.lowerarm, REGION.hand];
  * 3 cm that isn't on an edge): up from a hem, up the arm from a cuff, down from a neckline or a hood's rim, across
  * from an open front's edge. Returns a lookup of the nearest edge point within `r` of a place.
  */
-function edgesInward(m: PolyMesh, r: number, b: BodyFrame) {
+function edgesInward(m: PolyMesh, r: number, b: BodyFrame, wristOnly = false) {
   const P = m.positions, isEdge = new Uint8Array(P.length / 3), nearM = bodyUnder(P, b), all = cloud(P, 0.4), N = b.normals;
   // An edge with more of the cloth just under it (a pocket's mouth on the garment's front) opens onto that cloth, not
   // onto what is worn underneath: it doesn't count.
@@ -133,7 +133,8 @@ function edgesInward(m: PolyMesh, r: number, b: BodyFrame) {
     });
     return hit;
   };
-  const pts = openEdgePoints(m).filter((i) => !backed(i));
+  // `wristOnly`: a long sleeve's cuffs alone (see `wrist` below).
+  const pts = openEdgePoints(m).filter((i) => !backed(i) && (!wristOnly || (nearM[i] >= 0 && (b.regions[nearM[i]] === REGION.lowerarm || b.regions[nearM[i]] === REGION.hand))));
   for (const i of openEdgePoints(m)) isEdge[i] = 1;
   // The way in: from the point to the middle of its neighbours along the mesh that aren't on an edge.
   const ring = new Map<number, Set<number>>();
@@ -275,7 +276,7 @@ export function outerCover(outer: PolyMesh, b: BodyFrame, turned?: Uint8Array) {
   let neck = Infinity;
   for (let v = 0; v < b.regions.length; v++) if (b.regions[v] === REGION.neck) neck = Math.min(neck, b.coords[v * 3 + 1]);
   const P = outer.positions;
-  return { off, P, near: bodyUnder(P, b), around: cloud(P, 0.5), far: cloud(P, 1.5), ray: faceRay(outer), edge: edgesInward(outer, 0.4, b), wide: edgesInward(outer, 0.8, b), neck: neck - 0.4, lapels };
+  return { off, P, near: bodyUnder(P, b), around: cloud(P, 0.5), far: cloud(P, 1.5), ray: faceRay(outer), edge: edgesInward(outer, 0.4, b), wide: edgesInward(outer, 0.8, b), cuffs: edgesInward(outer, 1.2, b, true), neck: neck - 0.4, lapels };
 }
 
 /**
@@ -297,7 +298,7 @@ export function outerCover(outer: PolyMesh, b: BodyFrame, turned?: Uint8Array) {
  * it is marked in `shown`, to show again. A sleeve's end that would show round a cuff goes as well. `collar`: the part
  * is a top's collar, which goes whole or not at all.
  */
-export function hideUnder(m: PolyMesh, cover: ReturnType<typeof outerCover>, b: BodyFrame, shown?: Uint8Array, collar = false): PolyMesh {
+export function hideUnder(m: PolyMesh, cover: ReturnType<typeof outerCover> & { cuffsShow?: boolean }, b: BodyFrame, shown?: Uint8Array, collar = false): PolyMesh {
   const P = m.positions, near = bodyUnder(P, b), hidden = new Uint8Array(near.length), wrist = new Uint8Array(near.length), through = new Uint8Array(near.length), { P: O, near: on } = cover, N = b.normals, C = b.coords;
   // Outer cloth along the point's normal, from `lo` to `hi` (decimetres, outward), within 2 cm of the line, over skin
   // within 15 cm.
@@ -345,9 +346,36 @@ export function hideUnder(m: PolyMesh, cover: ReturnType<typeof outerCover>, b: 
     // A sleeve's end round a long sleeve's cuff (a shirt's under a hoodie's), up to 6 cm beyond it, and over the hand
     // inside it: it would show round the wrist. The skin under it shows again.
     if (ARMS.includes(b.regions[v])) {
+      // Under an outer whose cuffs the sleeve under it shows past (`cuffsShow`, a sweater's over a shirt's), the sleeve
+      // past the outer's cuff, towards the hand, stays: over 1 mm beyond the nearest long sleeve's cuff within 12 cm.
+      // Within 8 cm inside that cuff, it stays too, drawn in along the normal to 4 mm inside the outer's innermost layer
+      // over the same skin where it lies further out (a shirt's cuff, stiffer and wider than a sweater's rib; not
+      // closer than 1 mm to the skin): its faces down to the cloth past the cuff tuck under the outer's.
+      if (cover.cuffsShow) {
+        const c = cover.cuffs(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
+        const past = c ? (P[i * 3] - c.at[0]) * c.inward[0] + (P[i * 3 + 1] - c.at[1]) * c.inward[1] + (P[i * 3 + 2] - c.at[2]) * c.inward[2] : Infinity;
+        if (past < -0.01) continue;
+        if (past < 0.8) {
+          // (Over skin the outer's layer wasn't measured on, its innermost point over skin within 3 cm.)
+          let inner = cover.off[v];
+          if (!Number.isFinite(inner))
+            cover.around(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], (j) => {
+              const u = on[j];
+              if (u >= 0 && Math.hypot(C[u * 3] - C[v * 3], C[u * 3 + 1] - C[v * 3 + 1], C[u * 3 + 2] - C[v * 3 + 2]) < 0.3) inner = Math.min(Number.isFinite(inner) ? inner : Infinity, offset(O, j, u, b));
+            });
+          const off = offset(P, i, v, b), under = inner - 0.04;
+          if (Number.isFinite(inner) && off > under) {
+            const d = Math.max(under, Math.min(off, 0.01)) - off;
+            for (let k = 0; k < 3; k++) P[i * 3 + k] += d * N[v * 3 + k];
+          }
+          continue;
+        }
+      }
       const e = cover.edge(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
       const past = e?.cuff ? (P[i * 3] - e.at[0]) * e.inward[0] + (P[i * 3 + 1] - e.at[1]) * e.inward[1] + (P[i * 3 + 2] - e.at[2]) * e.inward[2] : NaN;
-      if (e?.wrist && past > -0.6 && (past <= 0.02 || b.regions[v] === REGION.hand)) { hidden[i] = 1; wrist[i] = 1; continue; }
+      // (Not under an outer whose cuffs the sleeve under it shows past, `cuffsShow`, a sweater's over a shirt's: there
+      // the sleeve past its cuff stays, and inside it goes as under the rest of the outer.)
+      if (e?.wrist && !cover.cuffsShow && past > -0.6 && (past <= 0.02 || b.regions[v] === REGION.hand)) { hidden[i] = 1; wrist[i] = 1; continue; }
     }
     const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2];
     // Under a turned-back collar and lapels (a jacket's), cloth from the base of the neck up stays (a shirt's collar,

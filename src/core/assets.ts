@@ -114,6 +114,9 @@ export interface CatalogItem {
   states?: SewnStates;
   /** A sewn bottom that is a skirt (see garments/sewn). */
   skirt?: boolean;
+  /** A sewn outer layer with cuffs the shirt's under it show past (a sweater over a shirt): its own cuffs end short of
+   * the wrist, so the sleeve under it stays past them and is drawn in under them just inside (see sewn-fit hideUnder). */
+  cuffsShow?: boolean;
 }
 
 export interface Slider {

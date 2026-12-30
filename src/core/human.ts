@@ -1115,7 +1115,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   let topMesh: PolyMesh | undefined, topPx: Pack<ProxyMeta> | undefined;  // a sewn top, skinned (a tie goes under its collar)
   // Cloth dressed so far (points in decimetres), which an outer layer goes over; and which of `parts` are tops.
   const dressed: Float32Array[] = [], dressedParts: number[] = [];
-  let cover: { outer: PolyMesh; at: ReturnType<typeof outerCover>; shown?: PolyMesh; rest?: Float32Array; turned?: Uint8Array; pocket?: number[][]; buttons?: number[][] } | undefined;
+  let cover: { outer: PolyMesh; at: ReturnType<typeof outerCover> & { cuffsShow?: boolean }; shown?: PolyMesh; rest?: Float32Array; turned?: Uint8Array; pocket?: number[][]; buttons?: number[][] } | undefined;
   let drape = false;
   for (const { px: pOutfit, item: outfit, slot } of worn) {
     const pre = slot === 'top' || slot === 'dress' ? sewnTopMesh : slot === 'outer' ? sewnOuterMesh : undefined;
@@ -1248,7 +1248,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       }
     }
     // An outer layer cut through (an open crochet, its material a mask) hides nothing under it: it shows in the holes.
-    if (slot === 'outer' && outfit.material?.alpha !== 'mask') cover = { outer: m, at: outerCover(m, frame(), pOutfit.arrays.turned as Uint8Array | undefined), ...(pOutfit.meta.sewn ? { rest: sewnRest(pOutfit, lib), turned: pOutfit.arrays.turned as Uint8Array | undefined, pocket: (pOutfit.meta as { pocket?: number[][] }).pocket, buttons: (pOutfit.meta as { buttons?: number[][] }).buttons } : {}) };
+    if (slot === 'outer' && outfit.material?.alpha !== 'mask') cover = { outer: m, at: { ...outerCover(m, frame(), pOutfit.arrays.turned as Uint8Array | undefined), cuffsShow: !!outfit.cuffsShow }, ...(pOutfit.meta.sewn ? { rest: sewnRest(pOutfit, lib), turned: pOutfit.arrays.turned as Uint8Array | undefined, pocket: (pOutfit.meta as { pocket?: number[][] }).pocket, buttons: (pOutfit.meta as { buttons?: number[][] }).buttons } : {}) };
     else dressed.push(m.positions);
     const outfitMesh = hd ? subdivide(m) : m;
     outfitMeshes.push(outfitMesh);
