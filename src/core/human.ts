@@ -1381,7 +1381,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       // It rests on the skin as made. Over a top or a dress it lies on the cloth, moved out over it as an outer layer is
       // over what it is worn on: each of its small pieces (a link, a bead, a stone, the pendant) as one, by the move
       // of its middle, so it keeps its shape, and then moving as the cloth under it does; round the neck it lies over
-      // the neckband. Under a shirt worn with a tie (buttoned to the collar) all of it the shirt covers is hidden. An
+      // the neckband, and under a collar (a shirt's, standing off the skin) on the skin. Under a shirt worn with a tie (buttoned to the collar) all of it the shirt covers is hidden. An
       // outer layer closed over its front (a sweater) it lies on too; under one open there (a jacket) it is hidden
       // where the outer covers it.
       const P = m.positions, n = P.length / 3, grid = frame().grid, near = new Int32Array(n);
@@ -1423,13 +1423,28 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
         b[12]++;
       }
       const hidden = new Uint8Array(n), over = new Float32Array(n);
+      let top = -Infinity;
+      for (let i = 0; i < n; i++) top = Math.max(top, made[i * 3 + 1]);
+      // Cloth standing more than 2 cm off the skin round the neck, within 5 cm below the necklace's top, is a collar
+      // (a shirt's, folded over): a piece there stays on the skin under it, so the necklace keeps close round the neck
+      // rather than riding out round the collar; lower down, on the chest, it lies on the cloth. Each piece goes as most
+      // of the pieces within 2.5 cm of it do, so the necklace passes under a collar's edge once, not in and out of it.
+      const raw = new Map<number, [number, number, number, boolean]>();
+      for (const [k, b] of of) raw.set(k, [b[9] / b[12], b[10] / b[12], b[11] / b[12], Math.hypot(b[6], b[7], b[8]) / b[12] > 0.2 && b[10] / b[12] > top - 0.5]);
+      const collared = new Set<number>();
+      for (const [k, [x, y, z]] of raw) {
+        let yes = 0, all = 0;
+        for (const [, [x2, y2, z2, r]] of raw) if (Math.hypot(x2 - x, y2 - y, z2 - z) < 0.25) { all++; if (r) yes++; }
+        if (yes * 2 > all) collared.add(k);
+      }
       for (const [k, b] of of) {
         const mv = [b[6] / b[12], b[7] / b[12], b[8] / b[12]], out = Math.hypot(...mv);
         if (large.has(k)) { for (let i = 0; i < n; i++) if (piece[i] === k && Math.hypot(P[i * 3] - made[i * 3], P[i * 3 + 1] - made[i * 3 + 1], P[i * 3 + 2] - made[i * 3 + 2]) > 0.005) over[i] = 1; continue; }
-        const under = tied && out > 0.005;
+        const under = tied && out > 0.005, beneath = !under && collared.has(k);
         for (let i = 0; i < n; i++) if (piece[i] === k) {
           if (under) hidden[i] = 1;
-          else { for (let d = 0; d < 3; d++) P[i * 3 + d] = made[i * 3 + d] + mv[d]; if (out > 0.005) over[i] = 1; }
+          else if (!beneath) { for (let d = 0; d < 3; d++) P[i * 3 + d] = made[i * 3 + d] + mv[d]; if (out > 0.005) over[i] = 1; }
+          else for (let d = 0; d < 3; d++) P[i * 3 + d] = made[i * 3 + d];
         }
       }
       const layer = onOuter ? cover!.outer : topMesh;
