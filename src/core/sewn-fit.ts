@@ -295,7 +295,9 @@ export function outerCover(outer: PolyMesh, b: BodyFrame, turned?: Uint8Array) {
  * at a hem's corner beside it); up to 8 cm from an open front's edge, cloth goes only with outer cloth out along its
  * normal, as the front stands off the body over the opening. Round the back and sides of the base of the
  * neck, cloth with outer cloth in a cone out along the normal goes too (a collar inside a hood); where it goes, the skin under
- * it is marked in `shown`, to show again. A sleeve's end that would show round a cuff goes as well. `collar`: the part
+ * it is marked in `shown`, to show again. A sleeve's end that would show round a cuff goes as well. Under an outer
+ * flagged `cuffsShow` (a sweater over a shirt), the cloth within 4 cm down inside its neckline and its cuffs stays,
+ * tucked in under it, and the collar above the neckline stays as made. `collar`: the part
  * is a top's collar, which goes whole or not at all.
  */
 export function hideUnder(m: PolyMesh, cover: ReturnType<typeof outerCover> & { cuffsShow?: boolean }, b: BodyFrame, shown?: Uint8Array, collar = false): PolyMesh {
@@ -340,6 +342,40 @@ export function hideUnder(m: PolyMesh, cover: ReturnType<typeof outerCover> & { 
     });
     return hit;
   };
+  // Draws a point in along the normal to 4 mm inside the outer's innermost layer over the same skin where it lies
+  // further out (not closer than 1 mm to the skin); over skin the outer's layer wasn't measured on, its innermost point
+  // over skin within 3 cm.
+  // Under a sweater over a shirt (`cuffsShow`): its neckline's top all round the neck, in 32 slices about the neck's
+  // centre (the highest outer cloth within 14 cm of it, from 10 cm under the base of the neck up), whether the rib
+  // there is a raw edge or a fold.
+  let rim: { cx: number; cz: number; top: Float32Array } | undefined;
+  const SL = 32, rimBin = (x: number, z: number) => (Math.floor(((Math.atan2(x - rim!.cx, z - rim!.cz) / Math.PI + 1) / 2) * SL) + SL) % SL;
+  if (cover.cuffsShow) {
+    let cx = 0, cz = 0, n = 0;
+    for (let v = 0; v < b.regions.length; v++) if (b.regions[v] === REGION.neck) { cx += C[v * 3]; cz += C[v * 3 + 2]; n++; }
+    if (n) {
+      rim = { cx: cx / n, cz: cz / n, top: new Float32Array(SL).fill(-Infinity) };
+      for (let j = 0; j < O.length / 3; j++) {
+        const oy = O[j * 3 + 1];
+        if (oy < cover.neck - 0.6 || Math.hypot(O[j * 3] - rim.cx, O[j * 3 + 2] - rim.cz) > 1.4) continue;
+        const k = rimBin(O[j * 3], O[j * 3 + 2]);
+        if (oy > rim.top[k]) rim.top[k] = oy;
+      }
+    }
+  }
+  const tuck = (i: number, v: number) => {
+    let inner = cover.off[v];
+    if (!Number.isFinite(inner))
+      cover.around(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], (j) => {
+        const u = on[j];
+        if (u >= 0 && Math.hypot(C[u * 3] - C[v * 3], C[u * 3 + 1] - C[v * 3 + 1], C[u * 3 + 2] - C[v * 3 + 2]) < 0.3) inner = Math.min(Number.isFinite(inner) ? inner : Infinity, offset(O, j, u, b));
+      });
+    const off = offset(P, i, v, b), under = inner - 0.04;
+    if (Number.isFinite(inner) && off > under) {
+      const d = Math.max(under, Math.min(off, 0.01)) - off;
+      for (let k = 0; k < 3; k++) P[i * 3 + k] += d * N[v * 3 + k];
+    }
+  };
   for (let i = 0; i < near.length; i++) {
     const v = near[i];
     if (v < 0) continue;
@@ -355,21 +391,7 @@ export function hideUnder(m: PolyMesh, cover: ReturnType<typeof outerCover> & { 
         const c = cover.cuffs(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
         const past = c ? (P[i * 3] - c.at[0]) * c.inward[0] + (P[i * 3 + 1] - c.at[1]) * c.inward[1] + (P[i * 3 + 2] - c.at[2]) * c.inward[2] : Infinity;
         if (past < -0.01) continue;
-        if (past < 0.8) {
-          // (Over skin the outer's layer wasn't measured on, its innermost point over skin within 3 cm.)
-          let inner = cover.off[v];
-          if (!Number.isFinite(inner))
-            cover.around(P[i * 3], P[i * 3 + 1], P[i * 3 + 2], (j) => {
-              const u = on[j];
-              if (u >= 0 && Math.hypot(C[u * 3] - C[v * 3], C[u * 3 + 1] - C[v * 3 + 1], C[u * 3 + 2] - C[v * 3 + 2]) < 0.3) inner = Math.min(Number.isFinite(inner) ? inner : Infinity, offset(O, j, u, b));
-            });
-          const off = offset(P, i, v, b), under = inner - 0.04;
-          if (Number.isFinite(inner) && off > under) {
-            const d = Math.max(under, Math.min(off, 0.01)) - off;
-            for (let k = 0; k < 3; k++) P[i * 3 + k] += d * N[v * 3 + k];
-          }
-          continue;
-        }
+        if (past < 0.8) { tuck(i, v); continue; }
       }
       const e = cover.edge(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]);
       const past = e?.cuff ? (P[i * 3] - e.at[0]) * e.inward[0] + (P[i * 3 + 1] - e.at[1]) * e.inward[1] + (P[i * 3 + 2] - e.at[2]) * e.inward[2] : NaN;
@@ -384,6 +406,16 @@ export function hideUnder(m: PolyMesh, cover: ReturnType<typeof outerCover> & { 
     if (cover.lapels && y > cover.neck + 0.4) {
       if (N[v * 3 + 2] < -0.5 && (b.regions[v] === REGION.neck || b.regions[v] === REGION.torso) && inCone(i, v)) hidden[i] = 1;
       continue;
+    }
+    // Under a sweater over a shirt (`cuffsShow`), the cloth within 4 cm down inside its neckline stays, tucked in under
+    // it as a shirt's sleeve inside its cuff: where the neckline's rib stands off the neck, the inner top shows down
+    // inside it, not the skin.
+    if (rim && (b.regions[v] === REGION.neck || b.regions[v] === REGION.torso)) {
+      const r = Math.hypot(x - rim.cx, z - rim.cz), top = rim.top[rimBin(x, z)];
+      // Above the rib it is the shirt's collar, which stands round the neck as made; within 4 cm down inside it, the
+      // cloth stays, tucked under it.
+      if (r < 1.4 && y > top) continue;
+      if (r < 1.4 && y > top - 0.4) { tuck(i, v); continue; }
     }
     // How far in past an open front's edge within 8 cm (Infinity with none): nearer than 4 cm, the cut would show
     // through the opening, where the front stands off the body.
