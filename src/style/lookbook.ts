@@ -136,6 +136,9 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History) {
       patch[other] = pair;
       if (wear(worn(other)).length) patch.garmentStyles = { ...(patch.garmentStyles ?? p().garmentStyles), [pair]: { ...p().garmentStyles[pair], wear: wear(worn(other)) } };
     }
+    // the hat made to go with it, worn with it, changes to the new colour's
+    const hatWas = was !== 'none' ? piece(was)?.hat : undefined, hatNow = piece(id)?.hat;
+    if (hatWas && hatNow && p().hat === hatWas && piece(was)?.family === piece(id)?.family) patch.hat = hatNow as HumanParams['hat'];
     return patch;
   };
   /** The states a piece can be worn in here: a top tucks only into a bottom. */

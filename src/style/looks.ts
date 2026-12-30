@@ -59,6 +59,9 @@ export interface PieceNote {
   /** The other half of a suit in the same cloth (a jacket's trousers, the trousers' jacket): another colour of one
    * puts the other on in that colour too, while the two are worn together. */
   pair?: string;
+  /** The hat made to go with it (`pack/id`, a kit's bucket hat in its colour): another colour of the piece changes
+   * that hat to the new colour's, while it is worn. */
+  hat?: string;
 }
 
 export type Slot = 'top' | 'jacket' | 'bottom' | 'shoes';
@@ -82,6 +85,8 @@ export interface Piece {
   sleeve?: 'short' | 'long';
   /** The other half of its suit, where the wardrobe notes say. */
   pair?: string;
+  /** The hat that goes with it, where the wardrobe notes say. */
+  hat?: string;
   picture?: string;
 }
 
@@ -133,7 +138,7 @@ export async function loadWardrobe(assetsUrl: string, cat: Catalog): Promise<War
     if (noted && !n) continue;
     pieces.push({
       id: o.id, slot: o.slot === 'outer' ? 'jacket' : o.slot === 'dress' ? 'top' : o.slot, name: n?.name ?? o.name, colour: n?.colour, hex: n?.hex ?? o.material?.average,
-      family: n?.family ?? o.id, wearer: n?.wearer ?? 'all', dress: o.slot === 'dress', states: n?.kind === 'Underwear' ? [] : sewnStates(o.id), dye: !!o.material?.dye && o.material.dye !== o.material.diffuse, underwear: n?.kind === 'Underwear', sleeve: n?.sleeve, pair: n?.pair, picture: noted ? `${assetsUrl}style/piece_${o.id}.jpg` : undefined,
+      family: n?.family ?? o.id, wearer: n?.wearer ?? 'all', dress: o.slot === 'dress', states: n?.kind === 'Underwear' ? [] : sewnStates(o.id), dye: !!o.material?.dye && o.material.dye !== o.material.diffuse, underwear: n?.kind === 'Underwear', sleeve: n?.sleeve, pair: n?.pair, hat: n?.hat, picture: noted ? `${assetsUrl}style/piece_${o.id}.jpg` : undefined,
     });
   }
   // Only Ara's own shoes: the older catalog pairs stay out of Ara Style.
