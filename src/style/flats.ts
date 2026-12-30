@@ -17,8 +17,8 @@ interface Dress { hex: string; sleeve: Sleeve; collar: boolean }
 export interface Flat { top?: Top; layer?: Layer; bottom?: Bottom; dress?: Dress }
 
 const TANKS = new Set(['rib-tank', 'scoop-tank', 'mock-tank', 'shell-top', 'one-shoulder', 'one-shoulder-crop', 'tie-front-top', 'sleeveless-hoodie']);
-const SHIRTS = new Set(['oxford', 'camp', 'camp-studio', 'crochet-shirt', 'stripe-shirt', 'overshirt', 'trucker']);
-const LONG = new Set(['oxford', 'overshirt', 'hoodie', 'trucker', 'stripe-shirt', 'anorak', 'racer', 'varsity']);
+const SHIRTS = new Set(['oxford', 'camp', 'camp-studio', 'crochet-shirt', 'stripe-shirt', 'overshirt', 'trucker', 'dress-shirt', 'stripe-dress-shirt']);
+const LONG = new Set(['oxford', 'hoodie', 'trucker', 'anorak', 'racer', 'varsity', 'dress-shirt', 'stripe-dress-shirt', 'cable-crew', 'rib-turtleneck', 'suit-jacket']);
 const WIDE = /wide|barrel|cargo|pleat$|suit|track|carpenter|utility/;
 
 /** What a card draws for these clothes: the pieces worn and how. */
@@ -29,12 +29,12 @@ export function describe(p: HumanParams, piece: (id: string) => Piece | undefine
   const t = p.top && p.top !== 'none' ? piece(p.top) : undefined;
   if (t?.dress) {
     const f = t.family, w = wearOf(t.id);
-    out.dress = { hex: hexOf(t.id), sleeve: w.includes('long') ? 'long' : f === 'fit-flare-dress' ? 'none' : 'short', collar: f === 'shirt-dress' };
+    out.dress = { hex: hexOf(t.id), sleeve: w.includes('long') ? 'long' : f === 'fit-flare-dress' ? 'none' : t.sleeve ?? 'short', collar: f === 'shirt-dress' };
   } else if (t) {
     const f = t.family, w = wearOf(t.id), name = t.name.toLowerCase();
     const tank = TANKS.has(f) || (t.underwear && /tank|cami|bra|bralette/.test(name));
     const kind: Top['kind'] = f === 'waistcoat' ? 'vest' : f.includes('polo') ? 'polo' : SHIRTS.has(f) ? 'shirt' : f === 'hoodie' ? 'hoodie' : tank ? 'tank' : 'tee';
-    const sleeve: Sleeve = kind === 'tank' || kind === 'vest' ? 'none' : w.includes('rolled') ? 'rolled' : w.includes('long') || LONG.has(f) ? 'long' : 'short';
+    const sleeve: Sleeve = kind === 'tank' || kind === 'vest' ? 'none' : w.includes('rolled') ? 'rolled' : w.includes('long') ? 'long' : t.sleeve ?? (LONG.has(f) ? 'long' : 'short');
     const buttonedByDefault = !t.states.includes('buttoned');
     const collar = kind === 'polo' || kind === 'shirt' ? ((buttonedByDefault ? !w.includes('unbuttoned') : w.includes('buttoned')) ? 'closed' : 'open') : undefined;
     out.top = { hex: hexOf(t.id), kind, sleeve, collar, tuck: w.includes('tucked') ? 'in' : w.includes('halfTucked') ? 'half' : 'out', stripes: f.includes('stripe'), hood: f === 'sleeveless-hoodie' };
@@ -45,7 +45,7 @@ export function describe(p: HumanParams, piece: (id: string) => Piece | undefine
     const kind: Layer['kind'] = f === 'varsity' || f === 'trucker' || f === 'anorak' || f === 'racer' ? f : 'shirt';
     const open = kind === 'shirt' || wearOf(j.id).includes('open') || /_open$/.test(j.id);
     const hex = hexOf(j.id);
-    out.layer = { hex, kind, open, sleeve: LONG.has(f) ? 'long' : 'short', trim: kind === 'varsity' ? '#efe6cf' : shade(hex, -0.18), stripes: f.includes('stripe') };
+    out.layer = { hex, kind, open, sleeve: j.sleeve ?? (LONG.has(f) ? 'long' : 'short'), trim: kind === 'varsity' ? '#efe6cf' : shade(hex, -0.18), stripes: f.includes('stripe') };
   }
   const b = !out.dress && p.bottom && p.bottom !== 'none' ? piece(p.bottom) : undefined;
   if (b) {
