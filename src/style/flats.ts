@@ -8,16 +8,18 @@ import type { WearState } from '../core/garments';
 import type { Piece } from './looks';
 
 type Sleeve = 'none' | 'short' | 'rolled' | 'long';
-interface Top { hex: string; kind: 'tee' | 'tank' | 'polo' | 'shirt' | 'hoodie' | 'vest'; sleeve: Sleeve; collar?: 'closed' | 'open'; tuck: 'out' | 'in' | 'half'; stripes: boolean; hood: boolean }
+interface Top { hex: string; kind: 'tee' | 'tank' | 'polo' | 'shirt' | 'hoodie' | 'vest'; sleeve: Sleeve; collar?: 'closed' | 'open'; tuck: 'out' | 'in' | 'half'; stripes: boolean; hood: boolean; turtle?: boolean }
 /** Stripes run down a shirt and across a tee or a polo. */
 const downward = (x: { kind: string }) => x.kind === 'shirt';
-interface Layer { hex: string; kind: 'varsity' | 'trucker' | 'anorak' | 'racer' | 'shirt'; open: boolean; sleeve: Sleeve; trim: string; stripes: boolean }
+interface Layer { hex: string; kind: 'varsity' | 'trucker' | 'anorak' | 'racer' | 'shirt' | 'sweater'; open: boolean; sleeve: Sleeve; trim: string; stripes: boolean; turtle?: boolean }
 interface Bottom { hex: string; kind: 'trousers' | 'wide' | 'skirt' | 'maxi' | 'shorts' | 'briefs'; cuffed: boolean }
 interface Dress { hex: string; sleeve: Sleeve; collar: boolean }
 export interface Flat { top?: Top; layer?: Layer; bottom?: Bottom; dress?: Dress }
 
 const TANKS = new Set(['rib-tank', 'scoop-tank', 'mock-tank', 'shell-top', 'one-shoulder', 'one-shoulder-crop', 'tie-front-top', 'sleeveless-hoodie']);
 const SHIRTS = new Set(['oxford', 'camp', 'camp-studio', 'crochet-shirt', 'stripe-shirt', 'overshirt', 'trucker', 'dress-shirt', 'stripe-dress-shirt']);
+/** Knits pulled on over the head, drawn closed with a crew neck when worn as the layer. */
+const SWEATERS = new Set(['cable-crew', 'rib-turtleneck']);
 const LONG = new Set(['oxford', 'hoodie', 'trucker', 'anorak', 'racer', 'varsity', 'dress-shirt', 'stripe-dress-shirt', 'cable-crew', 'rib-turtleneck', 'suit-jacket']);
 const WIDE = /wide|barrel|cargo|pleat$|suit|track|carpenter|utility/;
 
@@ -37,15 +39,15 @@ export function describe(p: HumanParams, piece: (id: string) => Piece | undefine
     const sleeve: Sleeve = kind === 'tank' || kind === 'vest' ? 'none' : w.includes('rolled') ? 'rolled' : w.includes('long') ? 'long' : t.sleeve ?? (LONG.has(f) ? 'long' : 'short');
     const buttonedByDefault = !t.states.includes('buttoned');
     const collar = kind === 'polo' || kind === 'shirt' ? ((buttonedByDefault ? !w.includes('unbuttoned') : w.includes('buttoned')) ? 'closed' : 'open') : undefined;
-    out.top = { hex: hexOf(t.id), kind, sleeve, collar, tuck: w.includes('tucked') ? 'in' : w.includes('halfTucked') ? 'half' : 'out', stripes: f.includes('stripe'), hood: f === 'sleeveless-hoodie' };
+    out.top = { hex: hexOf(t.id), kind, sleeve, collar, tuck: w.includes('tucked') ? 'in' : w.includes('halfTucked') ? 'half' : 'out', stripes: f.includes('stripe'), hood: f === 'sleeveless-hoodie', turtle: f === 'rib-turtleneck' };
   }
   const j = p.jacket && p.jacket !== 'none' ? piece(p.jacket) : undefined;
   if (j) {
     const f = j.family;
-    const kind: Layer['kind'] = f === 'varsity' || f === 'trucker' || f === 'anorak' || f === 'racer' ? f : 'shirt';
+    const kind: Layer['kind'] = f === 'varsity' || f === 'trucker' || f === 'anorak' || f === 'racer' ? f : SWEATERS.has(f) ? 'sweater' : 'shirt';
     const open = kind === 'shirt' || wearOf(j.id).includes('open') || /_open$/.test(j.id);
     const hex = hexOf(j.id);
-    out.layer = { hex, kind, open, sleeve: j.sleeve ?? (LONG.has(f) ? 'long' : 'short'), trim: kind === 'varsity' ? '#efe6cf' : shade(hex, -0.18), stripes: f.includes('stripe') };
+    out.layer = { hex, kind, open, sleeve: j.sleeve ?? (LONG.has(f) ? 'long' : 'short'), trim: kind === 'varsity' ? '#efe6cf' : shade(hex, -0.18), stripes: f.includes('stripe'), turtle: f === 'rib-turtleneck' };
   }
   const b = !out.dress && p.bottom && p.bottom !== 'none' ? piece(p.bottom) : undefined;
   if (b) {
@@ -131,6 +133,10 @@ export function flatSvg(o: Flat): string {
     return out.join('');
   };
 
+  // A turtleneck's collar folded down once: the fold standing round the neck, its edge just above the neckline.
+  const turtle = (hex: string) => P('M38.6 10 L38.9 3.6 Q45 5.6 51.1 3.6 L51.4 10 Q45 13.6 38.6 10 Z', shade(hex, -0.04))
+    + S('M39 4.8 Q45 7 51 4.8', hex, 0.45) + S('M40.8 5.6 L40.6 11 M43 6 L42.9 11.9 M45 6.2 L45 12.2 M47 6 L47.1 11.9 M49.2 5.6 L49.4 11', hex, 0.3);
+
   // ── The dress ──
   if (o.dress) {
     const d = o.dress, c = fills.t;
@@ -160,6 +166,7 @@ export function flatSvg(o: Flat): string {
     if (t.tuck === 'out' && t.kind !== 'tank') s.push(S(`M${X0 + 1} ${hemOut - 2.2} Q45 ${hemOut - 0.8} ${X1 - 1} ${hemOut - 2.2}`, h, 0.4, '1.2 1'));
     if (t.kind === 'tank') s.push(S('M36.8 10 Q45 21 53.2 10', h, 0.5));
     else if (t.kind === 'vest') s.push(...[34, 40, 46].map((y) => dot(45, y, seam(h), 0.95)));
+    else if (t.turtle) s.push(turtle(h));
     else if (!t.collar) s.push(S('M39.6 9.8 Q45 15.3 50.4 9.8', h, 0.55));
     if (t.collar) s.push(collarPts(h, t.collar === 'open', t.kind === 'shirt'));
     if (t.kind === 'hoodie' || t.hood) s.push(P('M37 10 Q45 0.5 53 10 Q45 16 37 10 Z', shade(h, -0.08)), S('M43 15 L42.5 24 M47 15 L47.5 24', h, 0.5));
@@ -171,7 +178,7 @@ export function flatSvg(o: Flat): string {
   if (j) {
     // A layer ends at the waist (an anorak a little below), so a top worn out shows under it and a tuck can be told.
     const c = fills.j, h = j.hex, hj = j.kind === 'anorak' ? W + 4 : W + 1;
-    const gap = j.open ? 8 : 0, front = j.open ? 30 : 24;
+    const gap = j.open ? 8 : 0, front = j.open ? 30 : j.kind === 'sweater' ? 13.5 : 24;
     if (j.sleeve !== 'long') s.push(sleeves(j.sleeve, c, h));
     const half = (m: boolean) => {
       const X = (x: number) => (m ? 90 - x : x);
@@ -188,13 +195,20 @@ export function flatSvg(o: Flat): string {
       if (j.kind === 'trucker') q += P(`M${X(31)} 22 L${X(40 - gap * 0.5)} 22 L${X(40 - gap * 0.5)} 28 L${X(35.5 - gap * 0.25)} 30 L${X(31)} 28 Z`, shade(h, -0.06)) + S(`M${X(30)} 33 L${X(30)} ${hj - 4}`, h, 0.45, '1 1');
       if (j.kind === 'trucker' || j.kind === 'shirt') q += P(`M${X(38.5)} 8.5 L${X(45 - gap)} ${front - 4} L${X(41 - gap)} ${front - 1} L${X(35.5)} 11 Z`, shade(h, 0.04));
       if (j.kind === 'anorak') q += S(`M${X(33)} ${W - 12} L${X(44)} ${W - 12}`, h, 0.6);
+      if (j.kind === 'sweater') q += [30, 33, 36, 39, 42].map((x) => S(`M${X(x)} ${hj - 3} L${X(x)} ${hj}`, h, 0.3)).join('');
       return q;
     };
     if (j.open) s.push(S('M37 30 L36 60 M53 30 L54 60', h, 0.35));
     s.push(half(false), half(true));
     if (j.kind === 'anorak') s.push(P('M36 10 Q45 -1 54 10 Q45 15 36 10 Z', shade(h, -0.08)), P(`M37 ${W - 16} L53 ${W - 16} L55 ${W - 5} L35 ${W - 5} Z`, shade(h, -0.05)));
     if (j.kind === 'racer') s.push(P('M38.5 6.5 L51.5 6.5 L52 10 L38 10 Z', shade(h, -0.1)));
-    if (!j.open) {
+    if (j.kind === 'sweater') {
+      // one piece of knit: cover where the two halves meet down the middle
+      s.push(`<path d="M44.5 14.2 L45.5 14.2 L45.5 ${hj - 0.45} L44.5 ${hj - 0.45} Z" fill="${shade(h, -0.17)}"/>`);
+      // the neckline's rib, and a shirt's collar worn under it turned out over it
+      s.push(j.turtle ? turtle(h) : S('M39 9.4 Q45 15.6 51 9.4', h, 0.6) + S('M38.2 8.8 Q45 16.8 51.8 8.8', h, 0.35));
+      if (!j.turtle && o.top?.collar) s.push(collarPts(o.top.hex, false, false).replace(/<path d="M45 17[^>]*>|<circle[^>]*>/g, ''));
+    } else if (!j.open) {
       if (j.kind === 'anorak' || j.kind === 'racer') s.push(`<path d="M45 ${j.kind === 'racer' ? 6.5 : 12} L45 ${hj}" stroke="${seam(h)}" stroke-width=".8" stroke-dasharray=".8 .6"/>`);
       else s.push(...[30, 38, 46, 54].map((y) => `<circle cx="45" cy="${y}" r="1.05" fill="${j.kind === 'varsity' ? j.trim : shade(h, 0.35)}" stroke="${line}" stroke-width=".3"/>`));
     }
