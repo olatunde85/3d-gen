@@ -1403,6 +1403,24 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       const wide = [...Array(n).keys()].filter((i) => large.has(piece[i]));
       const rest = px.arrays.rest as Float32Array | undefined;
       if (wide.length && rest?.length === P.length) evenMove(rest, P, wide, piece, 0.25);
+      // Each small piece is kept at least a millimetre off the skin, moved out whole: fitted from the body it was made on,
+      // a fine chain's links can dip into a fuller chest.
+      {
+        const { coords: C, normals: N } = frame(), low = new Map<number, number[]>();
+        for (let i = 0; i < n; i++) {
+          const v = near[i];
+          if (v < 0 || large.has(piece[i])) continue;
+          const off = (P[i * 3] - C[v * 3]) * N[v * 3] + (P[i * 3 + 1] - C[v * 3 + 1]) * N[v * 3 + 1] + (P[i * 3 + 2] - C[v * 3 + 2]) * N[v * 3 + 2];
+          const b = low.get(piece[i]) ?? low.set(piece[i], [Infinity, 0, 0, 0]).get(piece[i])!;
+          b[0] = Math.min(b[0], off); b[1] += N[v * 3]; b[2] += N[v * 3 + 1]; b[3] += N[v * 3 + 2];
+        }
+        for (let i = 0; i < n; i++) {
+          const b = low.get(piece[i]);
+          if (!b || b[0] >= 0.01) continue;
+          const l = Math.hypot(b[1], b[2], b[3]) || 1, d = 0.01 - b[0];
+          for (let k = 0; k < 3; k++) P[i * 3 + k] += (b[k + 1] / l) * d;
+        }
+      }
       // A chain is heavy: lying on a top's neckband it holds the band to the neck (so it keeps close round the neck rather
       // than riding out on a band standing loose off it). A collar or a turtleneck, standing further off, is left as it is.
       const trial = Float32Array.from(P);
@@ -1450,8 +1468,16 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
         const t = Math.min(1, Math.max(0, (yes / all - 0.2) / 0.6));
         if (t > 0) beneath.set(k, t * t * (3 - 2 * t));
       }
+      // (a piece 1.5 cm across or more, a pendant, moves as its point that moved furthest: lying across a shirt's
+      // edge, where its two fronts meet, moved by the mean it would sink into the cloth on one side)
+      const most = new Map<number, number[]>();
+      for (let i = 0; i < n; i++) {
+        const d = [P[i * 3] - made[i * 3], P[i * 3 + 1] - made[i * 3 + 1], P[i * 3 + 2] - made[i * 3 + 2]], q = most.get(piece[i]);
+        if (!q || Math.hypot(...d) > Math.hypot(...q)) most.set(piece[i], d);
+      }
       for (const [k, b] of of) {
-        const mv = [b[6] / b[12], b[7] / b[12], b[8] / b[12]], out = Math.hypot(...mv);
+        const big = Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) >= 0.15;
+        const mv = big ? most.get(k)! : [b[6] / b[12], b[7] / b[12], b[8] / b[12]], out = Math.hypot(...mv);
         if (large.has(k)) { for (let i = 0; i < n; i++) if (piece[i] === k && Math.hypot(P[i * 3] - made[i * 3], P[i * 3 + 1] - made[i * 3 + 1], P[i * 3 + 2] - made[i * 3 + 2]) > 0.005) over[i] = 1; continue; }
         const under = tied && out > 0.005, keep = 1 - (under ? 0 : beneath.get(k) ?? 0);
         for (let i = 0; i < n; i++) if (piece[i] === k) {
@@ -1460,7 +1486,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
         }
       }
       const layer = onOuter ? cover!.outer : topMesh;
-      if (m.skin && layer?.skin && over.some(Boolean)) m = { ...m, skin: followLayer(m, m.skin, { positions: layer.positions, skin: layer.skin }, 0.3, over) };
+      if (m.skin && layer?.skin && over.some(Boolean)) m = { ...m, skin: followLayer(m, m.skin, { positions: layer.positions, skin: layer.skin }, 0.3, over, 6) };
       // Each piece moves as one: a small piece as its point nearest its middle does; a large one (a collar) by the
       // influences of its lower half (its front, on the chest) all together, the four strongest of them: skin taken point
       // by point would bend it in lumps where the shoulders move under it, and the neck's would tip it off the chest as
@@ -1482,10 +1508,25 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
           const top = [...s].sort((a, b) => b[1] - a[1]).slice(0, 4), t = top.reduce((a, x) => a + x[1], 0);
           return [k, top.map(([jj, x]) => [jj, x / t] as const)] as const;
         }));
+        // (and each small piece's influences mixed with those of the pieces within 2 cm of it, the nearer the more, so
+        // links side by side that took theirs from different bones, the shoulder's and the chest's, don't part as the
+        // arms move)
+        const own = new Map([...mid].map(([k, [v]]) => [k, [...Array(4).keys()].map((e) => [j[v * 4 + e], w[v * 4 + e]] as const)] as const));
+        const at = new Map([...mid].map(([k, [v]]) => [k, [made[v * 3], made[v * 3 + 1], made[v * 3 + 2]]] as const));
+        const mixed = new Map<number, (readonly [number, number])[]>();
+        for (const [k, [x, y, z]] of at) {
+          const acc = new Map<number, number>();
+          for (const [k2, [x2, y2, z2]] of at) {
+            const d = Math.hypot(x2 - x, y2 - y, z2 - z);
+            if (d >= 0.2) continue;
+            for (const [jj, ww] of own.get(k2)!) if (ww) acc.set(jj, (acc.get(jj) ?? 0) + ww * (1 - d / 0.2));
+          }
+          const top = [...acc].sort((a, b) => b[1] - a[1]).slice(0, 4), t = top.reduce((a, x) => a + x[1], 0);
+          mixed.set(k, top.map(([jj, x]) => [jj, x / t] as const));
+        }
         for (let i = 0; i < n; i++) {
-          const q = mid.get(piece[i]), all = whole.get(piece[i]);
-          if (q) for (let e = 0; e < 4; e++) { j[i * 4 + e] = j[q[0] * 4 + e]; w[i * 4 + e] = w[q[0] * 4 + e]; }
-          else if (all) for (let e = 0; e < 4; e++) { j[i * 4 + e] = all[e]?.[0] ?? 0; w[i * 4 + e] = all[e]?.[1] ?? 0; }
+          const q = mixed.get(piece[i]) ?? whole.get(piece[i]);
+          if (q) for (let e = 0; e < 4; e++) { j[i * 4 + e] = q[e]?.[0] ?? 0; w[i * 4 + e] = q[e]?.[1] ?? 0; }
         }
         m = { ...m, skin: { j, w } };
       }

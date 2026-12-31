@@ -828,9 +828,11 @@ export function intoWaistband(P: Float32Array, bottom: Float32Array, over: Float
 /**
  * Cloth moving with the layer it lies on: each point's skin is mixed with the nearest point's of `other` (another
  * garment, its points and skin), fully where they touch and fading out by `R` (decimetres), times the point's `amount`
- * (1 throughout without one). The inner layer so stays under the outer as the body moves.
+ * (1 throughout without one). The inner layer so stays under the outer as the body moves. With `many`, the skins of
+ * that many nearest points are mixed (the nearer, the more), so a small piece lying between them moves as the cloth
+ * between them does, not as one of its points.
  */
-export function followLayer(m: PolyMesh, skin: Skin, other: { positions: Float32Array; skin: Skin }, R = 0.3, amount?: Float32Array): Skin {
+export function followLayer(m: PolyMesh, skin: Skin, other: { positions: Float32Array; skin: Skin }, R = 0.3, amount?: Float32Array, many = 1): Skin {
   const P = m.positions, Q = other.positions, n = P.length / 3, cells = new Map<string, number[]>();
   const key = (x: number, y: number, z: number) => `${Math.floor(x / R)},${Math.floor(y / R)},${Math.floor(z / R)}`;
   for (let i = 0; i < Q.length / 3; i++) { const k = key(Q[i * 3], Q[i * 3 + 1], Q[i * 3 + 2]); (cells.get(k) ?? cells.set(k, []).get(k)!).push(i); }
@@ -839,20 +841,23 @@ export function followLayer(m: PolyMesh, skin: Skin, other: { positions: Float32
     const a = amount ? amount[i] : 1;
     if (a <= 0) continue;
     const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], cx = Math.floor(x / R), cy = Math.floor(y / R), cz = Math.floor(z / R);
-    let best = -1, bd = R;
+    const near: [number, number][] = [];
     for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++)
       for (const q of cells.get(`${cx + dx},${cy + dy},${cz + dz}`) ?? []) {
         const d = Math.hypot(Q[q * 3] - x, Q[q * 3 + 1] - y, Q[q * 3 + 2] - z);
-        if (d < bd) { bd = d; best = q; }
+        if (d < R) near.push([d, q]);
       }
-    if (best < 0) continue;
-    const f = a * Math.min(1, (1 - bd / R) * 1.5);
+    if (!near.length) continue;
+    near.sort((p, q) => p[0] - q[0]); near.length = Math.min(near.length, many);
+    const bd = near[0][0], f = a * Math.min(1, (1 - bd / R) * 1.5), ws = near.map(([d]) => 1 / (d + 0.02)), wt = ws.reduce((s, x) => s + x, 0);
     acc.clear();
-    for (let k = 0; k < 4; k++) {
-      if (skin.w[i * 4 + k]) acc.set(skin.j[i * 4 + k], (acc.get(skin.j[i * 4 + k]) ?? 0) + skin.w[i * 4 + k] * (1 - f));
-      const ow = other.skin.w[best * 4 + k];
-      if (ow) acc.set(other.skin.j[best * 4 + k], (acc.get(other.skin.j[best * 4 + k]) ?? 0) + ow * f);
-    }
+    for (let k = 0; k < 4; k++) if (skin.w[i * 4 + k]) acc.set(skin.j[i * 4 + k], (acc.get(skin.j[i * 4 + k]) ?? 0) + skin.w[i * 4 + k] * (1 - f));
+    near.forEach(([, q], e) => {
+      for (let k = 0; k < 4; k++) {
+        const ow = other.skin.w[q * 4 + k];
+        if (ow) acc.set(other.skin.j[q * 4 + k], (acc.get(other.skin.j[q * 4 + k]) ?? 0) + ow * f * ws[e] / wt);
+      }
+    });
     blendInfluences(acc, j, w, i * 4);
   }
   return { j, w };
