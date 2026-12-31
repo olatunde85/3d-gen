@@ -1431,8 +1431,15 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       // of the pieces within 2.5 cm of it do, so the necklace passes under a collar's edge once, not in and out of it.
       const raw = new Map<number, [number, number, number, boolean]>();
       for (const [k, b] of of) raw.set(k, [b[9] / b[12], b[10] / b[12], b[11] / b[12], Math.hypot(b[6], b[7], b[8]) / b[12] > 0.2 && b[10] / b[12] > top - 0.5]);
+      // A collar stands off the neck all round behind it (a shirt's, a polo's); a tee's or a sweater's neckband lies
+      // close there, standing off at most at a side where the cloth drapes loose: only a top whose cloth stands off
+      // most of the pieces behind the neck (the upper ones, past the sides) has a collar.
+      const upper = [...raw.values()].filter((v) => v[1] > top - 0.5);
+      const ux = upper.reduce((a, v) => a + v[0], 0) / upper.length, uz = upper.reduce((a, v) => a + v[2], 0) / upper.length;
+      const behind = upper.filter((v) => Math.abs(Math.atan2(v[0] - ux, v[2] - uz)) > Math.PI / 2);
+      const collarUp = behind.filter((v) => v[3]).length > 0.4 * behind.length;
       const collared = new Set<number>();
-      for (const [k, [x, y, z]] of raw) {
+      if (collarUp) for (const [k, [x, y, z]] of raw) {
         let yes = 0, all = 0;
         for (const [, [x2, y2, z2, r]] of raw) if (Math.hypot(x2 - x, y2 - y, z2 - z) < 0.25) { all++; if (r) yes++; }
         if (yes * 2 > all) collared.add(k);
