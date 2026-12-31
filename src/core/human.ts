@@ -1405,7 +1405,9 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       if (wide.length && rest?.length === P.length) evenMove(rest, P, wide, piece, 0.25);
       // A chain is heavy: lying on a top's neckband it holds the band to the neck (so it keeps close round the neck rather
       // than riding out on a band standing loose off it). A collar or a turtleneck, standing further off, is left as it is.
-      if (!wide.length && !cover && topWorn && topAt >= 0 && pressUnder(topWorn.positions, P, frame()) && hd) {
+      const trial = Float32Array.from(P);
+      if (cloth.length) overInner(trial, near, cloth, frame(), 0.02);
+      if (!wide.length && !cover && topWorn && topAt >= 0 && !collarOver(P, trial, piece, cloth).up && pressUnder(topWorn.positions, P, frame()) && hd) {
         const at = outfitMeshes.indexOf(parts[topAt][0]);
         parts[topAt] = [subdivide(topWorn), parts[topAt][1]];
         if (at >= 0) outfitMeshes[at] = parts[topAt][0];
@@ -1434,33 +1436,27 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       const hidden = new Uint8Array(n), over = new Float32Array(n);
       let top = -Infinity;
       for (let i = 0; i < n; i++) top = Math.max(top, made[i * 3 + 1]);
-      // Cloth standing more than 2 cm off the skin round the neck, within 5 cm below the necklace's top, is a collar
+      // Cloth standing more than 1.5 cm off the skin round the neck, within 5 cm below the necklace's top, is a collar
       // (a shirt's, folded over): a piece there stays on the skin under it, so the necklace keeps close round the neck
       // rather than riding out round the collar; lower down, on the chest, it lies on the cloth. Each piece goes as most
       // of the pieces within 2.5 cm of it do, so the necklace passes under a collar's edge once, not in and out of it.
-      const raw = new Map<number, [number, number, number, boolean]>();
-      for (const [k, b] of of) raw.set(k, [b[9] / b[12], b[10] / b[12], b[11] / b[12], Math.hypot(b[6], b[7], b[8]) / b[12] > 0.2 && b[10] / b[12] > top - 0.5]);
-      // A collar stands off the neck all round behind it (a shirt's, a polo's); a tee's or a sweater's neckband lies
-      // close there, standing off at most at a side where the cloth drapes loose: only a top whose cloth stands off
-      // most of the pieces behind the neck (the upper ones, past the sides) has a collar.
-      const upper = [...raw.values()].filter((v) => v[1] > top - 0.5);
-      const ux = upper.reduce((a, v) => a + v[0], 0) / upper.length, uz = upper.reduce((a, v) => a + v[2], 0) / upper.length;
-      const behind = upper.filter((v) => Math.abs(Math.atan2(v[0] - ux, v[2] - uz)) > Math.PI / 2);
-      const collarUp = behind.filter((v) => v[3]).length > 0.4 * behind.length;
-      const collared = new Set<number>();
+      const { raw, up: collarUp } = collarOver(made, P, piece, cloth);
+      // (how far under the collar each piece is: 1 where the pieces round it within 7 cm are mostly under it, easing to 0
+      // where few are, so the chain comes out from under the collar's edge over a few links, not in a step)
+      const beneath = new Map<number, number>();
       if (collarUp) for (const [k, [x, y, z]] of raw) {
         let yes = 0, all = 0;
-        for (const [, [x2, y2, z2, r]] of raw) if (Math.hypot(x2 - x, y2 - y, z2 - z) < 0.25) { all++; if (r) yes++; }
-        if (yes * 2 > all) collared.add(k);
+        for (const [, [x2, y2, z2, r]] of raw) if (Math.hypot(x2 - x, y2 - y, z2 - z) < 0.7) { all++; if (r) yes++; }
+        const t = Math.min(1, Math.max(0, (yes / all - 0.2) / 0.6));
+        if (t > 0) beneath.set(k, t * t * (3 - 2 * t));
       }
       for (const [k, b] of of) {
         const mv = [b[6] / b[12], b[7] / b[12], b[8] / b[12]], out = Math.hypot(...mv);
         if (large.has(k)) { for (let i = 0; i < n; i++) if (piece[i] === k && Math.hypot(P[i * 3] - made[i * 3], P[i * 3 + 1] - made[i * 3 + 1], P[i * 3 + 2] - made[i * 3 + 2]) > 0.005) over[i] = 1; continue; }
-        const under = tied && out > 0.005, beneath = !under && collared.has(k);
+        const under = tied && out > 0.005, keep = 1 - (under ? 0 : beneath.get(k) ?? 0);
         for (let i = 0; i < n; i++) if (piece[i] === k) {
           if (under) hidden[i] = 1;
-          else if (!beneath) { for (let d = 0; d < 3; d++) P[i * 3 + d] = made[i * 3 + d] + mv[d]; if (out > 0.005) over[i] = 1; }
-          else for (let d = 0; d < 3; d++) P[i * 3 + d] = made[i * 3 + d];
+          else { for (let d = 0; d < 3; d++) P[i * 3 + d] = made[i * 3 + d] + mv[d] * keep; if (out * keep > 0.005) over[i] = 1; }
         }
       }
       const layer = onOuter ? cover!.outer : topMesh;
@@ -2623,6 +2619,36 @@ function evenMove(from: Float32Array, to: Float32Array, ids: number[], piece: Ui
     for (let d = 0; d < 3; d++) mv[o * 3 + d] = sum[d] / c;
   });
   ids.forEach((i, o) => { for (let d = 0; d < 3; d++) to[i * 3 + d] = from[i * 3 + d] + mv[o * 3 + d]; });
+}
+
+/**
+ * A necklace's small pieces (`piece` of each of its points, as made `made` and moved out over the cloth `cloth` to
+ * `moved`): each piece's middle, and whether the cloth under it stood it more than 1.5 cm off (within 5 cm of the
+ * necklace's top); and whether the top has a collar there. A collar (a shirt's, a polo's, a camp collar rolled low)
+ * stands the pieces round the neck that far off, most of them; a tee's or a sweater's neckband less (it lies closer);
+ * a turtleneck as far, but its cloth goes on up the neck well above the necklace (more than 1.5 cm), and a necklace
+ * lies over it. (Decimetres.)
+ */
+function collarOver(made: Float32Array, moved: Float32Array, piece: Uint32Array, cloth: Float32Array[]) {
+  const of = new Map<number, number[]>();
+  let top = -Infinity;
+  for (let i = 0; i < piece.length; i++) {
+    top = Math.max(top, made[i * 3 + 1]);
+    const b = of.get(piece[i]) ?? of.set(piece[i], [0, 0, 0, 0, 0, 0, 0]).get(piece[i])!;
+    for (let d = 0; d < 3; d++) { b[d] += made[i * 3 + d]; b[d + 3] += moved[i * 3 + d] - made[i * 3 + d]; }
+    b[6]++;
+  }
+  const raw = new Map<number, [number, number, number, boolean]>(), out: number[] = [];
+  for (const [k, b] of of) {
+    const y = b[1] / b[6], d = Math.hypot(b[3], b[4], b[5]) / b[6];
+    raw.set(k, [b[0] / b[6], y, b[2] / b[6], d > 0.15 && y > top - 0.5]);
+    if (y > top - 0.5) out.push(d);
+  }
+  out.sort((x, y) => x - y);
+  const near = new VertexGrid(made, () => true, 0.1);
+  let high = -Infinity;
+  for (const C of cloth) for (let i = 0; i < C.length / 3; i++) if (C[i * 3 + 1] > high && near.closest(C[i * 3], C[i * 3 + 1], C[i * 3 + 2], 0.3)) high = C[i * 3 + 1];
+  return { raw, up: out.length > 0 && out[out.length >> 1] > 0.15 && high - top < 0.15 };
 }
 
 /**
