@@ -1478,7 +1478,23 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       for (const [k, b] of of) {
         const big = Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) >= 0.15;
         const mv = big ? most.get(k)! : [b[6] / b[12], b[7] / b[12], b[8] / b[12]], out = Math.hypot(...mv);
-        if (large.has(k)) { for (let i = 0; i < n; i++) if (piece[i] === k && Math.hypot(P[i * 3] - made[i * 3], P[i * 3 + 1] - made[i * 3 + 1], P[i * 3 + 2] - made[i * 3 + 2]) > 0.005) over[i] = 1; continue; }
+        if (large.has(k)) {
+          // (one long piece, a rope, under a collar: each of its points as the pieces' rule above, by the points of it
+          // within 7 cm that moved out more than 1.5 cm near its top)
+          const ids = [...Array(n).keys()].filter((i) => piece[i] === k), mvd = (i: number) => Math.hypot(P[i * 3] - made[i * 3], P[i * 3 + 1] - made[i * 3 + 1], P[i * 3 + 2] - made[i * 3 + 2]);
+          const r = collarUp ? ids.filter((_, e) => e % 5 === 0).map((i) => [made[i * 3], made[i * 3 + 1], made[i * 3 + 2], mvd(i) > 0.15 && made[i * 3 + 1] > top - 0.5 ? 1 : 0]) : [];
+          for (const i of ids) {
+            let w = 0;
+            if (r.length) {
+              let yes = 0, all = 0;
+              for (const [x, y, z, u] of r) if (Math.hypot(x - made[i * 3], y - made[i * 3 + 1], z - made[i * 3 + 2]) < 0.7) { all++; yes += u; }
+              const t = all ? Math.min(1, Math.max(0, (yes / all - 0.2) / 0.6)) : 0; w = t * t * (3 - 2 * t);
+            }
+            for (let d = 0; d < 3; d++) P[i * 3 + d] = made[i * 3 + d] + (P[i * 3 + d] - made[i * 3 + d]) * (1 - w);
+            if (mvd(i) > 0.005) over[i] = 1;
+          }
+          continue;
+        }
         const under = tied && out > 0.005, keep = 1 - (under ? 0 : beneath.get(k) ?? 0);
         for (let i = 0; i < n; i++) if (piece[i] === k) {
           if (under) hidden[i] = 1;
