@@ -1112,6 +1112,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   let bottomLoops: Uint8Array | undefined;  // and its belt loops
   let dressMesh: PolyMesh | undefined;  // a dress, skinned (a belt over it goes round its waist)
   let dressAt = -1;  // its entry in `parts`
+  let topAt = -1, topWorn: PolyMesh | undefined;  // a sewn top as worn (after any tuck) and its entry in `parts`
   let topMesh: PolyMesh | undefined, topPx: Pack<ProxyMeta> | undefined;  // a sewn top, skinned (a tie goes under its collar)
   // Cloth dressed so far (points in decimetres), which an outer layer goes over; and which of `parts` are tops.
   const dressed: Float32Array[] = [], dressedParts: number[] = [];
@@ -1268,6 +1269,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     const dyed = dyeTo && am.dye && am.dye !== am.diffuse ? { map: am.dye, color: dyeTo } : {};
     if (slot === 'bottom') { bottomAt = parts.length; bottomLoops = pOutfit.arrays.loops as Uint8Array | undefined; }
     if (slot === 'dress') { dressMesh = m; dressAt = parts.length; }
+    if (slot === 'top' && pOutfit.meta.sewn) { topWorn = m; topAt = parts.length; }
     parts.push([outfitMesh, slot ? { ...mat, name: SLOT_NAMES[slot], ...inside, ...dyed } : { ...mat, name: 'Outfit', ...look, ...inside }]);
   }
   // Under an outer layer: the top it covers is hidden, and what is left (round its open edges) moves with it. A bottom
@@ -1401,6 +1403,13 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       const wide = [...Array(n).keys()].filter((i) => large.has(piece[i]));
       const rest = px.arrays.rest as Float32Array | undefined;
       if (wide.length && rest?.length === P.length) evenMove(rest, P, wide, piece, 0.25);
+      // A chain is heavy: lying on a top's neckband it holds the band to the neck (so it keeps close round the neck rather
+      // than riding out on a band standing loose off it). A collar or a turtleneck, standing further off, is left as it is.
+      if (!wide.length && !cover && topWorn && topAt >= 0 && pressUnder(topWorn.positions, P, frame()) && hd) {
+        const at = outfitMeshes.indexOf(parts[topAt][0]);
+        parts[topAt] = [subdivide(topWorn), parts[topAt][1]];
+        if (at >= 0) outfitMeshes[at] = parts[topAt][0];
+      }
       const made = Float32Array.from(P);
       if (cloth.length) overInner(P, near, cloth, frame(), 0.02);
       // (closed over its front: the outer covers the front 8 cm below the necklace's lowest point)
@@ -2614,6 +2623,33 @@ function evenMove(from: Float32Array, to: Float32Array, ids: number[], piece: Ui
     for (let d = 0; d < 3; d++) mv[o * 3 + d] = sum[d] / c;
   });
   ids.forEach((i, o) => { for (let d = 0; d < 3; d++) to[i * 3 + d] = from[i * 3 + d] + mv[o * 3 + d]; });
+}
+
+/**
+ * A chain (points `N`) worn over a top (points `C`) presses the top's neckband to the neck: cloth round the neck (no
+ * lower than 5 cm under the chain's top) within 1.5 cm of the chain, standing 3 mm to 1.5 cm off the skin, moves in
+ * along the skin's normal to 3 mm off it, fading out over the next 1.5 cm. Cloth standing further off (a collar, a
+ * turtleneck's fold) is left as it is. Returns whether any moved. (Decimetres.)
+ */
+function pressUnder(C: Float32Array, N: Float32Array, b: BodyFrame): boolean {
+  const R = 0.3, keep = 0.03, most = 0.15, chain = new VertexGrid(N, () => true, 0.1), X = b.coords, Nb = b.normals;
+  let top = -Infinity;
+  for (let i = 1; i < N.length; i += 3) top = Math.max(top, N[i]);
+  let moved = false;
+  for (let i = 0; i < C.length / 3; i++) {
+    const x = C[i * 3], y = C[i * 3 + 1], z = C[i * 3 + 2];
+    if (y < top - 0.5) continue;
+    const near = chain.closest(x, y, z, R);
+    if (!near) continue;
+    const v = b.grid.closest(x, y, z, 0.5)?.v;
+    if (v === undefined) continue;
+    const off = (x - X[v * 3]) * Nb[v * 3] + (y - X[v * 3 + 1]) * Nb[v * 3 + 1] + (z - X[v * 3 + 2]) * Nb[v * 3 + 2];
+    if (off <= keep || off > most) continue;
+    const to = off - (off - keep) * Math.min(1, 2 * (1 - near.d / R));
+    for (let k = 0; k < 3; k++) C[i * 3 + k] += Nb[v * 3 + k] * (to - off);
+    moved = true;
+  }
+  return moved;
 }
 
 /**
