@@ -87,6 +87,8 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
 .subtabs button { padding: 0 0 5px; font-size: 13px; font-weight: 600; color: var(--faint); border-bottom: 1.5px solid transparent; }
 .subtabs button:hover { color: var(--text); }
 .subtabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.neck-sets { gap: 14px; margin-bottom: 8px; }
+.neck-sets button { font-size: 12px; }
 .swaphead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 9px; }
 .swaphead .gtitle { margin: 0; }
 .swaphead .seg2 { grid-auto-columns: auto; }
@@ -375,9 +377,11 @@ body.capturing .panel, body.capturing .lineup, body.capturing header.top { point
 .stage-top, .top-nav, .phone-bar, .labels { transition: opacity 0.6s ease; }
 body.bringing .stage-top, body.bringing .top-nav, body.bringing .phone-bar { opacity: 0.32; }
 body.bringing .labels { opacity: 0; }
-.bring { position: absolute; left: 50%; bottom: 26px; transform: translate(-50%, 6px); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; opacity: 0; transition: opacity 0.6s ease, transform 0.6s ease; z-index: 2; }
+.bring { position: absolute; left: 50%; bottom: 72px; transform: translate(-50%, 6px); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; opacity: 0; transition: opacity 0.6s ease, transform 0.6s ease; z-index: 2; }
 body.bringing .bring { opacity: 1; transform: translate(-50%, 0); }
 body.bringing .bring.wait { opacity: 0; }
+/* (one line says how it's going: the build's own pill rests while this one shows) */
+body.bringing #status { opacity: 0; }
 .bring-text { font-size: 10.5px; letter-spacing: 0.22em; text-transform: uppercase; color: rgba(255, 246, 236, 0.82); white-space: nowrap; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.45); }
 .bring-line { width: 120px; height: 1px; background: rgba(255, 246, 236, 0.18); overflow: hidden; }
 .bring-line i { display: block; height: 100%; background: rgba(255, 246, 236, 0.85); transform-origin: left; transform: scaleX(0); transition: transform 0.5s ease; }

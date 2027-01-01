@@ -552,13 +552,26 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, accessories?: Pro
    * aren't served, the row goes once the accessories have loaded.
    */
   const necklaceRow = (q: HumanParams) => {
-    if (!packChips('necklace').length && accessoriesSettled) return null;
+    const all = packOutfits().filter((o) => o.slot === 'necklace');
+    if (!all.length && accessoriesSettled) return null;
     const now = q.accessories.find((a) => packSlot(a) === 'necklace') ?? 'none';
     const tied = q.accessories.some((a) => packSlot(a) === 'neck');
-    return el('div', { className: 'crow' }, gtitle('Necklace', !packChips('necklace').length ? 'loading Ara’s necklaces…' : now !== 'none' && tied ? 'under the shirt with a tie' : undefined),
-      chips([{ id: 'none', label: 'None' }, ...packChips('necklace')], (id) => now === id,
+    // Women's and men's necklaces apart, a woman's shown first for a woman and a man's for a man; the set of the one
+    // worn while it's on, the other set once picked (until the character changes between a woman and a man).
+    const forOf = (id: string) => (all.find((o) => o.id === id)?.tags.includes('Female') ? 'women' : 'men');
+    const mine = women() ? 'women' : 'men';
+    const shown: 'women' | 'men' = neckFor && neckFor.women === women() ? neckFor.set : now !== 'none' ? forOf(now) : mine;
+    const sets = seg<'women' | 'men'>((mine === 'women' ? [['women', 'Women’s'], ['men', 'Men’s']] : [['men', 'Men’s'], ['women', 'Women’s']]) as ['women' | 'men', string][], shown,
+      (t) => { neckFor = { set: t, women: women() }; renderPanel(); });
+    sets.classList.add('neck-sets');
+    const list = all.filter((o) => forOf(o.id) === shown).map((o) => ({ id: o.id, label: o.name }));
+    return el('div', { className: 'crow' }, gtitle('Necklace', !all.length ? 'loading Ara’s necklaces…' : now !== 'none' && tied ? 'under the shirt with a tie' : undefined),
+      ...(all.length ? [sets] : []),
+      chips([{ id: 'none', label: 'None' }, ...list], (id) => now === id,
         (id) => { if (id !== now) change({ accessories: [...without(p(), 'necklace'), ...(id !== 'none' ? [id] : [])] }); }));
   };
+  /** The set of necklaces picked in the Necklace row, and whether the character was a woman then. */
+  let neckFor: { set: 'women' | 'men'; women: boolean } | undefined;
   /** The Accessories tab's own tabs: what goes on the wrists, at the ears and round the neck, carried and belted, and on the head, at the neck and on the feet. */
   type ExtrasTab = 'wrists' | 'ears' | 'bags' | 'hats';
   let extrasNow: ExtrasTab = 'wrists';
