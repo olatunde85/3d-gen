@@ -21,6 +21,7 @@
 
 <p align="center">
   <a href="https://ara3dgen.com/app/">Builder</a> ·
+  <a href="https://ara3dgen.com/style/">Style</a> ·
   <a href="https://ara3dgen.com/studio/">Studio</a> ·
   <a href="https://ara3dgen.com/play/">Play</a> ·
   <a href="https://ara3dgen.com/educate/">Educate</a> ·
@@ -33,13 +34,19 @@
 
 *Ara* is Yoruba for "body". No accounts, credits or limits, and what you export is yours.
 
-## Four apps, one cast
+## Five apps, one cast
 
 ### The character builder
 
 Shape a body, dress it, give it hair, tattoos and a weapon, pick from **283 animations** and export **GLB, FBX, OBJ or a ZIP bundle** for Unity, Unreal, Godot, Blender or the web. Start from 78 ready-made characters, or open your own.
 
 <p align="center"><img src="docs/media/demo.gif" alt="Ara 3D Gen characters: a motion-captured walk and run, the Covert Spy smiling, looking surprised and talking, then the Clown on a motorcycle that turns into an SUV and then a jet" width="560"></p>
+
+### Ara Style
+
+Dress a character in one of **61 finished looks**, or put one together piece by piece from a sewn wardrobe of shirts, knitwear, suits, dresses, trousers and skirts, shoes, belts, bags, hats, ties and jewellery. Tuck the shirt in or leave it out, roll the sleeves, open the cardigan, then strike a pose, walk a runway and save a picture or a video.
+
+<p align="center"><a href="https://ara3dgen.com/style/"><img src="docs/media/ara-style.jpg" alt="Ara Style looks: an oxford shirt and denim midi skirt worn tucked in, untucked with rolled sleeves and half tucked; a crochet polo worn out over pleat trousers, then tucked in with a belt and a beanie; a varsity cardigan over a rib tank and denim skirt, then the tank alone with a top-handle bag" width="860"></a><br><sub>Three looks, each worn more than one way, in Ara Style</sub></p>
 
 ### Ara 3D Studio
 
@@ -147,6 +154,19 @@ Online character generators are convenient, but you rent them. Ara 3D Gen is you
 <summary><strong>283 animations</strong></summary>
 
 Motion-captured walks, a catwalk, runs and turns; jumps; unarmed and sword fighting; football (shots, passes, slide tackles, goalkeeping, throw-ins and the Siu celebration); gunshot reactions; a shooter set with cover, rifle hits and deaths; reactions and get-ups; picking up, pressing, opening doors, pushing and carrying (in the hands or on the head); everyday actions (talking, phone calls, texting, leaning, sweeping); emotes and dances; sitting and lying; swimming and diving; ladders, vaults and ledges; rolls and dodges; parachuting; and riding all fourteen vehicles. Optional root motion, and what you see in the preview is what you export. [Animations](docs/animations.md).
+
+</details>
+
+<details>
+<summary><strong>Ara Style</strong></summary>
+
+- **Looks:** 61 finished looks on Ara's models or on your own character from the builder, many in more than one colour.
+- **Pieces:** every top, bottom, dress, shoe and accessory can be changed, with women's and men's pieces kept apart.
+- **Ways to wear:** tucked, half tucked or out; sleeves down or rolled; jackets and cardigans open or closed; a belt or none.
+- **Accessories:** belts, bags, hats, ties, bow ties, pocket squares, necklaces, earrings and watches.
+- **Poses and sets:** standing poses and walks on eight sets, from a sunlit wall and a white studio to a runway and a gallery, or a transparent background.
+- **Pictures and videos:** a PNG or a 5 or 10 second MP4 in post, story, square or widescreen sizes; Fit check cards; Picture mode seats up to three saved looks on set furniture; Runway walks up to five saved looks and lines them up, as an MP4.
+- **Saved looks:** keep looks in your browser, and take the character you have dressed to Studio to film it.
 
 </details>
 

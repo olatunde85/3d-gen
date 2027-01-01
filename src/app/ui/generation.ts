@@ -18,9 +18,12 @@ import { $ } from './dom';
 function busyIndicator() {
   const pill = $('#status'), text = $('#status-text'), bar = $('#busy-bar');
   let showTimer = 0, shownAt = 0, active = false;
+  // Before the first character is on the stage, the page's own loading line in the middle says the stage: the pill
+  // waits, or the same words show twice; it comes up if the work goes on after that line has gone.
+  const loadingLine = () => !$('#loading').hidden;
   const show = () => {
     shownAt = performance.now();
-    pill.classList.add('show');
+    if (!loadingLine()) pill.classList.add('show');
     bar.classList.add('show');
   };
   return {
@@ -32,6 +35,7 @@ function busyIndicator() {
       if (!pill.classList.contains('show')) showTimer = window.setTimeout(show, 160);
     },
     stage(label: string) {
+      if (active && bar.classList.contains('show') && !loadingLine()) pill.classList.add('show');
       if (text.textContent === label) return;
       text.textContent = label;
       text.classList.remove('swap');
