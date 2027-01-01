@@ -335,8 +335,49 @@ function tuckUnder(m: PolyMesh, covers: PolyMesh[], brim: number, hat?: PolyMesh
   return { ...m, positions: P };
 }
 
-/** Reference bodies shoes were made on (packs/fit-garment.ts), by library and body. */
+/** Reference bodies pieces were made on (packs/fit-garment.ts), by library and body. */
 const refBodies = new WeakMap<AssetLibrary, Map<string, Float32Array>>();
+const refBody = (lib: AssetLibrary, body: 'male' | 'female', heel?: number) => {
+  const key = `${body}:${heel ?? 0}`, cache = refBodies.get(lib) ?? refBodies.set(lib, new Map()).get(lib)!;
+  let ref = cache.get(key);
+  if (!ref) { ref = referenceBody(lib, body, heel).V; cache.set(key, ref); }
+  return ref;
+};
+
+/**
+ * A piece that keeps its shape (ProxyMeta.whole, glasses): fitted point by point, it would follow the face under each
+ * point and buckle where that face differs from the one it was made on (round the eyes and the nose). Instead the
+ * piece as made is moved, turned and stretched as one, by the affine map nearest (least squares) to its points' own
+ * moves: straight stays straight and flat stays flat, and it still sits as far forward and reaches as far back as
+ * the head asks. It has no face shapes of its own.
+ */
+function asOne(m: PolyMesh, proxy: Pack<ProxyMeta>, lib: AssetLibrary): PolyMesh {
+  const w = proxy.meta.whole;
+  if (!w) return m;
+  // (the body it was made on needs that body's shapes loaded: without them, it is fitted point by point)
+  let ref: Float32Array;
+  try { ref = refBody(lib, w.body); } catch { return m; }
+  const R = fit(proxy, ref), D = m.positions, n = R.length / 3;
+  const rc = [0, 0, 0], dc = [0, 0, 0];
+  for (let i = 0; i < n; i++) for (let d = 0; d < 3; d++) { rc[d] += R[i * 3 + d] / n; dc[d] += D[i * 3 + d] / n; }
+  // A = (Σ d rᵀ)(Σ r rᵀ)⁻¹, about the centres
+  const RR = [0, 0, 0, 0, 0, 0, 0, 0, 0], DR = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    const r = [R[i * 3] - rc[0], R[i * 3 + 1] - rc[1], R[i * 3 + 2] - rc[2]], q = [D[i * 3] - dc[0], D[i * 3 + 1] - dc[1], D[i * 3 + 2] - dc[2]];
+    for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) { RR[a * 3 + b] += r[a] * r[b]; DR[a * 3 + b] += q[a] * r[b]; }
+  }
+  const [a, b, c, d, e, f, g, h, k] = RR, det = a * (e * k - f * h) - b * (d * k - f * g) + c * (d * h - e * g);
+  if (Math.abs(det) < 1e-12) return m;
+  const inv = [e * k - f * h, c * h - b * k, b * f - c * e, f * g - d * k, a * k - c * g, c * d - a * f, d * h - e * g, b * g - a * h, a * e - b * d].map((x) => x / det);
+  const A = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let l = 0; l < 3; l++) A[i * 3 + j] += DR[i * 3 + l] * inv[l * 3 + j];
+  const P = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const r = [R[i * 3] - rc[0], R[i * 3 + 1] - rc[1], R[i * 3 + 2] - rc[2]];
+    for (let j = 0; j < 3; j++) P[i * 3 + j] = dc[j] + A[j * 3] * r[0] + A[j * 3 + 1] * r[1] + A[j * 3 + 2] * r[2];
+  }
+  return { ...m, positions: P, morphs: undefined };
+}
 /**
  * A boot's shaft follows the shin above its line and the foot below it (ProxyMeta.shaft). On a body unlike the one it
  * was made on the two move apart there, which leaves a step with torn faces across the line; across a band 3 cm each
@@ -346,10 +387,7 @@ const refBodies = new WeakMap<AssetLibrary, Map<string, Float32Array>>();
 function blendShaft(m: PolyMesh, proxy: Pack<ProxyMeta>, lib: AssetLibrary): void {
   const sh = proxy.meta.shaft;
   if (!sh) return;
-  const key = `${sh.body}:${sh.heel ?? 0}`, cache = refBodies.get(lib) ?? refBodies.set(lib, new Map()).get(lib)!;
-  let ref = cache.get(key);
-  if (!ref) { ref = referenceBody(lib, sh.body, sh.heel).V; cache.set(key, ref); }
-  const at = fit(proxy, ref), n = at.length / 3;
+  const at = fit(proxy, refBody(lib, sh.body, sh.heel)), n = at.length / 3;
   let floor = Infinity;
   for (let i = 0; i < n; i++) floor = Math.min(floor, at[i * 3 + 1]);
   const line = floor + sh.line, free = new Uint8Array(n);
@@ -1329,6 +1367,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     const px = item?.file ? await lib.proxy(item.file) : undefined;
     if (!item || !px || px.meta.kind === 'carry') continue;
     let m = proxyMesh(px, coords, bskin, faceD);
+    if (slot === 'glasses') m = asOne(m, px, lib);
     if (slot === 'glasses' || slot === 'ears') m = rigidOn(m, skull);
     // A watch or bracelet is made on the left wrist and moves with the forearm there as one piece; worn on the right
     // ("…~right") it is the left one mirrored across the body.

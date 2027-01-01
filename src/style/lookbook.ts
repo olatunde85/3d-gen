@@ -544,6 +544,18 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, accessories?: Pro
     return el('div', { className: 'crow' }, gtitle('Hat'), chips([{ id: 'none', label: 'None' }, ...hats], (id) => now === id,
       (id) => { if (id !== now) change({ hat: id as HumanParams['hat'] }); }));
   };
+  /**
+   * One of Ara's pairs of sunglasses, or none: those made for the character's sex (most are for both), and the pair worn
+   * if it isn't. A pair from the builder's catalog comes off for one of Ara's.
+   */
+  const glassesRow = (q: HumanParams) => {
+    const now = q.accessories.find((a) => packSlot(a) === 'glasses') ?? 'none';
+    const tag = women() ? 'Female' : 'Male';
+    const pairs = packOutfits().filter((o) => o.slot === 'glasses' && (o.tags.includes(tag) || o.id === now)).map((o) => ({ id: o.id, label: o.name }));
+    if (!pairs.length) return null;
+    return el('div', { className: 'crow' }, gtitle('Sunglasses'), chips([{ id: 'none', label: 'None' }, ...pairs], (id) => now === id,
+      (id) => { if (id !== now) change({ accessories: [...q.accessories.filter((a) => packSlot(a) !== 'glasses' && !GLASSES.some((g) => g.id === a)), ...(id !== 'none' ? [id] : [])] }); }));
+  };
   /** One of Ara's pairs of earrings, or none. */
   const earringsRow = (q: HumanParams) => {
     const now = q.accessories.find((a) => packSlot(a) === 'ears') ?? 'none';
@@ -585,9 +597,9 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, accessories?: Pro
       wrists: [wristRow(q)],
       ears: [earringsRow(q), necklaceRow(q), stock.jewellery],
       bags: [bagRow(q), beltRow(q)],
-      hats: [hatRow(q), stock.hat, stock.glasses, tieRow(q), squareRow(q), socksRow(q)],
+      hats: [hatRow(q), stock.hat, glassesRow(q), stock.glasses, tieRow(q), squareRow(q), socksRow(q)],
     };
-    const tabs = seg<ExtrasTab>([['wrists', 'Wrists'], ['ears', rows.ears[1] ? 'Earrings & necklaces' : 'Earrings'], ['bags', 'Bags & belts'], ['hats', 'Hats, ties, socks']], extrasNow, (t) => { extrasNow = t; renderPanel(); });
+    const tabs = seg<ExtrasTab>([['wrists', 'Wrists'], ['ears', rows.ears[1] ? 'Earrings & necklaces' : 'Earrings'], ['bags', 'Bags & belts'], ['hats', 'Hats, glasses, ties']], extrasNow, (t) => { extrasNow = t; renderPanel(); });
     tabs.classList.add('extras-tabs');
     box.append(tabs, el('div', { className: 'crows' }, ...rows[extrasNow].filter((x): x is HTMLDivElement => !!x)));
   };
