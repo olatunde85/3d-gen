@@ -44,7 +44,7 @@ Shape a body, dress it, give it hair, tattoos and a weapon, pick from **283 anim
 
 ### Ara Style
 
-Dress a character in one of **61 finished looks**, or put one together piece by piece from a sewn wardrobe of shirts, knitwear, suits, dresses, trousers and skirts, shoes, belts, bags, hats, ties and jewellery. Tuck the shirt in or leave it out, roll the sleeves, open the cardigan, then strike a pose, walk a runway and save a picture or a video.
+Dress a character in one of **61 finished looks**, or put one together piece by piece from a sewn wardrobe of shirts, knitwear, suits, dresses, trousers and skirts, shoes, belts, bags, hats, sunglasses, ties and jewellery. Tuck the shirt in or leave it out, roll the sleeves, open the cardigan, then strike a pose, walk a runway and save a picture or a video.
 
 <p align="center"><a href="https://ara3dgen.com/style/"><img src="docs/media/ara-style.jpg" alt="Ara Style looks: an oxford shirt and denim midi skirt worn tucked in, untucked with rolled sleeves and half tucked; a crochet polo worn out over pleat trousers, then tucked in with a belt and a beanie; a varsity cardigan over a rib tank and denim skirt, then the tank alone with a top-handle bag" width="860"></a><br><sub>Three looks, each worn more than one way, in Ara Style</sub></p>
 
@@ -163,7 +163,7 @@ Motion-captured walks, a catwalk, runs and turns; jumps; unarmed and sword fight
 - **Looks:** 61 finished looks on Ara's models or on your own character from the builder, many in more than one colour.
 - **Pieces:** every top, bottom, dress, shoe and accessory can be changed, with women's and men's pieces kept apart.
 - **Ways to wear:** tucked, half tucked or out; sleeves down or rolled; jackets and cardigans open or closed; a belt or none.
-- **Accessories:** belts, bags, hats, ties, bow ties, pocket squares, necklaces, earrings and watches.
+- **Accessories:** belts, bags, hats, sunglasses, ties, bow ties, pocket squares, necklaces, earrings and watches.
 - **Poses and sets:** standing poses and walks on eight sets, from a sunlit wall and a white studio to a runway and a gallery, or a transparent background.
 - **Pictures and videos:** a PNG or a 5 or 10 second MP4 in post, story, square or widescreen sizes; Fit check cards; Picture mode seats up to three saved looks on set furniture; Runway walks up to five saved looks and lines them up, as an MP4.
 - **Saved looks:** keep looks in your browser, and take the character you have dressed to Studio to film it.
