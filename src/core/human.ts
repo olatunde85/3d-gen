@@ -57,6 +57,8 @@ const smooth = (t: number) => { const x = Math.min(1, Math.max(0, t)); return x 
 const sliderCache = new WeakMap<AssetLibrary, Map<string, Slider>>();
 /** Lips sealed so far: how far the upper lip came down, by face shape and teeth (see sealLips). */
 const sealCache = new Map<string, number>();
+/** Shoes fitted to a body (see buildHuman), by body shape and shoes. */
+const shoeCache = new Map<string, { shoeFit?: PolyMesh; shoeGap?: Float32Array; underShoes?: Uint8Array; deepInShoes?: Uint8Array }>();
 /** Fingerprint of a morphed body's points. */
 function shapeKey(c: Float32Array): string {
   const u = new Uint32Array(c.buffer, c.byteOffset, c.length);
@@ -699,235 +701,247 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   // The skin the shoes hide: socks leave it out too, so they never show through a shoe's low sides.
   // How close the shoes come to the feet and lower legs: socks lie closer there, so a boot's shaft or a collar fitted
   // near the leg stays over them.
-  const shoeFit = pShoes && shoesItem ? proxyMesh(pShoes, coords, bskin, faceD) : undefined;
-  if (shoeFit && pShoes?.meta.shaft) {
-    // the body the boot was made on, measured with its own body shapes (on the web they load as needed)
-    await lib.loadTargets(neededTargets(lib, { ...DEFAULT_PARAMS, gender: pShoes.meta.shaft.body === 'female' ? 0 : 1 }));
-    blendShaft(shoeFit, pShoes, lib);
-  }
-  if (shoeFit) {
-    // Round the shin, from 5 cm up (in full from 7 cm), a shoe keeps 4 mm off the skin (a boot's shaft, a high collar):
-    // fitted to another body's leg it could lie on this one's (a fuller Achilles), and the leg or a sock would come
-    // through it.
-    const P = shoeFit.positions, R = lib.base.arrays.regions as Uint8Array;
-    const legs = new VertexGrid(coords, (v) => R[v] === REGION.lowerleg || R[v] === REGION.foot), fade = new Float32Array(P.length / 3);
-    let floor = Infinity;
-    for (let i = 1; i < P.length; i += 3) floor = Math.min(floor, P[i]);
-    // The push is shared by the shoe's points within 1.5 cm of each other (the most any of them needs, then evened out
-    // over the mesh), so its layers over a spot (its outside, its lining, a tongue and its laces) move together.
-    const m = P.length / 3, at = new Int32Array(m).fill(-1), need = new Float32Array(m);
-    for (let i = 0; i < m; i++) {
-      if (P[i * 3 + 1] < floor + 0.5) continue;
-      const v = legs.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v;
-      if (v === undefined) continue;
-      at[i] = v;
-      const t = Math.min(1, (P[i * 3 + 1] - floor - 0.5) / 0.2);
-      fade[i] = t * t * (3 - 2 * t);
-      if (R[v] !== REGION.lowerleg) continue;
-      const off = (P[i * 3] - coords[v * 3]) * bodyNormals[v * 3] + (P[i * 3 + 1] - coords[v * 3 + 1]) * bodyNormals[v * 3 + 1] + (P[i * 3 + 2] - coords[v * 3 + 2]) * bodyNormals[v * 3 + 2];
-      need[i] = Math.max(0, 0.04 - off);
+  // The shoes fitted, and the skin they hide: the same for a body of the same shape in the same shoes, so a change of
+  // anything else (a necklace, a top) reuses them (they take a good part of a build).
+  const shoeKey = `${shapeKey(coords)}|${shoesItem?.file ?? p.shoes}|${p.rig}|${p.faceBones}|${faceD ? JSON.stringify([p.faceShapes, p.speechShapes, p.expression]) : ''}`;
+  const fitShoes = async () => {
+    const shoeFit = pShoes && shoesItem ? proxyMesh(pShoes, coords, bskin, faceD) : undefined;
+    if (shoeFit && pShoes?.meta.shaft) {
+      // the body the boot was made on, measured with its own body shapes (on the web they load as needed)
+      await lib.loadTargets(neededTargets(lib, { ...DEFAULT_PARAMS, gender: pShoes.meta.shaft.body === 'female' ? 0 : 1 }));
+      blendShaft(shoeFit, pShoes, lib);
     }
-    if (need.some((x) => x > 0)) {
-      const C = 0.15, cells = new Map<number, number>(), key = (x: number, y: number, z: number) => ((x + 256) * 512 + (y + 256)) * 512 + (z + 256);
-      const cellOf = (i: number) => [Math.floor(P[i * 3] / C), Math.floor(P[i * 3 + 1] / C), Math.floor(P[i * 3 + 2] / C)];
-      for (let i = 0; i < m; i++) if (need[i] > 0) { const [x, y, z] = cellOf(i), k = key(x, y, z); cells.set(k, Math.max(cells.get(k) ?? 0, need[i])); }
-      const shared = new Float32Array(m);
+    if (shoeFit) {
+      // Round the shin, from 5 cm up (in full from 7 cm), a shoe keeps 4 mm off the skin (a boot's shaft, a high collar):
+      // fitted to another body's leg it could lie on this one's (a fuller Achilles), and the leg or a sock would come
+      // through it.
+      const P = shoeFit.positions, R = lib.base.arrays.regions as Uint8Array;
+      const legs = new VertexGrid(coords, (v) => R[v] === REGION.lowerleg || R[v] === REGION.foot), fade = new Float32Array(P.length / 3);
+      let floor = Infinity;
+      for (let i = 1; i < P.length; i += 3) floor = Math.min(floor, P[i]);
+      // The push is shared by the shoe's points within 1.5 cm of each other (the most any of them needs, then evened out
+      // over the mesh), so its layers over a spot (its outside, its lining, a tongue and its laces) move together.
+      const m = P.length / 3, at = new Int32Array(m).fill(-1), need = new Float32Array(m);
       for (let i = 0; i < m; i++) {
-        if (at[i] < 0) continue;
-        const [x, y, z] = cellOf(i);
-        let top = 0;
-        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) top = Math.max(top, cells.get(key(x + a, y + b, z + c)) ?? 0);
-        shared[i] = top;
+        if (P[i * 3 + 1] < floor + 0.5) continue;
+        const v = legs.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0]?.v;
+        if (v === undefined) continue;
+        at[i] = v;
+        const t = Math.min(1, (P[i * 3 + 1] - floor - 0.5) / 0.2);
+        fade[i] = t * t * (3 - 2 * t);
+        if (R[v] !== REGION.lowerleg) continue;
+        const off = (P[i * 3] - coords[v * 3]) * bodyNormals[v * 3] + (P[i * 3 + 1] - coords[v * 3 + 1]) * bodyNormals[v * 3 + 1] + (P[i * 3 + 2] - coords[v * 3 + 2]) * bodyNormals[v * 3 + 2];
+        need[i] = Math.max(0, 0.04 - off);
       }
-      const nb: number[][] = Array.from({ length: m }, () => []);
-      for (let f = 0, o = 0; f < shoeFit.faceSizes.length; o += shoeFit.faceSizes[f++])
-        for (let k = 0; k < shoeFit.faceSizes[f]; k++) { const p = shoeFit.faceVerts[o + k], q = shoeFit.faceVerts[o + ((k + 1) % shoeFit.faceSizes[f])]; if (p !== q) { nb[p].push(q); nb[q].push(p); } }
-      for (let round = 0; round < 6; round++) {
-        const next = Float32Array.from(shared);
-        for (let i = 0; i < m; i++) if (at[i] >= 0 && nb[i].length) { let t = shared[i]; for (const j of nb[i]) t += shared[j]; next[i] = Math.max(need[i], t / (nb[i].length + 1)); }
-        shared.set(next);
-      }
-      const push = new Float32Array(m * 3);
-      for (let i = 0; i < m; i++) {
-        const v = at[i];
-        if (v >= 0 && shared[i] > 0) for (let k = 0; k < 3; k++) push[i * 3 + k] = bodyNormals[v * 3 + k] * shared[i] * fade[i];
-      }
-      // A boot's shaft takes the push evened out over about a centimetre: each point's own leg normal turns fast over
-      // the ankle's front and its tendon, and pushed apart along them the leather would crumple there.
-      if (pShoes?.meta.shaft) for (let round = 0; round < 40; round++) {
-        const next = Float32Array.from(push);
-        for (let i = 0; i < m; i++) if (at[i] >= 0 && nb[i].length) for (let k = 0; k < 3; k++) {
-          let t = push[i * 3 + k]; for (const j of nb[i]) t += push[j * 3 + k]; next[i * 3 + k] = t / (nb[i].length + 1);
+      if (need.some((x) => x > 0)) {
+        const C = 0.15, cells = new Map<number, number>(), key = (x: number, y: number, z: number) => ((x + 256) * 512 + (y + 256)) * 512 + (z + 256);
+        const cellOf = (i: number) => [Math.floor(P[i * 3] / C), Math.floor(P[i * 3 + 1] / C), Math.floor(P[i * 3 + 2] / C)];
+        for (let i = 0; i < m; i++) if (need[i] > 0) { const [x, y, z] = cellOf(i), k = key(x, y, z); cells.set(k, Math.max(cells.get(k) ?? 0, need[i])); }
+        const shared = new Float32Array(m);
+        for (let i = 0; i < m; i++) {
+          if (at[i] < 0) continue;
+          const [x, y, z] = cellOf(i);
+          let top = 0;
+          for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) top = Math.max(top, cells.get(key(x + a, y + b, z + c)) ?? 0);
+          shared[i] = top;
         }
-        push.set(next);
-      }
-      for (let i = 0; i < P.length; i++) P[i] += push[i];
-    }
-  }
-  if (shoeFit && shoeHeel) {
-    // Over the foot, a heeled shoe (made snug, on feet arched to stand on it) keeps 1.2 mm off the skin where this foot is fuller than the one it was made on (a wider
-    // forefoot, a higher instep): a snug shoe's sides would have the skin through them below the edge. Each spot of skin
-    // at or through the shoe asks for room, and the shoe widens evenly along the foot by it (6 mm at most), so it stays
-    // smooth and its layers move as one; under the foot nothing moves, so the insole stays.
-    const P = shoeFit.positions, R = lib.base.arrays.regions as Uint8Array, N = bodyNormals;
-    const GAP = 0.012, feet = new VertexGrid(coords, (v) => R[v] === REGION.foot, 0.1);
-    // the feet's box, 1 cm out: a boot's shaft is far from them, and a nearest search from there would sweep the leg
-    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-    for (let v = 0; v < R.length; v++) if (R[v] === REGION.foot) for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], coords[v * 3 + c] - 0.1); hi[c] = Math.max(hi[c], coords[v * 3 + c] + 0.1); }
-    const nearFeet = (i: number) => P[i * 3] >= lo[0] && P[i * 3] <= hi[0] && P[i * 3 + 1] >= lo[1] && P[i * 3 + 1] <= hi[1] && P[i * 3 + 2] >= lo[2] && P[i * 3 + 2] <= hi[2];
-    const gather = () => {
-      const sg = new VertexGrid(P, () => true, 0.1), src: number[] = [];
-      for (let v = 0; v < R.length; v++) {
-        if (R[v] !== REGION.foot || N[v * 3 + 1] < -0.3) continue;
-        const hit = sg.nearest([coords[v * 3], coords[v * 3 + 1], coords[v * 3 + 2]], 1)[0];
-        if (!hit || hit.d > 0.1) continue;
-        // the shoe nearest the skin, straight off it (out, or in where the skin has come through): not the insole
-        // beside the toes or a sole below
-        const i = hit.v, d = [P[i * 3] - coords[v * 3], P[i * 3 + 1] - coords[v * 3 + 1], P[i * 3 + 2] - coords[v * 3 + 2]];
-        const along = d[0] * N[v * 3] + d[1] * N[v * 3 + 1] + d[2] * N[v * 3 + 2];
-        const side = Math.hypot(d[0] - along * N[v * 3], d[1] - along * N[v * 3 + 1], d[2] - along * N[v * 3 + 2]);
-        if (side < Math.max(0.02, 0.5 * Math.abs(along)) && along < GAP) src.push(v, GAP - along);
-      }
-      // and from the shoe: a point of it at the skin or under it (its edge on an instep fuller than the one it was made on)
-      for (let i = 0; i < P.length / 3; i += 2) {
-        if (!nearFeet(i)) continue;
-        const hit = feet.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0];
-        if (!hit || hit.d > 0.1 || N[hit.v * 3 + 1] < -0.3) continue;
-        const v = hit.v, d = [P[i * 3] - coords[v * 3], P[i * 3 + 1] - coords[v * 3 + 1], P[i * 3 + 2] - coords[v * 3 + 2]];
-        const along = d[0] * N[v * 3] + d[1] * N[v * 3 + 1] + d[2] * N[v * 3 + 2];
-        const side = Math.hypot(d[0] - along * N[v * 3], d[1] - along * N[v * 3 + 1], d[2] - along * N[v * 3 + 2]);
-        if (side < Math.max(0.06, 0.5 * Math.abs(along)) && along < GAP && along > -0.06) src.push(v, GAP - along);
-      }
-      return src;
-    };
-    let src = gather();
-    if (src.length) {
-      // Per foot, along its length in 1 cm steps: the most room any skin there needs (spread over 3 cm, fading past the
-      // toes and heel), and the shoe at that step widens from the foot's centre by it, as a last a size fuller would.
-      // Its lower side and sole stay.
-      const STEP = 0.1, steps = 48;
-      for (const sx of [-1, 1]) {
-        const fv: number[] = [];
-        for (let v = 0; v < R.length; v++) if (R[v] === REGION.foot && Math.sign(coords[v * 3]) === sx) fv.push(v);
-        if (fv.length < 10) continue;
-        let mx = 0, mz = 0, cxx = 0, cxz = 0, czz = 0;
-        for (const v of fv) { mx += coords[v * 3]; mz += coords[v * 3 + 2]; }
-        mx /= fv.length; mz /= fv.length;
-        for (const v of fv) { const x = coords[v * 3] - mx, z = coords[v * 3 + 2] - mz; cxx += x * x; cxz += x * z; czz += z * z; }
-        const ang = 0.5 * Math.atan2(2 * cxz, cxx - czz), ax = [Math.cos(ang), Math.sin(ang)];
-        if (ax[1] < 0) { ax[0] = -ax[0]; ax[1] = -ax[1]; }
-        const st = (x: number, z: number) => ((x - mx) * ax[0] + (z - mz) * ax[1]) / STEP + steps / 2;
-        const cen = new Float64Array(steps * 3), cnt = new Float64Array(steps), need = new Float64Array(steps);
-        for (const v of fv) {
-          const k = Math.round(st(coords[v * 3], coords[v * 3 + 2]));
-          if (k < 0 || k >= steps) continue;
-          cen[k * 3] += coords[v * 3]; cen[k * 3 + 1] += coords[v * 3 + 1]; cen[k * 3 + 2] += coords[v * 3 + 2]; cnt[k]++;
+        const nb: number[][] = Array.from({ length: m }, () => []);
+        for (let f = 0, o = 0; f < shoeFit.faceSizes.length; o += shoeFit.faceSizes[f++])
+          for (let k = 0; k < shoeFit.faceSizes[f]; k++) { const p = shoeFit.faceVerts[o + k], q = shoeFit.faceVerts[o + ((k + 1) % shoeFit.faceSizes[f])]; if (p !== q) { nb[p].push(q); nb[q].push(p); } }
+        for (let round = 0; round < 6; round++) {
+          const next = Float32Array.from(shared);
+          for (let i = 0; i < m; i++) if (at[i] >= 0 && nb[i].length) { let t = shared[i]; for (const j of nb[i]) t += shared[j]; next[i] = Math.max(need[i], t / (nb[i].length + 1)); }
+          shared.set(next);
         }
-        let k0 = steps, k1 = -1;
-        for (let k = 0; k < steps; k++) if (cnt[k]) { for (let c = 0; c < 3; c++) cen[k * 3 + c] /= cnt[k]; k0 = Math.min(k0, k); k1 = Math.max(k1, k); }
-        for (let k = 0; k < steps; k++) if (!cnt[k]) { const e = k < k0 ? k0 : k1; for (let c = 0; c < 3; c++) cen[k * 3 + c] = cen[e * 3 + c]; }
-        for (let j = 0; j < src.length; j += 2) {
-          const v = src[j]; if (Math.sign(coords[v * 3]) !== sx) continue;
-          const k = Math.round(st(coords[v * 3], coords[v * 3 + 2]));
-          if (k >= 0 && k < steps) need[k] = Math.max(need[k], src[j + 1]);
+        const push = new Float32Array(m * 3);
+        for (let i = 0; i < m; i++) {
+          const v = at[i];
+          if (v >= 0 && shared[i] > 0) for (let k = 0; k < 3; k++) push[i * 3 + k] = bodyNormals[v * 3 + k] * shared[i] * fade[i];
         }
-        const spread = new Float64Array(steps), cs = new Float64Array(steps * 3);
-        for (let k = 0; k < steps; k++) {
-          let m = 0, w = 0; const c3 = [0, 0, 0];
-          for (let d = -3; d <= 3; d++) {
-            const q = Math.min(steps - 1, Math.max(0, k + d)), f = 1 - Math.abs(d) / 4;
-            m = Math.max(m, need[q] * f); w += f; for (let c = 0; c < 3; c++) c3[c] += cen[q * 3 + c] * f;
+        // A boot's shaft takes the push evened out over about a centimetre: each point's own leg normal turns fast over
+        // the ankle's front and its tendon, and pushed apart along them the leather would crumple there.
+        if (pShoes?.meta.shaft) for (let round = 0; round < 40; round++) {
+          const next = Float32Array.from(push);
+          for (let i = 0; i < m; i++) if (at[i] >= 0 && nb[i].length) for (let k = 0; k < 3; k++) {
+            let t = push[i * 3 + k]; for (const j of nb[i]) t += push[j * 3 + k]; next[i * 3 + k] = t / (nb[i].length + 1);
           }
-          spread[k] = Math.min(0.06, m); for (let c = 0; c < 3; c++) cs[k * 3 + c] = c3[c] / w;
+          push.set(next);
+        }
+        for (let i = 0; i < P.length; i++) P[i] += push[i];
+      }
+    }
+    if (shoeFit && shoeHeel) {
+      // Over the foot, a heeled shoe (made snug, on feet arched to stand on it) keeps 1.2 mm off the skin where this foot is fuller than the one it was made on (a wider
+      // forefoot, a higher instep): a snug shoe's sides would have the skin through them below the edge. Each spot of skin
+      // at or through the shoe asks for room, and the shoe widens evenly along the foot by it (6 mm at most), so it stays
+      // smooth and its layers move as one; under the foot nothing moves, so the insole stays.
+      const P = shoeFit.positions, R = lib.base.arrays.regions as Uint8Array, N = bodyNormals;
+      const GAP = 0.012, feet = new VertexGrid(coords, (v) => R[v] === REGION.foot, 0.1);
+      // the feet's box, 1 cm out: a boot's shaft is far from them, and a nearest search from there would sweep the leg
+      const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+      for (let v = 0; v < R.length; v++) if (R[v] === REGION.foot) for (let c = 0; c < 3; c++) { lo[c] = Math.min(lo[c], coords[v * 3 + c] - 0.1); hi[c] = Math.max(hi[c], coords[v * 3 + c] + 0.1); }
+      const nearFeet = (i: number) => P[i * 3] >= lo[0] && P[i * 3] <= hi[0] && P[i * 3 + 1] >= lo[1] && P[i * 3 + 1] <= hi[1] && P[i * 3 + 2] >= lo[2] && P[i * 3 + 2] <= hi[2];
+      const gather = () => {
+        const sg = new VertexGrid(P, () => true, 0.1), src: number[] = [];
+        for (let v = 0; v < R.length; v++) {
+          if (R[v] !== REGION.foot || N[v * 3 + 1] < -0.3) continue;
+          const hit = sg.nearest([coords[v * 3], coords[v * 3 + 1], coords[v * 3 + 2]], 1)[0];
+          if (!hit || hit.d > 0.1) continue;
+          // the shoe nearest the skin, straight off it (out, or in where the skin has come through): not the insole
+          // beside the toes or a sole below
+          const i = hit.v, d = [P[i * 3] - coords[v * 3], P[i * 3 + 1] - coords[v * 3 + 1], P[i * 3 + 2] - coords[v * 3 + 2]];
+          const along = d[0] * N[v * 3] + d[1] * N[v * 3 + 1] + d[2] * N[v * 3 + 2];
+          const side = Math.hypot(d[0] - along * N[v * 3], d[1] - along * N[v * 3 + 1], d[2] - along * N[v * 3 + 2]);
+          if (side < Math.max(0.02, 0.5 * Math.abs(along)) && along < GAP) src.push(v, GAP - along);
+        }
+        // and from the shoe: a point of it at the skin or under it (its edge on an instep fuller than the one it was made on)
+        for (let i = 0; i < P.length / 3; i += 2) {
+          if (!nearFeet(i)) continue;
+          const hit = feet.nearest([P[i * 3], P[i * 3 + 1], P[i * 3 + 2]], 1)[0];
+          if (!hit || hit.d > 0.1 || N[hit.v * 3 + 1] < -0.3) continue;
+          const v = hit.v, d = [P[i * 3] - coords[v * 3], P[i * 3 + 1] - coords[v * 3 + 1], P[i * 3 + 2] - coords[v * 3 + 2]];
+          const along = d[0] * N[v * 3] + d[1] * N[v * 3 + 1] + d[2] * N[v * 3 + 2];
+          const side = Math.hypot(d[0] - along * N[v * 3], d[1] - along * N[v * 3 + 1], d[2] - along * N[v * 3 + 2]);
+          if (side < Math.max(0.06, 0.5 * Math.abs(along)) && along < GAP && along > -0.06) src.push(v, GAP - along);
+        }
+        return src;
+      };
+      let src = gather();
+      if (src.length) {
+        // Per foot, along its length in 1 cm steps: the most room any skin there needs (spread over 3 cm, fading past the
+        // toes and heel), and the shoe at that step widens from the foot's centre by it, as a last a size fuller would.
+        // Its lower side and sole stay.
+        const STEP = 0.1, steps = 48;
+        for (const sx of [-1, 1]) {
+          const fv: number[] = [];
+          for (let v = 0; v < R.length; v++) if (R[v] === REGION.foot && Math.sign(coords[v * 3]) === sx) fv.push(v);
+          if (fv.length < 10) continue;
+          let mx = 0, mz = 0, cxx = 0, cxz = 0, czz = 0;
+          for (const v of fv) { mx += coords[v * 3]; mz += coords[v * 3 + 2]; }
+          mx /= fv.length; mz /= fv.length;
+          for (const v of fv) { const x = coords[v * 3] - mx, z = coords[v * 3 + 2] - mz; cxx += x * x; cxz += x * z; czz += z * z; }
+          const ang = 0.5 * Math.atan2(2 * cxz, cxx - czz), ax = [Math.cos(ang), Math.sin(ang)];
+          if (ax[1] < 0) { ax[0] = -ax[0]; ax[1] = -ax[1]; }
+          const st = (x: number, z: number) => ((x - mx) * ax[0] + (z - mz) * ax[1]) / STEP + steps / 2;
+          const cen = new Float64Array(steps * 3), cnt = new Float64Array(steps), need = new Float64Array(steps);
+          for (const v of fv) {
+            const k = Math.round(st(coords[v * 3], coords[v * 3 + 2]));
+            if (k < 0 || k >= steps) continue;
+            cen[k * 3] += coords[v * 3]; cen[k * 3 + 1] += coords[v * 3 + 1]; cen[k * 3 + 2] += coords[v * 3 + 2]; cnt[k]++;
+          }
+          let k0 = steps, k1 = -1;
+          for (let k = 0; k < steps; k++) if (cnt[k]) { for (let c = 0; c < 3; c++) cen[k * 3 + c] /= cnt[k]; k0 = Math.min(k0, k); k1 = Math.max(k1, k); }
+          for (let k = 0; k < steps; k++) if (!cnt[k]) { const e = k < k0 ? k0 : k1; for (let c = 0; c < 3; c++) cen[k * 3 + c] = cen[e * 3 + c]; }
+          for (let j = 0; j < src.length; j += 2) {
+            const v = src[j]; if (Math.sign(coords[v * 3]) !== sx) continue;
+            const k = Math.round(st(coords[v * 3], coords[v * 3 + 2]));
+            if (k >= 0 && k < steps) need[k] = Math.max(need[k], src[j + 1]);
+          }
+          const spread = new Float64Array(steps), cs = new Float64Array(steps * 3);
+          for (let k = 0; k < steps; k++) {
+            let m = 0, w = 0; const c3 = [0, 0, 0];
+            for (let d = -3; d <= 3; d++) {
+              const q = Math.min(steps - 1, Math.max(0, k + d)), f = 1 - Math.abs(d) / 4;
+              m = Math.max(m, need[q] * f); w += f; for (let c = 0; c < 3; c++) c3[c] += cen[q * 3 + c] * f;
+            }
+            spread[k] = Math.min(0.06, m); for (let c = 0; c < 3; c++) cs[k * 3 + c] = c3[c] / w;
+          }
+          for (let i = 0; i < P.length / 3; i++) {
+            if (Math.sign(P[i * 3]) !== sx) continue;
+            const t = st(P[i * 3], P[i * 3 + 2]);
+            const past = t < k0 ? k0 - t : t > k1 ? t - k1 : 0, fade = Math.max(0, 1 - past / 2);
+            if (!fade) continue;
+            const k = Math.min(steps - 2, Math.max(0, Math.floor(t))), u = Math.min(1, Math.max(0, t - k));
+            const amt = (spread[k] * (1 - u) + spread[k + 1] * u) * fade;
+            if (!amt) continue;
+            const r = [0, 1, 2].map((c) => P[i * 3 + c] - (cs[k * 3 + c] * (1 - u) + cs[(k + 1) * 3 + c] * u));
+            const along = r[0] * ax[0] + r[2] * ax[1];
+            r[0] -= along * ax[0]; r[2] -= along * ax[1];
+            const l = Math.hypot(r[0], r[1], r[2]); if (l < 1e-6) continue;
+            const dy = r[1] / l, w = Math.min(1, Math.max(0, (dy + 0.6) / 0.4));
+            if (!w) continue;
+            for (let c = 0; c < 3; c++) P[i * 3 + c] += (r[c] / l) * amt * w;
+          }
+        }
+      }
+      // What room is still short after that (an instep rising steeply at the opening, where widening moves the shoe
+      // along the skin more than off it): a soft bump 7 cm across, along the skin's normals.
+      src = gather();
+      if (src.length) {
+        const RR = 0.7, C = RR, cells = new Map<number, number[]>(), key = (x: number, y: number, z: number) => ((x + 256) * 512 + (y + 256)) * 512 + (z + 256);
+        for (let j = 0; j < src.length; j += 2) {
+          const v = src[j], k = key(Math.floor(coords[v * 3] / C), Math.floor(coords[v * 3 + 1] / C), Math.floor(coords[v * 3 + 2] / C));
+          const l = cells.get(k); if (l) l.push(j); else cells.set(k, [j]);
         }
         for (let i = 0; i < P.length / 3; i++) {
-          if (Math.sign(P[i * 3]) !== sx) continue;
-          const t = st(P[i * 3], P[i * 3 + 2]);
-          const past = t < k0 ? k0 - t : t > k1 ? t - k1 : 0, fade = Math.max(0, 1 - past / 2);
-          if (!fade) continue;
-          const k = Math.min(steps - 2, Math.max(0, Math.floor(t))), u = Math.min(1, Math.max(0, t - k));
-          const amt = (spread[k] * (1 - u) + spread[k + 1] * u) * fade;
-          if (!amt) continue;
-          const r = [0, 1, 2].map((c) => P[i * 3 + c] - (cs[k * 3 + c] * (1 - u) + cs[(k + 1) * 3 + c] * u));
-          const along = r[0] * ax[0] + r[2] * ax[1];
-          r[0] -= along * ax[0]; r[2] -= along * ax[1];
-          const l = Math.hypot(r[0], r[1], r[2]); if (l < 1e-6) continue;
-          const dy = r[1] / l, w = Math.min(1, Math.max(0, (dy + 0.6) / 0.4));
-          if (!w) continue;
-          for (let c = 0; c < 3; c++) P[i * 3 + c] += (r[c] / l) * amt * w;
+          const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], cx = Math.floor(x / C), cy = Math.floor(y / C), cz = Math.floor(z / C);
+          let s4 = 0, dx = 0, dy = 0, dz = 0;
+          for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) for (const j of cells.get(key(cx + a, cy + b, cz + c)) ?? []) {
+            const v = src[j], d2 = ((coords[v * 3] - x) ** 2 + (coords[v * 3 + 1] - y) ** 2 + (coords[v * 3 + 2] - z) ** 2) / (RR * RR);
+            if (d2 >= 1) continue;
+            const w = (1 - d2) ** 2 * src[j + 1];
+            s4 += w ** 4; dx += w * N[v * 3]; dy += w * N[v * 3 + 1]; dz += w * N[v * 3 + 2];
+          }
+          if (!s4) continue;
+          const amt = Math.min(0.06, s4 ** 0.25), l = Math.hypot(dx, dy, dz) || 1;
+          P[i * 3] += (dx / l) * amt; P[i * 3 + 1] += (dy / l) * amt; P[i * 3 + 2] += (dz / l) * amt;
         }
       }
     }
-    // What room is still short after that (an instep rising steeply at the opening, where widening moves the shoe
-    // along the skin more than off it): a soft bump 7 cm across, along the skin's normals.
-    src = gather();
-    if (src.length) {
-      const RR = 0.7, C = RR, cells = new Map<number, number[]>(), key = (x: number, y: number, z: number) => ((x + 256) * 512 + (y + 256)) * 512 + (z + 256);
-      for (let j = 0; j < src.length; j += 2) {
-        const v = src[j], k = key(Math.floor(coords[v * 3] / C), Math.floor(coords[v * 3 + 1] / C), Math.floor(coords[v * 3 + 2] / C));
-        const l = cells.get(k); if (l) l.push(j); else cells.set(k, [j]);
-      }
-      for (let i = 0; i < P.length / 3; i++) {
-        const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], cx = Math.floor(x / C), cy = Math.floor(y / C), cz = Math.floor(z / C);
-        let s4 = 0, dx = 0, dy = 0, dz = 0;
-        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) for (const j of cells.get(key(cx + a, cy + b, cz + c)) ?? []) {
-          const v = src[j], d2 = ((coords[v * 3] - x) ** 2 + (coords[v * 3 + 1] - y) ** 2 + (coords[v * 3 + 2] - z) ** 2) / (RR * RR);
-          if (d2 >= 1) continue;
-          const w = (1 - d2) ** 2 * src[j + 1];
-          s4 += w ** 4; dx += w * N[v * 3]; dy += w * N[v * 3 + 1]; dz += w * N[v * 3 + 2];
-        }
-        if (!s4) continue;
-        const amt = Math.min(0.06, s4 ** 0.25), l = Math.hypot(dx, dy, dz) || 1;
-        P[i * 3] += (dx / l) * amt; P[i * 3 + 1] += (dy / l) * amt; P[i * 3 + 2] += (dz / l) * amt;
-      }
-    }
-  }
-  if (shoeFit && bskin) bendShaft(shoeFit, bskin, coords, lib.base.arrays.regions as Uint8Array);
-  let shoeGap: Float32Array | undefined;
-  if (shoeFit) {
-    const sg = new VertexGrid(shoeFit.positions, () => true, 0.2), R = lib.base.arrays.regions as Uint8Array;
-    shoeGap = new Float32Array(lib.base.meta.vertexCount).fill(Infinity);
-    for (let v = 0; v < shoeGap.length; v++)
-      if (R[v] === REGION.foot || R[v] === REGION.lowerleg) shoeGap[v] = sg.nearest([coords[v * 3], coords[v * 3 + 1], coords[v * 3 + 2]], 1)[0]?.d ?? Infinity;
-  }
-  // The skin the shoes hide. A closed shoe (one hiding most of the foot) also hides the foot's skin deep inside it, on
-  // this body: a heel rounder than the one the shoe was made on would come through its heel cup.
-  let underShoes: Uint8Array | undefined, deepInShoes: Uint8Array | undefined;
-  if (pShoes) {
-    underShoes = new Uint8Array(lib.base.meta.vertexCount);
-    for (const v of pShoes.arrays.deleteVerts as Uint32Array) underShoes[v] = 1;
-    const R = lib.base.arrays.regions as Uint8Array;
-    let foot = 0, hid = 0;
-    for (let v = 0; v < underShoes.length; v++) if (R[v] === REGION.foot) { foot++; hid += underShoes[v]; }
-    const C = 0.1, top = new Map<number, number>(), cell = (x: number, z: number) => (Math.floor(x / C) + 512) * 1024 + Math.floor(z / C) + 512;
+    if (shoeFit && bskin) bendShaft(shoeFit, bskin, coords, lib.base.arrays.regions as Uint8Array);
+    let shoeGap: Float32Array | undefined;
     if (shoeFit) {
-      const S = shoeFit.positions;
-      for (let i = 0; i < S.length; i += 3) { const k = cell(S[i], S[i + 2]); top.set(k, Math.max(top.get(k) ?? -Infinity, S[i + 1])); }
-      // skin the shoe beside or over it reaches 2 cm above: deep in the shoe, out of sight through its opening
-      deepInShoes = new Uint8Array(underShoes.length);
-      for (let v = 0; v < underShoes.length; v++) {
-        if (R[v] !== REGION.foot && R[v] !== REGION.lowerleg) continue;
-        const x = coords[v * 3], y = coords[v * 3 + 1], z = coords[v * 3 + 2];
-        let high = -Infinity;
-        for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) high = Math.max(high, top.get(cell(x + a * C, z + b * C)) ?? -Infinity);
-        if (high > y + 0.2) deepInShoes[v] = 1;
+      const sg = new VertexGrid(shoeFit.positions, () => true, 0.2), R = lib.base.arrays.regions as Uint8Array;
+      shoeGap = new Float32Array(lib.base.meta.vertexCount).fill(Infinity);
+      for (let v = 0; v < shoeGap.length; v++)
+        if (R[v] === REGION.foot || R[v] === REGION.lowerleg) shoeGap[v] = sg.nearest([coords[v * 3], coords[v * 3 + 1], coords[v * 3 + 2]], 1)[0]?.d ?? Infinity;
+    }
+    // The skin the shoes hide. A closed shoe (one hiding most of the foot) also hides the foot's skin deep inside it, on
+    // this body: a heel rounder than the one the shoe was made on would come through its heel cup.
+    let underShoes: Uint8Array | undefined, deepInShoes: Uint8Array | undefined;
+    if (pShoes) {
+      underShoes = new Uint8Array(lib.base.meta.vertexCount);
+      for (const v of pShoes.arrays.deleteVerts as Uint32Array) underShoes[v] = 1;
+      const R = lib.base.arrays.regions as Uint8Array;
+      let foot = 0, hid = 0;
+      for (let v = 0; v < underShoes.length; v++) if (R[v] === REGION.foot) { foot++; hid += underShoes[v]; }
+      const C = 0.1, top = new Map<number, number>(), cell = (x: number, z: number) => (Math.floor(x / C) + 512) * 1024 + Math.floor(z / C) + 512;
+      if (shoeFit) {
+        const S = shoeFit.positions;
+        for (let i = 0; i < S.length; i += 3) { const k = cell(S[i], S[i + 2]); top.set(k, Math.max(top.get(k) ?? -Infinity, S[i + 1])); }
+        // skin the shoe beside or over it reaches 2 cm above: deep in the shoe, out of sight through its opening
+        deepInShoes = new Uint8Array(underShoes.length);
+        for (let v = 0; v < underShoes.length; v++) {
+          if (R[v] !== REGION.foot && R[v] !== REGION.lowerleg) continue;
+          const x = coords[v * 3], y = coords[v * 3 + 1], z = coords[v * 3 + 2];
+          let high = -Infinity;
+          for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) high = Math.max(high, top.get(cell(x + a * C, z + b * C)) ?? -Infinity);
+          if (high > y + 0.2) deepInShoes[v] = 1;
+        }
+      }
+      if (shoeFit && deepInShoes && foot && hid / foot > 0.8) {
+        const S = shoeFit.positions;
+        const near = new VertexGrid(S, () => true, 0.1), N = bodyNormals;
+        // the shoe within 4 mm of the skin, or 1 cm in from it (the skin has come through the shoe there)
+        const touches = (v: number) => {
+          for (let t = 0; t <= 0.1; t += 0.025) if (near.closest(coords[v * 3] - N[v * 3] * t, coords[v * 3 + 1] - N[v * 3 + 1] * t, coords[v * 3 + 2] - N[v * 3 + 2] * t, 0.04)) return true;
+          return false;
+        };
+        // Deep in the shoe, skin at the shoe or through it is hidden. Skin clear of the shoe stays: in a loafer's throat or
+        // a moccasin's wide opening it is in sight.
+        const at: number[] = [];
+        for (let v = 0; v < underShoes.length; v++) if (R[v] === REGION.foot && !underShoes[v] && deepInShoes[v] && touches(v)) at.push(v);
+        for (const v of at) underShoes[v] = 1;
       }
     }
-    if (shoeFit && deepInShoes && foot && hid / foot > 0.8) {
-      const S = shoeFit.positions;
-      const near = new VertexGrid(S, () => true, 0.1), N = bodyNormals;
-      // the shoe within 4 mm of the skin, or 1 cm in from it (the skin has come through the shoe there)
-      const touches = (v: number) => {
-        for (let t = 0; t <= 0.1; t += 0.025) if (near.closest(coords[v * 3] - N[v * 3] * t, coords[v * 3 + 1] - N[v * 3 + 1] * t, coords[v * 3 + 2] - N[v * 3 + 2] * t, 0.04)) return true;
-        return false;
-      };
-      // Deep in the shoe, skin at the shoe or through it is hidden. Skin clear of the shoe stays: in a loafer's throat or
-      // a moccasin's wide opening it is in sight.
-      const at: number[] = [];
-      for (let v = 0; v < underShoes.length; v++) if (R[v] === REGION.foot && !underShoes[v] && deepInShoes[v] && touches(v)) at.push(v);
-      for (const v of at) underShoes[v] = 1;
-    }
-  }
+    return { shoeFit, shoeGap, underShoes, deepInShoes };
+  };
+  const shoesKnown = shoeCache.get(shoeKey) ?? (await fitShoes());
+  shoeCache.set(shoeKey, shoesKnown);
+  if (shoeCache.size > 8) shoeCache.delete(shoeCache.keys().next().value!);
+  // (copies: later steps move points, or mark skin, in place)
+  const shoeFit = shoesKnown.shoeFit && { ...shoesKnown.shoeFit, positions: shoesKnown.shoeFit.positions.slice(), morphs: shoesKnown.shoeFit.morphs?.map((d) => d.slice()) };
+  const shoeGap = shoesKnown.shoeGap?.slice(), underShoes = shoesKnown.underShoes?.slice(), deepInShoes = shoesKnown.deepInShoes?.slice();
   const gparts = buildGarments(lib, coords, bodyNormals, fv, pieces, fitted, sewnTopMesh?.positions, sewnOuterMesh?.positions, underShoes, shoeGap);
 
   // --- Body (hide skin that clothes cover, to avoid poke-through) ---
@@ -1423,15 +1437,30 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
       }
       // A chain is heavy: lying on a top's neckband it holds the band to the neck (so it keeps close round the neck rather
       // than riding out on a band standing loose off it). A collar or a turtleneck, standing further off, is left as it is.
+      // Over the cloth, worked out at one point in each 3 mm cell of the necklace and moved with it by the points in that
+      // cell (its pieces move as one after, by their points' mean move: a fine chain's thousands of points all measured
+      // against the cloth, and spread among each other, take most of a build).
+      const cells = new Map<number, number>(), rep = new Int32Array(n), keyOf = (i: number) => ((Math.floor(P[i * 3] / 0.03) + 2048) * 4096 + Math.floor(P[i * 3 + 1] / 0.03) + 2048) * 4096 + Math.floor(P[i * 3 + 2] / 0.03) + 2048;
+      for (let i = 0; i < n; i++) { const k = keyOf(i); if (!cells.has(k)) cells.set(k, i); rep[i] = cells.get(k)!; }
+      const reps = [...new Set(rep)], slot = new Map(reps.map((r, e) => [r, e]));
+      const over3 = (Q: Float32Array, inner: Float32Array[]) => {
+        const S = new Float32Array(reps.length * 3), nearS = new Int32Array(reps.length);
+        reps.forEach((r, e) => { S.set(Q.subarray(r * 3, r * 3 + 3), e * 3); nearS[e] = near[r]; });
+        const S0 = Float32Array.from(S);
+        overInner(S, nearS, inner, frame(), 0.02);
+        for (let i = 0; i < n; i++) { const e = slot.get(rep[i])!; for (let d = 0; d < 3; d++) Q[i * 3 + d] += S[e * 3 + d] - S0[e * 3 + d]; }
+      };
       const trial = Float32Array.from(P);
-      if (cloth.length) overInner(trial, near, cloth, frame(), 0.02);
-      if (!wide.length && !cover && topWorn && topAt >= 0 && !collarOver(P, trial, piece, cloth).up && pressUnder(topWorn.positions, P, frame()) && hd) {
+      if (cloth.length) over3(trial, cloth);
+      const pressed = !wide.length && !cover && !!topWorn && topAt >= 0 && !collarOver(P, trial, piece, cloth).up && pressUnder(topWorn.positions, P, frame());
+      if (pressed && hd) {
         const at = outfitMeshes.indexOf(parts[topAt][0]);
-        parts[topAt] = [subdivide(topWorn), parts[topAt][1]];
+        parts[topAt] = [subdivide(topWorn!), parts[topAt][1]];
         if (at >= 0) outfitMeshes[at] = parts[topAt][0];
       }
       const made = Float32Array.from(P);
-      if (cloth.length) overInner(P, near, cloth, frame(), 0.02);
+      // (over the cloth as the trial was, unless the band under it has been pressed since)
+      if (cloth.length) { if (pressed) over3(P, cloth); else P.set(trial); }
       // (closed over its front: the outer covers the front 8 cm below the necklace's lowest point)
       let onOuter = false;
       if (cover) {
@@ -1440,7 +1469,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
         const at = [0, 1, 2].flatMap((k) => [P[low * 3] + (k === 1 ? 0.01 : 0), P[low * 3 + 1] - 0.8 + (k === 2 ? 0.01 : 0), P[low * 3 + 2]]);
         const probe: PolyMesh = { positions: Float32Array.from(at), faceSizes: Uint8Array.of(3), faceVerts: Uint32Array.of(0, 1, 2), faceUVs: Uint32Array.of(0, 0, 0), uvs: new Float32Array(2) };
         onOuter = !hideUnder(probe, cover.at, frame()).faceSizes.length;
-        if (onOuter) { P.set(made); overInner(P, near, [...cloth, cover.outer.positions], frame(), 0.02); }
+        if (onOuter) { P.set(made); over3(P, [...cloth, cover.outer.positions]); }
       }
       if (wide.length && cloth.length) { evenMove(made, P, wide, piece, 0.25); ringOut(Float32Array.from(P), P, wide, onOuter ? [...cloth, cover!.outer.positions] : cloth); }
       const tied = !!topMesh && p.accessories.some((a) => packSlot(a) === 'neck');
@@ -2662,13 +2691,13 @@ function onShirt(tie: PolyMesh, shirt: PolyMesh) {
  * at `from` are on average.
  */
 function evenMove(from: Float32Array, to: Float32Array, ids: number[], piece: Uint32Array, r: number): void {
-  const cells = new Map<string, number[]>(), at = (i: number) => [Math.floor(from[i * 3] / r), Math.floor(from[i * 3 + 1] / r), Math.floor(from[i * 3 + 2] / r)];
-  for (const i of ids) { const c = at(i).join(); (cells.get(c) ?? cells.set(c, []).get(c)!).push(i); }
+  const cells = new Map<number, number[]>(), cell = (c: number) => Math.floor(c / r) + 2048, key = (a: number, b: number, c: number) => (a * 4096 + b) * 4096 + c;
+  for (const i of ids) { const c = key(cell(from[i * 3]), cell(from[i * 3 + 1]), cell(from[i * 3 + 2])); (cells.get(c) ?? cells.set(c, []).get(c)!).push(i); }
   const mv = new Float32Array(ids.length * 3);
   ids.forEach((i, o) => {
-    const [cx, cy, cz] = at(i), sum = [0, 0, 0];
+    const cx = cell(from[i * 3]), cy = cell(from[i * 3 + 1]), cz = cell(from[i * 3 + 2]), sum = [0, 0, 0];
     let c = 0;
-    for (let a = -1; a <= 1; a++) for (let e = -1; e <= 1; e++) for (let f = -1; f <= 1; f++) for (const q of cells.get(`${cx + a},${cy + e},${cz + f}`) ?? []) {
+    for (let a = -1; a <= 1; a++) for (let e = -1; e <= 1; e++) for (let f = -1; f <= 1; f++) for (const q of cells.get(key(cx + a, cy + e, cz + f)) ?? []) {
       if (piece[q] !== piece[i] || Math.hypot(from[q * 3] - from[i * 3], from[q * 3 + 1] - from[i * 3 + 1], from[q * 3 + 2] - from[i * 3 + 2]) > r) continue;
       for (let d = 0; d < 3; d++) sum[d] += to[q * 3 + d] - from[q * 3 + d];
       c++;
@@ -2703,8 +2732,14 @@ function collarOver(made: Float32Array, moved: Float32Array, piece: Uint32Array,
   }
   out.sort((x, y) => x - y);
   const near = new VertexGrid(made, () => true, 0.1);
+  // (only cloth within 3 mm of the necklace's box can be within 3 mm of it)
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < made.length; i++) { lo[i % 3] = Math.min(lo[i % 3], made[i]); hi[i % 3] = Math.max(hi[i % 3], made[i]); }
   let high = -Infinity;
-  for (const C of cloth) for (let i = 0; i < C.length / 3; i++) if (C[i * 3 + 1] > high && near.closest(C[i * 3], C[i * 3 + 1], C[i * 3 + 2], 0.3)) high = C[i * 3 + 1];
+  for (const C of cloth) for (let i = 0; i < C.length / 3; i++) {
+    const x = C[i * 3], y = C[i * 3 + 1], z = C[i * 3 + 2];
+    if (y > high && x > lo[0] - 0.3 && x < hi[0] + 0.3 && y > lo[1] - 0.3 && y < hi[1] + 0.3 && z > lo[2] - 0.3 && z < hi[2] + 0.3 && near.closest(x, y, z, 0.3)) high = y;
+  }
   return { raw, up: out.length > 0 && out[out.length >> 1] > 0.15 && high - top < 0.15 };
 }
 

@@ -44,12 +44,13 @@ function layerOff(layers: Float32Array[], b: BodyFrame, outermost: boolean, reac
 
 /** Points (decimetres) by cell of size `r`, and a walk over those within `r` of a place. */
 function cloud(P: Float32Array, r: number) {
-  const cells = new Map<string, number[]>(), key = (x: number, y: number, z: number) => `${Math.floor(x / r)},${Math.floor(y / r)},${Math.floor(z / r)}`;
-  for (let i = 0; i < P.length / 3; i++) { const k = key(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); (cells.get(k) ?? cells.set(k, []).get(k)!).push(i); }
+  // (cells keyed by number: a cell's three indices, each offset to be positive, packed into one integer)
+  const cells = new Map<number, number[]>(), cell = (c: number) => Math.floor(c / r) + 2048, key = (a: number, b: number, c: number) => (a * 4096 + b) * 4096 + c;
+  for (let i = 0; i < P.length / 3; i++) { const k = key(cell(P[i * 3]), cell(P[i * 3 + 1]), cell(P[i * 3 + 2])); (cells.get(k) ?? cells.set(k, []).get(k)!).push(i); }
   return (x: number, y: number, z: number, f: (j: number, d: number) => void) => {
-    const cx = Math.floor(x / r), cy = Math.floor(y / r), cz = Math.floor(z / r);
+    const cx = cell(x), cy = cell(y), cz = cell(z);
     for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) for (let e = -1; e <= 1; e++)
-      for (const j of cells.get(`${cx + a},${cy + c},${cz + e}`) ?? []) {
+      for (const j of cells.get(key(cx + a, cy + c, cz + e)) ?? []) {
         const d = Math.hypot(P[j * 3] - x, P[j * 3 + 1] - y, P[j * 3 + 2] - z);
         if (d < r) f(j, d);
       }
@@ -65,8 +66,13 @@ function cloud(P: Float32Array, r: number) {
  * its shape.
  */
 export function overInner(P: Float32Array, near: Int32Array, inner: Float32Array[], b: BodyFrame, gap = 0.06, most = 0.3, reach = 0.4, spread = 0.2) {
-  const Q = new Float32Array(inner.reduce((n, a) => n + a.length, 0));
-  inner.reduce((at, a) => (Q.set(a, at), at + a.length), 0);
+  // (only the cloth within reach of the points' box can be under any of them)
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < P.length; i++) { lo[i % 3] = Math.min(lo[i % 3], P[i]); hi[i % 3] = Math.max(hi[i % 3], P[i]); }
+  const kept: number[] = [];
+  for (const a of inner) for (let i = 0; i < a.length; i += 3)
+    if (a[i] > lo[0] - reach && a[i] < hi[0] + reach && a[i + 1] > lo[1] - reach && a[i + 1] < hi[1] + reach && a[i + 2] > lo[2] - reach && a[i + 2] < hi[2] + reach) kept.push(a[i], a[i + 1], a[i + 2]);
+  const Q = Float32Array.from(kept);
   const inQ = cloud(Q, reach), nearQ = bodyUnder(Q, b), n = near.length, need = new Float32Array(n), N = b.normals, C = b.coords;
   for (let i = 0; i < n; i++) {
     const v = near[i];
