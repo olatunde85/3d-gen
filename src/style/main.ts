@@ -16,6 +16,9 @@ import { lookbook } from './lookbook';
 import { openPicture } from './picture';
 import { openRunway } from './runway';
 import { loadPack, packGarmentsWorn } from '../core/packs';
+import { count, startUsage } from '../core/usage';
+
+startUsage('style');
 
 const assetsUrl = new URL(`${import.meta.env.BASE_URL}assets/`, location.href).href;
 const lib = await new AssetLibrary(fetchSource(assetsUrl)).initCatalog();
@@ -45,6 +48,7 @@ gen.regenerate();
 void gen.whenIdle().then(loadAccessories).finally(accessoriesDone);
 
 $('#to-studio').addEventListener('click', async () => {
+  count('style.to-studio');
   await gen.whenIdle();
   const url = new URL(`${import.meta.env.BASE_URL}studio/`, location.href);
   url.hash = new URLSearchParams({ c: encodeCharacter(store.params), detail: store.params.detail }).toString();

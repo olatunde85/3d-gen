@@ -5,6 +5,7 @@
  * walks the normal walk and has a pose; the order is the order they walk in. The choices are kept for next time.
  */
 import { $, el } from '../app/ui/dom';
+import { count } from '../core/usage';
 import type { Engine } from '../app/engine';
 import type { AssetLibrary } from '../core/assets';
 import { savedLooks, type SavedLook } from './saved';
@@ -210,9 +211,10 @@ export function runwayMode(host: RunwayHost) {
       const blob = await stage.film(project, s.w, s.h, controller.signal, (done, total) => show(`Making the video… ${Math.round((done / total) * 100)}%`), await soundOf());
       const url = URL.createObjectURL(blob);
       el('a', { href: url, download: `ara-runway-${looks().map((l) => l.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')).join('-')}-${s.id}.mp4` }).click();
+      count('style.capture', `runway:${looks().length}:${s.id}`);
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (e) {
-      if (!controller.signal.aborted) { note.hidden = false; note.textContent = (e as Error).message; }
+      if (!controller.signal.aborted) { count('style.capture-failed', 'runway'); note.hidden = false; note.textContent = (e as Error).message; }
     } finally { filming = undefined; hide(); fit(); renderPanel(); draw(); void listen(); }
   }
 

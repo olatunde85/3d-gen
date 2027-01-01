@@ -12,6 +12,7 @@ export const USAGE_EVENTS = {
     'studio.edit', 'studio.play', 'studio.film', 'studio.film-failed',
     'play.export', 'play.export-failed', 'play.publish', 'play.publish-failed',
     'educate.export', 'educate.export-failed',
+    'style.look', 'style.edit', 'style.save', 'style.capture', 'style.capture-failed', 'style.fit-check', 'style.to-studio',
     'tool.download', 'tool.failed',
   ],
   cli: ['cli.command', 'cli.version'],

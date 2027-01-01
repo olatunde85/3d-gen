@@ -11,6 +11,7 @@
 import { BufferTarget, CanvasSource, Mp4OutputFormat, Output, canEncodeVideo } from 'mediabunny';
 import type { Viewer } from '../app/viewer';
 import { $, el } from '../app/ui/dom';
+import { count } from '../core/usage';
 
 export interface Size { id: string; label: string; w: number; h: number; about: string }
 export const SIZES: Size[] = [
@@ -134,9 +135,11 @@ export function captureBar(host: CaptureHost) {
     try {
       const blob = await host.onStage(set, () => (f.startsWith('mp4') ? film(s, f === 'mp4-10' ? 10 : 5, ctl.signal, (k) => { progress.textContent = `Filming ${Math.round(k * 100)}%`; }) : picture(s)));
       save(blob, `${name}.${f.startsWith('mp4') ? 'mp4' : 'png'}`);
+      count('style.capture', `${f}:${s.id}`);
       note.dataset.done = '1';
       note.textContent = `Saved ${name}.${f.startsWith('mp4') ? 'mp4' : 'png'} (${(blob.size / 1048576).toFixed(1)} MB).`;
     } catch (e) {
+      if (!ctl.signal.aborted) count('style.capture-failed', 'capture');
       note.dataset.done = '1';
       note.textContent = ctl.signal.aborted ? 'Stopped. Nothing was saved.' : e instanceof Error ? e.message : 'The capture could not be made.';
     } finally {
