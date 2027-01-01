@@ -32,6 +32,8 @@ for (const [app, edit, done, label] of [['builder', 'builder.edit', 'builder.exp
   const o = opened(app), e = total(edit), d = total(done);
   console.log(`  ${app.padEnd(8)} ${o} opened · ${e} changed something (${share(e, o)}) · ${d} ${label} (${share(d, o)})`);
 }
+const style = opened('style'), styled = total('style.capture') + total('style.save');
+console.log(`  style    ${style} opened · ${total('style.edit')} changed something (${share(total('style.edit'), style)}) · ${styled} saved a look or made a picture or video (${share(styled, style)})`);
 const educate = opened('educate');
 console.log(`  educate  ${educate} opened · ${total('educate.export')} made a lesson video (${share(total('educate.export'), educate)})`);
 const play = opened('play');

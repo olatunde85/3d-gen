@@ -2,7 +2,7 @@
  * Checks the usage counts (docs/usage-counts.md) end to end, against a local stand-in for ara3dgen.com/api/count:
  *   - the server side: which counts are kept, and from where (src/count-service);
  *   - the apps, in headless Chrome on the built site: a visit to the builder (opened, first character, first change,
- *     a GLB export), Studio and a tool page; nothing after "Turn off usage counts" on the Privacy page; nothing on a
+ *     a GLB export), Ara Style (a look chosen), Studio and a tool page; nothing after "Turn off usage counts" on the Privacy page; nothing on a
  *     copy not served from ara3dgen.com;
  *   - the command line and MCP server (packages/cli/dist/cli.js): commands, tools, the assistant's name, the notice
  *     shown once, and nothing with ARA3D_TELEMETRY=0 or from a copy not installed from npm.
@@ -134,6 +134,19 @@ try {
   await waitFor(() => has('web', 'ready', /^studio:/), 'Studio ready');
   assert.ok(has('web', 'open', /^studio:computer$/));
   console.log(`✓ studio: ${counted('web').map((e) => `${e.name} ${e.detail}`).join(', ')}`);
+
+  // Ara Style: opened, the first look, a look chosen (the first change).
+  received = [];
+  await go('/style/');
+  await until(`document.getElementById('loading')?.hidden === true && document.querySelectorAll('#strip .fig').length > 1`, 'Ara Style\'s first look', 120000);
+  await evaluate(`document.querySelector('#strip .fig:not(.on)').click()`);
+  await sleep(1500);
+  await go('about:blank');
+  await waitFor(() => has('web', 'style.look'), 'a look chosen in Ara Style');
+  for (const [name, detail] of [['open', /^style:computer$/], ['ready', /^style:computer:(under-2s|\d+-\d+s|over-60s)$/], ['style.look', /^l\d+\w*$/], ['style.edit', /^$/]] as const) {
+    assert.ok(has('web', name, detail), `style: ${name} ${detail} missing from ${JSON.stringify(counted('web'))}`);
+  }
+  console.log(`✓ style: ${counted('web').map((e) => `${e.name} ${e.detail}`).join(', ')}`);
 
   // A tool page: opened.
   received = [];

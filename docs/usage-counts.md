@@ -4,7 +4,7 @@ Ara keeps daily totals of how its apps, the `ara3d` command line and the MCP ser
 
 ## What's counted
 
-**In the apps on ara3dgen.com** (the character builder, Studio, Play, Educate and the tools):
+**In the apps on ara3dgen.com** (the character builder, Style, Studio, Play, Educate and the tools):
 
 | Count | Detail kept |
 |---|---|
@@ -14,6 +14,8 @@ Ara keeps daily totals of how its apps, the `ara3d` command line and the MCP ser
 | Studio: a film played, a film video made | For the video: landscape or portrait, 720p or 1080p, and its length band |
 | A character exported | The format and kind (for example `glb:animated`) |
 | A game published online or downloaded | — |
+| Style: a look chosen, a look saved, Fit check, Open in Studio | For a look chosen: the look (for example `l08`) |
+| Style: a picture or video made | The kind and size (for example `mp4-5:9x16`, or `runway:3:16x9` for a Runway of three looks) |
 | A lesson video made | 720p or 1080p, and its length band |
 | A file made with a tool | The tool and the format (for example `convert:fbx`) |
 | A problem | The app and the kind: an export or publish that failed, the 3D view not starting or being lost, or an error in the page (its type, such as `TypeError`, not its message) |

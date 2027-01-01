@@ -615,7 +615,7 @@ export function fitGarment(lib: AssetLibrary, mesh: GarmentMesh, options: FitOpt
     uniform = best;
   }
   return {
-    meta: { kind: slot === 'feet' ? 'shoes' : slot === 'hat' ? 'hat' : 'outfit', zDepth: 50, scale, ...(uniform ? { uniform } : {}), vertexCount: n, ...(shaft < Infinity ? { shaft: { line: shaft - floor, body: options.body ?? 'male', ...(options.heel ? { heel: options.heel } : {}) } } : {}), ...(options.legs && CLOTH.includes(slot) ? { legs: true } : {}), ...(CLOTH.includes(slot) ? { sewn: true } : {}) },
+    meta: { kind: slot === 'feet' ? 'shoes' : slot === 'hat' ? 'hat' : 'outfit', zDepth: 50, scale, ...(uniform ? { uniform } : {}), vertexCount: n, ...(slot === 'glasses' ? { whole: { body: options.body ?? 'male' } } : {}), ...(shaft < Infinity ? { shaft: { line: shaft - floor, body: options.body ?? 'male', ...(options.heel ? { heel: options.heel } : {}) } } : {}), ...(options.legs && CLOTH.includes(slot) ? { legs: true } : {}), ...(CLOTH.includes(slot) ? { sewn: true } : {}) },
     arrays: {
       refs, weights, offsets,
       faceSizes: mesh.faceSizes, faceVerts: mesh.faceVerts, faceUVs: mesh.faceUVs, uvs: mesh.uvs,

@@ -16,6 +16,9 @@ import { lookbook } from './lookbook';
 import { openPicture } from './picture';
 import { openRunway } from './runway';
 import { loadPack, packGarmentsWorn } from '../core/packs';
+import { count, startUsage } from '../core/usage';
+
+startUsage('style');
 
 const assetsUrl = new URL(`${import.meta.env.BASE_URL}assets/`, location.href).href;
 const lib = await new AssetLibrary(fetchSource(assetsUrl)).initCatalog();
@@ -33,7 +36,7 @@ const wardrobe = await loadWardrobe(assetsUrl, lib.catalog);
 // Ara's belts, bags, hats and jewellery come as packs beside the wardrobe (about 30 MB). They load once the first look is shown, so
 // they don't hold it up: the rows list them as they arrive, and a character already wearing one is built again with it.
 // Where they aren't served, the rows have only the built-in pieces.
-const loadAccessories = () => Promise.all(['ara-belts', 'ara-bags', 'ara-hats', 'ara-hats-colours', 'ara-jewellery', 'ara-ties', 'ara-bowties', 'ara-pocket-squares', 'ara-necklaces'].map((n) => loadPack(`${assetsUrl}style/${n}.ara-pack.json`, { replace: true }).catch(() => undefined)))
+const loadAccessories = () => Promise.all(['ara-belts', 'ara-bags', 'ara-hats', 'ara-hats-colours', 'ara-jewellery', 'ara-ties', 'ara-bowties', 'ara-pocket-squares', 'ara-necklaces', 'ara-glasses'].map((n) => loadPack(`${assetsUrl}style/${n}.ara-pack.json`, { replace: true }).catch(() => undefined)))
   .then(() => { if (packGarmentsWorn(store.params).length) gen.regenerate(); });
 let accessoriesDone = () => {};
 const accessoriesLoaded = new Promise<void>((done) => { accessoriesDone = done; });
@@ -45,6 +48,7 @@ gen.regenerate();
 void gen.whenIdle().then(loadAccessories).finally(accessoriesDone);
 
 $('#to-studio').addEventListener('click', async () => {
+  count('style.to-studio');
   await gen.whenIdle();
   const url = new URL(`${import.meta.env.BASE_URL}studio/`, location.href);
   url.hash = new URLSearchParams({ c: encodeCharacter(store.params), detail: store.params.detail }).toString();

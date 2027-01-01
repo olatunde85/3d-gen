@@ -717,7 +717,9 @@ const lessonEditor = { lesson: () => lesson, open: (next: Lesson) => openLesson(
 const assistModule = () => import('./assist');
 $('open-assist').addEventListener('click', async () => { await (await assistModule()).lessonAssist(lessonEditor).open(); });
 // Ask Ara, the chat in the corner, comes once the page is ready (it's not needed to show a lesson).
-window.addEventListener('load', () => setTimeout(() => void assistModule().then((m) => m.mountLessonAskAra(lessonEditor)), 600), { once: true });
+// (The page may have finished loading already while the lesson's parts were fetched.)
+const mountAsk = () => setTimeout(() => void assistModule().then((m) => m.mountLessonAskAra(lessonEditor)), 600);
+if (document.readyState === 'complete') mountAsk(); else window.addEventListener('load', mountAsk, { once: true });
 $('start-save').addEventListener('click', () => { $('save-lesson').click();$('start-save').textContent = 'Saved to your downloads'; });
 $('open-lesson').addEventListener('click', () => $('lesson-file').click());
 /** Opens a lesson file's text, keeping the images it carries. */

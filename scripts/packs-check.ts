@@ -687,6 +687,16 @@ const packObj = (() => {
 files['pack.obj'] = new TextEncoder().encode(packObj); files['pack.png'] = PNG;
 const bagPack = await buildPack({ id: 'test-bag', name: 'Test bag', garments: [{ file: 'pack.obj', texture: 'pack.png', slot: 'bag', hold: 'body' }] } as Parameters<typeof buildPack>[0], read, undefined, lib);
 registerPack(JSON.stringify(bagPack), { url: 'https://example.com/test-bag.ara-pack.json' });
+/** Glasses as a flat plate across the eyes and the nose, divided 24 by 6 (its own grid of points). */
+const plateObj = (() => {
+  const lines: string[] = ['vt 0 0'], nx = 24, ny = 6;
+  for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) lines.push(`v ${-0.065 + 0.13 * i / nx} ${eyeY - 0.02 + 0.04 * j / ny} ${faceZ + 0.012}`);
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) lines.push(`f ${[i * (ny + 1) + j, (i + 1) * (ny + 1) + j, (i + 1) * (ny + 1) + j + 1, i * (ny + 1) + j + 1].map((v) => `${v + 1}/1`).join(' ')}`);
+  return lines.join('\n');
+})();
+files['plate.obj'] = new TextEncoder().encode(plateObj); files['plate.png'] = PNG;
+const platePack = await buildPack({ id: 'test-glasses', name: 'Test glasses', garments: [{ file: 'plate.obj', texture: 'plate.png', slot: 'glasses' }] } as Parameters<typeof buildPack>[0], read, undefined, lib);
+registerPack(JSON.stringify(platePack), { url: 'https://example.com/test-glasses.ara-pack.json' });
 const eggPack = await buildPack({ id: 'test-eggs', name: 'Test shoes', garments: [{ file: 'egg_shoes.obj', texture: 'egg_shoes.png', slot: 'feet' }, { file: 'sole_shoes.obj', texture: 'sole_shoes.png', slot: 'feet' }, { file: 'mouth_shoes.obj', texture: 'mouth_shoes.png', slot: 'feet' }, { file: 'sandals.obj', texture: 'sandals.png', slot: 'feet' }] } as Parameters<typeof buildPack>[0], read, undefined, lib);
 registerPack(JSON.stringify(eggPack), { url: 'https://example.com/test-eggs.ara-pack.json' });
 const adventurer: HumanParams = { ...DEFAULT_PARAMS, ...PRESETS['The Adventurer'], detail: 'low' };
@@ -806,6 +816,22 @@ await check('pack shoes, a hat and glasses are worn, the hat and glasses rigid o
   const top = (c: typeof ch, part: string) => { let hi = -Infinity; for (const v of partBones(c, part).points) hi = Math.max(hi, c.mesh.positions[v * 3 + 1]); return hi; };
   // Hair is tucked inside a hat rather than cut at its brim, so it still shows below the brim.
   if (bare.mesh.materials.some((m) => m.name === 'Hair')) assert.ok(top(ch, 'Hair') < top(ch, 'Hat'), `the hair stays inside the hat: hair to ${top(ch, 'Hair').toFixed(3)} m, hat to ${top(ch, 'Hat').toFixed(3)} m`);
+});
+await check('pack glasses keep their shape on a face unlike the one they were made on', async () => {
+  // A flat front stays flat: moved, turned and stretched as one, not bent over the nose and the eyes under it.
+  for (const params of [{ ...DEFAULT_PARAMS, gender: 0, weight: 0, detail: 'low' as const }, { ...DEFAULT_PARAMS, gender: 1, weight: 1, muscle: 1, detail: 'low' as const }]) {
+    const ch = await buildHuman(lib, { ...params, accessories: ['test-glasses/plate'] });
+    const P = ch.mesh.positions, pts = [...partBones(ch, 'Glasses').points].map((v) => [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]]);
+    assert.ok(pts.length >= 25 * 7, `the plate keeps its points (${pts.length})`);
+    const c = [0, 1, 2].map((d) => pts.reduce((a, q) => a + q[d] / pts.length, 0));
+    // its plane through the middle: the normal is the direction along which its points spread least
+    const C = [0, 1, 2].map((a) => [0, 1, 2].map((b) => pts.reduce((s2, q) => s2 + (q[a] - c[a]) * (q[b] - c[b]), 0)));
+    let n = [0, 0, 1];
+    const inv = (() => { const [[a, b, cc], [d, e, f], [g, h, k]] = C, det = a * (e * k - f * h) - b * (d * k - f * g) + cc * (d * h - e * g); return [[e * k - f * h, cc * h - b * k, b * f - cc * e], [f * g - d * k, a * k - cc * g, cc * d - a * f], [d * h - e * g, b * g - a * h, a * e - b * d]].map((r) => r.map((x) => x / det)); })();
+    for (let it = 0; it < 50; it++) { const m = inv.map((r) => r[0] * n[0] + r[1] * n[1] + r[2] * n[2]), l = Math.hypot(...m); n = m.map((x) => x / l); }
+    const off = Math.max(...pts.map((q) => Math.abs((q[0] - c[0]) * n[0] + (q[1] - c[1]) * n[1] + (q[2] - c[2]) * n[2])));
+    assert.ok(off < 0.0005, `the plate's points stand up to ${(off * 1000).toFixed(2)} mm off its plane`);
+  }
 });
 await check('pack shoes keep their shape on a foot of another size, and hold the whole foot', async () => {
   type Built = Awaited<ReturnType<typeof buildHuman>>;

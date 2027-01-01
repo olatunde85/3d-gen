@@ -20,6 +20,7 @@ import { loadSaved } from '../app/ui/store';
 import type { Ctx } from '../app/ui/context';
 import type { History } from '../app/ui/history';
 import { $, el } from '../app/ui/dom';
+import { count, countOnce } from '../core/usage';
 import { DYES, bodyParams, hasBody, lookParams, wearsLook, type Look, type Muse, type Piece, type Slot, type Wardrobe } from './looks';
 import { describe, flatSvg } from './flats';
 import { STAGES, showStage } from './stages';
@@ -102,6 +103,8 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, accessories?: Pro
   const wear = (id: string): WearState[] => p().garmentStyles[id]?.wear ?? [];
   const women = () => p().gender < 0.5;
   const slotName = (slot: Slot) => (slot === 'top' && isDress() ? 'Dress' : SLOT_NAMES[slot]);
+  /** Set once the page has opened, so the first look shown on a first visit isn't counted as a change. */
+  let opened = false;
   const change = (patch: Partial<HumanParams>) => {
     // barefoot (they would show each toe) or in shoes with socks of their own, socks come off
     const acc = patch.accessories ?? p().accessories;
@@ -115,6 +118,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, accessories?: Pro
     // the builder's built-in earrings are never worn here (a character brought in takes them off)
     if ((patch.earrings ?? p().earrings) !== 'none') patch = { ...patch, earrings: 'none' };
     store.set(patch); store.emit('sync');
+    if (opened) countOnce('style.edit');
   };
 
   /** Whether a top is worn buttoned at the collar, so a tie can go under it. */
@@ -540,6 +544,18 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, accessories?: Pro
     return el('div', { className: 'crow' }, gtitle('Hat'), chips([{ id: 'none', label: 'None' }, ...hats], (id) => now === id,
       (id) => { if (id !== now) change({ hat: id as HumanParams['hat'] }); }));
   };
+  /**
+   * One of Ara's pairs of sunglasses, or none: those made for the character's sex (most are for both), and the pair worn
+   * if it isn't. A pair from the builder's catalog comes off for one of Ara's.
+   */
+  const glassesRow = (q: HumanParams) => {
+    const now = q.accessories.find((a) => packSlot(a) === 'glasses') ?? 'none';
+    const tag = women() ? 'Female' : 'Male';
+    const pairs = packOutfits().filter((o) => o.slot === 'glasses' && (o.tags.includes(tag) || o.id === now)).map((o) => ({ id: o.id, label: o.name }));
+    if (!pairs.length) return null;
+    return el('div', { className: 'crow' }, gtitle('Sunglasses'), chips([{ id: 'none', label: 'None' }, ...pairs], (id) => now === id,
+      (id) => { if (id !== now) change({ accessories: [...q.accessories.filter((a) => packSlot(a) !== 'glasses' && !GLASSES.some((g) => g.id === a)), ...(id !== 'none' ? [id] : [])] }); }));
+  };
   /** One of Ara's pairs of earrings, or none. */
   const earringsRow = (q: HumanParams) => {
     const now = q.accessories.find((a) => packSlot(a) === 'ears') ?? 'none';
@@ -581,9 +597,9 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, accessories?: Pro
       wrists: [wristRow(q)],
       ears: [earringsRow(q), necklaceRow(q), stock.jewellery],
       bags: [bagRow(q), beltRow(q)],
-      hats: [hatRow(q), stock.hat, stock.glasses, tieRow(q), squareRow(q), socksRow(q)],
+      hats: [hatRow(q), stock.hat, glassesRow(q), stock.glasses, tieRow(q), squareRow(q), socksRow(q)],
     };
-    const tabs = seg<ExtrasTab>([['wrists', 'Wrists'], ['ears', rows.ears[1] ? 'Earrings & necklaces' : 'Earrings'], ['bags', 'Bags & belts'], ['hats', 'Hats, ties, socks']], extrasNow, (t) => { extrasNow = t; renderPanel(); });
+    const tabs = seg<ExtrasTab>([['wrists', 'Wrists'], ['ears', rows.ears[1] ? 'Earrings & necklaces' : 'Earrings'], ['bags', 'Bags & belts'], ['hats', 'Hats, glasses, ties']], extrasNow, (t) => { extrasNow = t; renderPanel(); });
     tabs.classList.add('extras-tabs');
     box.append(tabs, el('div', { className: 'crows' }, ...rows[extrasNow].filter((x): x is HTMLDivElement => !!x)));
   };
@@ -762,7 +778,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, accessories?: Pro
       const on = l.id === st.look && wearsLook(p(), l);
       const b = el('button', { className: `fig${on ? ' on' : ''}`, title: `${l.id} · ${l.name}` });
       b.append(el('span', { className: 'pic', style: `background-image:url(${w.lookPicture(l.id)})` }), el('span', { className: 'code', textContent: l.id }), el('span', { className: 'nm', textContent: l.name }));
-      b.addEventListener('click', () => wearLook(l));
+      b.addEventListener('click', () => { count('style.look', l.id); wearLook(l); });
       return b;
     }));
   };
@@ -839,6 +855,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, accessories?: Pro
       const s = saveLook({ name, params: structuredClone(p()), look: st.look || undefined, stage: st.stage, motion: st.motion, view: st.view, mirror: st.mirror, framing: st.framing, mark: st.mark, picture: thumb() });
       go.disabled = false;
       if (!s) { note.textContent = 'This browser has no room for another saved look. Remove one under Saved first.'; return; }
+      count('style.save');
       kept = savedLooks();
       st.saved = s.id; st.filter = 'saved'; save();
       saveDialog.close();
@@ -1087,7 +1104,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, accessories?: Pro
       title, pieces, extras, file: (kept ? kept.name : l?.id ?? 'look').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'look',
     };
   };
-  $('#fit-check').addEventListener('click', async () => { await ctx.whenIdle(); void fitCheck(viewer, posterLook()); });
+  $('#fit-check').addEventListener('click', async () => { count('style.fit-check'); await ctx.whenIdle(); void fitCheck(viewer, posterLook()); });
 
   // Opening: the saved set and pose; the first visit wears the first look.
   if (p().earrings !== 'none') store.set({ earrings: 'none' });
@@ -1099,6 +1116,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, accessories?: Pro
   const first = look();
   if (first && firstVisit) wearLook(first);
   renderAll();
+  opened = true;
   // Ara's belts, bags and hats load after the first look: their rows fill in as each pack arrives.
   onPacksChange(renderAll);
 }

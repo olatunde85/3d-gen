@@ -9,6 +9,7 @@
  * furniture; the view turns it, raises it and moves it in. The choices are kept for next time.
  */
 import { $, el } from '../app/ui/dom';
+import { count } from '../core/usage';
 import type { Engine } from '../app/engine';
 import type { AssetLibrary } from '../core/assets';
 import type { SetId } from '../studio/catalog';
@@ -185,9 +186,13 @@ export function pictureMode(host: PictureHost) {
       const blob = await stage.picture(project, s.w * 2, s.h * 2), url = URL.createObjectURL(blob);
       const a = el('a', { href: url, download: `ara-picture-${looks().map((l) => l.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')).join('-')}-${s.id}.png` });
       a.click();
+      count('style.capture', `picture:${looks().length}:${s.id}`);
       hide();
       await print(url);
       URL.revokeObjectURL(url);
+    } catch (e) {
+      count('style.capture-failed', 'picture');
+      throw e;
     } finally { hide(); }
   }
   const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
