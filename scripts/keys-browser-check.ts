@@ -369,7 +369,7 @@ await step('Ara Style: Ask Ara sends back a tie on a shirt that takes none, then
   await click('#ask-ara'); await w('!document.getElementById("ask-ara-panel").hidden', 'chat'); await click('#ask-ara-panel [data-r=new]');
   await type('#ask-ara-input', 'A navy suit with a burgundy tie and gold aviators'); await click('#ask-ara-panel [data-r=send]');
   await w('document.querySelector("#ask-ara-panel [data-reason]")', 'the tie on a stripe shirt sent back', 60000);
-  if (!/tie or bow tie goes only under a shirt buttoned at the collar/.test(await text('#ask-ara-panel'))) throw Error('No reason for the tie');
+  if (!/tie or bow tie goes only under a shirt buttoned at the collar/.test(await text('#ask-ara-panel'))) throw Error(`No reason for the tie: ${(await text('#ask-ara-panel')).slice(-600)}`);
   await click('#ask-ara-panel [data-reason]');
   await w('document.querySelector("#panel h1")?.textContent==="City navy"&&document.querySelector("#ask-ara-panel [data-undo]")', 'the fixed look on the character', 180000);
   const kicker = await text('#panel .plook .kicker');

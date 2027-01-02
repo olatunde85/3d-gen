@@ -1158,5 +1158,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, accessories?: Pro
     placeFab();
     phone.addEventListener('change', placeFab);
   }), 600);
-  if (document.readyState === 'complete') mountAsk(); else addEventListener('load', mountAsk, { once: true });
+  // It knows Ara's accessories, so it comes once their packs have loaded (or failed to).
+  const askWhenReady = () => void Promise.resolve(accessories).finally(mountAsk);
+  if (document.readyState === 'complete') askWhenReady(); else addEventListener('load', askWhenReady, { once: true });
 }
