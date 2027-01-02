@@ -1,5 +1,5 @@
-import type { HeadVariant } from '../../core/packs/format';
-import { headShapeValue, packHead, packHeads, setHeadShape, type LoadedHead } from '../../core/packs/heads';
+import { HEAD_AREAS, type HeadAreaId, type HeadVariant } from '../../core/packs/format';
+import { headChoicesFor, headDesign, headShapeValue, packHead, packHeads, setHeadShape, type LoadedHead } from '../../core/packs/heads';
 import { onPacksChange } from '../../core/packs/registry';
 import { openPacks } from '../packs/dialog';
 import { loadLantern } from '../packs/lantern';
@@ -18,8 +18,47 @@ export function packHeadPanel({ store }: Ctx) {
   const add = el('button', { id: 'head-import', type: 'button', textContent: 'Import head style…' });
   const lantern = el('button', { id: 'head-lantern', type: 'button', textContent: 'Try an example head style' });
   const status = el('div', { className: 'hint', role: 'status' });
-  box.append(row, hint, clear, el('div', { className: 'head-actions' }, add, lantern), status);
-  const choose = (id?: string) => store.set({ headStyle: id, headShapes: undefined });
+  // A style's own choices: its hair cuts, face styles and the colours of its painted areas.
+  const pick = (id: string, label: string) => {
+    const input = el('select', { id });
+    return { input, row: el('label', { className: 'ctl wide' }, el('span', { textContent: label }), input) };
+  };
+  const cut = pick('head-hair', 'Hair cut'), face = pick('head-face', 'Face style');
+  const labels: Record<HeadAreaId, string> = { hair: 'Hair colour', skin: 'Skin tone', eyes: 'Eye colour' };
+  const paints = HEAD_AREAS.map((area) => {
+    const input = el('input', { type: 'color', id: `head-color-${area}` });
+    // On release: each colour repaints the style's texture.
+    input.addEventListener('change', () => store.set({ headColors: { ...store.params.headColors, [area]: input.value } }));
+    return { area, input, row: el('label', { className: 'ctl wide' }, el('span', { textContent: labels[area] }), input) };
+  });
+  const painted = el('button', { id: 'head-painted', type: 'button', textContent: 'Use painted colours' });
+  const choices = el('div', { id: 'head-choices' }, cut.row, face.row, ...paints.map((p) => p.row), painted);
+  box.append(row, choices, hint, clear, el('div', { className: 'head-actions' }, add, lantern), status);
+  const choose = (id?: string) => store.set({ headStyle: id, headShapes: undefined, headHair: undefined, headFace: undefined, headColors: undefined });
+  cut.input.addEventListener('change', () => store.set({ headHair: cut.input.value }));
+  face.input.addEventListener('change', () => store.set({ headFace: face.input.value }));
+  painted.addEventListener('click', () => store.set({ headColors: undefined }));
+  const fill = (select: HTMLSelectElement, list: readonly { id: string; name: string }[], value?: string) => {
+    const ids = list.map((c) => c.id).join('\n');
+    if (select.dataset.ids !== ids) {
+      select.replaceChildren(...list.map((c) => new Option(c.name, c.id)));
+      select.dataset.ids = ids;
+    }
+    select.value = value ?? '';
+    return list.length > 1;
+  };
+  const showChoices = (body: 'male' | 'female') => {
+    const design = active && headDesign(active, body, store.params);
+    cut.row.hidden = !design || !fill(cut.input, headChoicesFor(active!.head.hair, body), design.hair?.id);
+    face.row.hidden = !design || !fill(face.input, headChoicesFor(active!.head.faces, body), design.face?.id);
+    for (const { area, input, row: line } of paints) {
+      const own = design?.variant.areas?.[area]?.color;
+      line.hidden = !own;
+      if (own) input.value = design!.colors[area] ?? own;
+    }
+    painted.hidden = !design || !Object.keys(design.colors).length;
+    choices.hidden = cut.row.hidden && face.row.hidden && paints.every((p) => p.row.hidden);
+  };
   select.addEventListener('change', () => choose(select.value || undefined));
   clear.addEventListener('click', () => choose());
 
@@ -66,6 +105,7 @@ export function packHeadPanel({ store }: Ctx) {
     if (headStyle && styles.some((style) => style.id === headStyle)) status.textContent = '';
     active = packHead(headStyle, body);
     showShapes(active?.head.variants[body]);
+    showChoices(body);
     const missing = !!headStyle && !styles.some((style) => style.id === headStyle);
     select.value = missing ? '' : headStyle ?? '';
     let message = '';

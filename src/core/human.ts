@@ -4,7 +4,7 @@
  */
 import type { AssetLibrary, AssetMaterial, CatalogItem, ProxyMeta, Slider } from './assets';
 import { blendInfluences, compact, subdivide, vertexNormals, type PolyMesh } from './geometry';
-import { packHead } from './packs/heads';
+import { headDesign, packHead } from './packs/heads';
 import { fitNeck, fitHead, humanHeadwear } from './packs/fit-head';
 import { packGarment, packHandBag, packOutfit, packSlot, RIGHT_WRIST } from './packs/garments';
 import { browSlitFaces, greyBrows } from './looks/brows';
@@ -613,6 +613,8 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   const cat = lib.catalog;
   const bodyType = p.gender >= 0.5 ? 'male' : 'female';
   const style = packHead(p.headStyle, bodyType), variant = style?.head.variants[bodyType];
+  // The style's skin tone: the one chosen for it, else its own.
+  const headSkin = style && headDesign(style, bodyType, p).skinColor;
   const find = (items: CatalogItem[], id: string) => (id === 'none' ? undefined : items.find((i) => i.id === id));
   // An outfit ID with a slash names a content pack's garment ("street/tee").
   const outfit = find(cat.outfits, p.outfit) ?? (p.outfit.includes('/') ? packOutfit(lib, p.outfit, 'outfit') : undefined);
@@ -1071,12 +1073,12 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     return s;
   };
   const headBone = defs.findIndex((d) => d.name === 'Head' || d.name === 'head');
-  const skinMaterial: Material = { ...toMaterial(skinMat), name: 'Skin', color: tint(skinBase, p.skinTint), roughness: 0.66, roughnessMap: variant?.skinColor ? undefined : skinRoughness(lib) };
+  const skinMaterial: Material = { ...toMaterial(skinMat), name: 'Skin', color: tint(skinBase, p.skinTint), roughness: 0.66, roughnessMap: headSkin ? undefined : skinRoughness(lib) };
   // Inside the mouth: the texture paints it an even red, lit like the face, which shows as red walls in the corners
   // of an open mouth. Real mouths are in shadow past the lips, so the inner part of that patch gets a darker copy of
   // the skin material; its outer ring (the inside of the lips) stays as painted.
   const skinParts = (m: PolyMesh): [PolyMesh, Material][] => {
-    if (variant) return fitNeck(lib, m, variant, bodyJoint, headBone, skinMaterial);
+    if (variant) return fitNeck(lib, m, variant, bodyJoint, headBone, skinMaterial, headSkin);
     const deep = mouthInside(m);
     return deep.some(Boolean)
       ? [[compact(m, (f) => !deep[f]), skinMaterial], [compact(m, (f) => deep[f]), { ...skinMaterial, name: 'Mouth', color: tint(skinMaterial.color, '#5c4646'), roughness: 0.5 }]]
@@ -1108,7 +1110,7 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
   // Shaved brows: slits cut through them, or none at all (their stubble is painted on the skin).
   if (pBrows && brows && p.browShave !== 'shaved' && !greyBrows(p)) { const m = proxyMesh(pBrows, coords, bskin, faceD), keep = browSlitFaces(m, p.browShave ?? 'none');parts.push([p.browShave === 'slit' || p.browShave === 'double-slit' ? compact(m, keep) : m, { ...toMaterial(brows.material!), name: 'Eyebrows', alpha: 'blend', opacity: 0.9 }]); }
   if (pLashes && lashes) parts.push([proxyMesh(pLashes, coords, bskin, faceD), { ...toMaterial(lashes.material!), name: 'Eyelashes', alpha: 'blend' }]);
-  const packedHead = style && fitHead(lib, style, bodyType, bodyJoint, headBone, shapeNames, exprWeights, p.faceShapes, p.headShapes);
+  const packedHead = style && fitHead(lib, style, bodyType, bodyJoint, headBone, shapeNames, exprWeights, p.faceShapes, p.headShapes, p);
   if (packedHead) parts.push(...packedHead.parts);
   // Mouth interior: hidden behind the lips until the mouth opens.
   let jawInfo: { pivot: Vec3; chin: Vec3; chinDeltas: Vec3[] } | undefined;

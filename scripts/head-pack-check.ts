@@ -91,6 +91,36 @@ for (const [detail, rig] of [['low', 'game_lite'], ['medium', 'game'], ['high', 
   console.log('OK', detail, rig, 'head binding, facial morphs and finite geometry');
 }
 
+// Choices inside a style: a hair cut is its own part bound to the head, a face style moves the face, and a link keeps both.
+{
+  const atlas = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
+  const uvs = [0, 0, 1, 0, 0.5, 1, 0.5, 0.5];
+  const painted = { ...variant, texture: atlas, parts: variant.parts.map((p) => ({ ...p, uvs })),
+    areas: { hair: { color: '#ffffff', regions: [[0, 0, 1, 1]] } }, defaults: { hair: 'cap' } };
+  const cap = { name: 'Cap', color: '#222222', positions: [-0.3, 0, 0.1, 0.3, 0, 0.1, 0, 0.1, -0.3], indices: [0, 1, 2], uvs: [0, 0, 1, 0, 0, 1] };
+  registerPack({ ...pack, id: 'styled', name: 'Styled', heads: [{ id: 'mask', name: 'Mask', variants: { female: painted },
+    hair: [{ id: 'cap', name: 'Cap', parts: [cap] }, { id: 'tall', name: 'Tall', parts: [{ ...cap, positions: cap.positions.map((x, i) => (i % 3 === 1 ? x + 0.2 : x)) }] }],
+    faces: [{ id: 'plain', name: 'Plain', variants: { female: {} } }, { id: 'long', name: 'Long', variants: { female: { moves: [[0, 0, -0.1, 0]], morphs: [{ jawOpen: [1, 0, -0.05, 0] }] } } }] }] });
+  const styled: HumanParams = { ...params, headStyle: 'styled/mask', headHair: 'tall', headFace: 'long', headColors: { hair: '#aa3300' } };
+  assert.deepEqual(roundTrip(styled), { ...styled }, 'a link keeps the cut, the face style and the colours');
+  assert.deepEqual(roundTrip({ ...styled, headStyle: 'faces/mask' }).headHair, 'tall', 'choices of a style the pack lacks are kept for when it loads');
+  const ch = await buildHuman(lib, { ...styled, faceShapes: true }), m = ch.mesh;
+  const group = (name: string) => m.groups.find((g) => m.materials[g.material].name === 'Head · ' + name)?.indices;
+  const hair = group('Cap')!, face = group('Mask')!;
+  assert.equal(hair.length, 3);
+  for (const v of hair) assert.match(ch.rig!.bones[m.joints![v * 4]].name, /^head$/i, 'the cut follows the head');
+  const plain = await buildHuman(lib, { ...styled, faceShapes: true, headHair: undefined, headFace: undefined, headColors: undefined });
+  const pm = plain.mesh, plainHair = pm.groups.find((g) => pm.materials[g.material].name === 'Head · Cap')!.indices;
+  assert.ok(m.positions[3 * hair[0] + 1] > pm.positions[3 * plainHair[0] + 1], 'the chosen cut replaces the default');
+  const mouth = face[0], plainFace = pm.groups.find((g) => pm.materials[g.material].name === 'Head · Mask')!.indices;
+  assert.ok(m.positions[3 * mouth + 1] < pm.positions[3 * plainFace[0] + 1], 'the face style moves the face');
+  const jaw = (mesh: typeof m) => mesh.morphs!.deltas[mesh.morphs!.names.indexOf('jawOpen')];
+  assert.ok(!jaw(m).every((x, i) => x === jaw(pm)[i]), 'the face style adds to the facial targets');
+  assert.match(m.materials[m.groups.find((g) => g.indices === face)!.material].map!, /_hairaa3300\.png$/, 'the colour repaints the texture');
+  console.log('OK hair cuts, face styles and colours build and survive a link');
+  unregisterPack('styled');
+}
+
 unregisterPack('faces');
 assert.equal((await buildHuman(lib, params)).headSource, undefined);
 syncPacks([{ text: loaded.text }]);
