@@ -344,6 +344,21 @@ await step('Builder: the example loads Dawn for both bodies, with ten sliders an
     assert(await e<boolean>('document.querySelectorAll("#head-shapes input[type=range]").length===10'), 'ten Dawn sliders');
     await e(`(()=>{const i=document.querySelector("#head-shapes input");i.closest("details").open=true;i.value=${value};i.dispatchEvent(new Event("input"));})()`);
     await w(`Object.values(ara.store.current.params.headShapes??{}).includes(${value})`, 'Dawn slider applied on body ' + gender);
+    // Dawn's choices: three cuts, two face styles and three colours, under Head style. The cut picked on one body stays on the other.
+    assert(await e<boolean>(`[...document.querySelectorAll("#head-hair option")].map(o=>o.textContent).join()==="Layered bob,Windswept,Short crop"
+      && [...document.querySelectorAll("#head-face option")].map(o=>o.textContent).join()==="Classic,Soft"
+      && ["hair","skin","eyes"].every(a=>document.getElementById("head-color-"+a).checkVisibility())
+      && document.getElementById("head-hair").value===${gender ? '"bob"' : '"windswept"'} && !document.getElementById("head-painted").checkVisibility()`), 'Dawn choices on body ' + gender);
+    const pick = (id: string, v: string) => e(`(()=>{const i=document.getElementById("${id}");i.value="${v}";i.dispatchEvent(new Event("change"));})()`);
+    const hairTriangles = '(m=>m.groups.find(g=>m.materials[g.material].name==="Head · Hair").indices.length/3)(ara.store.current.mesh)';
+    await pick('head-hair', 'bob');
+    await pick('head-face', gender ? 'soft' : 'classic');
+    await w(`ara.store.current.params.headHair==="bob" && ara.store.current.params.headFace===${gender ? '"soft"' : '"classic"'} && ${hairTriangles}===9504`, 'the bob and the other face on body ' + gender);
+    await pick('head-color-hair', '#e6c27a');
+    await w('ara.store.current.mesh.materials.some(m=>m.map?.endsWith("_haire6c27a.png")) && document.getElementById("head-painted").checkVisibility()', 'blonde hair on body ' + gender);
+    await shot('8-builder-lantern-choices-' + gender);
+    await e('document.getElementById("head-painted").click()');
+    await w('!ara.store.current.params.headColors && !ara.store.current.mesh.materials.some(m=>m.map?.includes("_hair"))', 'painted colours again on body ' + gender);
     await shot('8-builder-lantern-' + gender);
   }
   const names = await e<string[]>(`(async()=>{const f=await ara.engine.export({...ara.store.exportSettings,mode:'rigged',format:'glb',packaging:'embedded',clips:[],stageProps:false});
