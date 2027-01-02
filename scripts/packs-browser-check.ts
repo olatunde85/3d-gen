@@ -356,6 +356,13 @@ await step('Builder: the example loads Dawn for both bodies, with ten sliders an
     await w(`ara.store.current.params.headHair==="bob" && ara.store.current.params.headFace===${gender ? '"soft"' : '"classic"'} && ${hairTriangles}===9504`, 'the bob and the other face on body ' + gender);
     await pick('head-color-hair', '#e6c27a');
     await w('ara.store.current.mesh.materials.some(m=>m.map?.endsWith("_haire6c27a.png")) && document.getElementById("head-painted").checkVisibility()', 'blonde hair on body ' + gender);
+    // A ready swatch sets the colour and shows as chosen; the painted swatch returns that area to its painted colour.
+    await e('document.querySelector("#head-swatches-hair button[title=Silver]").click()');
+    await w('ara.store.current.params.headColors?.hair==="#c3c5cc" && document.querySelector("#head-swatches-hair button[title=Silver]").getAttribute("aria-pressed")==="true" && ara.store.current.mesh.materials.some(m=>m.map?.endsWith("_hairc3c5cc.png"))', 'the silver swatch on body ' + gender);
+    await e('document.querySelector("#head-swatches-hair button.painted").click()');
+    await w('!ara.store.current.params.headColors?.hair && document.querySelector("#head-swatches-hair button.painted").getAttribute("aria-pressed")==="true"', 'painted hair from its swatch on body ' + gender);
+    await pick('head-color-hair', '#e6c27a');
+    await w('ara.store.current.mesh.materials.some(m=>m.map?.endsWith("_haire6c27a.png"))', 'blonde hair again on body ' + gender);
     await shot('8-builder-lantern-choices-' + gender);
     await e('document.getElementById("head-painted").click()');
     await w('!ara.store.current.params.headColors && !ara.store.current.mesh.materials.some(m=>m.map?.includes("_hair"))', 'painted colours again on body ' + gender);

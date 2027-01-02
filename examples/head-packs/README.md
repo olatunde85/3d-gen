@@ -8,7 +8,7 @@
 
 1. [Run the builder](../../CONTRIBUTING.md#getting-set-up) and open **Detailed → Body → Head style**. Choose **Try an example head style** if no head styles are installed, or choose **Import head style…**, drop `lantern.ara-pack.json` into Packs and close the window.
 2. Choose **Detailed → Body → Head style → Dawn · Lantern** and enable **Face close-up**.
-3. Under **Head style**, choose a **Hair cut** (Layered bob, Windswept or Short crop) and a **Face style** (Classic or Soft). Pick a **Hair colour**, **Skin tone** and **Eye colour**; the brows follow the hair colour. **Use painted colours** returns to Dawn's own.
+3. Under **Head style**, choose a **Hair cut** (Layered bob, Windswept or Short crop) and a **Face style** (Classic or Soft). Pick a **Hair colour**, **Skin tone** and **Eye colour** from the ready swatches or the picker at the end of each row; the brows follow the hair colour. **Use painted colours** returns to Dawn's own.
 4. Move **Gender** between the two ends. The feminine face starts with Windswept and Soft, the masculine one with Short crop and Classic; a cut or face style you chose stays with the other body.
 5. Open **Face details**. Try **Eye size**, **Chin width** and **Mouth corners**. Change **Expression** or play an animation to inspect the eyelids and mouth.
 6. Choose **Human** to restore the original head. The illustrated hair and jewellery belong to Dawn and move with the head.
