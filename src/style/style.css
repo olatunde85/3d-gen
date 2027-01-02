@@ -316,6 +316,9 @@ body.capturing .panel, body.capturing .lineup, body.capturing header.top { point
   .capture-bar .chipb small { display: none; }
   .capture-bar .chipb { padding: 5px 9px; }
   body.capture-open .phone-bar, body.capture-open .labels { display: none; }
+  body.walking .labels { display: none; }
+  /* Ask Ara's button rests while a sheet (Accessories, Pose & set, Muse, a piece) is open */
+  body.sheet-open .ask-ara-fab { display: none; }
 }
 
 /* Picture mode: the picture on the left, the choices on the right; the whole window, nothing scrolls but the choices. */
