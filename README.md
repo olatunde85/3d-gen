@@ -167,6 +167,7 @@ Motion-captured walks, a catwalk, runs and turns; jumps; unarmed and sword fight
 - **Poses and sets:** standing poses and walks on eight sets, from a sunlit wall and a white studio to a runway and a gallery, or a transparent background.
 - **Pictures and videos:** a PNG or a 5 or 10 second MP4 in post, story, square or widescreen sizes; Fit check cards; Picture mode seats up to three saved looks on set furniture; Runway walks up to five saved looks and lines them up, as an MP4.
 - **Saved looks:** keep looks in your browser, and take the character you have dressed to Studio to film it.
+- **Ask Ara:** with your own AI key, describe a look ("a summer wedding, with sunglasses") and Ara dresses the character from the wardrobe, with Undo.
 
 </details>
 

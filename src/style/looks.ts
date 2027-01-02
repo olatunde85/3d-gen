@@ -162,6 +162,9 @@ const thumbUrl = (assetsUrl: string, thumb?: string) => (thumb ? `${assetsUrl}${
 /** The socks a look can wear. */
 export const SOCK_IDS = ['ankle_socks', 'crew_socks'];
 
+/** The families of tops worn buttoned at the collar, so a tie or bow tie can go under them. */
+export const TIE_TOPS = new Set(['dress-shirt', 'tux-shirt', 'oxford-dress-shirt']);
+
 /** The parameters that dress a character in a look (its pieces, how they are worn, its shoes, belt, tie, bag and necklace), nothing else. */
 export function lookParams(p: HumanParams, look: Look): Partial<HumanParams> {
   const styles = { ...p.garmentStyles };

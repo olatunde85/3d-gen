@@ -21,7 +21,8 @@ import type { Ctx } from '../app/ui/context';
 import type { History } from '../app/ui/history';
 import { $, el } from '../app/ui/dom';
 import { count, countOnce } from '../core/usage';
-import { DYES, bodyParams, hasBody, lookParams, wearsLook, type Look, type Muse, type Piece, type Slot, type Wardrobe } from './looks';
+import { DYES, TIE_TOPS, bodyParams, hasBody, lookParams, wearsLook, type Look, type Muse, type Piece, type Slot, type Wardrobe } from './looks';
+import type { AskLook } from './ask';
 import { describe, flatSvg } from './flats';
 import { STAGES, showStage } from './stages';
 import { fitCheck, type PosterLook } from './poster';
@@ -38,7 +39,6 @@ import { GLASSES, HATS, BAGS, JEWELLERY, applyGlasses, applyHat, glassesOf, hatO
 const SLOT_NAMES: Record<Slot, string> = { top: 'Top', jacket: 'Layer', bottom: 'Bottom', shoes: 'Shoes' };
 const SLOTS: Slot[] = ['top', 'jacket', 'bottom', 'shoes'];
 /** The shirts a tie goes under, worn buttoned at the collar. */
-const TIE_TOPS = new Set(['dress-shirt', 'tux-shirt', 'oxford-dress-shirt']);
 /** A way of wearing that turns on and off: its group's title and the card names for off and on. */
 const TOGGLES: [WearState, string, string, string][] = [['open', 'Front', 'Closed', 'Open'], ['rolled', 'Sleeves', 'Down', 'Rolled'], ['long', 'Sleeves', 'Short', 'Long'], ['cuffed', 'Hems', 'Plain', 'Cuffed'], ['buttoned', 'Collar', 'Unbuttoned', 'Buttoned'], ['unbuttoned', 'Collar', 'Buttoned', 'Unbuttoned']];
 /** Short names for the ways of wearing, under a piece's name. */
@@ -740,7 +740,7 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, accessories?: Pro
   };
   const renderPanel = () => {
     fitted.disconnect();
-    const l = look(), mine = !!l && wearsLook(p(), l), kept = savedNow();
+    const l = look(), kept = savedNow(), ara = kept ? undefined : askedNow(), mine = !ara && !!l && wearsLook(p(), l);
     const tabs = seg(TABS, st.tab, (t) => { st.tab = t; save(); renderPanel(); }, 'tabs');
     const body = el('div', { className: `pbody tab-${st.tab}` });
     if (st.tab === 'outfit') outfitTab(body);
@@ -749,8 +749,8 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, accessories?: Pro
     else poseTab(body);
     panel.replaceChildren(
       el('div', { className: 'plook' },
-        el('div', { className: 'kicker accent', textContent: kept ? `Saved look · ${day(kept.at)}` : l ? (mine ? `Look ${l.id} · ${l.kind}` : `Your look · from ${l.id}`) : 'Your look' }),
-        el('h1', { textContent: kept ? kept.name : l ? (mine ? l.name : `${l.name}, your way`) : 'Your look' }),
+        el('div', { className: 'kicker accent', textContent: kept ? `Saved look · ${day(kept.at)}` : ara ? 'Your look · by Ask Ara' : l ? (mine ? `Look ${l.id} · ${l.kind}` : `Your look · from ${l.id}`) : 'Your look' }),
+        el('h1', { textContent: kept ? kept.name : ara ? ara.name : l ? (mine ? l.name : `${l.name}, your way`) : 'Your look' }),
         el('p', { className: 'lede', textContent: mine && !kept ? l!.lede : wornLine() })),
       tabs, body);
     watch(body);
@@ -787,6 +787,9 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, accessories?: Pro
   let kept = savedLooks();
   const day = (at: number) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
   /** The saved look the character is now, exactly as saved. */
+  /** A look Ask Ara put on, titled by its name while it's worn as Ara made it. */
+  let asked: { name: string; key: string } | undefined;
+  const askedNow = () => (asked && asked.key === pictureKey(p()) ? asked : undefined);
   const savedNow = () => { const s = kept.find((x) => x.id === st.saved); return s && pictureKey({ ...DEFAULT_PARAMS, ...s.params }) === pictureKey(p()) ? s : undefined; };
   const renderSaved = () => {
     const now = savedNow();
@@ -836,8 +839,8 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, accessories?: Pro
   };
   const saveDialog = $<HTMLDialogElement>('#save-dialog');
   function askName() {
-    const l = look(), now = savedNow();
-    const input = el('input', { type: 'text', value: now ? now.name : l ? (wearsLook(p(), l) ? l.name : `${l.name}, my way`) : 'My look', maxLength: 48, ariaLabel: 'Name', spellcheck: false });
+    const l = look(), now = savedNow(), ara = askedNow();
+    const input = el('input', { type: 'text', value: now ? now.name : ara ? ara.name : l ? (wearsLook(p(), l) ? l.name : `${l.name}, my way`) : 'My look', maxLength: 48, ariaLabel: 'Name', spellcheck: false });
     const note = el('p', { className: 'muted' });
     const go = el('button', { className: 'pill solid', textContent: 'Save', type: 'submit' });
     const close = el('button', { className: 'capture-close', textContent: '×', type: 'button', ariaLabel: 'Close', title: 'Close' });
@@ -1034,7 +1037,8 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, accessories?: Pro
   poseBtn.addEventListener('click', () => openSheet('pose'));
   const extrasBtn = el('button', { className: 'pose-btn', textContent: 'Accessories' });
   extrasBtn.addEventListener('click', () => openSheet('extras'));
-  bar.append(museBtn, el('div', { className: 'bar-right' }, extrasBtn, poseBtn));
+  const barLeft = el('div', { className: 'bar-left' }, museBtn);
+  bar.append(barLeft, el('div', { className: 'bar-right' }, extrasBtn, poseBtn));
   const renderLabels = () => {
     const m = museNow();
     museBtn.style.backgroundImage = m?.picture ? `url(${m.picture})` : '';
@@ -1119,4 +1123,40 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, accessories?: Pro
   opened = true;
   // Ara's belts, bags and hats load after the first look: their rows fill in as each pack arrives.
   onPacksChange(renderAll);
+
+  // Ask Ara, the chat in the corner, comes once the page is ready (it's not needed to show a look).
+  const dress = async (l: AskLook, m?: Muse) => {
+    await ctx.whenIdle();
+    const before = structuredClone(p()), lookBefore = st.look, musesBefore = { ...st.muses };
+    const patch: Partial<HumanParams> = {};
+    const now = museNow(), who = m ?? (now && wearerOf(now) === l.wearer ? undefined
+      : w.muses.find((x) => x.id === st.muses[l.wearer]) ?? w.muses.find((x) => wearerOf(x) === l.wearer));
+    if (who && !hasBody(p(), bodyOf(who))) { Object.assign(patch, bodyOf(who)); st.muses[l.wearer] = who.id; }
+    Object.assign(patch, lookParams({ ...p(), ...patch } as HumanParams, l));
+    st.look = ''; // not one of the lineup's looks
+    // sunglasses and earrings: the look's, or none
+    patch.accessories = [...(patch.accessories ?? p().accessories).filter((a) => packSlot(a) !== 'glasses' && packSlot(a) !== 'ears' && !GLASSES.some((g) => g.id === a)),
+      ...(l.glasses ? [l.glasses] : []), ...(l.earrings ? [l.earrings] : [])];
+    save();
+    const was = pictureKey(p());
+    change(patch);
+    if (pictureKey(p()) !== was) bringIn();
+    asked = { name: l.name.slice(0, 48), key: pictureKey(p()) };
+    renderAll();
+    await ctx.whenIdle();
+    return async () => { asked = undefined; st.look = lookBefore; st.muses = musesBefore; save(); store.replaceAll(before); store.emit('sync'); renderAll(); await ctx.whenIdle(); };
+  };
+  const mountAsk = () => setTimeout(() => void import('./ask').then((a) => a.mountStyleAskAra({
+    wardrobe: w, params: p, lookNow: look, museNow,
+    accessories: () => packOutfits().map((o) => ({ id: o.id, name: o.name, slot: o.slot ?? '', tags: o.tags })),
+    dress,
+  })).then(() => {
+    // On a phone, Ask Ara's button sits in the stage's bar by the muse, clear of the lineup.
+    const fab = document.getElementById('ask-ara');
+    if (!fab) return;
+    const placeFab = () => (phone.matches ? barLeft.append(fab) : document.body.append(fab));
+    placeFab();
+    phone.addEventListener('change', placeFab);
+  }), 600);
+  if (document.readyState === 'complete') mountAsk(); else addEventListener('load', mountAsk, { once: true });
 }
