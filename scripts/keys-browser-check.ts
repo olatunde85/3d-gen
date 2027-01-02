@@ -77,6 +77,8 @@ const queue = (...replies: string[]) => fetch(`${mock.url}/__replies`, { method:
 
 const results: [string, boolean, string?][] = [];
 async function step(name: string, fn: () => Promise<void>) {
+  // A step that failed may leave replies queued: each step starts with none.
+  await fetch(`${mock.url}/__reset`, { method: 'POST' });
   try { await fn(); results.push([name, true]); } catch (error) { results.push([name, false, (error as Error).message]); await shot(`failed-${results.length}`); }
 }
 
@@ -355,6 +357,31 @@ await step('Play: a keke-and-bus race from Ask Ara loads straight away, without 
   await type('#ask-ara-input', 'A keke race against buses in the city'); await click('#ask-ara-panel [data-r=send]');
   await w('/Keke City Loop/.test(document.body.innerText)&&!document.getElementById("setup").open&&document.querySelector("#ask-ara-panel .ask-undo")', 'the new game is on screen', 180000);
   await shot('24-play-race-loaded');
+});
+
+await step('Ara Style: Ask Ara sends back a tie on a shirt that takes none, then dresses the character in the fixed look, with Undo; on a phone its button sits by the muse', async () => {
+  await viewport(1400, 1000);
+  await e(`localStorage.setItem('ara.keys.v1',JSON.stringify({keys:{gemini:{key:${JSON.stringify(KEYS.gemini)}}},ai:{provider:'gemini',model:'gemini-4-hydrogen'},autoVoices:true,remember:true}));sessionStorage.removeItem('ara.chat.style.v1')`);
+  await go('/style/'); await w('document.querySelector("#strip .fig")&&document.getElementById("ask-ara")', 'Ara Style with Ask Ara', 180000);
+  const before = await text('#panel h1');
+  const look = { name: 'City navy', wearer: 'men', top: 'ara_shirt_dress_white', jacket: 'ara_jacket_suit_navy', bottom: 'ara_trousers_suit_navy', shoes: 'ara_oxford_brown', wear: { ara_shirt_dress_white: ['tucked'] }, tie: 'ara-ties/burgundy', pocket: 'ara-pocket-squares/white', glasses: 'ara-glasses/aviator_gold' };
+  await queue('A navy suit:\n```json\n' + JSON.stringify({ ...look, top: 'ara_shirt_dress_sky' }) + '\n```', 'Fixed, on a white dress shirt:\n```json\n' + JSON.stringify(look) + '\n```');
+  await click('#ask-ara'); await w('!document.getElementById("ask-ara-panel").hidden', 'chat'); await click('#ask-ara-panel [data-r=new]');
+  await type('#ask-ara-input', 'A navy suit with a burgundy tie and gold aviators'); await click('#ask-ara-panel [data-r=send]');
+  await w('document.querySelector("#ask-ara-panel [data-reason]")', 'the tie on a stripe shirt sent back', 60000);
+  if (!/tie or bow tie goes only under a shirt buttoned at the collar/.test(await text('#ask-ara-panel'))) throw Error(`No reason for the tie: ${(await text('#ask-ara-panel')).slice(-600)}`);
+  await click('#ask-ara-panel [data-reason]');
+  await w('document.querySelector("#panel h1")?.textContent==="City navy"&&document.querySelector("#ask-ara-panel [data-undo]")', 'the fixed look on the character', 180000);
+  const kicker = await text('#panel .plook .kicker');
+  if (!/Ask Ara/.test(kicker)) throw Error(`Kicker: ${kicker}`);
+  await shot('25-style-look');
+  await click('#ask-ara-panel [data-undo]');
+  await w(`document.querySelector("#panel h1")?.textContent===${JSON.stringify(before)}`, 'Undo puts back the look before', 120000);
+  await click('#ask-ara-panel [data-r=close]');
+  await viewport(390, 844, true); await pause(800);
+  if (!await e('!!document.querySelector(".phone-bar .bar-left #ask-ara")')) throw Error('Ask Ara not by the muse on a phone');
+  await viewport(1400, 1000); await pause(500);
+  if (!await e('document.getElementById("ask-ara").parentElement===document.body')) throw Error('Ask Ara not back in the corner');
 });
 
 // The landing page's picture of Ask Ara: LANDING_SHOT=1 writes public/media/ask-ara.jpg.

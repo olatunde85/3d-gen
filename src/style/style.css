@@ -279,6 +279,10 @@ header.top { grid-column: 1 / -1; display: flex; align-items: center; gap: 18px;
   .sheet-head .close { font-weight: 600; color: var(--accent); }
   .sheet-body { display: flex; flex-direction: column; gap: 12px; padding-top: 8px; }
   .bar-right { display: flex; gap: 8px; }
+  .bar-left { display: flex; gap: 10px; align-items: center; }
+  /* Ask Ara's button, moved here on a phone: a round button by the muse, its name for screen readers */
+  .bar-left .ask-ara-fab { position: relative; right: auto; bottom: auto; width: 44px; height: 44px; padding: 0; justify-content: center; border-radius: 50%; pointer-events: auto; }
+  .bar-left .ask-ara-fab span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .poster-dialog img { height: auto; width: min(86vw, 420px); }
 }
 

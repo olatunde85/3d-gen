@@ -1,6 +1,6 @@
 # Your own AI and voices
 
-Ara can use your own AI and voice accounts. With a key connected, Assist writes characters, films and games for you in the app, **Ask Ara** chats and builds from the corner of the builder, Studio and Play, and Sound gives characters natural voices. You pay the provider directly, usually a cent or two a request. Without a key, everything else in Ara works as before, and Assist still works with any AI chat by copy and paste.
+Ara can use your own AI and voice accounts. With a key connected, Assist writes characters, films and games for you in the app, **Ask Ara** chats and builds from the corner of the builder, Studio, Play, Educate and Ara Style, and Sound gives characters natural voices. You pay the provider directly, usually a cent or two a request. Without a key, everything else in Ara works as before, and Assist still works with any AI chat by copy and paste.
 
 ## Providers
 
@@ -46,13 +46,15 @@ With a key connected, step 2 of Assist becomes **Write the film** (or character,
 
 ## Ask Ara
 
-**Ask Ara**, in the bottom-right corner of the builder, Studio and Play, is a chat with your AI. It knows which app you are in and what is open: the character, the film or the game. Ask it how to do something, or describe what you want.
+**Ask Ara**, in the bottom-right corner of the builder, Studio, Play, Educate and Ara Style, is a chat with your AI. It knows which app you are in and what is open: the character, the film, the game, the lesson or the look. Ask it how to do something, or describe what you want.
 
 In Studio, Ara has the full map of the location that's open. When a message names other locations ("a rooftop chase"), their maps go with it, and the AI can ask Ara for any other location's map itself; the reply notes which maps it looked at.
 
-When Ara writes a character, film or game, it is checked and built straight away, and its card offers **Undo** to put back what you had. If it can't be built, the card says why and offers **Ask Ara to fix it**.
+When Ara writes a character, film, game, lesson or look, it is checked and built straight away, and its card offers **Undo** to put back what you had. If it can't be built, the card says why and offers **Ask Ara to fix it**.
 
 Voices, sounds and music are extras: if one can't be made (an allowance runs out, say), the rest is built anyway and the card says what's missing, with fixes that don't call the AI again. In Studio these are **Try again**, **Use Ara’s voices** (switches the unvoiced lines to Ara's free voices and voices them in Sound) and **Use library audio instead** (drops the sounds that weren't made and picks the closest library music). In Play, a game built from Ask Ara loads straight away.
+
+In Ara Style, Ara knows the whole wardrobe: the finished looks, the muses, every piece in the colours it is made in and how it can be worn, and Ara's accessories. A look it writes goes on the character on screen (or on a muse of the right cut), titled with its name until you change it; **Save look** keeps it. Ara checks that every piece exists and suits the wearer, that ties go with a collared dress shirt and pocket squares with a suit jacket, and asks its AI to fix anything else. On a phone, the Ask Ara button is the round Ara button next to the muse.
 
 Dialogue in Ara's own voices isn't voiced automatically from the chat, because it needs the first-time voice download. Use **Voice all lines** in Sound (or **Generate all speech** in Play) for those lines.
 
