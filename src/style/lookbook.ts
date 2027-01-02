@@ -899,6 +899,8 @@ export function lookbook(ctx: Ctx, w: Wardrobe, hist: History, accessories?: Pro
   function play(id: string) {
     if (id === 'model_walk') id = 'walk';
     st.motion = id; save(); renderMoves(); renderFraming();
+    // The pieces' labels rest while the character walks.
+    document.body.classList.toggle('walking', id === 'walk');
     viewer.turnSpeed = id === 'turn' ? 36 : 0;
     viewer.mirror = st.mirror && isPose(id);
     // A new move starts playing, at the chosen speed if it is the walk or the turn.
