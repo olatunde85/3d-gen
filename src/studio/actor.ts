@@ -113,7 +113,7 @@ export class StudioActor {
       if (mt.doubleSided) material.shadowSide = THREE.FrontSide;
       if (mt.doubleSided && mt.inside !== undefined && material instanceof THREE.MeshStandardMaterial) shadeInside(material, mt.inside);
       if (mt.alpha === 'mask') { material.alphaTest = 0.5; material.alphaToCoverage = true; }
-      if (mt.alpha === 'blend') { material.transparent = true; material.opacity = mt.opacity ?? 1; material.depthWrite = false; if (mt.map) material.alphaTest = 0.01; }
+      if (mt.alpha === 'blend') { material.transparent = true; material.opacity = mt.opacity ?? 1; material.depthWrite = !!mt.keepDepth; if (mt.map) material.alphaTest = 0.01; }
       return material;
     });
     // A skirt is kept off the legs as they move.

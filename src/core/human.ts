@@ -592,7 +592,7 @@ const INSIDE_SHADE = 0.5;
 function toMaterial(m: AssetMaterial, overrides: Partial<Material> = {}): Material {
   return {
     name: m.name, color: m.color, roughness: m.roughness, metalness: m.metalness,
-    map: m.diffuse, normalMap: m.normal, alpha: m.alpha, doubleSided: m.doubleSided, ...overrides,
+    map: m.diffuse, normalMap: m.normal, alpha: m.alpha, doubleSided: m.doubleSided, ...(m.keepDepth ? { keepDepth: true } : {}), ...overrides,
   };
 }
 
@@ -1369,7 +1369,12 @@ export async function buildHuman(lib: AssetLibrary, p: HumanParams, opts: BuildO
     const px = item?.file ? await lib.proxy(item.file) : undefined;
     if (!item || !px || px.meta.kind === 'carry') continue;
     let m = proxyMesh(px, coords, bskin, faceD);
-    if (slot === 'glasses') m = asOne(m, px, lib);
+    if (slot === 'glasses') {
+      // the body the glasses were made on, with its own body shapes (on the web they load as needed): without them
+      // they would be fitted point by point and buckle round the eyes and the nose
+      if (px.meta.whole) await lib.loadTargets(neededTargets(lib, { ...DEFAULT_PARAMS, gender: px.meta.whole.body === 'female' ? 0 : 1 }));
+      m = asOne(m, px, lib);
+    }
     if (slot === 'glasses' || slot === 'ears') m = rigidOn(m, skull);
     // A watch or bracelet is made on the left wrist and moves with the forearm there as one piece; worn on the right
     // ("…~right") it is the left one mirrored across the body.

@@ -26,6 +26,7 @@ const hold = { enum: [...BAG_HOLDS], description: 'A bag\'s carry: hand (default
 const roughness = { type: 'number', minimum: ROUGHNESS_RANGE[0], maximum: ROUGHNESS_RANGE[1], description: 'How rough its surface is: 0.05 (glossy) to 1 (dull); 0.9 when left out.' };
 const metalness = { type: 'number', minimum: METALNESS_RANGE[0], maximum: METALNESS_RANGE[1], description: 'How far its reflections take its own colour: 0 (cloth) to 1 (metal); 0 when left out. Silk is about 0.6.' };
 const heel = { type: 'number', minimum: HEEL_RANGE[0], maximum: HEEL_RANGE[1], description: 'Shoes with a heel: how high the underside of the heel stands above the toes\' (metres). The wearer\'s feet are arched to stand on it; make the shoe on ara3d pack body --heel with the same height.' };
+const clear = { type: 'boolean', description: 'Glasses whose lenses let light through: the texture is a PNG with an alpha channel, the frame solid and each lens as clear as its alpha.' };
 const image = { type: 'string', contentEncoding: 'base64', description: 'A PNG or JPEG image, base64.' };
 
 function headSchema() {
@@ -82,7 +83,7 @@ export function packSchema() {
       garments: { type: 'array', minItems: 1, maxItems: MAX_PACK_GARMENTS, description: 'Garments (outfits, separate pieces, shoes and accessories), fitted to Ara\'s bodies by ara3d pack build.', items: {
         type: 'object', additionalProperties: false, required: ['id', 'name', 'mesh', 'texture'],
         properties: {
-          id: { type: 'string', pattern: ITEM_ID.source }, name: { type: 'string', minLength: 1, maxLength: 60 }, tags, slot, skirt, hold, heel, roughness, metalness,
+          id: { type: 'string', pattern: ITEM_ID.source }, name: { type: 'string', minLength: 1, maxLength: 60 }, tags, slot, skirt, hold, heel, roughness, metalness, clear,
           mesh: { type: 'string', contentEncoding: 'base64', description: 'The fitted garment: each point follows the body by three weights and an offset, as MakeHuman\'s clothes do (Ara\'s proxy format), base64.' },
           texture: image, normal: { ...image, description: 'Its normal map: a PNG or JPEG image, base64.' },
         } } },
@@ -122,7 +123,7 @@ export function packSourceSchema() {
           name: { type: 'string', minLength: 1, maxLength: 60 }, tags,
           legs: { type: 'boolean', description: 'Trousers or shorts: two leg tubes, and a crotch that follows the groin.' },
           body: { enum: ['male', 'female'], description: 'The body it was made on (default male).' },
-          slot, skirt, hold, heel, roughness, metalness,
+          slot, skirt, hold, heel, roughness, metalness, clear,
           rigid: { type: 'boolean', description: 'Wristwear that doesn\'t bend (a bangle, a cuff): it moves as one with the skin where it rests.' },
         } } },
       animations: { type: 'array', maxItems: MAX_PACK_ANIMATIONS, items: {

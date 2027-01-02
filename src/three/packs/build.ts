@@ -75,6 +75,8 @@ export interface GarmentSource {
   roughness?: number;
   /** How far its reflections take its own colour: 0 (cloth) to 1 (metal); 0 when left out. */
   metalness?: number;
+  /** Glasses with clear lenses: the texture is a PNG with an alpha channel, each lens as clear as its alpha. */
+  clear?: boolean;
 }
 
 /** A pack's pack.json: the pack's details, its animations and its garments. */
@@ -322,6 +324,7 @@ export function parsePackSource(raw: unknown): PackSource {
     if (g.heel !== undefined && (typeof g.heel !== 'number' || !(g.heel >= HEEL_RANGE[0] && g.heel <= HEEL_RANGE[1]) || g.slot !== 'feet')) throw Error(`Garment ${i + 1} (${g.file}): "heel" is a height in metres, ${HEEL_RANGE[0]} to ${HEEL_RANGE[1]}, for a garment with "slot": "feet".`);
     if (g.roughness !== undefined && (typeof g.roughness !== 'number' || !(g.roughness >= ROUGHNESS_RANGE[0] && g.roughness <= ROUGHNESS_RANGE[1]))) throw Error(`Garment ${i + 1} (${g.file}): "roughness" is ${ROUGHNESS_RANGE[0]} to ${ROUGHNESS_RANGE[1]}.`);
     if (g.metalness !== undefined && (typeof g.metalness !== 'number' || !(g.metalness >= METALNESS_RANGE[0] && g.metalness <= METALNESS_RANGE[1]))) throw Error(`Garment ${i + 1} (${g.file}): "metalness" is ${METALNESS_RANGE[0]} to ${METALNESS_RANGE[1]}.`);
+    if (g.clear !== undefined && (typeof g.clear !== 'boolean' || (g.clear && g.slot !== 'glasses'))) throw Error(`Garment ${i + 1} (${g.file}): "clear" is true for a garment with "slot": "glasses".`);
     if (g.tags !== undefined && (!Array.isArray(g.tags) || g.tags.some((t) => !(GARMENT_TAGS as readonly string[]).includes(t)))) throw Error(`Garment ${i + 1} (${g.file}): "tags" are from ${GARMENT_TAGS.join(', ')}.`);
   }
   return s as PackSource;
@@ -358,6 +361,7 @@ export async function buildPack(source: PackSource, read: (file: string) => Prom
     if (g.heel) out.heel = g.heel;
     if (g.roughness !== undefined) out.roughness = g.roughness;
     if (g.metalness !== undefined) out.metalness = g.metalness;
+    if (g.clear) out.clear = true;
     if (g.normal) out.normal = toBase64(await read(g.normal));
     progress?.(held ? `${id}: bag, ${fitted.meta.vertexCount} points, ${fitted.reach.toFixed(1)} cm from its handle at most`
       : `${id}: ${out.slot ?? 'outfit'}${out.skirt ? ' (skirt)' : out.heel ? ` (${Math.round(out.heel * 100)} cm heel)` : ''}, ${fitted.meta.vertexCount} points, hides ${fitted.hidden} of the body's, reaches ${fitted.reach.toFixed(1)} cm from it`);
