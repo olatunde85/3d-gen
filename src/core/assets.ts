@@ -21,6 +21,8 @@ export interface AssetMaterial {
   /** Outfits: the colour that multiplies `solid` back to the outfit's own average colour. */
   average?: string;
   alpha: 'opaque' | 'mask' | 'blend';
+  /** A 'blend' material with solid parts (a frame round clear lenses): it still hides what is behind it. */
+  keepDepth?: boolean;
   doubleSided: boolean;
   /**
    * Sewn garments: how much of the light their inside takes (0–1; half when absent). A tailored jacket's is 1: what shows

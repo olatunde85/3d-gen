@@ -38,7 +38,7 @@ function entry(lib: AssetLibrary, g: LoadedGarment): CatalogItem {
   lib.provideProxy(file, () => readGarmentMesh(g.garment.mesh, g.garment.name));
   const diffuse = `${stem}.${imageType(g.garment.texture)}`;
   if (!lib.hasTexture(diffuse)) lib.registerTexture(diffuse, fromBase64(g.garment.texture));
-  const material: AssetMaterial = { name: g.id, color: '#ffffff', roughness: g.garment.roughness ?? 0.9, metalness: g.garment.metalness ?? 0, alpha: 'opaque', doubleSided: true, diffuse };
+  const material: AssetMaterial = { name: g.id, color: '#ffffff', roughness: g.garment.roughness ?? 0.9, metalness: g.garment.metalness ?? 0, alpha: g.garment.clear ? 'blend' : 'opaque', ...(g.garment.clear ? { keepDepth: true } : {}), doubleSided: true, diffuse };
   if (g.garment.normal) {
     material.normal = `${stem}_normal.${imageType(g.garment.normal)}`;
     if (!lib.hasTexture(material.normal)) lib.registerTexture(material.normal, fromBase64(g.garment.normal));

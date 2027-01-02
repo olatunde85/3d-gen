@@ -115,6 +115,11 @@ export interface PackGarment {
   /** How far its reflections take its own colour, METALNESS_RANGE (default 0): silk about 0.6, so its sheen is its colour, not grey. */
   metalness?: number;
   /**
+   * Glasses whose lenses let light through: the texture is a PNG with an alpha channel, the frame's pixels solid and
+   * each lens as clear as its alpha. The glasses are drawn see-through, and the frame still hides what is behind it.
+   */
+  clear?: boolean;
+  /**
    * The garment fitted to Ara's base mesh (as `ara3d pack build` writes it): an Ara proxy, base64. A bag carried in
    * the hand isn't fitted: its proxy holds the bag as made (`rest`, metres, its handle at the origin).
    */
@@ -708,6 +713,13 @@ export function parsePack(source: string | unknown): Pack {
         out.mesh = garmentMeshText(g.mesh, at);
         if ((readGarmentMesh(out.mesh, at).meta.kind === 'carry') !== (out.slot === 'bag' && out.hold !== 'body')) fail(`${at}: ${out.slot === 'bag' && out.hold !== 'body' ? 'a bag carried in the hand is made on its own' : 'only a bag carried in the hand is made on its own'}. Build the pack again with ara3d pack build.`);
         out.texture = imageText(g.texture, `${at} texture`);
+        if (g.clear !== undefined) {
+          if (g.clear !== true && g.clear !== false) fail(`${at}: clear must be true or false.`);
+          if (g.clear && out.slot !== 'glasses') fail(`${at}: only glasses can be clear.`);
+          const header = fromBase64(out.texture.slice(0, 44));
+          if (g.clear && !(header[0] === 0x89 && header[1] === 0x50 && (header[25] === 6 || header[25] === 4))) fail(`${at}: clear glasses need a PNG texture with an alpha channel.`);
+          if (g.clear) out.clear = true;
+        }
         if (g.normal !== undefined) out.normal = imageText(g.normal, `${at} normal`);
         return out;
       });

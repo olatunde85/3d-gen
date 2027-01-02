@@ -16,6 +16,8 @@ export interface Material {
   /** glTF metallic-roughness texture (roughness in G, metal in B). Where it's used, it replaces `roughness`, which stays as the average for formats without it, and scales `metalness`. */
   roughnessMap?: string;
   alpha: 'opaque' | 'mask' | 'blend';
+  /** A 'blend' material with solid parts (a frame round clear lenses): it still hides what is behind it. */
+  keepDepth?: boolean;
   doubleSided: boolean;
   /** Double-sided cloth with an inside (sewn garments): back faces drawn at this share of their colour, as the
    * inside of the cloth lies in its own shade. */

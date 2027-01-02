@@ -373,7 +373,7 @@ export class Viewer {
       } else if (mt.alpha === 'blend') {
         mat.transparent = true;
         mat.opacity = mt.opacity ?? 1;
-        mat.depthWrite = false;
+        mat.depthWrite = !!mt.keepDepth;
         // Without an alpha test, transparent texels of a textured overlay (tattoos, stubble) would still cast shadows.
         if (mt.map) mat.alphaTest = 0.01;
       }

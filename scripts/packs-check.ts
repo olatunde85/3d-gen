@@ -25,6 +25,9 @@ import { filmJson, parseFilm } from '../src/studio/film';
 import { presetCode } from '../src/studio/project';
 import { clipIds } from '../packages/cli/src/library/generate';
 import { nodeLibrary } from './node-assets';
+import { AssetLibrary } from '../src/core/assets';
+import { neededTargets } from '../src/core/morph';
+import { deflateSync } from 'node:zlib';
 import { fitGarment, heldGarment, referenceBodyObj } from '../src/core/packs/fit-garment';
 import { REGION } from '../src/core/garments/body';
 import { PLAIN_BOTTOM, PLAIN_BOTTOM_STYLE, PLAIN_TOP, wearSeparates } from '../src/core/garments/sets';
@@ -860,10 +863,15 @@ await check('pack shoes, a hat and glasses are worn, the hat and glasses rigid o
   // Hair is tucked inside a hat rather than cut at its brim, so it still shows below the brim.
   if (bare.mesh.materials.some((m) => m.name === 'Hair')) assert.ok(top(ch, 'Hair') < top(ch, 'Hat'), `the hair stays inside the hat: hair to ${top(ch, 'Hair').toFixed(3)} m, hat to ${top(ch, 'Hat').toFixed(3)} m`);
 });
+// The data as the web loads it: body shapes arrive as a character asks for them, so a woman's build has none of the
+// male body's shapes the glasses were made on until the glasses ask for them.
+const webLib = await new AssetLibrary({ read: async (f) => new Uint8Array(readFileSync(join(import.meta.dirname, '../public/assets', f))) }).initWeb();
 await check('pack glasses keep their shape on a face unlike the one they were made on', async () => {
   // A flat front stays flat: moved, turned and stretched as one, not bent over the nose and the eyes under it.
-  for (const params of [{ ...DEFAULT_PARAMS, gender: 0, weight: 0, detail: 'low' as const }, { ...DEFAULT_PARAMS, gender: 1, weight: 1, muscle: 1, detail: 'low' as const }]) {
-    const ch = await buildHuman(lib, { ...params, accessories: ['test-glasses/plate'] });
+  for (const [params, from] of [[{ ...DEFAULT_PARAMS, gender: 0, weight: 0, detail: 'low' as const }, lib], [{ ...DEFAULT_PARAMS, gender: 1, weight: 1, muscle: 1, detail: 'low' as const }, lib],
+    ...(webLib.targetFiles ? [[{ ...DEFAULT_PARAMS, gender: 0, weight: 0.3, detail: 'low' as const }, webLib]] as const : [])] as const) {
+    if (from === webLib) await webLib.loadTargets(neededTargets(webLib, params as HumanParams));
+    const ch = await buildHuman(from, { ...params, accessories: ['test-glasses/plate'] });
     const P = ch.mesh.positions, pts = [...partBones(ch, 'Glasses').points].map((v) => [P[v * 3], P[v * 3 + 1], P[v * 3 + 2]]);
     assert.ok(pts.length >= 25 * 7, `the plate keeps its points (${pts.length})`);
     const c = [0, 1, 2].map((d) => pts.reduce((a, q) => a + q[d] / pts.length, 0));
@@ -875,6 +883,30 @@ await check('pack glasses keep their shape on a face unlike the one they were ma
     const off = Math.max(...pts.map((q) => Math.abs((q[0] - c[0]) * n[0] + (q[1] - c[1]) * n[1] + (q[2] - c[2]) * n[2])));
     assert.ok(off < 0.0005, `the plate's points stand up to ${(off * 1000).toFixed(2)} mm off its plane`);
   }
+});
+await check('clear glasses are drawn see-through, the frame still hiding what is behind it', async () => {
+  // a 2 x 1 PNG with an alpha channel: a solid frame pixel and a lens pixel that lets most light through
+  const chunk = (t: string, d: Uint8Array) => { const b = new Uint8Array(12 + d.length), v = new DataView(b.buffer); v.setUint32(0, d.length); b.set(new TextEncoder().encode(t), 4); b.set(d, 8);
+    let c = ~0; for (const x of b.subarray(4, 8 + d.length)) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } v.setUint32(8 + d.length, ~c >>> 0); return b; };
+  const ihdr = new Uint8Array(13); new DataView(ihdr.buffer).setUint32(0, 2); new DataView(ihdr.buffer).setUint32(4, 1); ihdr.set([8, 6, 0, 0, 0], 8);
+  const rgba = [...chunk('IHDR', ihdr), ...chunk('IDAT', deflateSync(Uint8Array.from([0, 20, 20, 20, 255, 230, 235, 240, 40]))), ...chunk('IEND', new Uint8Array(0))];
+  files['plate_rgba.png'] = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...rgba]);
+  // the same without the alpha channel
+  ihdr[9] = 2;
+  const rgb = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...chunk('IHDR', ihdr), ...chunk('IDAT', deflateSync(Uint8Array.from([0, 20, 20, 20, 230, 235, 240]))), ...chunk('IEND', new Uint8Array(0))]);
+  const clearPack = await buildPack({ id: 'test-clear', name: 'Test clear glasses', garments: [{ file: 'plate.obj', texture: 'plate_rgba.png', slot: 'glasses', clear: true }] } as Parameters<typeof buildPack>[0], read, undefined, lib);
+  const back = parsePack(JSON.stringify(clearPack)), g = back.garments![0];
+  assert.equal(g.clear, true, 'clear is kept in the pack file');
+  registerPack(JSON.stringify(clearPack), { url: 'https://example.com/test-clear.ara-pack.json' });
+  const ch = await buildHuman(lib, { ...adventurer, accessories: ['test-clear/plate'] });
+  const mat = ch.mesh.materials.find((m) => m.name === 'Glasses');
+  assert.ok(mat && mat.alpha === 'blend' && mat.keepDepth, `the glasses are see-through and keep their depth: ${JSON.stringify(mat && { alpha: mat.alpha, keepDepth: mat.keepDepth })}`);
+  const plain = (await buildHuman(lib, { ...adventurer, accessories: ['test-glasses/plate'] })).mesh.materials.find((m) => m.name === 'Glasses');
+  assert.ok(plain && plain.alpha === 'opaque' && !plain.keepDepth, 'glasses without clear stay solid');
+  unregisterPack('test-clear');
+  throws(() => parsePack(JSON.stringify({ ...clearPack, garments: [{ ...g, slot: 'hat' }] })), /only glasses can be clear/, 'a clear hat');
+  throws(() => parsePack(JSON.stringify({ ...clearPack, garments: [{ ...g, texture: toBase64(rgb) }] })), /PNG texture with an alpha channel/, 'clear without alpha');
+  await assert.rejects(buildPack({ id: 'x-clear', name: 'X', garments: [{ file: 'plate.obj', texture: 'plate_rgba.png', slot: 'hat', clear: true }] } as Parameters<typeof buildPack>[0], read, undefined, lib), /"clear" is true for a garment with "slot": "glasses"|only glasses can be clear/);
 });
 await check('pack shoes keep their shape on a foot of another size, and hold the whole foot', async () => {
   type Built = Awaited<ReturnType<typeof buildHuman>>;
