@@ -1,5 +1,5 @@
 import type { Catalog } from './assets';
-import { ITEM_ID, MAX_HEAD_SHAPES, PACK_ITEM_ID } from './packs/format';
+import { HEAD_AREAS, ITEM_ID, MAX_HEAD_SHAPES, PACK_ITEM_ID, type HeadAreaId } from './packs/format';
 import { rng } from './math';
 import type { RigType } from './rig/skeletons';
 import { CARRIED, type CarryId } from './props/carry';
@@ -25,6 +25,12 @@ export interface HumanParams {
   headStyle?: string;
   /** Per-style customization, separate from animated expressions and human modifiers. */
   headShapes?: Record<string, number>;
+  /** The style's hair cut, by its ID within the style. Left out, or no longer offered: the body's default cut. */
+  headHair?: string;
+  /** The style's face style, by its ID within the style. Left out, or no longer offered: the body's default face. */
+  headFace?: string;
+  /** Colours for the style's painted areas (hair, skin, eyes). Left out: as painted. */
+  headColors?: Partial<Record<HeadAreaId, string>>;
   // Macro body controls, 0..1 (MakeHuman conventions)
   gender: number; // 0 female .. 1 male
   age: number; // 0.1875 = 11y, 0.5 = 25y, 1 = 90y
@@ -930,10 +936,20 @@ export function sanitizeParams(raw: unknown, base: HumanParams = DEFAULT_PARAMS)
   out.age = num(src.age, yearsToAge(12), 1, base.age);
   if (typeof src.headStyle === 'string' && PACK_ITEM_ID.test(src.headStyle)) out.headStyle = src.headStyle;
   else if ('headStyle' in src) delete out.headStyle;
-  if (!out.headStyle || out.headStyle !== base.headStyle || 'headShapes' in src) delete out.headShapes;
+  // A style's choices belong to it: another style (or none) starts from its own defaults.
+  for (const k of ['headShapes', 'headHair', 'headFace', 'headColors'] as const) if (!out.headStyle || out.headStyle !== base.headStyle || k in src) delete out[k];
   if (out.headStyle && src.headShapes && typeof src.headShapes === 'object' && !Array.isArray(src.headShapes)) {
     const entries = Object.entries(src.headShapes).filter(([id, value]) => id !== 'constructor' && ITEM_ID.test(id) && typeof value === 'number' && Number.isFinite(value));
     if (entries.length) out.headShapes = Object.fromEntries(entries.slice(0, MAX_HEAD_SHAPES).map(([id, value]) => [id, num(value, -4, 4, 0)]));
+  }
+  for (const k of ['headHair', 'headFace'] as const) {
+    const id = src[k];
+    if (out.headStyle && typeof id === 'string' && id.length <= 48 && ITEM_ID.test(id)) out[k] = id;
+  }
+  if (out.headStyle && src.headColors && typeof src.headColors === 'object' && !Array.isArray(src.headColors)) {
+    const colors = src.headColors as Record<string, unknown>, picked: Partial<Record<HeadAreaId, string>> = {};
+    for (const area of HEAD_AREAS) if (Object.hasOwn(colors, area) && typeof colors[area] === 'string' && /^#[0-9a-fA-F]{6}$/.test(colors[area])) picked[area] = colors[area].toLowerCase();
+    if (Object.keys(picked).length) out.headColors = picked;
   }
   out.seed = Math.round(num(src.seed, 0, 1e9, base.seed));
   for (const k of ['name', 'skin', 'eyes', 'eyebrows', 'eyelashes', 'hair', 'outfit', 'top', 'jacket', 'bottom', 'shoes', 'hat'] as const) out[k] = str(src[k], base[k]);

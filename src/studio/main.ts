@@ -652,7 +652,7 @@ function changeHeadStyle(actorId:string,headStyle?:string){
   return edit(p=>{
     const actor=p.actors.find(a=>a.id===actorId)!;
     const params=decodeCharacter(actor.character,actor.detail)!;
-    actor.character=encodeCharacter({...params,headStyle,headShapes:undefined});
+    actor.character=encodeCharacter({...params,headStyle,headShapes:undefined,headHair:undefined,headFace:undefined,headColors:undefined});
   });
 }
 select('cast-head-style').addEventListener('change',()=>void changeHeadStyle(selectedActor,select('cast-head-style').value||undefined));

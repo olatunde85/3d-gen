@@ -4,8 +4,9 @@ import { compact, type PolyMesh } from '../geometry';
 import { smoothstep, type Vec3 } from '../math';
 import { encodePNG } from '../garments/textures';
 import type { Material } from '../mesh';
-import { fromBase64, type HeadVariant } from './format';
-import { headShapeValue, type LoadedHead } from './heads';
+import { fromBase64, type HeadPart, type HeadVariant } from './format';
+import { recolourHead } from './head-paint';
+import { hairParts, headDesign, headShapeValue, type HeadPicks, type LoadedHead } from './heads';
 
 type Joint = (key: string) => Vec3;
 type Part = [PolyMesh, Material];
@@ -107,13 +108,13 @@ function extendNeck(m: PolyMesh, joint: Joint, bone: number, taper: boolean): Po
   };
 }
 
-/** Keep the ordinary skin and its UVs unless the style supplies a matching skin colour.
+/** Keep the ordinary skin and its UVs unless the style supplies a matching skin colour (its own, or the one chosen for it).
  * A small ramp adds contact shade under the jaw even when scene lighting is disabled. */
-export function fitNeck(lib: AssetLibrary, body: PolyMesh, variant: HeadVariant, joint: Joint, bone: number, skin: Material): Part[] {
+export function fitNeck(lib: AssetLibrary, body: PolyMesh, variant: HeadVariant, joint: Joint, bone: number, skin: Material, skinColor = variant.skinColor): Part[] {
   const mesh = extendNeck(body, joint, bone, !!variant.unlit);
-  if (!variant.skinColor) return [[mesh, skin]];
+  if (!skinColor) return [[mesh, skin]];
   const material: Material = {
-    name: 'Skin', color: variant.skinColor, roughness: 1, metalness: 0, alpha: 'opaque', doubleSided: false,
+    name: 'Skin', color: skinColor, roughness: 1, metalness: 0, alpha: 'opaque', doubleSided: false,
   };
   const split = body.faceSizes.length;
   if (!variant.unlit || mesh.faceSizes.length === split) return [[mesh, material]];
@@ -144,25 +145,37 @@ function applyOffsets(dest: Float32Array, changes: number[], scale: number) {
 }
 
 export function fitHead(lib: AssetLibrary, style: LoadedHead, body: 'male' | 'female', joint: Joint, bone: number,
-  names: string[], weights: number[], animate: boolean, values?: Record<string, number>) {
-  const variant: HeadVariant = style.head.variants[body]!;
+  names: string[], weights: number[], animate: boolean, values?: Record<string, number>, picks: HeadPicks = {}) {
+  const { variant, hair, face, colors } = headDesign(style, body, picks);
   const anchor = joint('head____head'), top = joint('head____tail');
   const origin = [anchor[0], top[1], anchor[2]], unit = top[1] - joint('jaw____tail')[1];
-  const atlas = `packs/head_${style.pack.serial}_${style.id.replace('/', '_')}_${body}.png`;
-  if (variant.texture && !lib.hasTexture(atlas)) lib.registerTexture(atlas, fromBase64(variant.texture));
+  const painted = `packs/head_${style.pack.serial}_${style.id.replace('/', '_')}_${body}`;
+  const tint = Object.entries(colors).map(([area, color]) => `_${area}${color.slice(1)}`).join('');
+  const atlas = `${painted}${tint}.png`;
+  if (variant.texture && !lib.hasTexture(atlas)) {
+    const png = fromBase64(variant.texture);
+    lib.registerTexture(atlas, tint ? recolourHead(png, variant.areas ?? {}, colors) : png);
+  }
+  const moves = face?.variants[body]?.moves, faceMorphs = face?.variants[body]?.morphs;
   let crown = top[1];
-  const parts = variant.parts.map((part, index): Part => {
+  // The face takes the face style's moves and the shape sliders; a hair cut's parts are drawn as made.
+  const build = (part: HeadPart, index?: number): Part => {
     const positions = Float32Array.from(part.positions, (v, i) => origin[i % 3] + unit * v);
-    for (const shape of variant.shapes ?? []) {
-      const value = headShapeValue(shape, values);
-      if (value) applyOffsets(positions, shape.deltas[index], value * unit);
+    if (index !== undefined) {
+      if (moves) applyOffsets(positions, moves[index], unit);
+      for (const shape of variant.shapes ?? []) {
+        const value = headShapeValue(shape, values);
+        if (value) applyOffsets(positions, shape.deltas[index], value * unit);
+      }
     }
     const count = positions.length / 3;
     for (let i = 1; i < positions.length; i += 3) crown = Math.max(crown, positions[i]);
     const skin = bone < 0 ? undefined : { j: new Uint16Array(4 * count), w: new Float32Array(4 * count) };
     if (skin) for (let i = 0; i < count; i++) { skin.j[i * 4] = bone;skin.w[i * 4] = 1; }
-    const morphs = animate && part.morphs ? names.map(() => new Float32Array(positions.length)) : undefined;
-    for (const [name, changes] of Object.entries(part.morphs ?? {})) {
+    // A face style's changes to the expression targets add to the part's own.
+    const targets = [part.morphs, index === undefined ? undefined : faceMorphs?.[index]].filter((t) => t !== undefined);
+    const morphs = animate && targets.length ? names.map(() => new Float32Array(positions.length)) : undefined;
+    for (const [name, changes] of targets.flatMap((t) => Object.entries(t))) {
       const s = names.indexOf(name);
       if (s < 0 || (!animate && !weights[s])) continue;
       const dest = morphs ? morphs[s] : positions, scale = unit * (animate ? 1 : weights[s]);
@@ -178,6 +191,7 @@ export function fitHead(lib: AssetLibrary, style: LoadedHead, body: 'male' | 'fe
       name: `Head · ${part.name}`, color: part.color, map: part.uvs && variant.texture ? atlas : undefined,
       roughness: 1, metalness: 0, alpha: 'opaque', doubleSided: true, unlit: variant.unlit,
     }];
-  });
+  };
+  const parts = [...variant.parts.map((part, index) => build(part, index)), ...hairParts(hair, body).map((part) => build(part))];
   return { parts, crown };
 }

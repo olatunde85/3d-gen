@@ -1,6 +1,6 @@
 /** Character-only LLM contract. IDs and ranges come from the installed builder catalogues. */
 import { packOutfits } from '../core/packs/garments';
-import { ITEM_ID, MAX_HEAD_SHAPES, PACK_ITEM_ID } from '../core/packs/format';
+import { HEAD_AREAS, ITEM_ID, MAX_HEAD_SHAPES, PACK_ITEM_ID } from '../core/packs/format';
 import { EYE_MAKEUP, LIPSTICKS } from '../core/looks/makeup';
 import { BROW_SHAVES } from '../core/looks/brows';
 import type { Catalog } from '../core/assets';
@@ -20,6 +20,9 @@ const enumeration=(values:readonly string[]):Rule=>({type:'string',enum:[...new 
 const FIELD_NOTES:Record<string,string>={
   headStyle:'Use a known pack/item ID for an imported head. Keep the ID if the pack is missing. Ara uses the human head until a matching variant is available.',
   headShapes:'Use the selected variant’s shape IDs and numeric values. Changing the head style clears the old adjustments.',
+  headHair:'The head style’s hair cut, by its ID within the style (such as bob). Left out or not offered: the style’s own cut for the body. Changing the head style clears it.',
+  headFace:'The head style’s face style, by its ID within the style (such as soft). Left out or not offered: the style’s own face for the body. Changing the head style clears it.',
+  headColors:'#RRGGBB colours for the head style’s painted areas, keyed hair, skin and eyes, where the style has them. The skin colour also colours the body. Left out: as painted. Changing the head style clears them.',
   gender:'0 = female, 1 = male; values between blend the two.',
   age:'Normalized age: 0.5 = 25 years, 1 = 90 years; the lowest allowed is 12 years. ageYears is easier to read.',
   muscle:'0 = least muscle, 0.5 = average, 1 = most.',
@@ -79,7 +82,7 @@ export function characterRules(cat:Catalog){
     shoes:enumeration(['none','sandals','combat_boots','flipflops',...items('shoes'),...garments('feet'),...packed('feet')]),hat:enumeration(['none',...items('hats'),...garments('hat'),...packed('hat')]),
     detail:enumeration(DETAILS),rig:enumeration(['none','game','game_lite','full']),restPose:enumeration(['A','T']),weapon:enumeration(WEAPONS),carry:enumeration(CARRIED),
     vehicle:enumeration(VEHICLE_CHOICES),expression:enumeration(EXPRESSIONS),facialHair:enumeration(FACIAL_HAIR),hairSides:enumeration(HAIR_SIDES),hairline:enumeration(HAIRLINES),earrings:enumeration(EARRINGS),lipstick:enumeration(LIPSTICKS),outfitPattern:enumeration(OUTFIT_PATTERNS),eyeMakeup:enumeration(EYE_MAKEUP),browShave:enumeration(BROW_SHAVES),earringMetal:enumeration(['gold','silver']),teeth:enumeration(['none',...items('teeth')]),
-    headStyle:{type:'string',pattern:PACK_ITEM_ID.source},headShapes:{type:'object'},
+    headStyle:{type:'string',pattern:PACK_ITEM_ID.source},headShapes:{type:'object'},headHair:{type:'string',pattern:ITEM_ID.source,maxLength:48},headFace:{type:'string',pattern:ITEM_ID.source,maxLength:48},headColors:{type:'object'},
     accessories:{type:'array'},tattoos:{type:'array'},modifiers:{type:'object'},garmentStyles:{type:'object'},
   });
   return rules;
@@ -124,7 +127,12 @@ export function parseCharacterInput(source:string,cat:Catalog,initial:HumanParam
   const rules=characterRules(cat);
   for(const [key,value]of Object.entries(patch)){if(!Object.hasOwn(rules,key))throw Error(`Unknown character parameter: ${key}.`);check(value,rules[key],key);}
   // A saved head can outlive its pack. Keep the recipe and let the active variant resolve its controls at build time.
-  if('headStyle'in patch&&patch.headStyle!==base.headStyle)delete base.headShapes;
+  if('headStyle'in patch&&patch.headStyle!==base.headStyle){delete base.headShapes;delete base.headHair;delete base.headFace;delete base.headColors;}
+  for(const key of ['headHair','headFace','headColors'])if(key in patch&&!patch.headStyle&&!base.headStyle)throw Error(`${key} requires a headStyle.`);
+  if(object(patch.headColors))for(const [area,value]of Object.entries(patch.headColors)){
+    if(!(HEAD_AREAS as readonly string[]).includes(area))throw Error(`headColors: use ${HEAD_AREAS.join(', ')}.`);
+    check(value,{type:'string',pattern:'^#[a-fA-F0-9]{6}$'},`headColors.${area}`);
+  }
   if(object(patch.headShapes)){
     if(!patch.headStyle&&!base.headStyle)throw Error('headShapes requires a headStyle.');
     if(Object.keys(patch.headShapes).length>MAX_HEAD_SHAPES)throw Error(`Use at most ${MAX_HEAD_SHAPES} head shapes.`);
@@ -157,6 +165,7 @@ export function characterExample(){return{kind:'ara-character',version:1,preset:
 export function characterSchema(cat:Catalog){
   const properties:Record<string,unknown>={...characterRules(cat)};
   properties.headShapes={type:'object',maxProperties:MAX_HEAD_SHAPES,propertyNames:{pattern:ITEM_ID.source,not:{const:'constructor'}},additionalProperties:numeric(-4,4)};
+  properties.headColors={type:'object',additionalProperties:false,properties:Object.fromEntries(HEAD_AREAS.map(area=>[area,{type:'string',pattern:'^#[a-fA-F0-9]{6}$'}]))};
   properties.vehicleStyle={type:'object',additionalProperties:false,properties:vehicleStyleRules};
   properties.accessories={type:'array',maxItems:40,uniqueItems:true,items:enumeration([...GARMENTS.filter(g=>g.slot==='acc').map(g=>g.id),...packOutfits().filter(o=>['glasses','ears','wrist','belt','neck','pocket','bag','necklace'].includes(o.slot)).map(o=>o.id)])};
   properties.tattoos={type:'array',maxItems:20,uniqueItems:true,items:enumeration(TATTOOS)};

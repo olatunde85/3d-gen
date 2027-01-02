@@ -32,7 +32,17 @@ export const MAX_HEAD_PARTS = 16;
 export const MAX_HEAD_SHAPES = 32;
 export const MAX_HEAD_TRIANGLES = 20_000;
 export const MAX_HEAD_TEXTURE_SIDE = 2048;
+/** Hair cuts, and face styles, a head style may offer. */
+export const MAX_HEAD_CHOICES = 8;
 export const HEAD_BODIES = ['female', 'male'] as const;
+/** The painted areas of a head the user can recolour: its hair, its skin and the iris of its eyes. */
+export const HEAD_AREAS = ['hair', 'skin', 'eyes'] as const;
+export type HeadAreaId = (typeof HEAD_AREAS)[number];
+/** Painted areas a head may mark: those the user recolours, and its brows, which follow the hair colour a shade darker. */
+export const HEAD_PAINT_AREAS = [...HEAD_AREAS, 'brows'] as const;
+export type HeadPaintAreaId = (typeof HEAD_PAINT_AREAS)[number];
+/** Rectangles or ovals per area. */
+export const MAX_HEAD_REGIONS = 16;
 export const HEAD_COLOR = /^#[a-fA-F0-9]{6}$/;
 /** Largest garment mesh and texture, in bytes. */
 export const MAX_GARMENT_BYTES = 12_000_000;
@@ -137,18 +147,64 @@ export interface HeadShape {
   deltas: number[][];
 }
 
+/** Part of the painted texture that takes a colour the user picks. It is painted in `color`: other colours in it keep
+ * their lightness and tint relative to that colour, so shading, highlights and small accents stay. */
+export interface HeadArea {
+  color: string;
+  /** Rectangles [left, top, right, bottom] as fractions of the texture's width and height from its top-left corner. */
+  regions?: number[][];
+  /** Ovals filling such rectangles. */
+  ovals?: number[][];
+}
+
 export interface HeadVariant {
+  /** The face, and anything worn with every hair cut. */
   parts: HeadPart[];
   texture?: string;
   unlit?: boolean;
   skinColor?: string;
   shapes?: HeadShape[];
+  /** Areas of the texture that take the character's hair colour, skin tone and eye colour; the brows follow the hair. */
+  areas?: Partial<Record<HeadPaintAreaId, HeadArea>>;
+  /** The hair cut and face style this body starts with (the first it has when left out). */
+  defaults?: { hair?: string; face?: string };
+}
+
+/** One body's hair cut: parts added to the variant's own, sharing its texture. */
+export interface HeadHairVariant {
+  parts: HeadPart[];
+}
+
+/** One body's face style, as moves from the variant's parts, so its shape sliders and expression targets still apply. */
+export interface HeadFaceVariant {
+  /** One sparse [vertex, dx, dy, dz, ...] list per variant part, empty for unmoved parts. Left out: the variant as made. */
+  moves?: number[][];
+  /** Per variant part, how this face changes expression targets: sparse offsets added to that part's own. */
+  morphs?: Record<string, number[]>[];
+}
+
+/** A choice within a head style, for each body it suits. */
+export interface HeadChoice<V> {
+  id: string;
+  name: string;
+  variants: Partial<Record<(typeof HEAD_BODIES)[number], V>>;
+}
+
+/** A hair cut. Head coordinates follow each body's skull, so one set of `parts` can fit every body the head has;
+ * a body's own variant takes its place. */
+export interface HeadHair extends Omit<HeadChoice<HeadHairVariant>, 'variants'> {
+  parts?: HeadPart[];
+  variants?: HeadChoice<HeadHairVariant>['variants'];
 }
 
 export interface PackHead {
   id: string;
   name: string;
   variants: Partial<Record<(typeof HEAD_BODIES)[number], HeadVariant>>;
+  /** Hair cuts: each adds its own parts to the face. */
+  hair?: HeadHair[];
+  /** Face styles: each moves the face's points. */
+  faces?: HeadChoice<HeadFaceVariant>[];
 }
 
 export interface Pack {
@@ -386,8 +442,86 @@ function headShapes(v: unknown, parts: HeadPart[], where: string): HeadShape[] {
   });
 }
 
+function parseHeadPart(p: unknown, at: string, texture: boolean): HeadPart {
+  if (!isRecord(p) || !Array.isArray(p.positions) || p.positions.length < 9 || p.positions.length % 3) return fail(`${at} needs at least three XYZ positions.`);
+  if (!Array.isArray(p.indices) || !p.indices.length || p.indices.length % 3) return fail(`${at} needs triangle indices in groups of three.`);
+  const n = p.positions.length / 3;
+  const part: HeadPart = {
+    name: text(p.name, `${at} name`, 60, true)!, color: headColor(p.color, `${at} color`),
+    positions: Array.from(p.positions, (x) => finite(x, `${at} positions`, -4, 4)),
+    indices: Array.from(p.indices, (i) => headIndex(i, n, at)),
+  };
+  if (p.uvs !== undefined) {
+    if (!texture || !Array.isArray(p.uvs) || p.uvs.length !== n * 2) return fail(`${at} needs a texture and one UV pair per vertex.`);
+    part.uvs = Array.from(p.uvs, (x) => finite(x, `${at} uvs`, 0, 1));
+  }
+  if (p.morphs !== undefined) part.morphs = headMorphs(p.morphs, n, at);
+  return part;
+}
+
+function headMorphs(v: unknown, count: number, at: string): Record<string, number[]> {
+  if (!isRecord(v)) return fail(`${at} morphs must be an object.`);
+  const morphs: Record<string, number[]> = {};
+  for (const [key, deltas] of Object.entries(v)) {
+    if (!FACE_SHAPE_NAMES.includes(key)) fail(`${at} has an unknown facial morph "${key}".`);
+    morphs[key] = headDeltas(deltas, count, `${at} ${key}`);
+  }
+  return morphs;
+}
+
+/** Parts a body draws at once: its face and one hair cut share the triangle, vertex and part limits. */
+function headParts(parts: unknown, where: string, texture: boolean, base?: HeadPart[]): HeadPart[] {
+  if (!Array.isArray(parts) || !parts.length || parts.length + (base?.length ?? 0) > MAX_HEAD_PARTS) {
+    return fail(base ? `${where} needs 1 to ${MAX_HEAD_PARTS - base.length} parts, as the face has ${base.length}.` : `${where} needs 1 to ${MAX_HEAD_PARTS} parts.`);
+  }
+  const count = (list: HeadPart[]) => list.reduce(([v, t], p) => [v + p.positions.length / 3, t + p.indices.length / 3], [0, 0]);
+  let [vertices, triangles] = count(base ?? []);
+  const out: HeadPart[] = [];
+  for (const p of parts) {
+    const part = parseHeadPart(p, `${where} part ${out.length + 1}`, texture);
+    vertices += part.positions.length / 3;
+    triangles += part.indices.length / 3;
+    if (triangles > MAX_HEAD_TRIANGLES || vertices > MAX_HEAD_TRIANGLES * 3) {
+      fail(base ? `${where} and the face have more than ${MAX_HEAD_TRIANGLES} triangles or ${MAX_HEAD_TRIANGLES * 3} vertices together: the face and each hair cut share that budget.`
+        : `${where} exceeds ${MAX_HEAD_TRIANGLES} triangles or ${MAX_HEAD_TRIANGLES * 3} vertices across its parts.`);
+    }
+    out.push(part);
+  }
+  return out;
+}
+
+function headAreas(v: unknown, where: string, texture?: string): HeadVariant['areas'] {
+  if (!isRecord(v)) return fail(`${where} areas must be an object.`);
+  if (!texture) return fail(`${where} areas need a texture.`);
+  // Recolouring reads the pixels, so keep to the plain PNGs every decoder writes.
+  const header = fromBase64(texture.slice(0, 44));
+  if (header[24] !== 8 || (header[25] !== 2 && header[25] !== 6) || header[28] !== 0) fail(`${where} areas need an 8-bit RGB or RGBA texture without interlacing.`);
+  const areas: NonNullable<HeadVariant['areas']> = {};
+  for (const [key, area] of Object.entries(v)) {
+    const at = `${where} area "${key}"`;
+    if (!(HEAD_PAINT_AREAS as readonly string[]).includes(key)) fail(`${where} has an unknown area "${key}": use ${HEAD_PAINT_AREAS.join(', ')}.`);
+    if (!isRecord(area)) return fail(`${at} must be an object.`);
+    const out: HeadArea = { color: headColor(area.color, `${at} color`) };
+    let count = 0;
+    for (const kind of ['regions', 'ovals'] as const) {
+      if (area[kind] === undefined) continue;
+      const list = area[kind];
+      if (!Array.isArray(list) || !list.length) return fail(`${at} ${kind} must be a list of [left, top, right, bottom] rectangles.`);
+      out[kind] = list.map((r) => {
+        const [l, t, right, b] = numbers(r, 4, `${at} ${kind}`, 1);
+        if (l < 0 || t < 0 || right > 1 || b > 1 || l >= right || t >= b) fail(`${at} ${kind} need 0 ≤ left < right ≤ 1 and 0 ≤ top < bottom ≤ 1.`);
+        return [l, t, right, b];
+      });
+      count += list.length;
+    }
+    if (!count || count > MAX_HEAD_REGIONS) fail(`${at} needs 1 to ${MAX_HEAD_REGIONS} regions or ovals.`);
+    areas[key as HeadPaintAreaId] = out;
+  }
+  return areas;
+}
+
 function parseHeadVariant(v: unknown, where: string): HeadVariant {
-  if (!isRecord(v) || !Array.isArray(v.parts) || !v.parts.length || v.parts.length > MAX_HEAD_PARTS) return fail(`${where} needs 1 to ${MAX_HEAD_PARTS} parts.`);
+  if (!isRecord(v)) return fail(`${where} needs 1 to ${MAX_HEAD_PARTS} parts.`);
   const variant: HeadVariant = { parts: [] };
   if (v.texture !== undefined) variant.texture = headTexture(v.texture, `${where} texture`);
   if (v.skinColor !== undefined) variant.skinColor = headColor(v.skinColor, `${where} skinColor`);
@@ -395,36 +529,72 @@ function parseHeadVariant(v: unknown, where: string): HeadVariant {
     if (typeof v.unlit !== 'boolean') return fail(`${where} unlit must be true or false.`);
     variant.unlit = v.unlit;
   }
-  let vertices = 0, triangles = 0;
-  for (const p of v.parts) {
-    const at = `${where} part ${variant.parts.length + 1}`;
-    if (!isRecord(p) || !Array.isArray(p.positions) || p.positions.length < 9 || p.positions.length % 3) return fail(`${at} needs at least three XYZ positions.`);
-    if (!Array.isArray(p.indices) || !p.indices.length || p.indices.length % 3) return fail(`${at} needs triangle indices in groups of three.`);
-    const n = p.positions.length / 3;
-    vertices += n;
-    triangles += p.indices.length / 3;
-    if (triangles > MAX_HEAD_TRIANGLES || vertices > MAX_HEAD_TRIANGLES * 3) fail(`${where} exceeds ${MAX_HEAD_TRIANGLES} triangles or ${MAX_HEAD_TRIANGLES * 3} vertices across its parts.`);
-    const part: HeadPart = {
-      name: text(p.name, `${at} name`, 60, true)!, color: headColor(p.color, `${at} color`),
-      positions: Array.from(p.positions, (x) => finite(x, `${at} positions`, -4, 4)),
-      indices: Array.from(p.indices, (i) => headIndex(i, n, at)),
-    };
-    if (p.uvs !== undefined) {
-      if (!variant.texture || !Array.isArray(p.uvs) || p.uvs.length !== n * 2) return fail(`${at} needs a texture and one UV pair per vertex.`);
-      part.uvs = Array.from(p.uvs, (x) => finite(x, `${at} uvs`, 0, 1));
+  variant.parts = headParts(v.parts, where, !!variant.texture);
+  if (v.shapes !== undefined) variant.shapes = headShapes(v.shapes, variant.parts, where);
+  if (v.areas !== undefined) variant.areas = headAreas(v.areas, where, variant.texture);
+  return variant;
+}
+
+/** Sparse lists, one per face part. */
+function perPart<T>(v: unknown, parts: HeadPart[], at: string, read: (item: unknown, part: HeadPart, where: string) => T): T[] {
+  if (!Array.isArray(v) || v.length !== parts.length) return fail(`${at} needs one entry for each of the ${parts.length} face parts.`);
+  return Array.from(v, (item, j) => read(item, parts[j], `${at} part ${j + 1}`));
+}
+
+function headChoices<V>(v: unknown, where: string, kind: string, variants: PackHead['variants'], read: (variant: unknown, base: HeadVariant, at: string) => V): HeadChoice<V>[] {
+  if (!Array.isArray(v) || !v.length || v.length > MAX_HEAD_CHOICES) return fail(`${where} ${kind} must be a list of 1 to ${MAX_HEAD_CHOICES} choices.`);
+  const seen = new Set<string>();
+  return Array.from(v, (choice: unknown, i) => {
+    const at = `${where} ${kind} ${i + 1}`;
+    if (!isRecord(choice) || !isRecord(choice.variants) || !Object.keys(choice.variants).length) return fail(`${at} needs a female or male variant.`);
+    const id = text(choice.id, `${at} id`, 48, true)!;
+    if (!ITEM_ID.test(id)) fail(`${at}: the id "${id}" must be lower-case letters, digits and underscores.`);
+    if (seen.has(id)) fail(`${where} has two ${kind} choices with the id "${id}".`);
+    seen.add(id);
+    const out: HeadChoice<V> = { id, name: text(choice.name, `${at} name`, 60, true)!, variants: {} };
+    for (const [body, variant] of Object.entries(choice.variants)) {
+      if (body !== 'female' && body !== 'male') return fail(`${at} (${id}): unknown body "${body}".`);
+      const base = variants[body];
+      if (!base) return fail(`${at} (${id}) has a ${body} variant, but the head has none.`);
+      out.variants[body] = read(variant, base, `${at} (${id}) ${body}`);
     }
-    if (p.morphs !== undefined) {
-      if (!isRecord(p.morphs)) return fail(`${at} morphs must be an object.`);
-      part.morphs = {};
-      for (const [key, deltas] of Object.entries(p.morphs)) {
-        if (!FACE_SHAPE_NAMES.includes(key)) fail(`${at} has an unknown facial morph "${key}".`);
-        part.morphs[key] = headDeltas(deltas, n, `${at} ${key}`);
+    return out;
+  });
+}
+
+/** Hair cuts: shared parts, and each body's own, each checked with that body's face. */
+function headHairs(v: unknown, where: string, variants: PackHead['variants']): HeadHair[] {
+  if (!Array.isArray(v) || !v.length || v.length > MAX_HEAD_CHOICES) return fail(`${where} hair must be a list of 1 to ${MAX_HEAD_CHOICES} choices.`);
+  const seen = new Set<string>();
+  return Array.from(v, (choice: unknown, i) => {
+    const at = `${where} hair ${i + 1}`;
+    if (!isRecord(choice) || (choice.parts === undefined && choice.variants === undefined)) return fail(`${at} needs parts or a female or male variant.`);
+    const id = text(choice.id, `${at} id`, 48, true)!;
+    if (!ITEM_ID.test(id)) fail(`${at}: the id "${id}" must be lower-case letters, digits and underscores.`);
+    if (seen.has(id)) fail(`${where} has two hair choices with the id "${id}".`);
+    seen.add(id);
+    const out: HeadHair = { id, name: text(choice.name, `${at} name`, 60, true)! };
+    const own = choice.variants === undefined ? {} : choice.variants;
+    if (!isRecord(own) || (choice.variants !== undefined && !Object.keys(own).length)) return fail(`${at} (${id}) variants needs a female or male variant.`);
+    for (const body of Object.keys(own)) {
+      if (body !== 'female' && body !== 'male') return fail(`${at} (${id}): unknown body "${body}".`);
+      if (!variants[body]) return fail(`${at} (${id}) has a ${body} variant, but the head has none.`);
+    }
+    if (choice.parts !== undefined) {
+      const bodies = HEAD_BODIES.filter((b) => variants[b] && !own[b]);
+      if (!bodies.length) return fail(`${at} (${id}) parts fit no body: each body has its own variant.`);
+      for (const body of bodies) out.parts = headParts(choice.parts, `${at} (${id}) on the ${body} body`, !!variants[body]!.texture, variants[body]!.parts);
+    }
+    if (choice.variants !== undefined) {
+      out.variants = {};
+      for (const [body, variant] of Object.entries(own)) {
+        const base = variants[body as keyof PackHead['variants']]!, w = `${at} (${id}) ${body}`;
+        if (!isRecord(variant)) return fail(`${w} needs 1 to ${MAX_HEAD_PARTS - base.parts.length} parts.`);
+        out.variants[body as keyof PackHead['variants']] = { parts: headParts(variant.parts, w, !!base.texture, base.parts) };
       }
     }
-    variant.parts.push(part);
-  }
-  if (v.shapes !== undefined) variant.shapes = headShapes(v.shapes, variant.parts, where);
-  return variant;
+    return out;
+  });
 }
 
 function parseHead(v: unknown, where: string): PackHead {
@@ -436,7 +606,32 @@ function parseHead(v: unknown, where: string): PackHead {
     if (body !== 'female' && body !== 'male') return fail(`${where} (${id}): unknown body "${body}".`);
     variants[body] = parseHeadVariant(variant, `${where} (${id}) ${body}`);
   }
-  return { id, name: text(v.name, `${where} name`, 60, true)!, variants };
+  const head: PackHead = { id, name: text(v.name, `${where} name`, 60, true)!, variants };
+  if (v.hair !== undefined) head.hair = headHairs(v.hair, `${where} (${id})`, variants);
+  if (v.faces !== undefined) {
+    head.faces = headChoices(v.faces, `${where} (${id})`, 'face', variants, (f, base, at) => {
+      if (!isRecord(f)) return fail(`${at} must be an object.`);
+      const out: HeadFaceVariant = {};
+      if (f.moves !== undefined) out.moves = perPart(f.moves, base.parts, `${at} moves`, (list, part, w) => headDeltas(list, part.positions.length / 3, w));
+      if (f.morphs !== undefined) out.morphs = perPart(f.morphs, base.parts, `${at} morphs`, (m, part, w) => headMorphs(m, part.positions.length / 3, w));
+      return out;
+    });
+  }
+  // Each body starts with a choice it has.
+  for (const [body, variant] of Object.entries(v.variants)) {
+    const at = `${where} (${id}) ${body}`, raw = isRecord(variant) ? variant.defaults : undefined;
+    if (raw === undefined) continue;
+    if (!isRecord(raw)) return fail(`${at} defaults must be an object.`);
+    const defaults: NonNullable<HeadVariant['defaults']> = {};
+    for (const [key, list] of [['hair', head.hair], ['face', head.faces]] as const) {
+      if (raw[key] === undefined) continue;
+      if (!list?.some((c) => c.id === raw[key] && (c.variants?.[body as keyof PackHead['variants']] || 'parts' in c))) fail(`${at} defaults ${key} must name one of this body's ${key === 'hair' ? 'hair cuts' : 'face styles'}.`);
+      defaults[key] = raw[key] as string;
+    }
+    for (const key of Object.keys(raw)) if (key !== 'hair' && key !== 'face') fail(`${at} defaults has an unknown field "${key}".`);
+    variants[body as keyof PackHead['variants']]!.defaults = defaults;
+  }
+  return head;
 }
 
 /** Checks a pack file and returns the pack, or throws an error that says what to fix. */

@@ -49,6 +49,17 @@ details > div { padding: 0 14px 12px; display: grid; gap: 8px; }
 .ctl input[type=number] { width: 100%; }
 #head-styles:not([hidden]) { display: grid; gap: 4px; }
 #head-styles .head-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+#head-choices:not([hidden]) { display: grid; gap: 4px; }
+#head-painted { justify-self: start; }
+#head-choices .ctl { align-items: start; }
+#head-choices .ctl > span:first-child { padding-top: 2px; }
+#head-choices .head-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+#head-choices .swatch { width: 20px; height: 20px; padding: 0; border-radius: 50%; border: 1px solid var(--border-2); cursor: pointer; }
+#head-choices .swatch[aria-pressed=true], #head-choices .head-swatches input.chosen { outline: 2px solid var(--on); outline-offset: 2px; }
+#head-choices .swatch.painted { position: relative; }
+#head-choices .swatch.painted::after { content: ''; position: absolute; inset: 5px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, .85); }
+#head-choices .head-swatches input[type=color] { width: 30px; height: 22px; padding: 0 2px; }
+@media (pointer: coarse) { #head-choices .swatch { width: 30px; height: 30px; } #head-choices .head-swatches { gap: 8px; } #head-choices .head-swatches input[type=color] { width: 40px; height: 30px; } }
 #head-styles .hint:empty { display: none; }
 #head-shapes { display: contents; }
 #head-styles .hint, #head-shapes { overflow-wrap: anywhere; }

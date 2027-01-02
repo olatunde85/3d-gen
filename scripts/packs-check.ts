@@ -331,6 +331,49 @@ await check('head controls have bounded ranges and sparse offsets for each part'
   throws(() => parse({ ...shape, deltas: [[], [3, 0, 0.1, 0]] }), /vertex index/, 'bad point');
   throws(() => parse({ ...shape, deltas: [[0, NaN, 0, 0], []] }), /must be a number/, 'non-finite offset');
 });
+await check('head choices: hair cuts share the face budget, face styles follow its parts, areas and defaults are checked', () => {
+  const cut = { ...headPart, name: 'Hair', morphs: undefined };
+  const male = { ...variant, skinColor: '#c08060' };
+  const area = { color: '#804020', regions: [[0.5, 0, 1, 0.5]], ovals: [[0, 0, 0.25, 0.25]] };
+  const full = {
+    ...head, variants: { female: { ...variant, areas: { hair: area, brows: { color: '#402010', regions: [[0, 0.5, 0.5, 0.6]] } }, defaults: { hair: 'bob', face: 'soft' } }, male },
+    hair: [{ id: 'bob', name: 'Bob', parts: [cut] }, { id: 'crop', name: 'Crop', parts: [cut], variants: { male: { parts: [cut, cut] } } }],
+    faces: [{ id: 'soft', name: 'Soft', variants: { female: { moves: [[1, 0, 0.01, 0]], morphs: [{ jawOpen: [2, 0, -0.05, 0] }] }, male: {} } }],
+  };
+  const parse = (fields: object) => parsePack({ ...headPack, heads: [{ ...full, ...fields }] }).heads![0];
+  assert.deepEqual(parse({}), JSON.parse(JSON.stringify(full)), 'a head with choices reads back as written');
+  const withFemale = (fields: object) => parse({ variants: { female: { ...variant, ...fields }, male } });
+  // Each cut is checked with the face of every body it fits: here the face plus the cut passes the limit.
+  const big = { ...cut, positions: Array(3 * 3).fill(0), indices: Array(MAX_HEAD_TRIANGLES).fill([0, 1, 2]).flat() };
+  assert.ok(parsePack({ ...headPack, heads: [{ ...head, variants: { female: { ...variant, parts: [big] } } }] }), 'the face alone may use the whole budget');
+  throws(() => parse({ hair: [{ id: 'bob', name: 'Bob', parts: [big] }] }), /and the face have more than 20000 triangles.*share that budget/, 'face + cut budget');
+  throws(() => parse({ hair: [{ id: 'bob', name: 'Bob', parts: [cut], variants: { male: { parts: [big] } } }] }), /bob\) male and the face have more than/, 'a body’s own cut');
+  throws(() => parse({ hair: [{ id: 'bob', name: 'Bob', parts: Array(16).fill(cut) }] }), /1 to 15 parts, as the face has 1/, 'part limit with the face');
+  throws(() => parse({ hair: [{ id: 'bob', name: 'Bob' }] }), /needs parts or a female or male variant/, 'empty cut');
+  throws(() => parse({ hair: [{ id: 'bob', name: 'Bob', parts: [cut] }, { id: 'bob', name: 'Bob 2', parts: [cut] }] }), /two hair choices/, 'duplicate cut');
+  throws(() => parse({ hair: Array.from({ length: 9 }, (_, i) => ({ id: `c${i}`, name: 'Cut', parts: [cut] })) }), /1 to 8 choices/, 'choice limit');
+  throws(() => parse({ hair: [{ id: 'bob', name: 'Bob', parts: [cut], variants: { female: { parts: [cut] }, male: { parts: [cut] } } }] }), /parts fit no body/, 'shared parts nobody wears');
+  throws(() => parse({ variants: { female: full.variants.female }, faces: undefined, hair: [{ id: 'bob', name: 'Bob', variants: { male: { parts: [cut] } } }] }), /male variant, but the head has none/, 'cut for a missing body');
+  // Face styles move the face's own parts and add to its facial offsets.
+  throws(() => parse({ faces: [{ id: 'soft', name: 'Soft', variants: { female: { moves: [] } } }] }), /one entry for each of the 1 face parts/, 'moves per part');
+  throws(() => parse({ faces: [{ id: 'soft', name: 'Soft', variants: { female: { moves: [[3, 0, 0, 0]] } } }] }), /vertex index/, 'move past the part');
+  throws(() => parse({ faces: [{ id: 'soft', name: 'Soft', variants: { female: { morphs: [{ grin: [] }] } } }] }), /unknown facial morph/, 'unknown target');
+  throws(() => parse({ faces: [{ id: 'Soft', name: 'Soft', variants: { female: {} } }] }), /lower-case/, 'face id');
+  // Areas name the painted parts of the texture the user can recolour.
+  throws(() => withFemale({ areas: { hat: area } }), /unknown area "hat"/, 'unknown area');
+  throws(() => withFemale({ areas: { hair: { ...area, regions: [[0.5, 0, 0.4, 1]] } } }), /left < right/, 'empty rectangle');
+  throws(() => withFemale({ areas: { hair: { color: '#804020' } } }), /1 to 16 regions/, 'area without regions');
+  throws(() => withFemale({ areas: { hair: { ...area, regions: Array(17).fill([0, 0, 1, 1]), ovals: undefined } } }), /1 to 16 regions/, 'region limit');
+  throws(() => withFemale({ texture: undefined, parts: [{ ...headPart, uvs: undefined }], areas: { hair: area } }), /areas need a texture/, 'areas without a texture');
+  const grey = fromBase64(atlas);
+  grey[25] = 0;
+  throws(() => withFemale({ texture: toBase64(grey), areas: { hair: area } }), /8-bit RGB or RGBA/, 'grey texture');
+  // Defaults name a choice the body has.
+  throws(() => withFemale({ defaults: { hair: 'mohawk' } }), /defaults hair must name one of this body's hair cuts/, 'unknown default cut');
+  throws(() => withFemale({ defaults: { face: 'stern' } }), /face styles/, 'unknown default face');
+  throws(() => withFemale({ defaults: { hat: 'bob' } }), /unknown field "hat"/, 'unknown default');
+  throws(() => parse({ faces: [{ id: 'soft', name: 'Soft', variants: { male: {} } }] }), /defaults face must name/, 'default face the body lacks');
+});
 await check('head styles are optional, scoped to a pack and specific to a body', () => {
   assert.deepEqual(packHeads(), []);
   registerPack(good);

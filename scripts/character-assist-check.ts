@@ -7,6 +7,7 @@ import { characterExample, characterRules, characterSchema, generateCharacterGui
 import {VEHICLE_CHOICES} from '../src/core/props/vehicles';
 import {characterSettings,readCharacterSettings} from '../src/app/character-file';
 import { sewnStates, sewnVariant, setSewnPieces, WEAR_LABELS, WEAR_STATES } from '../src/core/garments/sewn';
+import { HEAD_AREAS } from '../src/core/packs/format';
 const cat=JSON.parse(readFileSync(new URL('../public/assets/catalog.json',import.meta.url),'utf8'))as Catalog;
 const example=characterExample(),p=parseCharacterInput(JSON.stringify(example),cat);
 assert.equal(p.name,'Desert explorer');assert.equal(p.hair,'cornrows');assert.equal(p.carry,'backpack');assert.equal(p.gender,0);assert.equal(p.garmentStyles.tank_top.color,'#436b67');assert.ok(Math.abs(ageToYears(p.age)-34)<1e-8);
@@ -87,6 +88,23 @@ console.log('Saved character settings: all presets round-trip with complete edit
  for(const bad of [{headShapes},{headStyle,headShapes:tooMany},{headStyle,headShapes:{'bad/key':0}},
    {headStyle,headShapes:{constructor:0}},{headStyle,headShapes:{chin_width:'1'}},{headStyle,headShapes:{eye_size:5}}])
    assert.throws(()=>parseCharacterInput(JSON.stringify(bad),cat),/head/i);
+}
+{
+ // A head style's choices: its hair cut, face style and painted colours, kept for a missing pack and cleared with the style.
+ const headStyle='missing-pack/portrait',choices={headHair:'bob',headFace:'soft',headColors:{hair:'#e6c27a',eyes:'#3a6fd8'}};
+ const saved={...p,headStyle,...choices};
+ assert.deepEqual(readCharacterSettings(characterSettings(saved),cat),saved,'missing packs keep their head choices');
+ assert.deepEqual(parseCharacterInput(JSON.stringify(saved),cat),saved,'plain params keep head choices');
+ assert.deepEqual(parseCharacterInput('{"headColors":{"hair":"#A8412A"}}',cat,saved).headColors,{hair:'#a8412a'},'colours are written in lower case');
+ const other=parseCharacterInput('{"headStyle":"other/new"}',cat,saved);
+ assert.deepEqual([other.headHair,other.headFace,other.headColors],[undefined,undefined,undefined],'another style starts with its own choices');
+ const props=schema.properties.params.properties as Record<string,{description?:string;properties?:Record<string,unknown>}>;
+ for(const key of ['headHair','headFace','headColors']){assert.ok(props[key]?.description&&guide.includes(props[key].description!),`the schema and guide describe ${key}`);}
+ assert.deepEqual(Object.keys(props.headColors.properties!),[...HEAD_AREAS],'the schema lists every painted area');
+ for(const bad of [{headHair:'bob'},{headStyle,headHair:'Bob'},{headStyle,headFace:'a'.repeat(49)},{headStyle,headColors:{hat:'#000000'}},
+   {headStyle,headColors:{hair:'red'}},{headStyle,headColors:'#000000'}])
+   assert.throws(()=>parseCharacterInput(JSON.stringify(bad),cat),/head/i,JSON.stringify(bad));
+ console.log('Head choices (hair cut, face style, colours) round-trip, are checked and clear with the style.');
 }
 {const fem=(params:object)=>parseCharacterInput(JSON.stringify({kind:'ara-character',version:1,preset:'Detective',params}),cat).facialHair;
  assert.equal(fem({gender:0}),'none','a male preset turned female drops its facial hair');assert.equal(fem({gender:0,facialHair:'stubble'}),'stubble','an explicit choice is kept');assert.equal(fem({}),PRESETS.Detective.facialHair,'male presets keep theirs');
